@@ -210,6 +210,7 @@ else()
     ${RUNTIME_DIR}/unix/CLREventBase.cpp
     unix/PalUnix.cpp
     unix/PalCreateDump.cpp
+    ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
     ${GC_DIR}/unix/events.cpp
   )
 
@@ -571,18 +572,12 @@ add_library(standalonegc-disabled STATIC ${STANDALONEGC_DISABLED_SOURCES})
 if(FEATURE_PERFTRACING)
   add_dependencies(standalonegc-disabled aot_eventing_headers)
 endif()
-if(FEATURE_EVENT_TRACE AND CLR_CMAKE_TARGET_WIN32)
-  add_dependencies(standalonegc-disabled aot_etw_headers)
-endif()
 install_static_library(standalonegc-disabled aotsdk nativeaot)
 
 if(NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(standalonegc-enabled STATIC ${STANDALONEGC_ENABLED_SOURCES})
   if(FEATURE_PERFTRACING)
     add_dependencies(standalonegc-enabled aot_eventing_headers)
-  endif()
-  if(FEATURE_EVENT_TRACE AND CLR_CMAKE_TARGET_WIN32)
-    add_dependencies(standalonegc-enabled aot_etw_headers)
   endif()
   install_static_library(standalonegc-enabled aotsdk nativeaot)
 endif()

@@ -867,8 +867,9 @@ namespace System.Threading
         #endregion
 
         #region MemoryBarrierProcessWide
+        // SAFETY: Issues a process-wide memory barrier.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Interlocked_MemoryBarrierProcessWide")]
-        private static partial void _MemoryBarrierProcessWide();
+        private static safe partial void _MemoryBarrierProcessWide();
 
         /// <summary>Provides a process-wide memory barrier that ensures that reads and writes from any CPU cannot move across the barrier.</summary>
         public static void MemoryBarrierProcessWide() => _MemoryBarrierProcessWide();

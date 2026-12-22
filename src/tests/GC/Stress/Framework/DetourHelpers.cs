@@ -6,6 +6,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 /// <summary>
 /// Helper class for dealing with RF detours
@@ -40,18 +41,28 @@ public class DetourHelpers
     }
 
     [DllImport("RFDetours")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern void AddTestToNameMapping(int id, [MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPStr)] string name);
 
     [DllImport("RFDetours")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern void InstallDetours();
 
     [DllImport("RFDetours")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern void RemoveDetours();
 
     [DllImport("RFDetours")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern void SetThreadTest(int testId);
 
     [DllImport("RFDetours")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     private static extern IntPtr GetThreadTest();
 }
 

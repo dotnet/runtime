@@ -11,37 +11,53 @@ namespace System.Reflection.Metadata.Tests
     public class MemoryBlockTests
     {
         [Fact]
-        public unsafe void Utf8NullTerminatedStringStartsWithAsciiPrefix()
+        public void Utf8NullTerminatedStringStartsWithAsciiPrefix()
         {
             byte[] heap;
 
             fixed (byte* heapPtr = (heap = new byte[] { 0 }))
             {
-                Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, ""));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, ""));
+                }
             }
 
             fixed (byte* heapPtr = (heap = "Hello World!\0"u8.ToArray()))
             {
-                Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix("Hello ".Length, "World"));
-                Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix("Hello ".Length, "World?"));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix("Hello ".Length, "World"));
+                    Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix("Hello ".Length, "World?"));
+                }
             }
 
             fixed (byte* heapPtr = (heap = "x\0"u8.ToArray()))
             {
-                Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, "xyz"));
-                Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, "x"));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, "xyz"));
+                    Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(0, "x"));
+                }
             }
 
             // bad metadata (#String heap is not nul-terminated):
             fixed (byte* heapPtr = (heap = "abcx"u8.ToArray()))
             {
-                Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(3, "x"));
-                Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(3, "xyz"));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(3, "x"));
+                    Assert.False(new MemoryBlock(heapPtr, heap.Length).Utf8NullTerminatedStringStartsWithAsciiPrefix(3, "xyz"));
+                }
             }
         }
 
         [Fact]
-        public unsafe void DefaultDecodingFallbackMatchesBcl()
+        public void DefaultDecodingFallbackMatchesBcl()
         {
             byte[] buffer;
             int bytesRead;
@@ -51,23 +67,37 @@ namespace System.Reflection.Metadata.Tests
             // dangling lead byte
             fixed (byte* ptr = (buffer = new byte[] { 0xC0 }))
             {
-                string s = new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead);
-                Assert.Equal("\uFFFD", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
-                Assert.Equal(s, Encoding.UTF8.GetString(buffer));
-                Assert.Equal(buffer.Length, bytesRead);
+                string s;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    s = new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead);
+                    Assert.Equal("\uFFFD", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
+                    Assert.Equal(s, Encoding.UTF8.GetString(buffer));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                s = new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, "Hello"u8.ToArray(), decoder, out bytesRead);
+                    s = new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, "Hello"u8.ToArray(), decoder, out bytesRead);
+                }
                 Assert.Equal("Hello\uFFFD", s);
                 Assert.Equal(s, "Hello" + Encoding.UTF8.GetString(buffer));
                 Assert.Equal(buffer.Length, bytesRead);
 
-                Assert.Equal("\uFFFD", new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal("\uFFFD", new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                }
             }
 
             // overlong encoding
             fixed (byte* ptr = (buffer = new byte[] { (byte)'a', 0xC0, 0xAF, (byte)'b', 0x0 }))
             {
-                var block = new MemoryBlock(ptr, buffer.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(ptr, buffer.Length);
+                }
                 Assert.Equal("a\uFFFD\uFFFDb", block.PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
                 Assert.Equal(buffer.Length, bytesRead);
             }
@@ -76,7 +106,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void DecodingSuccessMatchesBcl()
+        public void DecodingSuccessMatchesBcl()
         {
             var utf8 = Encoding.GetEncoding("utf-8", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
             byte[] buffer;
@@ -87,31 +117,39 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = (buffer = utf8.GetBytes(str)))
             {
-                Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
-                Assert.Equal(buffer.Length, bytesRead);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                Assert.Equal(str + str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, buffer, decoder, out bytesRead));
-                Assert.Equal(buffer.Length, bytesRead);
+                    Assert.Equal(str + str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, buffer, decoder, out bytesRead));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                    Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                }
             }
 
             // To cover to big to pool case.
             str = string.Concat(Enumerable.Repeat(str, 10000));
             fixed (byte* ptr = (buffer = utf8.GetBytes(str)))
             {
-                Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
-                Assert.Equal(buffer.Length, bytesRead);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                Assert.Equal(str + str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, buffer, decoder, out bytesRead));
-                Assert.Equal(buffer.Length, bytesRead);
+                    Assert.Equal(str + str, new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, buffer, decoder, out bytesRead));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                    Assert.Equal(str, new MemoryBlock(ptr, buffer.Length).PeekUtf8(0, buffer.Length));
+                }
             }
         }
 
         [Fact]
-        public unsafe void DecoderIsUsedCorrectly()
+        public void DecoderIsUsedCorrectly()
         {
             byte* ptr = null;
             byte[] buffer = null;
@@ -125,7 +163,12 @@ namespace System.Reflection.Metadata.Tests
                     Assert.True(ptr != null);
                     Assert.True(prefixed != (ptr == bytes));
                     Assert.Equal(prefixed ? "PrefixTest".Length : "Test".Length, byteCount);
-                    string s = Encoding.UTF8.GetString(bytes, byteCount);
+                    string s;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s = Encoding.UTF8.GetString(bytes, byteCount);
+                    }
                     Assert.Equal(s, prefixed ? "PrefixTest" : "Test");
                     return "Intercepted";
                 }
@@ -134,30 +177,43 @@ namespace System.Reflection.Metadata.Tests
             fixed (byte* fixedPtr = (buffer = "Test"u8.ToArray()))
             {
                 ptr = fixedPtr;
-                Assert.Equal("Intercepted", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
-                Assert.Equal(buffer.Length, bytesRead);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal("Intercepted", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
+                    Assert.Equal(buffer.Length, bytesRead);
 
-                prefixed = true;
-                Assert.Equal("Intercepted", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, "Prefix"u8.ToArray(), decoder, out bytesRead));
+                    prefixed = true;
+                    Assert.Equal("Intercepted", new MemoryBlock(ptr, buffer.Length).PeekUtf8NullTerminated(0, "Prefix"u8.ToArray(), decoder, out bytesRead));
+                }
                 Assert.Equal(buffer.Length, bytesRead);
             }
 
             // decoder will fail to intercept because we don't bother calling it for empty strings.
-            Assert.Same(string.Empty, new MemoryBlock(null, 0).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
-            Assert.Equal(0, bytesRead);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(string.Empty, new MemoryBlock(null, 0).PeekUtf8NullTerminated(0, null, decoder, out bytesRead));
+                Assert.Equal(0, bytesRead);
 
-            Assert.Same(string.Empty, new MemoryBlock(null, 0).PeekUtf8NullTerminated(0, new byte[0], decoder, out bytesRead));
+                Assert.Same(string.Empty, new MemoryBlock(null, 0).PeekUtf8NullTerminated(0, new byte[0], decoder, out bytesRead));
+            }
             Assert.Equal(0, bytesRead);
         }
 
-        private unsafe void TestComparisons(string heapValue, int offset, string value, bool unicode = false, bool ignoreCase = false)
+        private void TestComparisons(string heapValue, int offset, string value, bool unicode = false, bool ignoreCase = false)
         {
             byte[] heap;
             MetadataStringDecoder decoder = MetadataStringDecoder.DefaultUTF8;
 
             fixed (byte* heapPtr = (heap = Encoding.UTF8.GetBytes(heapValue)))
             {
-                var block = new MemoryBlock(heapPtr, heap.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(heapPtr, heap.Length);
+                }
                 string heapSubstr = GetStringHeapValue(heapValue, offset);
 
                 // compare:
@@ -177,7 +233,7 @@ namespace System.Reflection.Metadata.Tests
             }
         }
 
-        private static unsafe void TestComparison(MemoryBlock block, int offset, string value, string heapSubstr, MetadataStringDecoder decoder, bool ignoreCase)
+        private static void TestComparison(MemoryBlock block, int offset, string value, string heapSubstr, MetadataStringDecoder decoder, bool ignoreCase)
         {
             // equals:
             bool actualEq = block.Utf8NullTerminatedEquals(offset, value, decoder, terminator: '\0', ignoreCase: ignoreCase);
@@ -191,7 +247,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void ComparisonToInvalidByteSequenceMatchesFallback()
+        public void ComparisonToInvalidByteSequenceMatchesFallback()
         {
             MetadataStringDecoder decoder = MetadataStringDecoder.DefaultUTF8;
 
@@ -199,7 +255,12 @@ namespace System.Reflection.Metadata.Tests
             byte[] buffer;
             fixed (byte* ptr = (buffer = new byte[] { 0xC0 }))
             {
-                var block = new MemoryBlock(ptr, buffer.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(ptr, buffer.Length);
+                }
                 Assert.False(block.Utf8NullTerminatedStartsWith(0, new string((char)0xC0, 1), decoder, terminator: '\0', ignoreCase: false));
                 Assert.False(block.Utf8NullTerminatedEquals(0, new string((char)0xC0, 1), decoder, terminator: '\0', ignoreCase: false));
                 Assert.True(block.Utf8NullTerminatedStartsWith(0, "\uFFFD", decoder, terminator: '\0', ignoreCase: false));
@@ -209,7 +270,12 @@ namespace System.Reflection.Metadata.Tests
             // overlong encoding
             fixed (byte* ptr = (buffer = new byte[] { (byte)'a', 0xC0, 0xAF, (byte)'b', 0x0 }))
             {
-                var block = new MemoryBlock(ptr, buffer.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(ptr, buffer.Length);
+                }
                 Assert.False(block.Utf8NullTerminatedStartsWith(0, "a\\", decoder, terminator: '\0', ignoreCase: false));
                 Assert.False(block.Utf8NullTerminatedEquals(0, "a\\b", decoder, terminator: '\0', ignoreCase: false));
                 Assert.True(block.Utf8NullTerminatedStartsWith(0, "a\uFFFD", decoder, terminator: '\0', ignoreCase: false));
@@ -261,7 +327,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void Utf8NullTerminatedFastCompare()
+        public void Utf8NullTerminatedFastCompare()
         {
             byte[] heap;
             MetadataStringDecoder decoder = MetadataStringDecoder.DefaultUTF8;
@@ -274,7 +340,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* heapPtr = (heap = new byte[] { (byte)'F', 0, (byte)'X', (byte)'Y', /* U+12345 (\ud808\udf45) */ 0xf0, 0x92, 0x8d, 0x85 }))
             {
-                var block = new MemoryBlock(heapPtr, heap.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(heapPtr, heap.Length);
+                }
 
                 TestUtf8NullTerminatedFastCompare(block, 0, terminator_0, "F", 0, HonorCase, MemoryBlock.FastComparisonResult.Equal, 1);
                 TestUtf8NullTerminatedFastCompare(block, 0, terminator_0, "f", 0, IgnoreCase, MemoryBlock.FastComparisonResult.Equal, 1);
@@ -316,13 +387,18 @@ namespace System.Reflection.Metadata.Tests
             Assert.Equal(expectedFirstDifferenceIndex, actualFirstDifferenceIndex);
         }
 
-        private unsafe void TestSearch(string heapValue, int offset, string[] values)
+        private void TestSearch(string heapValue, int offset, string[] values)
         {
             byte[] heap;
 
             fixed (byte* heapPtr = (heap = Encoding.UTF8.GetBytes(heapValue)))
             {
-                int actual = new MemoryBlock(heapPtr, heap.Length).BinarySearch(values, offset);
+                int actual;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actual = new MemoryBlock(heapPtr, heap.Length).BinarySearch(values, offset);
+                }
 
                 string heapSubstr = GetStringHeapValue(heapValue, offset);
                 int expected = Array.BinarySearch(values, heapSubstr);
@@ -367,7 +443,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void BuildPtrTable_SmallRefs()
+        public void BuildPtrTable_SmallRefs()
         {
             const int rowSize = 4;
             const int secondColumnOffset = 2;
@@ -385,7 +461,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* tablePtr = table)
             {
-                var block = new MemoryBlock(tablePtr, table.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(tablePtr, table.Length);
+                }
 
                 Assert.Equal(0x0004, block.PeekReference(6, smallRefSize: true));
 
@@ -396,7 +477,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void BuildPtrTable_LargeRefs()
+        public void BuildPtrTable_LargeRefs()
         {
             const int rowSize = 6;
             const int secondColumnOffset = 2;
@@ -414,7 +495,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* tablePtr = table)
             {
-                var block = new MemoryBlock(tablePtr, table.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(tablePtr, table.Length);
+                }
 
                 Assert.Equal(0x00040010, block.PeekReference(8, smallRefSize: false));
 
@@ -425,7 +511,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void PeekReference()
+        public void PeekReference()
         {
             var table = new byte[]
             {
@@ -438,7 +524,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* tablePtr = table)
             {
-                var block = new MemoryBlock(tablePtr, table.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(tablePtr, table.Length);
+                }
 
                 Assert.Equal(0x0000ffff, block.PeekReference(0, smallRefSize: true));
                 Assert.Equal(0x0000ffff, block.PeekHeapReference(0, smallRefSize: true));

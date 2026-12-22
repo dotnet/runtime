@@ -187,7 +187,7 @@ namespace System.Collections.Frozen
         ///    than _count; i.e. everything in other was in this and this had at least one element
         ///    not contained in other.
         /// </remarks>
-        private unsafe KeyValuePair<int, int> CheckUniqueAndUnfoundElements(IEnumerable<T> other, bool returnIfUnfound)
+        private KeyValuePair<int, int> CheckUniqueAndUnfoundElements(IEnumerable<T> other, bool returnIfUnfound)
         {
             Debug.Assert(_thisSet.Count != 0, "EmptyFrozenSet should have been used.");
 

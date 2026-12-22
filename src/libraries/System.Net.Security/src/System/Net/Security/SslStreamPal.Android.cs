@@ -178,10 +178,12 @@ namespace System.Net.Security
 
         public static ChannelBinding? QueryContextChannelBinding(
             SafeDeleteContext securityContext,
-            ChannelBindingKind attribute)
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             if (attribute == ChannelBindingKind.Endpoint)
-                return EndpointChannelBindingToken.Build(securityContext);
+                return EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
 
             // Android doesn't expose the Finished messages, so a Unique binding token cannot be built.
             // Return null for not supported kinds
@@ -238,7 +240,12 @@ namespace System.Net.Security
 
                 SafeSslHandle sslHandle = sslContext!.SslContext;
 
-                PAL_SSLStreamStatus ret = Interop.AndroidCrypto.SSLStreamHandshake(sslHandle);
+                PAL_SSLStreamStatus ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AndroidCrypto.SSLStreamHandshake(sslHandle);
+                }
                 SecurityStatusPalErrorCode statusCode = ret switch
                 {
                     PAL_SSLStreamStatus.OK => SecurityStatusPalErrorCode.OK,
@@ -274,7 +281,12 @@ namespace System.Net.Security
             SafeSslHandle sslHandle = securityContext.SslContext;
 
 
-            bool success = Interop.AndroidCrypto.SSLStreamShutdown(sslHandle);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.AndroidCrypto.SSLStreamShutdown(sslHandle);
+            }
             if (success)
             {
                 return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);

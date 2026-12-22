@@ -64,8 +64,9 @@ namespace System.Runtime.CompilerServices
             SystemJS_RejectMainPromise(message, message.Length, stackTrace, stackTrace.Length);
         }
 
+        // SAFETY: Sets a JS flag.
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_MarkAsyncMain();
+        private static safe partial void SystemJS_MarkAsyncMain();
 
         [LibraryImport(RuntimeHelpers.QCall)]
         private static unsafe partial void SystemJS_RejectMainPromise(

@@ -735,13 +735,21 @@ namespace System.Net.Security
             // we get null when called for the first-time, or concurrent read or write operation
             var manager = Interlocked.Exchange(ref field, null) ?? new PoolingPointerMemoryManager();
 
-            manager.Reset(pointer, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                manager.Reset(pointer, length);
+            }
             return manager;
         }
 
-        private static unsafe void ReturnPointerMemoryManager(ref PoolingPointerMemoryManager? field, PoolingPointerMemoryManager manager)
+        private static void ReturnPointerMemoryManager(ref PoolingPointerMemoryManager? field, PoolingPointerMemoryManager manager)
         {
-            manager.Reset(null, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                manager.Reset(null, 0);
+            }
             field = manager;
         }
 
@@ -782,23 +790,27 @@ namespace System.Net.Security
         }
 
         /// <inheritdoc />
-        public override unsafe int Read(Span<byte> buffer)
+        public override int Read(Span<byte> buffer)
         {
             ThrowIfExceptionalOrNotAuthenticated();
 
-            fixed (byte* ptr = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                PoolingPointerMemoryManager memoryManager = RentPointerMemoryManager(ref _readPointerMemoryManager, ptr, buffer.Length);
+                fixed (byte* ptr = &MemoryMarshal.GetReference(buffer))
+                {
+                    PoolingPointerMemoryManager memoryManager = RentPointerMemoryManager(ref _readPointerMemoryManager, ptr, buffer.Length);
 
-                try
-                {
-                    ValueTask<int> vt = ReadAsyncInternal<SyncReadWriteAdapter>(memoryManager.Memory, default(CancellationToken));
-                    Debug.Assert(vt.IsCompleted, "Sync operation must have completed synchronously");
-                    return vt.GetAwaiter().GetResult();
-                }
-                finally
-                {
-                    ReturnPointerMemoryManager(ref _readPointerMemoryManager, memoryManager);
+                    try
+                    {
+                        ValueTask<int> vt = ReadAsyncInternal<SyncReadWriteAdapter>(memoryManager.Memory, default(CancellationToken));
+                        Debug.Assert(vt.IsCompleted, "Sync operation must have completed synchronously");
+                        return vt.GetAwaiter().GetResult();
+                    }
+                    finally
+                    {
+                        ReturnPointerMemoryManager(ref _readPointerMemoryManager, memoryManager);
+                    }
                 }
             }
         }
@@ -817,23 +829,27 @@ namespace System.Net.Security
         public override void WriteByte(byte value) => Write(new ReadOnlySpan<byte>(ref value));
 
         /// <inheritdoc />
-        public override unsafe void Write(ReadOnlySpan<byte> buffer)
+        public override void Write(ReadOnlySpan<byte> buffer)
         {
             ThrowIfExceptionalOrNotAuthenticated();
 
-            fixed (byte* ptr = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                PoolingPointerMemoryManager memoryManager = RentPointerMemoryManager(ref _writePointerMemoryManager, ptr, buffer.Length);
+                fixed (byte* ptr = &MemoryMarshal.GetReference(buffer))
+                {
+                    PoolingPointerMemoryManager memoryManager = RentPointerMemoryManager(ref _writePointerMemoryManager, ptr, buffer.Length);
 
-                try
-                {
-                    ValueTask vt = WriteAsyncInternal<SyncReadWriteAdapter>(memoryManager.Memory, default(CancellationToken));
-                    Debug.Assert(vt.IsCompleted, "Sync operation must have completed synchronously");
-                    vt.GetAwaiter().GetResult();
-                }
-                finally
-                {
-                    ReturnPointerMemoryManager(ref _writePointerMemoryManager, memoryManager);
+                    try
+                    {
+                        ValueTask vt = WriteAsyncInternal<SyncReadWriteAdapter>(memoryManager.Memory, default(CancellationToken));
+                        Debug.Assert(vt.IsCompleted, "Sync operation must have completed synchronously");
+                        vt.GetAwaiter().GetResult();
+                    }
+                    finally
+                    {
+                        ReturnPointerMemoryManager(ref _writePointerMemoryManager, memoryManager);
+                    }
                 }
             }
         }
@@ -975,30 +991,42 @@ namespace System.Net.Security
         // (non-generic) copy of the PointerMemoryManager<T> which supports resetting the stored
         // pointer to allow pooling its instances instead of allocating a new one per Read/Write call.
         // The memory ponted to by the intenal poiner is assumed to be externally pinned (or naive memory).
-        internal sealed unsafe class PoolingPointerMemoryManager : MemoryManager<byte>
+        internal sealed class PoolingPointerMemoryManager : MemoryManager<byte>
         {
-            private byte* _pointer;
+            private unsafe byte* _pointer;
             private int _length;
 
             protected override void Dispose(bool disposing)
             {
             }
 
-            public void Reset(byte* pointer, int length)
+            public unsafe void Reset(byte* pointer, int length)
             {
-                _pointer = pointer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pointer = pointer;
+                }
                 _length = length;
             }
 
             public override Span<byte> GetSpan()
             {
-                return new Span<byte>(_pointer, _length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new Span<byte>(_pointer, _length);
+                }
             }
 
             public override MemoryHandle Pin(int elementIndex = 0)
             {
                 // memory assumed to be pinned already
-                return new MemoryHandle(_pointer + elementIndex, default, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MemoryHandle(_pointer + elementIndex, default, null);
+                }
             }
 
             public override void Unpin()

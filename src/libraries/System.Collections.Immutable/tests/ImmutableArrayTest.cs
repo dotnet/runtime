@@ -2629,11 +2629,15 @@ namespace System.Collections.Immutable.Tests
             var array = new[] { 1, 2, 3 }.ToImmutableArray();
 
             ref readonly int safeRef = ref array.ItemRef(1);
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(2, array.ItemRef(1));
+                Assert.Equal(2, array.ItemRef(1));
 
-            unsafeRef = 4;
+                unsafeRef = 4;
+            }
 
             Assert.Equal(4, array.ItemRef(1));
         }
@@ -2720,7 +2724,12 @@ namespace System.Collections.Immutable.Tests
             //
             // That leaves precious few candidates for which field is the "array" field...
             //
-            T[] underlyingArray = Unsafe.As<ImmutableArray<T>, ImmutableArrayLayout<T>>(ref array).array;
+            T[] underlyingArray;
+            // SAFETY: To be audited
+            unsafe
+            {
+                underlyingArray = Unsafe.As<ImmutableArray<T>, ImmutableArrayLayout<T>>(ref array).array;
+            }
             if (underlyingArray != null && !(((object)underlyingArray) is T[]))
                 throw new Exception("ImmutableArrayTest.GetUnderlyingArray's sneaky trick of getting the underlying array out is no longer valid. This helper needs to be updated or scrapped.");
             return underlyingArray;

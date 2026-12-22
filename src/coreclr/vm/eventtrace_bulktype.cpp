@@ -457,11 +457,7 @@ void BulkStaticsLogger::WriteEntry(AppDomain *domain, Object **address, Object *
         m_domain = domain;
     }
 
-    TypeHandle typeHandle = obj->GetGCSafeTypeHandleIfPossible();
-    if (typeHandle == NULL)
-    {
-        return;
-    }
+    TypeHandle typeHandle = TypeHandle(fieldDesc->GetEnclosingMethodTable());
     ULONGLONG th = (ULONGLONG)typeHandle.AsTAddr();
     ETW::TypeSystemLog::LogTypeAndParametersIfNecessary(m_typeLogger, th, ETW::TypeSystemLog::kTypeLogBehaviorTakeLockAndLogIfFirstTime);
 
