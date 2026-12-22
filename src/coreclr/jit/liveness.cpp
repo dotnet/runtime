@@ -2033,13 +2033,21 @@ bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&       life,
     return false;
 }
 
+//------------------------------------------------------------------------
+// IsDeadStoreByRefCount: Check whether accurate post-lowering reference counts
+// prove an untracked local store removable.
+//
+// Arguments:
+//    varDsc - Descriptor of the untracked destination local.
+//
+// Returns:
+//    true if reference counts prove the store removable; false otherwise.
+//
 template <typename TLiveness>
 bool Liveness<TLiveness>::IsDeadStoreByRefCount(LclVarDsc& varDsc)
 {
     assert(!varDsc.lvTracked);
 
-    // We have accurate ref counts when running late liveness so we can eliminate
-    // some stores if the lhs local has a ref count of 1.
     if (!TLiveness::IsPostLower || (varDsc.lvRefCnt() != 1) || varDsc.lvPinned)
     {
         return false;
