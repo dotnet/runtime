@@ -10,12 +10,14 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using ILCompiler;
 using Internal.Pgo;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tools.Pgo;
+using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 
 using Xunit;
 
@@ -28,6 +30,96 @@ namespace DotNetPgo.Tests
             ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator);
         private static readonly string s_testAssemblyPath = typeof(MethodListMibcTests).Assembly.Location;
         private static readonly string s_testAssemblyName = typeof(MethodListMibcTests).Assembly.GetName().Name;
+
+        [Theory]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, true)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Generic, 0x06000001, true)]
+        [InlineData("x86", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 8, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 0, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x80000001UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.None, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Dynamic, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.JitHelper, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x100000000UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x0A000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000000, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0, false)]
+        public void InterpretedPresenceRequiresWasmCodeRangeAndMetadataIdentity(string architecture, int pointerSize,
+            ulong startAddress, int methodSize, MethodFlags flags, int methodToken, bool expected)
+        {
+            Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
+            MethodInfo classify = program.GetMethod("IsWasmInterpretedMethodRange", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.Equal(expected, (bool)classify.Invoke(null,
+                [architecture, pointerSize, startAddress, methodSize, flags, methodToken]));
+        }
+
+        [Theory]
+        [InlineData(true, true, false, true, null, null)]
+        [InlineData(true, false, true, true, "no interpreted methods were added", null)]
+        [InlineData(true, false, false, false, null, "No data in trace")]
+        [InlineData(false, false, true, true, null, null)]
+        [InlineData(false, true, false, false, null, "No data in trace")]
+        public void ValidatesInterpretedRundownAvailability(
+            bool includeInterpretedRundown,
+            bool hasMethodLoadRanges,
+            bool hasOtherPgoData,
+            bool expectedValid,
+            string expectedWarningFragment,
+            string expectedErrorFragment)
+        {
+            bool valid = Program.ValidateInterpretedRundownAvailability(
+                includeInterpretedRundown,
+                hasMethodLoadRanges,
+                hasOtherPgoData,
+                out string warning,
+                out string error);
+
+            Assert.Equal(expectedValid, valid);
+            if (expectedWarningFragment is null)
+            {
+                Assert.Null(warning);
+            }
+            else
+            {
+                Assert.Contains(expectedWarningFragment, warning, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (expectedErrorFragment is null)
+            {
+                Assert.Null(error);
+            }
+            else
+            {
+                Assert.Contains(expectedErrorFragment, error, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        [Theory]
+        [InlineData(nameof(MethodListTargets.Overloaded), true, "(class System.String)", @"\(class System\.String\)$", true)]
+        [InlineData(nameof(MethodListTargets.Overloaded), false, "(int32)", @"\(class System\.String\)$", false)]
+        [InlineData(nameof(MethodListTargets.Generic), false, "(!!0)", @"\(!!0\)$", true)]
+        [InlineData(nameof(MethodListTargets.SignatureFilterTarget), false, "(unsigned int32,class System.String[]&,value class System.DateTime)", @"\(unsigned int32,class System\.String\[\]&,value class System\.DateTime\)$", true)]
+        public void MethodFiltersMatchWithOrWithoutAnEventSignature(
+            string methodName, bool stringOverload, string eventParameters, string pattern, bool match)
+        {
+            string coreLibPath = typeof(object).Assembly.Location;
+            using var context = new MethodListTypeSystemContext(
+                [coreLibPath, Path.Combine(Path.GetDirectoryName(coreLibPath), "System.Runtime.dll"), s_testAssemblyPath]);
+            var module = (EcmaModule)context.ResolveAssembly(new AssemblyNameInfo(s_testAssemblyName), throwIfNotFound: true);
+            MetadataType type = module.GetType("DotNetPgo.Tests"u8, "MethodListTargets"u8);
+            MethodDesc method = Assert.Single(type.GetMethods(), m => m.GetName() == methodName &&
+                (methodName != nameof(MethodListTargets.Overloaded) || m.Signature[0].IsString == stringOverload));
+            string qualifiedName = $"DotNetPgo.Tests.MethodListTargets.{methodName}";
+            string eventName = qualifiedName + eventParameters;
+            var regex = new Regex($"^{Regex.Escape(qualifiedName)}{pattern}");
+
+            Assert.Equal(match, Program.PassesMethodFilter(regex, null, eventName, method));
+            Assert.Equal(match, Program.PassesMethodFilter(regex, null, null, method));
+            Assert.Equal(!match, Program.PassesMethodFilter(null, regex, eventName, method));
+            Assert.Equal(!match, Program.PassesMethodFilter(null, regex, null, method));
+        }
 
         [Fact]
         public void MergesObservedInstrumentationAllocationsForOneMethod()
@@ -508,6 +600,10 @@ namespace DotNetPgo.Tests
 
     internal static class MethodListTargets
     {
+        internal static void SignatureFilterTarget(uint value, ref string[] items, DateTime date)
+        {
+        }
+
         internal static T Generic<T>(T value) => value;
 
         private static void Hidden()

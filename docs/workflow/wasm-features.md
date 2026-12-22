@@ -439,10 +439,11 @@ globalThis.getDotnetRuntime(0).collectPgoTrace()
 globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
 ```
 
-This captures a startup PGO trace on the CoreCLR interpreter. To arm the trace before the first
-managed method compiles, set `DOTNET_DiagnosticPorts=js://pgo`. The trace always contains the method
-list; to also capture **block counts** the interpreter must be instrumented, which is enabled with
-`DOTNET_InterpPGO=1`:
+Use console-triggered collection to capture a specific interaction in an already-running
+CoreCLR app. If you can configure tracing before launch, prefer `DOTNET_DiagnosticPorts=js://pgo`
+to start collecting before the interpreter prepares its first managed method.
+To capture **block counts** with either workflow, enable interpreter instrumentation
+with `DOTNET_InterpPGO=1`:
 
 ```xml
 <ItemGroup>
@@ -463,6 +464,15 @@ dotnet-pgo create-mibc --trace xxx.nettrace --reference <trimmed-IL-dlls>/*.dll 
 ```
 
 The resulting `.mibc` drives a profile-guided crossgen2 build.
+
+When a trace starts after warm-up, a method prepared earlier can run again without
+emitting another method-load event. Pass `--include-interpreted-rundown` to `create-mibc`
+to include prepared methods from Browser/Wasm method-load and rundown events as
+profile roots, even without block counts. A rundown record does not indicate whether
+or how often the method ran during the capture.
+Use the original `.nettrace`; converted `.etlx` files may have discarded these events. Rundown is
+recorded when the trace stops, so a time filter such as `--exclude-events-after` can exclude it.
+`dotnet-pgo` warns when that window excludes interpreter code-range records.
 
 #### Referencing the right (IL-trimmed) assemblies
 
