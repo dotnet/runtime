@@ -202,5 +202,125 @@ namespace System.Tests
                 Assert.Equal(0, charsWritten);
             }
         }
+
+        [Theory]
+        [InlineData(true, null, "True")]
+        [InlineData(false, null, "False")]
+        [InlineData(true, "", "True")]
+        [InlineData(false, "", "False")]
+        [InlineData(true, "G", "True")]
+        [InlineData(false, "G", "False")]
+        [InlineData(true, "g", "True")]
+        [InlineData(false, "g", "False")]
+        [InlineData(true, "L", "true")]
+        [InlineData(false, "L", "false")]
+        [InlineData(true, "l", "true")]
+        [InlineData(false, "l", "false")]
+        [InlineData(true, "Yes;No", "Yes")]
+        [InlineData(false, "Yes;No", "No")]
+        [InlineData(true, "Enabled;Disabled", "Enabled")]
+        [InlineData(false, "Enabled;Disabled", "Disabled")]
+        [InlineData(true, "1;0", "1")]
+        [InlineData(false, "1;0", "0")]
+        [InlineData(true, "Yes", "Yes")]
+        [InlineData(false, "Yes", "Yes")]
+        [InlineData(true, "Yes;", "Yes")]
+        [InlineData(false, "Yes;", "")]
+        [InlineData(true, ";No", "")]
+        [InlineData(false, ";No", "No")]
+        [InlineData(true, "a\\;b;c\\;d", "a;b")]
+        [InlineData(false, "a\\;b;c\\;d", "c;d")]
+        [InlineData(true, "'G';'F'", "G")]
+        [InlineData(false, "'G';'F'", "F")]
+        [InlineData(true, "\"G\";\"F\"", "G")]
+        [InlineData(false, "\"G\";\"F\"", "F")]
+        [InlineData(true, "'a;b';\"c;d\"", "a;b")]
+        [InlineData(false, "'a;b';\"c;d\"", "c;d")]
+        [InlineData(true, "✓;✗", "✓")]
+        [InlineData(false, "✓;✗", "✗")]
+        public static void ToString_WithFormat_ReturnsExpected(bool value, string? format, string expected)
+        {
+            Assert.Equal(expected, value.ToString(format));
+            Assert.Equal(expected, ((IFormattable)value).ToString(format, null));
+            Assert.Equal(expected, ((IFormattable)value).ToString(format, System.Globalization.CultureInfo.CurrentCulture));
+
+            for (int additional = 0; additional < 2; additional++)
+            {
+                var chars = new char[expected.Length + additional];
+                Assert.True(value.TryFormat(chars, out int charsWritten, format));
+                Assert.Equal(expected.Length, charsWritten);
+                Assert.Equal(expected, new string(chars, 0, charsWritten));
+
+                Assert.True(((ISpanFormattable)value).TryFormat(chars, out charsWritten, format, null));
+                Assert.Equal(expected.Length, charsWritten);
+                Assert.Equal(expected, new string(chars, 0, charsWritten));
+
+                byte[] utf8Expected = System.Text.Encoding.UTF8.GetBytes(expected);
+                var utf8 = new byte[utf8Expected.Length + additional];
+                Assert.True(value.TryFormat(utf8, out int bytesWritten, format));
+                Assert.Equal(utf8Expected.Length, bytesWritten);
+                Assert.Equal(utf8Expected, utf8.AsSpan(0, bytesWritten).ToArray());
+
+                Assert.True(((IUtf8SpanFormattable)value).TryFormat(utf8, out bytesWritten, format, null));
+                Assert.Equal(utf8Expected.Length, bytesWritten);
+                Assert.Equal(utf8Expected, utf8.AsSpan(0, bytesWritten).ToArray());
+            }
+
+            if (expected.Length > 0)
+            {
+                Assert.False(value.TryFormat(new char[expected.Length - 1], out int charsWritten, format));
+                Assert.Equal(0, charsWritten);
+
+                byte[] utf8Expected = System.Text.Encoding.UTF8.GetBytes(expected);
+                Assert.False(value.TryFormat(new byte[utf8Expected.Length - 1], out int bytesWritten, format));
+                Assert.Equal(0, bytesWritten);
+            }
+        }
+
+        [Theory]
+        [InlineData("U")]
+        [InlineData("u")]
+        [InlineData("X")]
+        [InlineData("f")]
+        public static void Format_InvalidStandardFormat_ThrowsFormatException(string format)
+        {
+            Assert.Throws<FormatException>(() => true.ToString(format));
+            Assert.Throws<FormatException>(() => false.ToString(format));
+            Assert.Throws<FormatException>(() => true.TryFormat(new char[10], out _, format));
+            Assert.Throws<FormatException>(() => true.TryFormat(new byte[10], out _, format));
+        }
+
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("True", true)]
+        [InlineData("TRUE", true)]
+        [InlineData("  true  ", true)]
+        [InlineData("\0true\0", true)]
+        [InlineData("false", false)]
+        [InlineData("False", false)]
+        [InlineData("FALSE", false)]
+        [InlineData("  false  ", false)]
+        [InlineData("\0false\0", false)]
+        public static void Parse_Utf8_Valid(string input, bool expected)
+        {
+            byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(input);
+            Assert.True(bool.TryParse(utf8, out bool result));
+            Assert.Equal(expected, result);
+            Assert.Equal(expected, bool.Parse(utf8));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("yes")]
+        [InlineData("1")]
+        [InlineData("true1")]
+        public static void Parse_Utf8_Invalid(string input)
+        {
+            byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(input);
+            Assert.False(bool.TryParse(utf8, out bool result));
+            Assert.False(result);
+            Assert.Throws<FormatException>(() => bool.Parse(utf8));
+        }
     }
 }
