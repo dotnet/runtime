@@ -1535,6 +1535,42 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     compInlineResult->Note(InlineObservation::CALLEE_LOOKS_LIKE_WRAPPER);
                 }
 
+                if (resolveTokens && (opcode == CEE_CALLVIRT) && !isIntrinsic && (methodHnd != nullptr) &&
+                    ((prefixFlags & PREFIX_CONSTRAINED) == 0))
+                {
+                    FgStack::FgSlot slot0 = pushedStack.Top(0);
+                    FgStack::FgSlot slot1 = pushedStack.Top(1);
+                    if (FgStack::IsExactArgument(slot0, impInlineInfo) ||
+                        FgStack::IsExactArgument(slot1, impInlineInfo))
+                    {
+                        unsigned methAttribs = info.compCompHnd->getMethodAttribs(methodHnd);
+                        if (((methAttribs & (CORINFO_FLG_VIRTUAL | CORINFO_FLG_FINAL)) == CORINFO_FLG_VIRTUAL) &&
+                            ((resolvedToken.hClass == NO_CLASS_HANDLE) ||
+                             ((info.compCompHnd->getClassAttribs(resolvedToken.hClass) &
+                               (CORINFO_FLG_FINAL | CORINFO_FLG_VALUECLASS)) == 0)))
+                        {
+                            CORINFO_SIG_INFO callSig;
+                            info.compCompHnd->getMethodSig(methodHnd, &callSig, resolvedToken.hClass);
+                            if (callSig.hasImplicitThis() && (callSig.numArgs <= 1))
+                            {
+                                FgStack::FgSlot recvSlot = (callSig.numArgs == 0) ? slot0 : slot1;
+                                if (FgStack::IsExactArgument(recvSlot, impInlineInfo))
+                                {
+                                    const unsigned       argNum  = FgStack::SlotTypeToArgNum(recvSlot);
+                                    const InlLclVarInfo& lclInfo = impInlineInfo->lclVarInfo[argNum];
+                                    if ((lclInfo.lclTypeInfo == TYP_REF) &&
+                                        (lclInfo.lclTypeHandle != NO_CLASS_HANDLE) &&
+                                        ((info.compCompHnd->getClassAttribs(lclInfo.lclTypeHandle) &
+                                          (CORINFO_FLG_FINAL | CORINFO_FLG_VALUECLASS)) == 0))
+                                    {
+                                        compInlineResult->Note(InlineObservation::CALLSITE_CALLVIRT_EXACT_ARG);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (!isIntrinsic && !handled && FgStack::IsArgument(pushedStack.Top()))
                 {
                     // Optimistically assume that "call(arg)" returns something arg-dependent.

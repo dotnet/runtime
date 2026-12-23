@@ -204,6 +204,7 @@ INLINE_OBSERVATION(PROFILE_FREQUENCY,         double, "frequency from profile da
 INLINE_OBSERVATION(RANDOM_ACCEPT,             bool,   "random accept",                        INFORMATION, CALLSITE)
 INLINE_OBSERVATION(WEIGHT,                    int,    "frequency from block weight",          INFORMATION, CALLSITE)
 INLINE_OBSERVATION(UNBOX_EXACT_ARG,           int,    "unbox of arg with exact class",        INFORMATION, CALLSITE)
+INLINE_OBSERVATION(CALLVIRT_EXACT_ARG,        int,    "callvirt on arg with exact class",     INFORMATION, CALLSITE)
 
 // ------ Final Sentinel -------
 
