@@ -61,6 +61,32 @@ public static partial class MainThreadExportTest
         return Task.FromResult(value - 1);
     }
 
+    [JSImport("globalThis.Math.abs")]
+    private static partial int Abs(int value);
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static async Task<int> RealmLocalImport(int value)
+    {
+        AssertMain();
+        int result = Abs(value);
+        await Task.Run(() =>
+        {
+            try
+            {
+                Abs(value);
+            }
+            catch (PlatformNotSupportedException)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("The cached import executed outside its JavaScript realm");
+        });
+        AssertMain();
+        return result;
+    }
+
     internal static void AssertMain()
     {
         if (!t_isMain)

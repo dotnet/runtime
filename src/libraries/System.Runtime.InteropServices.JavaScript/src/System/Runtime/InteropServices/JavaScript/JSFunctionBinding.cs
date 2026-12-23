@@ -276,6 +276,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 InvokeCausalImport(arguments);
                 return;
             }
+
+            // Generated stubs cache the binding across threads, but its JS function handle is realm-local.
+            if (signature._importThread != Thread.CurrentThread)
+            {
+                throw new PlatformNotSupportedException(SR.JSImportUnavailableOnThread);
+            }
 #endif
 
             ref JSMarshalerArgument exc = ref arguments[0];
@@ -479,6 +485,9 @@ namespace System.Runtime.InteropServices.JavaScript
                 throw new JSException(message);
             }
 
+#if FEATURE_BROWSER_MAIN_INTEROP
+            signature._importThread = Thread.CurrentThread;
+#endif
 #endif
 
             return signature;

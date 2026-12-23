@@ -73,7 +73,8 @@ async function testExports(runtime, heap, waitingForExit) {
         },
     });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    const { MainThreadExportTest: { RoundTrip, Release } } = exports;
+    const { MainThreadExportTest: { RoundTrip, Release, RealmLocalImport } } = exports;
+    assert(await RealmLocalImport(-17) === 17, "The cached import must be callable only on managed Main");
     const { OnMain, OnPthread, Unscoped, CaptureDetached, ReleaseDetached, CaptureActive, FinishActive } =
         exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
     await rejects(Unscoped(7), /CausalImportNoFrame|requires an active call frame/);

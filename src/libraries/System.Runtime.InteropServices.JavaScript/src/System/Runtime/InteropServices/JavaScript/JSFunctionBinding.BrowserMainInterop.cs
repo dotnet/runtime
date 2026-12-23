@@ -14,6 +14,7 @@ public sealed partial class JSFunctionBinding
     private enum CausalLease { Available, Active, Retiring, Retired }
 
     private bool _isCausalImport;
+    private Thread? _importThread;
 
     private static readonly AsyncLocal<CausalExportScope?> s_causalExport = new();
 

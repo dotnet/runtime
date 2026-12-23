@@ -36,6 +36,8 @@ being generated.
   pending exports reject before their deadline and cannot be restarted.
   The managed entry point checks culture-name lookup before attaching the
   interop dispatcher, when the pthread has no loader API.
+  After attachment, it also verifies that a scalar import bound on managed
+  Main cannot be invoked through the same cached binding on another pthread.
   This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:
