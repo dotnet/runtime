@@ -151,10 +151,5 @@ namespace System.Diagnostics.Tracing
                 : IntPtr.Zero;
         }
 
-        // Get or set the per-thread activity ID.
-        internal static int EventActivityIdControl(Interop.Advapi32.ActivityControl controlCode, ref Guid activityId)
-        {
-            return EventPipeInternal.EventActivityIdControl((uint)controlCode, ref activityId);
-        }
     }
 }

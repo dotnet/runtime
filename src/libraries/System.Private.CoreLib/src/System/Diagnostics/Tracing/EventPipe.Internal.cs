@@ -11,6 +11,14 @@ namespace System.Diagnostics.Tracing
 {
     internal static partial class EventPipeInternal
     {
+#if FEATURE_PERFTRACING || BROWSER_PRODUCTION_CORELIB
+#if CORECLR
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+#endif
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_EventActivityIdControl")]
+        internal static partial int EventActivityIdControl(uint controlCode, ref Guid activityId);
+#endif
+
 #if FEATURE_PERFTRACING
         //
         // These PInvokes are used by the configuration APIs to interact with EventPipe.
@@ -64,12 +72,6 @@ namespace System.Diagnostics.Tracing
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_EventActivityIdControl")]
-        internal static partial int EventActivityIdControl(uint controlCode, ref Guid activityId);
-
-#if CORECLR
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-#endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_WriteEventData")]
         internal static unsafe partial void WriteEventData(IntPtr eventHandle, EventProvider.EventData* pEventData, uint dataCount, Guid* activityId, Guid* relatedActivityId);
 
@@ -103,7 +105,7 @@ namespace System.Diagnostics.Tracing
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_WaitForSessionSignal")]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static unsafe partial bool WaitForSessionSignal(ulong sessionID, int timeoutMs);
-#else
+#elif !BROWSER_PRODUCTION_CORELIB
 #pragma warning disable IDE0060
         private static unsafe ulong Enable(
             char* outputFile,

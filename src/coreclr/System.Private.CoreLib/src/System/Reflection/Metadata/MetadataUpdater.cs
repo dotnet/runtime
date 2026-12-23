@@ -10,6 +10,7 @@ namespace System.Reflection.Metadata
 {
     public static partial class MetadataUpdater
     {
+#if !BROWSER_PRODUCTION_CORELIB
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_ApplyUpdate")]
         private static unsafe partial void ApplyUpdate(QCallAssembly assembly, byte* metadataDelta, int metadataDeltaLength, byte* ilDelta, int ilDeltaLength, byte* pdbDelta, int pdbDeltaLength);
@@ -18,6 +19,7 @@ namespace System.Reflection.Metadata
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_IsApplyUpdateSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool IsApplyUpdateSupported();
+#endif
 
         /// <summary>
         /// Updates the specified assembly using the provided metadata, IL and PDB deltas.
@@ -44,6 +46,9 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
+#if BROWSER_PRODUCTION_CORELIB
+            throw new PlatformNotSupportedException();
+#else
             unsafe
             {
                 RuntimeAssembly rtAsm = runtimeAssembly;
@@ -52,6 +57,7 @@ namespace System.Reflection.Metadata
                     ApplyUpdate(new QCallAssembly(ref rtAsm), metadataDeltaPtr, metadataDelta.Length, ilDeltaPtr, ilDelta.Length, pdbDeltaPtr, pdbDelta.Length);
                 }
             }
+#endif
         }
 
         /// <summary>
@@ -63,6 +69,10 @@ namespace System.Reflection.Metadata
         /// Returns true if the apply assembly update is enabled and available.
         /// </summary>
         [FeatureSwitchDefinition("System.Reflection.Metadata.MetadataUpdater.IsSupported")]
+#if BROWSER_PRODUCTION_CORELIB
+        public static bool IsSupported => false;
+#else
         public static bool IsSupported { get; } = IsApplyUpdateSupported();
+#endif
     }
 }
