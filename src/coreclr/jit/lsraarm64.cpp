@@ -1631,14 +1631,13 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
     {
         BuildConsecutiveRegistersForDef(intrinsicTree, dstCount);
     }
-    else if ((dstCount == 1) || (dstCount == 2))
+    else if (dstCount == 1)
     {
         BuildDef(intrinsicTree);
-
-        if (dstCount == 2)
-        {
-            BuildDef(intrinsicTree, RBM_NONE, 1);
-        }
+    }
+    else if (dstCount == 2)
+    {
+        BuildDefs(intrinsicTree, dstCount);
     }
     else
     {
@@ -2218,7 +2217,7 @@ void LinearScan::BuildConsecutiveRegistersForDef(GenTree* treeNode, int register
     NextConsecutiveRefPositionsMap* refPositionMap = getNextConsecutiveRefPositionsMap();
     for (int fieldIdx = 0; fieldIdx < registerCount; fieldIdx++)
     {
-        currRefPos                   = BuildDef(treeNode, RBM_NONE, fieldIdx);
+        currRefPos                   = BuildMultiRegDef(treeNode, RBM_NONE, fieldIdx);
         currRefPos->needsConsecutive = true;
         currRefPos->regCount         = 0;
 #ifdef DEBUG

@@ -3269,7 +3269,14 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
         }
     }
 
-    genProduceReg(node);
+    if (node->IsMultiRegHWIntrinsic())
+    {
+        genProduceMultiReg(node);
+    }
+    else
+    {
+        genProduceReg(node);
+    }
 }
 
 #endif // FEATURE_HW_INTRINSICS

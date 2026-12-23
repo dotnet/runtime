@@ -7492,12 +7492,12 @@ void CodeGen::genStructReturn(GenTree* treeNode)
         return;
     }
 
-    genConsumeRegs(op1);
-
 #if FEATURE_MULTIREG_RET
     // Right now the only enregisterable structs supported are SIMD vector types.
     if (genIsRegCandidateLocal(actualOp1))
     {
+        genConsumeRegs(op1);
+
 #if defined(DEBUG)
         const GenTreeLclVar* lclVar = actualOp1->AsLclVar();
         const LclVarDsc*     varDsc = m_compiler->lvaGetDesc(lclVar);
@@ -7510,6 +7510,8 @@ void CodeGen::genStructReturn(GenTree* treeNode)
     }
     else if (actualOp1->OperIs(GT_LCL_VAR))
     {
+        genConsumeRegs(op1);
+
         GenTreeLclVar* lclNode = actualOp1->AsLclVar();
         LclVarDsc*     varDsc  = m_compiler->lvaGetDesc(lclNode);
         assert(varDsc->lvIsMultiRegRet);
@@ -7564,24 +7566,23 @@ void CodeGen::genStructReturn(GenTree* treeNode)
     else
     {
         assert(actualOp1->IsMultiRegCall());
+        assert(actualOp1->GetMultiRegCount() == regCount);
+
+        // Consume all source registers before any moves, so a move to a return register cannot
+        // overwrite a register that has not been consumed yet.
+        regNumber fromRegs[MAX_RET_REG_COUNT];
         for (unsigned i = 0; i < regCount; ++i)
         {
-            var_types type    = retTypeDesc.GetReturnRegType(i);
-            regNumber toReg   = retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv);
-            regNumber fromReg = op1->GetRegByIndex(i);
-            if ((fromReg == REG_NA) && op1->OperIs(GT_COPY))
-            {
-                // A copy that doesn't copy this field will have REG_NA.
-                // TODO-Cleanup: It would probably be better to always have a valid reg
-                // on a GT_COPY, unless the operand is actually spilled. Then we wouldn't have
-                // to check for this case (though we'd have to check in the genRegCopy that the
-                // reg is valid).
-                fromReg = actualOp1->GetRegByIndex(i);
-            }
-            assert(fromReg != REG_NA);
+            fromRegs[i] = genConsumeReg(op1, i);
+        }
+
+        for (unsigned i = 0; i < regCount; ++i)
+        {
+            var_types type  = retTypeDesc.GetReturnRegType(i);
+            regNumber toReg = retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv);
             // Note that ins_Copy(fromReg, type) will return the appropriate register to copy
             // between register files if needed.
-            inst_Mov(type, toReg, fromReg, /* canSkip */ true);
+            inst_Mov(type, toReg, fromRegs[i], /* canSkip */ true);
         }
     }
 #else // !FEATURE_MULTIREG_RET
@@ -7965,7 +7966,7 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
 }
 
 //------------------------------------------------------------------------
-// genRegCopy: Produce code for a GT_COPY node.
+// genRegCopy: Produce code for a GT_COPY node of a single-register node.
 //
 // Arguments:
 //    tree - the GT_COPY node
@@ -7983,53 +7984,7 @@ void CodeGen::genRegCopy(GenTree* treeNode)
 {
     assert(treeNode->OperIs(GT_COPY));
     GenTree* op1 = treeNode->AsOp()->gtOp1;
-
-    if (op1->IsMultiRegNode())
-    {
-        // Register allocation assumes that any reload and copy are done in operand order.
-        // That is, we can have:
-        //    (reg0, reg1) = COPY(V0,V1) where V0 is in reg1 and V1 is in memory
-        // The register allocation model assumes:
-        //     First, V0 is moved to reg0 (v1 can't be in reg0 because it is still live, which would be a conflict).
-        //     Then, V1 is moved to reg1
-        // However, if we call genConsumeRegs on op1, it will do the reload of V1 before we do the copy of V0.
-        // So we need to handle that case first.
-        //
-        // There should never be any circular dependencies, and we will check that here.
-
-        // GenTreeCopyOrReload only reports the highest index that has a valid register.
-        // However, we need to ensure that we consume all the registers of the child node,
-        // so we use its regCount.
-        unsigned regCount = op1->GetMultiRegCount();
-        assert(regCount <= MAX_MULTIREG_COUNT);
-
-        // First set the source registers as busy if they haven't been spilled.
-        // (Note that this is just for verification that we don't have circular dependencies.)
-        regMaskTP busyRegs = RBM_NONE;
-        for (unsigned i = 0; i < regCount; ++i)
-        {
-            if ((op1->GetRegSpillFlagByIdx(i) & GTF_SPILLED) == 0)
-            {
-                busyRegs |= genRegMask(op1->GetRegByIndex(i));
-            }
-        }
-        for (unsigned i = 0; i < regCount; ++i)
-        {
-            regNumber sourceReg = op1->GetRegByIndex(i);
-            // genRegCopy will consume the source register, perform any required reloads,
-            // and will return either the register copied to, or the original register if there's no copy.
-            regNumber targetReg = genRegCopy(treeNode, i);
-            if (targetReg != sourceReg)
-            {
-                regMaskTP targetRegMask = genRegMask(targetReg);
-                assert((busyRegs & targetRegMask) == 0);
-                // Clear sourceReg from the busyRegs, and add targetReg.
-                busyRegs &= ~genRegMask(sourceReg);
-            }
-            busyRegs |= genRegMask(targetReg);
-        }
-        return;
-    }
+    assert(!op1->IsMultiRegNode());
 
     regNumber srcReg     = genConsumeReg(op1);
     var_types targetType = treeNode->TypeGet();

@@ -2908,58 +2908,27 @@ void setTgtPref(Interval* interval, RefPosition* tgtPrefUse)
 #endif // !TARGET_ARM
 
 //------------------------------------------------------------------------
-// BuildDef: Build one RefTypeDef RefPosition for the given node at given index
+// BuildDef: Build the RefTypeDef RefPosition of a node that defines a single register.
 //
 // Arguments:
-//    tree          - The node that defines a register
+//    tree          - The single-register node
 //    dstCandidates - The candidate registers for the definition
-//    multiRegIdx   - The index of the definition, defaults to zero.
-//                    Only non-zero for multi-reg nodes.
 //
 // Return Value:
 //    The newly created RefPosition.
 //
 // Notes:
-//    Adds the RefInfo for the definition to the defList.
+//    For multi-reg nodes, use BuildMultiRegDef or BuildDefs.
 //
-RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates, int multiRegIdx)
+RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates)
 {
     assert(!tree->isContained());
+    assert(!tree->IsMultiRegNode());
 
-    if (dstCandidates != RBM_NONE)
-    {
-        assert((tree->GetRegNum() == REG_NA) ||
-               (dstCandidates == genSingleTypeRegMask(tree->GetRegByIndex(multiRegIdx))));
-    }
-
-    RegisterType type;
-    if (!tree->IsMultiRegNode())
-    {
-        type = getDefType(tree);
-    }
-    else
-    {
-        type = tree->GetRegTypeByIndex(multiRegIdx);
-    }
-
-    if (!varTypeUsesIntReg(type))
-    {
-        m_compiler->compFloatingPointUsed = true;
-        needToKillFloatRegs               = true;
-    }
-
-    Interval* interval = newInterval(type);
     if (tree->GetRegNum() != REG_NA)
     {
-        if (!tree->IsMultiRegNode() || (multiRegIdx == 0))
-        {
-            assert((dstCandidates == RBM_NONE) || (dstCandidates == genSingleTypeRegMask(tree->GetRegNum())));
-            dstCandidates = genSingleTypeRegMask(tree->GetRegNum());
-        }
-        else
-        {
-            assert(isSingleRegister(dstCandidates));
-        }
+        assert((dstCandidates == RBM_NONE) || (dstCandidates == genSingleTypeRegMask(tree->GetRegNum())));
+        dstCandidates = genSingleTypeRegMask(tree->GetRegNum());
     }
 #ifdef TARGET_X86
     else if (varTypeIsByte(tree))
@@ -2972,6 +2941,71 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
         assert(dstCandidates != RBM_NONE);
     }
 #endif // TARGET_X86
+
+    return BuildDefCommon(tree, getDefType(tree), dstCandidates, 0);
+}
+
+//------------------------------------------------------------------------
+// BuildMultiRegDef: Build the RefTypeDef RefPosition of one register of a multi-reg node.
+//
+// Arguments:
+//    tree          - The multi-reg node
+//    dstCandidates - The candidate registers for the definition
+//    multiRegIdx   - The index of the register being defined
+//
+// Return Value:
+//    The newly created RefPosition.
+//
+RefPosition* LinearScan::BuildMultiRegDef(GenTree* tree, SingleTypeRegSet dstCandidates, int multiRegIdx)
+{
+    assert(!tree->isContained());
+    assert(tree->IsMultiRegNode());
+    assert(!varTypeIsByte(tree));
+
+    if (tree->GetRegNum() != REG_NA)
+    {
+        if (multiRegIdx == 0)
+        {
+            assert((dstCandidates == RBM_NONE) || (dstCandidates == genSingleTypeRegMask(tree->GetRegNum())));
+            dstCandidates = genSingleTypeRegMask(tree->GetRegNum());
+        }
+        else
+        {
+            assert(isSingleRegister(dstCandidates));
+            assert(dstCandidates == genSingleTypeRegMask(tree->GetRegByIndex(multiRegIdx)));
+        }
+    }
+
+    return BuildDefCommon(tree, tree->GetRegTypeByIndex(multiRegIdx), dstCandidates, multiRegIdx);
+}
+
+//------------------------------------------------------------------------
+// BuildDefCommon: Create the interval and RefTypeDef RefPosition of a definition, and set its target preferences.
+//
+// Arguments:
+//    tree          - The node defining the register
+//    type          - The type of the register
+//    dstCandidates - The candidate registers for the definition
+//    multiRegIdx   - The index of the register being defined
+//
+// Return Value:
+//    The newly created RefPosition.
+//
+// Notes:
+//    Adds the RefInfo for the definition to the defList, unless the value is unused.
+//
+RefPosition* LinearScan::BuildDefCommon(GenTree*         tree,
+                                        RegisterType     type,
+                                        SingleTypeRegSet dstCandidates,
+                                        int              multiRegIdx)
+{
+    if (!varTypeUsesIntReg(type))
+    {
+        m_compiler->compFloatingPointUsed = true;
+        needToKillFloatRegs               = true;
+    }
+
+    Interval* interval = newInterval(type);
     if (pendingDelayFree)
     {
         interval->hasInterferingUses = true;
@@ -3101,22 +3135,22 @@ void LinearScan::BuildCallDefs(GenTree* tree, int dstCount, regMaskTP dstCandida
 
         assert(dstCandidates.IsRegNumInMask(thisReg));
         dstCandidates.RemoveRegNumFromMask(thisReg);
-        BuildDef(tree, genSingleTypeRegMask(thisReg), i);
+        BuildMultiRegDef(tree, genSingleTypeRegMask(thisReg), i);
     }
 }
 
 //------------------------------------------------------------------------
-// BuildDef: Build one or more RefTypeDef RefPositions for the given node
+// BuildDefs: Build the RefTypeDef RefPositions of all registers of a multi-reg node.
 //
 // Arguments:
-//    tree          - The node that defines a register
+//    tree          - The multi-reg node
 //    dstCount      - The number of registers defined by the node
-//    dstCandidates - the candidate registers for the definition
+//    dstCandidates - The candidate registers for the definitions
 //
 // Notes:
-//    Adds the RefInfo for the definitions to the defList.
-//    Also, the `dstCandidates` is assumed to be of "onlyOne" type. If there are
-//    both gpr and float registers, use `BuildDefs` that takes `AllRegsMask`
+//    If dstCandidates contains exactly dstCount registers, each definition gets one of them, lowest first.
+//    Otherwise all definitions share dstCandidates.
+//    Calls must use BuildCallDefs, since their return registers can be of different register types.
 //
 void LinearScan::BuildDefs(GenTree* tree, int dstCount, SingleTypeRegSet dstCandidates)
 {
@@ -3127,7 +3161,7 @@ void LinearScan::BuildDefs(GenTree* tree, int dstCount, SingleTypeRegSet dstCand
         // This is not fixedReg case, so just create definitions based on dstCandidates
         for (int i = 0; i < dstCount; i++)
         {
-            BuildDef(tree, dstCandidates, i);
+            BuildMultiRegDef(tree, dstCandidates, i);
         }
         return;
     }
@@ -3135,7 +3169,7 @@ void LinearScan::BuildDefs(GenTree* tree, int dstCount, SingleTypeRegSet dstCand
     for (int i = 0; i < dstCount; i++)
     {
         SingleTypeRegSet thisDstCandidates = genFindLowestBit(dstCandidates);
-        BuildDef(tree, thisDstCandidates, i);
+        BuildMultiRegDef(tree, thisDstCandidates, i);
         dstCandidates &= ~thisDstCandidates;
     }
 }
