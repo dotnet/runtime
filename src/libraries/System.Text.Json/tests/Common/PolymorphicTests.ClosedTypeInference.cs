@@ -797,6 +797,25 @@ namespace System.Text.Json.Serialization.Tests
         }
 
         [Theory]
+        [InlineData(typeof(ClosedHiddenContainerBase), """{"$type":"HiddenContainerDerived"}""")]
+        [InlineData(typeof(ClosedDeepHiddenContainerBase), """{"$type":"DeepHiddenContainerDerived"}""")]
+        public async Task ClosedTypeInference_DerivedTypeInInaccessibleContainer_Throws(Type baseType, string json)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Serializer.DeserializeWrapper(json, baseType, ClosedTypeInferenceOptions));
+        }
+
+        [Theory]
+        [InlineData(typeof(ClosedVisibleContainerBase), typeof(ClosedVisibleContainer.VisibleContainerDerived), """{"$type":"VisibleContainerDerived"}""")]
+        [InlineData(typeof(ClosedInternalContainerBase), typeof(ClosedInternalContainer.InternalContainerDerived), """{"$type":"InternalContainerDerived"}""")]
+        public async Task ClosedTypeInference_DerivedTypeInAccessibleContainer_RoundTrips(Type baseType, Type derivedType, string json)
+        {
+            object value = await Serializer.DeserializeWrapper(json, baseType, ClosedTypeInferenceOptions);
+            Assert.IsType(derivedType, value);
+            JsonTestHelper.AssertJsonEqual(json, await Serializer.SerializeWrapper(value, baseType, ClosedTypeInferenceOptions));
+        }
+
+        [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public async Task ClosedTypeInference_ExplicitJsonDerivedType_SuppressesInference(bool attributeOptIn)
@@ -1282,6 +1301,33 @@ namespace System.Text.Json.Serialization.Tests
         protected internal closed class Base;
         protected internal sealed class KeptDerived : Base;
         internal sealed class DroppedDerived : Base;
+    }
+
+    public closed class ClosedHiddenContainerBase;
+    internal static class ClosedHiddenContainer
+    {
+        public sealed class HiddenContainerDerived : ClosedHiddenContainerBase;
+    }
+
+    public closed class ClosedDeepHiddenContainerBase;
+    public static class ClosedOuterContainer
+    {
+        internal static class InnerContainer
+        {
+            public sealed class DeepHiddenContainerDerived : ClosedDeepHiddenContainerBase;
+        }
+    }
+
+    public closed class ClosedVisibleContainerBase;
+    public static class ClosedVisibleContainer
+    {
+        public sealed class VisibleContainerDerived : ClosedVisibleContainerBase;
+    }
+
+    internal closed class ClosedInternalContainerBase;
+    internal static class ClosedInternalContainer
+    {
+        public sealed class InternalContainerDerived : ClosedInternalContainerBase;
     }
 
     [JsonDerivedType(typeof(ClosedExplicitA), "customA")]
