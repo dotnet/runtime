@@ -125,6 +125,84 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
         }
 
         [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        public static void ConditionalSelectNarrowingConvert()
+        {
+            double[] inputValues = new double[Vector<double>.Count];
+            double[] maskDoubleValues = new double[Vector<double>.Count];
+            double[] fallbackDoubleValues = new double[Vector<double>.Count];
+            long[] maskLongValues = new long[Vector<long>.Count];
+            long[] fallbackLongValues = new long[Vector<long>.Count];
+            ulong[] maskULongValues = new ulong[Vector<ulong>.Count];
+            ulong[] fallbackULongValues = new ulong[Vector<ulong>.Count];
+
+            for (int i = 0; i < inputValues.Length; i++)
+            {
+                inputValues[i] = 10.5 + i;
+                maskDoubleValues[i] = (i & 1) == 0 ? 1.0 : 0.0;
+                fallbackDoubleValues[i] = 100.0 * (i + 1);
+                maskLongValues[i] = (i & 1) == 0 ? 1L : 0L;
+                fallbackLongValues[i] = 100L * (i + 1);
+                maskULongValues[i] = (i & 1) == 0 ? 1UL : 0UL;
+                fallbackULongValues[i] = (ulong)(100 * (i + 1));
+            }
+
+            float[] oddMaskFloatValues = new float[Vector<float>.Count];
+            float[] fallbackFloatValues = new float[Vector<float>.Count];
+            int[] oddMaskIntValues = new int[Vector<int>.Count];
+            int[] fallbackIntValues = new int[Vector<int>.Count];
+            uint[] oddMaskUIntValues = new uint[Vector<uint>.Count];
+            uint[] fallbackUIntValues = new uint[Vector<uint>.Count];
+
+            for (int i = 0; i < oddMaskFloatValues.Length; i++)
+            {
+                oddMaskFloatValues[i] = (i & 1) != 0 ? 1f : 0f;
+                fallbackFloatValues[i] = 10f * (i + 1);
+                oddMaskIntValues[i] = (i & 1) != 0 ? 1 : 0;
+                fallbackIntValues[i] = 10 * (i + 1);
+                oddMaskUIntValues[i] = (i & 1) != 0 ? 1u : 0u;
+                fallbackUIntValues[i] = (uint)(10 * (i + 1));
+            }
+
+            Vector<double> input = new Vector<double>(inputValues);
+            Vector<double> maskDouble = new Vector<double>(maskDoubleValues);
+            Vector<double> fallbackDouble = new Vector<double>(fallbackDoubleValues);
+            Vector<long> maskLong = new Vector<long>(maskLongValues);
+            Vector<long> fallbackLong = new Vector<long>(fallbackLongValues);
+            Vector<ulong> maskULong = new Vector<ulong>(maskULongValues);
+            Vector<ulong> fallbackULong = new Vector<ulong>(fallbackULongValues);
+            Vector<float> maskOddFloat = new Vector<float>(oddMaskFloatValues);
+            Vector<float> fallbackFloat = new Vector<float>(fallbackFloatValues);
+            Vector<int> maskOddInt = new Vector<int>(oddMaskIntValues);
+            Vector<int> fallbackInt = new Vector<int>(fallbackIntValues);
+            Vector<uint> maskOddUInt = new Vector<uint>(oddMaskUIntValues);
+            Vector<uint> fallbackUInt = new Vector<uint>(fallbackUIntValues);
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskOddFloat, NoInlineConvertToSingle(input), fallbackFloat),
+                SelectConvertToSingle(maskOddFloat, input, fallbackFloat));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskDouble, Vector.AsVectorDouble(NoInlineConvertToSingle(input)), fallbackDouble),
+                SelectConvertToSingleAsDouble(maskDouble, input, fallbackDouble));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskOddInt, NoInlineConvertToInt32(input), fallbackInt),
+                SelectConvertToInt32(maskOddInt, input, fallbackInt));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskLong, Vector.AsVectorInt64(NoInlineConvertToInt32(input)), fallbackLong),
+                SelectConvertToInt32AsLong(maskLong, input, fallbackLong));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskOddUInt, NoInlineConvertToUInt32(input), fallbackUInt),
+                SelectConvertToUInt32(maskOddUInt, input, fallbackUInt));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskULong, Vector.AsVectorUInt64(NoInlineConvertToUInt32(input)), fallbackULong),
+                SelectConvertToUInt32AsULong(maskULong, input, fallbackULong));
+        }
+
+        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
         public static void ConditionalSelectReinterpretedOptionalEmbeddedOp()
         {
             Vector<byte> mask = new Vector<byte>(0xFF);
@@ -235,6 +313,39 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Vector<double> SelectConvertToDouble(Vector<double> mask, Vector<float> value, Vector<double> fallback) =>
             Sve.ConditionalSelect(mask, Sve.ConvertToDouble(value), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<float> NoInlineConvertToSingle(Vector<double> value) => Sve.ConvertToSingle(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<int> NoInlineConvertToInt32(Vector<double> value) => Sve.ConvertToInt32(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<uint> NoInlineConvertToUInt32(Vector<double> value) => Sve.ConvertToUInt32(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<float> SelectConvertToSingle(Vector<float> mask, Vector<double> value, Vector<float> fallback) =>
+            Sve.ConditionalSelect(mask, Sve.ConvertToSingle(value), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<double> SelectConvertToSingleAsDouble(Vector<double> mask, Vector<double> value, Vector<double> fallback) =>
+            Sve.ConditionalSelect(mask, Vector.AsVectorDouble(Sve.ConvertToSingle(value)), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<int> SelectConvertToInt32(Vector<int> mask, Vector<double> value, Vector<int> fallback) =>
+            Sve.ConditionalSelect(mask, Sve.ConvertToInt32(value), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<long> SelectConvertToInt32AsLong(Vector<long> mask, Vector<double> value, Vector<long> fallback) =>
+            Sve.ConditionalSelect(mask, Vector.AsVectorInt64(Sve.ConvertToInt32(value)), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<uint> SelectConvertToUInt32(Vector<uint> mask, Vector<double> value, Vector<uint> fallback) =>
+            Sve.ConditionalSelect(mask, Sve.ConvertToUInt32(value), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<ulong> SelectConvertToUInt32AsULong(Vector<ulong> mask, Vector<double> value, Vector<ulong> fallback) =>
+            Sve.ConditionalSelect(mask, Vector.AsVectorUInt64(Sve.ConvertToUInt32(value)), fallback);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Vector<byte> SelectReinterpretedAdd(Vector<byte> mask, Vector<int> a, Vector<int> b) =>

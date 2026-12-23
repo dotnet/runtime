@@ -67,6 +67,14 @@ namespace JIT.HardwareIntrinsics.Arm._Sve2
             Assert.Equal(
                 Sve.ConditionalSelect(maskDouble, Vector.AsVectorDouble(NoInlineConvertToSingleOdd(even, inputDouble)), fallbackDouble),
                 SelectConvertToSingleOddAsDouble(maskDouble, even, inputDouble, fallbackDouble));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskOddFloat, NoInlineConvertToSingleEvenRoundToOdd(inputDouble), fallbackFloat),
+                SelectConvertToSingleEvenRoundToOdd(maskOddFloat, inputDouble, fallbackFloat));
+
+            Assert.Equal(
+                Sve.ConditionalSelect(maskDouble, Vector.AsVectorDouble(NoInlineConvertToSingleEvenRoundToOdd(inputDouble)), fallbackDouble),
+                SelectConvertToSingleEvenRoundToOddAsDouble(maskDouble, inputDouble, fallbackDouble));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -80,6 +88,10 @@ namespace JIT.HardwareIntrinsics.Arm._Sve2
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Vector<double> NoInlineConvertToDoubleOdd(Vector<float> value) =>
             Sve2.ConvertToDoubleOdd(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<float> NoInlineConvertToSingleEvenRoundToOdd(Vector<double> value) =>
+            Sve2.ConvertToSingleEvenRoundToOdd(value);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Vector<float> SelectConvertToSingleOdd(Vector<float> mask, Vector<float> even, Vector<double> value, Vector<float> fallback) =>
@@ -100,5 +112,13 @@ namespace JIT.HardwareIntrinsics.Arm._Sve2
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Vector<double> SelectConvertToSingleOddAsDouble(Vector<double> mask, Vector<float> even, Vector<double> value, Vector<double> fallback) =>
             Sve.ConditionalSelect(mask, Vector.AsVectorDouble(Sve2.ConvertToSingleOdd(even, value)), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<float> SelectConvertToSingleEvenRoundToOdd(Vector<float> mask, Vector<double> value, Vector<float> fallback) =>
+            Sve.ConditionalSelect(mask, Sve2.ConvertToSingleEvenRoundToOdd(value), fallback);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Vector<double> SelectConvertToSingleEvenRoundToOddAsDouble(Vector<double> mask, Vector<double> value, Vector<double> fallback) =>
+            Sve.ConditionalSelect(mask, Vector.AsVectorDouble(Sve2.ConvertToSingleEvenRoundToOdd(value)), fallback);
     }
 }
