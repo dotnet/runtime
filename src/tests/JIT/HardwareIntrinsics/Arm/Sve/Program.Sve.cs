@@ -16,7 +16,9 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
             JIT.HardwareIntrinsics.Arm.Program.PrintSupportedIsa();
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        public static bool IsSveSupported => Sve.IsSupported;
+
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void NestedConditionalSelectDifferentElementSize()
         {
             int[] input = new int[Vector<int>.Count];
@@ -33,7 +35,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
             Assert.Equal(new Vector<int>(expected), SelectNestedInt(CreateOuterMask(), new Vector<int>(input), new Vector<int>(fallback)));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void NestedConditionalSelectDifferentElementSizeWithAllTrueInnerMask()
         {
             int[] input = new int[Vector<int>.Count];
@@ -50,7 +52,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
             Assert.Equal(new Vector<int>(expected), SelectNestedIntAllTrue(CreateOuterMask(), new Vector<int>(input), new Vector<int>(fallback)));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void NestedConditionalSelectDifferentElementSizeFloat()
         {
             float[] input = new float[Vector<float>.Count];
@@ -67,7 +69,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
             Assert.Equal(new Vector<float>(expected), SelectNestedFloat(CreateOuterMask(), new Vector<float>(input), new Vector<float>(fallback)));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void ConditionalSelectWideningConvert()
         {
             float[] inputValues = new float[Vector<float>.Count];
@@ -124,7 +126,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
                 SelectConvertToDouble(maskDouble, input, fallbackDouble));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void ConditionalSelectNarrowingConvert()
         {
             double[] inputValues = new double[Vector<double>.Count];
@@ -202,7 +204,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
                 SelectConvertToUInt32AsULong(maskULong, input, fallbackULong));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void ConditionalSelectReinterpretedOptionalEmbeddedOp()
         {
             Vector<byte> mask = new Vector<byte>(0xFF);
@@ -214,7 +216,7 @@ namespace JIT.HardwareIntrinsics.Arm._Sve
                 SelectReinterpretedAdd(mask, a, b));
         }
 
-        [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+        [ConditionalFact(typeof(Program), nameof(IsSveSupported))]
         public static void ReductionAcrossReinterpretedConditionalSelect()
         {
             byte[] byteMaskValues = new byte[Vector<byte>.Count];

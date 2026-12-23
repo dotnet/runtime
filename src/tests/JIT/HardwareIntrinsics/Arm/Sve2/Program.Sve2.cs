@@ -16,7 +16,9 @@ namespace JIT.HardwareIntrinsics.Arm._Sve2
             JIT.HardwareIntrinsics.Arm.Program.PrintSupportedIsa();
         }
 
-        [ConditionalFact(typeof(Sve2), nameof(Sve2.IsSupported))]
+        public static bool IsSve2Supported => Sve2.IsSupported;
+
+        [ConditionalFact(typeof(Program), nameof(IsSve2Supported))]
         public static void ConditionalSelectMixedWidthConvert()
         {
             float[] evenValues = new float[Vector<float>.Count];
