@@ -277,10 +277,9 @@ namespace System.Text.Json
         {
             private readonly ConcurrentDictionary<Type, CacheEntry> _cache = new();
 #if NET
-            private CollectibleTypeContextReleaser? _collectibleTypeContextReleaser;
+            private CollectibleTypeContext? _collectibleTypeContext;
 
-            private readonly ConditionalWeakTable<Type, CacheEntry>? _collectibleTypeCache;
-            private volatile bool _isReleased;
+            private readonly WeakReference<ConditionalWeakTable<Type, CacheEntry>>? _collectibleTypeCache;
 #else
             private readonly Func<Type, CacheEntry> _cacheEntryFactory;
 #endif
@@ -296,10 +295,10 @@ namespace System.Text.Json
             }
 
 #if NET
-            private CachingContext(JsonSerializerOptions sourceOptions, object configurationLock)
+            private CachingContext(JsonSerializerOptions sourceOptions, object configurationLock, ConditionalWeakTable<Type, CacheEntry> collectibleTypeCache)
             {
                 ConfigurationLock = configurationLock;
-                _collectibleTypeCache = new();
+                _collectibleTypeCache = new(collectibleTypeCache);
                 Options = sourceOptions.CreateCopyForCollectibleTypes(this);
                 HashCode = -1;
             }
@@ -320,9 +319,9 @@ namespace System.Text.Json
 #if NET
                     count += CountCollectibleCacheEntries();
 
-                    if (_collectibleTypeContextReleaser is { } releaser)
+                    if (_collectibleTypeContext is { } collectibleTypeContext)
                     {
-                        count += releaser.Context.CountCollectibleCacheEntries();
+                        count += collectibleTypeContext.Context.CountCollectibleCacheEntries();
                     }
 #endif
                     return count;
@@ -335,12 +334,12 @@ namespace System.Text.Json
                 CacheEntry? entry;
                 if (_collectibleTypeCache is not null && type.IsCollectible)
                 {
-                    if (_isReleased)
+                    if (!_collectibleTypeCache.TryGetTarget(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
                     {
                         return GetOrCreateCollectibleTypeContext().GetOrAddTypeInfo(type, fallBackToNearestAncestorType);
                     }
 
-                    entry = GetOrAddCollectibleCacheEntry(type);
+                    entry = collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this);
                 }
                 else if (!_cache.TryGetValue(type, out entry))
                 {
@@ -366,13 +365,13 @@ namespace System.Text.Json
 #if NET
                     if (type.IsCollectible)
                     {
-                        if (_collectibleTypeCache is not null && !_isReleased)
+                        if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
                         {
-                            _collectibleTypeCache.TryGetValue(type, out entry);
+                            collectibleTypeCache.TryGetValue(type, out entry);
                         }
-                        else if (_collectibleTypeContextReleaser is { } releaser)
+                        else if (_collectibleTypeContext is { } collectibleTypeContext)
                         {
-                            return releaser.Context.TryGetTypeInfo(type, out typeInfo);
+                            return collectibleTypeContext.Context.TryGetTypeInfo(type, out typeInfo);
                         }
                     }
 #endif
@@ -386,13 +385,15 @@ namespace System.Text.Json
             {
                 _cache.Clear();
 #if NET
-                if (Interlocked.Exchange(ref _collectibleTypeContextReleaser, null) is { } releaser)
+                if (Interlocked.Exchange(ref _collectibleTypeContext, null) is { } collectibleTypeContext)
                 {
-                    GC.SuppressFinalize(releaser);
-                    releaser.Context.Release();
+                    collectibleTypeContext.Cache.Clear();
                 }
 
-                _collectibleTypeCache?.Clear();
+                if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
+                {
+                    collectibleTypeCache.Clear();
+                }
 #endif
             }
 
@@ -401,9 +402,9 @@ namespace System.Text.Json
 #if NET
                 if (_collectibleTypeCache is not null && type.IsCollectible)
                 {
-                    return _isReleased
-                        ? GetOrCreateCollectibleTypeContext().GetOrAddCacheEntry(type)
-                        : GetOrAddCollectibleCacheEntry(type);
+                    return _collectibleTypeCache.TryGetTarget(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache)
+                        ? collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this)
+                        : GetOrCreateCollectibleTypeContext().GetOrAddCacheEntry(type);
                 }
 
                 if (_cache.TryGetValue(type, out CacheEntry? entry))
@@ -423,30 +424,17 @@ namespace System.Text.Json
             }
 
 #if NET
-            private CacheEntry GetOrAddCollectibleCacheEntry(Type type)
+            private bool TryGetCollectibleTypeCache([NotNullWhen(true)] out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache)
             {
-                Debug.Assert(_collectibleTypeCache is not null);
-                ConditionalWeakTable<Type, CacheEntry> collectibleTypeCache = _collectibleTypeCache;
-
-                if (collectibleTypeCache.TryGetValue(type, out CacheEntry? entry))
-                {
-                    return entry;
-                }
-
-                entry = collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this);
-                if (_isReleased)
-                {
-                    collectibleTypeCache.Remove(type);
-                }
-
-                return entry;
+                collectibleTypeCache = null;
+                return _collectibleTypeCache?.TryGetTarget(out collectibleTypeCache) is true;
             }
 
             private int CountCollectibleCacheEntries()
             {
                 int count = 0;
 
-                if (_collectibleTypeCache is { } collectibleTypeCache)
+                if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
                 {
                     foreach (KeyValuePair<Type, CacheEntry> _ in collectibleTypeCache)
                     {
@@ -459,42 +447,27 @@ namespace System.Text.Json
 
             private CachingContext GetOrCreateCollectibleTypeContext()
             {
-                Debug.Assert(_collectibleTypeCache is null || _isReleased);
-                return _collectibleTypeContextReleaser?.Context ?? Create();
+                Debug.Assert(!TryGetCollectibleTypeCache(out _));
+                return _collectibleTypeContext?.Context ?? Create();
 
                 CachingContext Create()
                 {
-                    var candidate = new CollectibleTypeContextReleaser(new CachingContext(Options, ConfigurationLock));
-                    if (Interlocked.CompareExchange(ref _collectibleTypeContextReleaser, candidate, null) is { } existing)
-                    {
-                        GC.SuppressFinalize(candidate);
-                        return existing.Context;
-                    }
-
-                    return candidate.Context;
+                    ConditionalWeakTable<Type, CacheEntry> cache = new();
+                    CollectibleTypeContext candidate = new(new CachingContext(Options, ConfigurationLock, cache), cache);
+                    return (Interlocked.CompareExchange(ref _collectibleTypeContext, candidate, null) ?? candidate).Context;
                 }
             }
 
-            private void Release()
+            private sealed class CollectibleTypeContext
             {
-                Debug.Assert(_collectibleTypeCache is not null);
-                _isReleased = true;
-                _collectibleTypeCache.Clear();
-            }
-
-            private sealed class CollectibleTypeContextReleaser
-            {
-                public CollectibleTypeContextReleaser(CachingContext context)
+                public CollectibleTypeContext(CachingContext context, ConditionalWeakTable<Type, CacheEntry> cache)
                 {
                     Context = context;
+                    Cache = cache;
                 }
 
                 public CachingContext Context { get; }
-
-                ~CollectibleTypeContextReleaser()
-                {
-                    Context.Release();
-                }
+                public ConditionalWeakTable<Type, CacheEntry> Cache { get; }
             }
 #endif
 
