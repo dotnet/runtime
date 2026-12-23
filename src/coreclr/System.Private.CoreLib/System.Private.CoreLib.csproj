@@ -89,6 +89,7 @@
     <DefineConstants>$(DefineConstants);BROWSER_PRODUCTION_CORELIB</DefineConstants>
     <IntermediateOutputPath>$(IntermediateOutputPath)browser-production\</IntermediateOutputPath>
     <OutputPath>$(OutputPath)browser-production\</OutputPath>
+    <ILLinkSubstitutionsLibraryBuildXml>$(ILLinkDirectory)ILLink.Substitutions.BrowserProduction.xml</ILLinkSubstitutionsLibraryBuildXml>
   </PropertyGroup>
 
   <!-- Sources -->

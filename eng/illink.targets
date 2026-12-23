@@ -313,7 +313,7 @@
   <Target Name="ILLinkTrimAssembly"
           Condition="'$(ILLinkTrimAssembly)' == 'true' and '$(DesignTimeBuild)' != 'true'"
           DependsOnTargets="PrepareForAssembliesTrim;_PrepareILLinkTrimAssembly"
-          Inputs="$(ILLinkTrimInputAssembly);@(_ILLinkReferencedImplementation)"
+          Inputs="$(ILLinkTrimInputAssembly);$(ILLinkSubstitutionsLibraryBuildXml);@(_ILLinkReferencedImplementation)"
           Outputs="$(ILLinkTrimAssemblyPath)">
     <PropertyGroup>
       <!-- suppress warnings with the following codes:

@@ -14,6 +14,10 @@ and [`WasiApp.CoreCLR.targets`](../../../wasm/wasi/build/WasiApp.CoreCLR.targets
 Runtime tests that link a private corerun supply helpers generated over the framework and
 test assemblies instead. The shipping WASI host is always relinked per application.
 
+CoreLib's library-build ILLink pass runs before the host scans it. In the
+experimental Browser Production CoreLib, that pass also substitutes away the
+unavailable Hot Reload path, so its native QCalls are not rooted by the prelink.
+
 The generator lives in
 [`ILCompiler.ReadyToRun/PortableCallHelpers`](../../tools/aot/ILCompiler.ReadyToRun/PortableCallHelpers)
 so it can use crossgen2's type system to compute the wasm ABI layout of structs crossing
