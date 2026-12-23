@@ -9388,11 +9388,7 @@ PhaseStatus Lowering::DoPhase()
     }
 
 #if LOWER_DECOMPOSE_LONGS
-    DecomposeLongs decomp(m_compiler, this); // Initialize the long decomposition class.
-    if (m_compiler->compLongUsed)
-    {
-        decomp.PrepareForDecomposition();
-    }
+    DecomposeLongs decomp(m_compiler, this);
 #endif // LOWER_DECOMPOSE_LONGS
 
     if (!m_compiler->compEnregLocals())
@@ -9409,6 +9405,13 @@ PhaseStatus Lowering::DoPhase()
         // For many locals we know at this point that we won't enregister them,
         // so DNER these for the same reasons as above.
         m_compiler->lvSetVarsDoNotEnreg();
+
+#if LOWER_DECOMPOSE_LONGS
+        if (m_compiler->compLongUsed)
+        {
+            decomp.PrepareForDecomposition();
+        }
+#endif // LOWER_DECOMPOSE_LONGS
     }
 
     if (m_compiler->opts.OptimizationEnabled() && !m_compiler->opts.IsOSR())
