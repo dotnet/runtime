@@ -215,7 +215,7 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 
 #ifdef __EMSCRIPTEN_PTHREADS__
 extern "C" void BrowserHost_NotifyMainRequest(int status);
-extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(bool (*post)(void (*)(void*), void*));
+extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(bool (*post)(void (*)(void*), void*, bool*));
 extern "C" void SystemInteropJS_StartMainInterop(uint32_t mailbox, const char* loader, const char* runtime);
 
 static pthread_t s_mainThread;
@@ -223,9 +223,11 @@ static em_proxying_queue* s_mainQueue;
 static std::mutex s_mainDispatchLock;
 static bool s_mainStopping;
 
-static bool PostMainContinuation(void (*callback)(void*), void* arg)
+static bool PostMainContinuation(void (*callback)(void*), void* arg, bool* stopping = nullptr)
 {
     std::lock_guard lock(s_mainDispatchLock);
+    if (stopping != nullptr)
+        *stopping = s_mainStopping;
     return !s_mainStopping && emscripten_proxy_async(s_mainQueue, s_mainThread, callback, arg);
 }
 

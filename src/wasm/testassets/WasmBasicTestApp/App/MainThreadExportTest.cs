@@ -3,6 +3,7 @@
 
 using System;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
@@ -85,6 +86,47 @@ public static partial class MainThreadExportTest
         });
         AssertMain();
         return result;
+    }
+
+    private const string FinalizationModule = "main-thread-finalization";
+
+    [JSImport("createProxy", FinalizationModule)]
+    private static partial JSObject CreateProxy();
+
+    [JSImport("hasProxy", FinalizationModule)]
+    private static partial bool HasProxy();
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static async Task<int> FinalizeProxy(int value)
+    {
+        AssertMain();
+        using JSObject module = await JSHost.ImportAsync(FinalizationModule, "../main-thread-finalization.js");
+        CreateUnrootedProxy();
+
+        await Task.Run(static () =>
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        });
+        // Give releases already posted by the finalizer their turn on Main.
+        await Task.Yield();
+
+        AssertMain();
+        if (HasProxy())
+            throw new InvalidOperationException("The finalizer did not release the proxy on managed Main");
+
+        return value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CreateUnrootedProxy()
+    {
+        JSObject proxy = CreateProxy();
+        if (!HasProxy())
+            throw new InvalidOperationException("The JavaScript object did not acquire a proxy");
+
+        GC.KeepAlive(proxy);
     }
 
     internal static void AssertMain()

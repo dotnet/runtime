@@ -38,6 +38,8 @@ being generated.
   interop dispatcher, when the pthread has no loader API.
   After attachment, it also verifies that a scalar import bound on managed
   Main cannot be invoked through the same cached binding on another pthread.
+  The fixture keeps a JavaScript object alive while collecting its managed
+  proxy, then checks that the finalizer cleared its handle on managed Main.
   This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:

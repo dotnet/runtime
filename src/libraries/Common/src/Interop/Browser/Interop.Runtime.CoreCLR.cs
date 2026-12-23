@@ -32,5 +32,12 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_CancelPromise")]
         public static partial void CancelPromise(nint gcHandle);
+
+#if FEATURE_BROWSER_MAIN_INTEROP
+        internal enum MainPostResult { Posted, Stopping, Failed }
+
+        [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_PostMainFinalizer")]
+        internal static partial MainPostResult PostMainFinalizer(delegate* unmanaged<nint, void> callback, nint arg);
+#endif
     }
 }
