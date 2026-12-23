@@ -378,9 +378,9 @@ void SsaBuilder::InsertPhiFunctions()
                     }
 
                     const unsigned phiLclNum = phiStmt->GetRootNode()->AsLclVar()->GetLclNum();
-                    const unsigned phiIndex  = m_compiler->lvaGetDesc(phiLclNum)->lvVarIndex;
-                    assert(m_compiler->lvaGetDesc(phiLclNum)->lvTracked);
-                    VarSetOps::AddElemD(m_compiler, phiVars, phiIndex);
+                    LclVarDsc* const phiVarDsc = m_compiler->lvaGetDesc(phiLclNum);
+                    assert(phiVarDsc->lvTracked);
+                    VarSetOps::AddElemD(m_compiler, phiVars, phiVarDsc->lvVarIndex);
                 }
 
                 // For each local var number "lclNum" that "block" assigns to...
@@ -391,11 +391,9 @@ void SsaBuilder::InsertPhiFunctions()
                     unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
                     DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
 
-                    if (!m_compiler->lvaInSsa(lclNum))
-                    {
-                        DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
-                        continue;
-                    }
+                    // bbVarDef contains tracked locals, and Build() sets lvInSsa
+                    // directly from lvTracked before phi placement.
+                    assert(m_compiler->lvaInSsa(lclNum));
 
                     // Check if variable "lclNum" is live in the frontier block.
                     if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
