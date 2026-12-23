@@ -90,6 +90,7 @@
 //                only the return address, and the runtime preserves the callee-saved registers around the
 //                funclets that it calls
 // R2R Version 34.1 adds AuxiliaryModuleMetadata sections
+// R2R Version 34.2 adds indexed PGO schemas, profile-storage fixups, and 64-bit profiling helpers.
 // R2R Version 35 changes the runtime async contract: continuation flags record SuppressThrowing awaits,
 //     and continuations omit the result slot for ignored results (resumption stubs skip storing a
 //     result when there is no result location).

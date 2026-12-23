@@ -1244,6 +1244,32 @@ namespace System.Runtime.CompilerServices
             // the awaited task's completion separately checking it beforehand.
             private static object? GetAwaitedTaskContinuationContext(Continuation headContinuation, object? awaitedContinuationContext)
             {
+                if (awaitedContinuationContext is null)
+                {
+                    // A transparent await (by a thunk for a Task-returning method). Proactively continue on the context
+                    // captured by the first awaiting continuation specifying where to continue, applying it once here
+                    // rather than when that continuation runs. This avoids an unnecessary thread hop, matching async1.
+                    const ContinuationFlags CapturedContextFlags =
+                        ContinuationFlags.ContinueOnCapturedSynchronizationContext |
+                        ContinuationFlags.ContinueOnCapturedTaskScheduler;
+
+                    Continuation? awaiter = headContinuation;
+                    while (awaiter is not null && (awaiter.Flags & ContinuationFlags.AllContinuationFlags) == 0)
+                    {
+                        awaiter = awaiter.Next;
+                    }
+
+                    if (awaiter is not null && (awaiter.Flags & CapturedContextFlags) != 0)
+                    {
+                        // Encoded as described by EncodeAwaitedContinuationContext: the SynchronizationContext or TaskScheduler itself.
+                        object continuationContext = awaiter.GetContinuationContext();
+                        awaiter.Flags &= ~CapturedContextFlags;
+                        return continuationContext;
+                    }
+
+                    return null;
+                }
+
                 // When the head continuation has no continuation flags of its own, record continuing on the thread pool
                 // and/or suppressing a failure of the awaited task in its flags rather than in the task, so that the
                 // awaited task's completion doesn't need to process a continuation context.

@@ -6528,7 +6528,9 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
 
     suspendData->flags = (CorInfoContinuationFlags)flags;
 
-    suspendData->keepAliveOffset = keepAliveOffset + OFFSETOF__CORINFO_Continuation__data;
+    // Allocation helpers add this offset to RuntimeHelpers.GetRawData, which points past the MethodTable.
+    suspendData->keepAliveOffset =
+        keepAliveOffset + OFFSETOF__CORINFO_Continuation__data - SIZEOF__CORINFO_Object;
     suspendData->continuationDataOffset = returnValueDataStartOffset + OFFSETOF__CORINFO_Continuation__data;
     suspendData->captureSyncContextMethod = asyncInfo.captureContinuationContextMethHnd;
     suspendData->restoreContextsOnSuspensionMethod = asyncInfo.restoreContextsOnSuspensionMethHnd;
