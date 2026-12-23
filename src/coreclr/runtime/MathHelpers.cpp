@@ -4,6 +4,10 @@
 #include "common.h"
 #include <math.h>
 
+#if defined(TARGET_ARM) && defined(TARGET_LINUX)
+#include <sys/auxv.h>
+#endif
+
 #ifdef FEATURE_NATIVEAOT
 #include "rhassert.h"
 #endif
@@ -76,9 +80,41 @@ FCIMPL2_LL(uint64_t, Math_ModUInt64Internal, uint64_t i, uint64_t j)
 }
 FCIMPLEND
 
+#if defined(TARGET_ARM) && defined(TARGET_LINUX)
+#ifndef HWCAP_IDIVT
+#define HWCAP_IDIVT (1 << 18)
+#endif
+
+// The runtime is built for a baseline ARMv7 without a divide instruction, so the compiler turns / and %
+// into calls to a bit-by-bit software divide. Every ARMv8 core running 32-bit code divides in hardware,
+// as do most late ARMv7 cores, so use the instructions when the kernel reports them.
+static int8_t s_hardwareDivide; // 0: not checked yet, 1: available, -1: not available
+
+static bool HasHardwareDivide()
+{
+    int8_t state = __atomic_load_n(&s_hardwareDivide, __ATOMIC_RELAXED);
+    if (state == 0)
+    {
+        state = (getauxval(AT_HWCAP) & HWCAP_IDIVT) != 0 ? 1 : -1;
+        __atomic_store_n(&s_hardwareDivide, state, __ATOMIC_RELAXED);
+    }
+    return state > 0;
+}
+
+__attribute__((target("hwdiv"))) static int32_t HardwareDivInt32(int32_t i, int32_t j) { return i / j; }
+__attribute__((target("hwdiv"))) static uint32_t HardwareDivUInt32(uint32_t i, uint32_t j) { return i / j; }
+__attribute__((target("hwdiv"))) static int32_t HardwareModInt32(int32_t i, int32_t j) { return i % j; }
+__attribute__((target("hwdiv"))) static uint32_t HardwareModUInt32(uint32_t i, uint32_t j) { return i % j; }
+
+#define DIVIDE_IN_HARDWARE_IF_AVAILABLE(helper, i, j) if (HasHardwareDivide()) return helper(i, j)
+#else
+#define DIVIDE_IN_HARDWARE_IF_AVAILABLE(helper, i, j)
+#endif
+
 FCIMPL2(int32_t, Math_DivInt32Internal, int32_t i, int32_t j)
 {
     _ASSERTE(j && "Divide by zero!");
+    DIVIDE_IN_HARDWARE_IF_AVAILABLE(HardwareDivInt32, i, j);
     return i / j;
 }
 FCIMPLEND
@@ -86,6 +122,7 @@ FCIMPLEND
 FCIMPL2(uint32_t, Math_DivUInt32Internal, uint32_t i, uint32_t j)
 {
     _ASSERTE(j && "Divide by zero!");
+    DIVIDE_IN_HARDWARE_IF_AVAILABLE(HardwareDivUInt32, i, j);
     return i / j;
 }
 FCIMPLEND
@@ -93,6 +130,7 @@ FCIMPLEND
 FCIMPL2(int32_t, Math_ModInt32Internal, int32_t i, int32_t j)
 {
     _ASSERTE(j && "Divide by zero!");
+    DIVIDE_IN_HARDWARE_IF_AVAILABLE(HardwareModInt32, i, j);
     return i % j;
 }
 FCIMPLEND
@@ -100,6 +138,7 @@ FCIMPLEND
 FCIMPL2(uint32_t, Math_ModUInt32Internal, uint32_t i, uint32_t j)
 {
     _ASSERTE(j && "Divide by zero!");
+    DIVIDE_IN_HARDWARE_IF_AVAILABLE(HardwareModUInt32, i, j);
     return i % j;
 }
 FCIMPLEND

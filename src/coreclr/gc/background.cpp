@@ -992,6 +992,14 @@ void gc_heap::bgc_thread_stub (void* arg)
     dprintf (6666, ("h%d %s", heap->heap_number, (wait_p ? "waited" : "did not wait")));
 #endif
 
+#ifdef MULTIPLE_HEAPS
+    // On Linux, background GC threads inherit the affinity of the server GC thread that creates them.
+    if (!gc_thread_no_affinitize_p && !GCToOSInterface::ResetThreadAffinity())
+    {
+        dprintf (1, ("Failed to reset affinity for background GC thread %d", heap->heap_number));
+    }
+#endif
+
     heap->bgc_thread = GCToEEInterface::GetThread();
     assert(heap->bgc_thread != nullptr);
     heap->bgc_thread_function();
@@ -1454,13 +1462,16 @@ BOOL gc_heap::commit_mark_array_bgc_init()
                     {
                         uint8_t* start = max (lowest_address, heap_segment_mem (seg));
                         uint8_t* end = min (highest_address, heap_segment_reserved (seg));
-                        if (commit_mark_array_by_range (start, end, mark_array))
+                        if (start < end)
                         {
-                            seg->flags |= heap_segment_flags_ma_pcommitted;
-                        }
-                        else
-                        {
-                            return FALSE;
+                            if (commit_mark_array_by_range (start, end, mark_array))
+                            {
+                                seg->flags |= heap_segment_flags_ma_pcommitted;
+                            }
+                            else
+                            {
+                                return FALSE;
+                            }
                         }
                     }
                 }
@@ -1483,7 +1494,7 @@ BOOL gc_heap::commit_mark_array_bgc_init()
                 }
             }
 
-            seg = heap_segment_next (seg);
+            seg = heap_segment_next_in_range (seg);
         }
     }
 

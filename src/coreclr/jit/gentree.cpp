@@ -256,7 +256,7 @@ void GenTree::InitNodeSize()
     GenTree::s_gtNodeSizes[GT_QMARK]         = TREE_NODE_SZ_LARGE;
     GenTree::s_gtNodeSizes[GT_INTRINSIC]     = TREE_NODE_SZ_LARGE;
     GenTree::s_gtNodeSizes[GT_ALLOCOBJ]      = TREE_NODE_SZ_LARGE;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     GenTree::s_gtNodeSizes[GT_HWINTRINSIC]   = TREE_NODE_SZ_LARGE;
 #endif
 #if USE_HELPERS_FOR_INT_DIV
@@ -295,6 +295,7 @@ void GenTree::InitNodeSize()
 #endif // FEATURE_SIMD
     static_assert(sizeof(GenTreeLclVarCommon) <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeLclVar)       <= TREE_NODE_SZ_SMALL);
+    static_assert(sizeof(GenTreeStoreLclVars) <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeLclFld)       <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeCC)           <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeOpCC)         <= TREE_NODE_SZ_SMALL);
@@ -331,9 +332,9 @@ void GenTree::InitNodeSize()
 
 // On Wasm, GenTreeJitIntrinsic has embedded inline GenTrees which are both bigger than on native platforms.
 // This is because regNumSmall is 4 bytes instead of 1 due to 'unlimited' registers.
-#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASM)
+#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASMARCH)
     static_assert(sizeof(GenTreeHWIntrinsic)     <= TREE_NODE_SZ_SMALL);
-#elif defined(FEATURE_HW_INTRINSICS) && defined(TARGET_WASM)
+#elif defined(FEATURE_HW_INTRINSICS) && defined(TARGET_WASMARCH)
     static_assert(sizeof(GenTreeHWIntrinsic)     <= TREE_NODE_SZ_LARGE);
 #endif // FEATURE_HW_INTRINSICS
     // clang-format on
@@ -560,7 +561,7 @@ void GenTree::DumpNodeSizes()
 LocalsGenTreeList::iterator LocalsGenTreeList::begin() const
 {
     GenTree* first = m_stmt->GetTreeList();
-    assert((first == nullptr) || first->OperIsAnyLocal());
+    assert((first == nullptr) || first->OperIsAnyLocal() || first->OperIs(GT_STORE_LCL_VARS));
     return iterator(first);
 }
 
@@ -779,9 +780,6 @@ void GenTree::CopyReg(GenTree* from)
 //------------------------------------------------------------------
 // gtHasReg: Whether node been assigned a register by LSRA
 //
-// Arguments:
-//    comp - Compiler instance. Required for multi-reg lcl var; ignored otherwise.
-//
 // Return Value:
 //    Returns true if the node was assigned a register.
 //
@@ -792,10 +790,7 @@ void GenTree::CopyReg(GenTree* from)
 //    In case of GT_COPY or GT_RELOAD of a multi-reg call, GT_COPY/GT_RELOAD is considered having a reg if it
 //    has a reg assigned to ANY of its positions.
 //
-//    In case of multi-reg local vars, it is considered having a reg if it has a reg assigned for ANY
-//    of its positions.
-//
-bool GenTree::gtHasReg(Compiler* comp) const
+bool GenTree::gtHasReg() const
 {
     bool hasReg = false;
 
@@ -832,22 +827,6 @@ bool GenTree::gtHasReg(Compiler* comp) const
             }
         }
     }
-    else if (IsMultiRegLclVar())
-    {
-        assert(comp != nullptr);
-        const GenTreeLclVar* lclNode  = AsLclVar();
-        const unsigned       regCount = lclNode->GetFieldCount(comp);
-        // A Multi-reg local vars is said to have regs,
-        // if it has valid regs in any of the positions.
-        for (unsigned i = 0; i < regCount; i++)
-        {
-            hasReg = (lclNode->GetRegNumByIdx(i) != REG_NA);
-            if (hasReg)
-            {
-                break;
-            }
-        }
-    }
     else
     {
         hasReg = (GetRegNum() != REG_NA);
@@ -870,7 +849,7 @@ bool GenTree::gtHasReg(Compiler* comp) const
 //    This does not look at the actual register assignments, if any, and so
 //    is valid after Lowering.
 //
-int GenTree::GetRegisterDstCount(Compiler* compiler) const
+int GenTree::GetRegisterDstCount() const
 {
     assert(!isContained());
 
@@ -891,7 +870,7 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
 
     if (IsCopyOrReload())
     {
-        return gtGetOp1()->GetRegisterDstCount(compiler);
+        return gtGetOp1()->GetRegisterDstCount();
     }
 
 #ifdef FEATURE_HW_INTRINSICS
@@ -905,11 +884,6 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
         }
     }
 #endif // FEATURE_HW_INTRINSICS
-
-    if (IsMultiRegLclVar())
-    {
-        return AsLclVar()->GetFieldCount(compiler);
-    }
 
     assert(!IsMultiRegNode());
     return IsValue() ? 1 : 0;
@@ -957,23 +931,16 @@ bool GenTree::IsMultiRegNode() const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
-    {
-        return true;
-    }
     return false;
 }
 
 //-----------------------------------------------------------------------------------
 // GetMultiRegCount: Return the register count for a multi-reg node.
 //
-// Arguments:
-//     comp - Compiler instance. Required for MultiRegLclVar, unused otherwise.
-//
 // Return Value:
 //     Returns the number of registers defined by this node.
 //
-unsigned GenTree::GetMultiRegCount(Compiler* comp) const
+unsigned GenTree::GetMultiRegCount() const
 {
 #if FEATURE_MULTIREG_RET
     if (IsMultiRegCall())
@@ -1001,14 +968,55 @@ unsigned GenTree::GetMultiRegCount(Compiler* comp) const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
-    {
-        assert(comp != nullptr);
-        return AsLclVar()->GetFieldCount(comp);
-    }
-
     assert(!"GetMultiRegCount called with non-multireg node");
     return 1;
+}
+
+//-----------------------------------------------------------------------------------
+// GetSourceRegisterOffset: Return a source register's byte offset within the
+// struct value produced by this node.
+//
+// Arguments:
+//     comp     - Compiler instance, used to get Swift lowering information
+//     regIndex - The zero-based register index
+//
+// Return Value:
+//     The byte offset of the register within the produced struct value.
+//
+// Remarks:
+//     Swift calls use GetSwiftLowering offsets, which ReturnTypeDesc does not record.
+//     Other calls use ReturnTypeDesc field offsets; without FEATURE_MULTIREG_RET,
+//     they return in at most one register, at offset zero. Other multi-reg nodes
+//     use consecutive offsets, matching CodeGen::genMultiRegStoreToLocal.
+//
+unsigned GenTree::GetSourceRegisterOffset(Compiler* comp, int regIndex) const
+{
+    if (IsCall())
+    {
+#ifdef SWIFT_SUPPORT
+        if (AsCall()->GetUnmanagedCallConv() == CorInfoCallConvExtension::Swift)
+        {
+            const CORINFO_SWIFT_LOWERING* lowering = comp->GetSwiftLowering(AsCall()->gtRetClsHnd);
+            assert(!lowering->byReference && (static_cast<unsigned>(regIndex) < lowering->numLoweredElements));
+            return lowering->offsets[regIndex];
+        }
+#endif
+
+#if FEATURE_MULTIREG_RET
+        return AsCall()->GetReturnTypeDesc()->GetReturnFieldOffset(regIndex);
+#else
+        assert(regIndex == 0);
+        return 0;
+#endif
+    }
+
+    unsigned offset = 0;
+    for (int i = 0; i < regIndex; i++)
+    {
+        offset += genTypeSize(GetRegTypeByIndex(i));
+    }
+
+    return offset;
 }
 
 #ifdef TARGET_ARM64
@@ -1024,7 +1032,7 @@ bool GenTree::NeedsConsecutiveRegisters() const
 }
 #endif
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 //-----------------------------------------------------------------------------------
 // GetImmOp: Get the single immediate operand of this hardware intrinsic node.
 //
@@ -1045,7 +1053,7 @@ GenTree* GenTreeHWIntrinsic::GetImmOp() const
 
     return Op(imm1Pos);
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #if HAS_FIXED_REGISTER_SET
 //---------------------------------------------------------------
@@ -1960,6 +1968,13 @@ bool GenTreeCall::NeedsVzeroupper(Compiler* comp)
 
         case CT_HELPER:
         {
+            // The signature describes the managed target. The dispatch stub only saves XMM
+            // registers on the slow path, regardless of the target's signature.
+            if (IsHelperCall(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT))
+            {
+                return false;
+            }
+
             // A few special cases exist that can't be found by signature alone, so we handle
             // those explicitly here instead.
             needsVzeroupper =
@@ -2285,7 +2300,7 @@ bool GenTreeCall::HasSideEffects(Compiler* compiler, bool ignoreExceptions, bool
     }
 
     // If we also care about exceptions then check if the helper can throw
-    if (!ignoreExceptions && !helperProperties.NoThrow(helper, compiler->IsNativeAot()))
+    if (!ignoreExceptions && !helperProperties.NoThrow(helper))
     {
         return true;
     }
@@ -2364,11 +2379,11 @@ bool GenTreeCall::HasNonStandardAddedArgs(Compiler* compiler) const
 //
 int GenTreeCall::GetNonStandardAddedArgCount(Compiler* compiler) const
 {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // TODO-WASM: may need adjustments for other hidden args
     // For now: managed calls get extra SP + PortableEntryPoint args.
     return IsUnmanaged() ? 0 : 2;
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     if (IsUnmanaged() && !compiler->opts.ShouldUsePInvokeHelpers())
     {
@@ -2396,7 +2411,8 @@ int GenTreeCall::GetNonStandardAddedArgCount(Compiler* compiler) const
 //
 bool GenTreeCall::IsDevirtualizationCandidate(Compiler* compiler) const
 {
-    return IsVirtual() || (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization() != 0));
+    return IsVirtual() || IsR2RInterfaceLdvirtftn() ||
+           (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization() != 0));
 }
 
 //-------------------------------------------------------------------------
@@ -2495,7 +2511,7 @@ CorInfoHelpFunc GenTreeCall::GetHelperNum() const
 // Return Value:
 //     A bit set of exceptions this call may throw.
 //
-ExceptionSetFlags GenTreeCall::CallExceptions(Compiler* comp) const
+ExceptionSetFlags GenTreeCall::CallExceptions() const
 {
     CorInfoHelpFunc helper = GetHelperNum();
     if (helper == CORINFO_HELP_UNDEF)
@@ -2503,7 +2519,7 @@ ExceptionSetFlags GenTreeCall::CallExceptions(Compiler* comp) const
         return ExceptionSetFlags::UnknownException;
     }
 
-    return Compiler::s_helperCallProperties.ThrownExceptions(helper, comp->IsNativeAot());
+    return Compiler::s_helperCallProperties.ThrownExceptions(helper);
 }
 
 //--------------------------------------------------------------------------
@@ -2926,6 +2942,12 @@ AGAIN:
             // these should be included in the comparison.
             switch (oper)
             {
+                case GT_STORE_LCL_VARS:
+                    if (!GenTreeStoreLclVars::AreDestinationsEqual(op1->AsStoreLclVars(), op2->AsStoreLclVars()))
+                    {
+                        return false;
+                    }
+                    break;
                 case GT_STORE_LCL_FLD:
                     if ((op1->AsLclFld()->GetLclOffs() != op2->AsLclFld()->GetLclOffs()) ||
                         (op1->AsLclFld()->GetLayout() != op2->AsLclFld()->GetLayout()))
@@ -3587,6 +3609,13 @@ AGAIN:
                 case GT_STORE_LCL_VAR:
                     hash = genTreeHashAdd(hash, tree->AsLclVar()->GetLclNum());
                     break;
+                case GT_STORE_LCL_VARS:
+                    for (unsigned i = 0; i < tree->AsStoreLclVars()->gtCount; i++)
+                    {
+                        hash = genTreeHashAdd(hash, tree->AsStoreLclVars()->GetDestination(i).LclNum);
+                        hash = genTreeHashAdd(hash, tree->AsStoreLclVars()->GetDestination(i).Offset);
+                    }
+                    break;
                 case GT_STORE_LCL_FLD:
                     hash = genTreeHashAdd(hash, tree->AsLclFld()->GetLclNum());
                     hash = genTreeHashAdd(hash, tree->AsLclFld()->GetLclOffs());
@@ -4127,53 +4156,6 @@ bool GenTreeOp::IsValidLongMul()
 
     return true;
 }
-
-#if !defined(TARGET_64BIT) && defined(DEBUG)
-//------------------------------------------------------------------------------
-// DebugCheckLongMul : Checks that a GTF_MUL_64RSLT tree is a valid MUL_LONG.
-//
-// Notes:
-//    This function is defined for 32 bit targets only because we *must* maintain
-//    the MUL_LONG-compatible tree shape throughout the compilation from morph to
-//    decomposition, since we do not have (great) ability to create new calls in LIR.
-//
-//    It is for this reason that we recognize MUL_LONGs early in morph, mark them with
-//    a flag and then pessimize various places (e. g. assertion propagation) to not look
-//    at them. In contrast, on ARM64 we recognize MUL_LONGs late, in lowering, and thus
-//    do not need this function.
-//
-void GenTreeOp::DebugCheckLongMul()
-{
-    assert(OperIs(GT_MUL));
-    assert(Is64RsltMul());
-    assert(TypeIs(TYP_LONG));
-    assert(!gtOverflow());
-
-    GenTree* op1 = gtGetOp1();
-    GenTree* op2 = gtGetOp2();
-
-    assert(op1->TypeIs(TYP_LONG));
-    assert(op2->TypeIs(TYP_LONG));
-
-    // op1 has to be CAST(long <- int)
-    assert(op1->OperIs(GT_CAST) && genActualTypeIsInt(op1->AsCast()->CastOp()));
-    assert(!op1->gtOverflow());
-
-    // op2 has to be CAST(long <- int) or a suitably small constant.
-    assert((op2->OperIs(GT_CAST) && genActualTypeIsInt(op2->AsCast()->CastOp())) ||
-           (op2->IsIntegralConst() && FitsIn<int32_t>(op2->AsIntConCommon()->IntegralValue())));
-    assert(!op2->gtOverflowEx());
-
-    // Both operands must extend the same way.
-    bool op1ZeroExtends = op1->IsUnsigned();
-    bool op2ZeroExtends = op2->OperIs(GT_CAST) ? op2->IsUnsigned() : op2->AsIntConCommon()->IntegralValue() >= 0;
-    bool op2AnyExtensionIsSuitable = op2->IsIntegralConst() && op2ZeroExtends;
-    assert((op1ZeroExtends == op2ZeroExtends) || op2AnyExtensionIsSuitable);
-
-    // Do unsigned mul iff both operands are zero-extending.
-    assert(op1->IsUnsigned() == IsUnsigned());
-}
-#endif // !defined(TARGET_64BIT) && defined(DEBUG)
 #endif // !defined(TARGET_64BIT) || defined(TARGET_ARM64)
 
 unsigned Compiler::gtSetCallArgsOrder(CallArgs* args, bool lateArgs, int* callCostEx, int* callCostSz)
@@ -5035,7 +5017,7 @@ unsigned Compiler::gtSetMultiOpOrder(GenTreeMultiOp* multiOp)
         // We want the more complex tree to be evaluated first.
         if ((level < lvl2) && !multiOp->AsHWIntrinsic()->IsUserCall() && gtCanSwapOrder(op1, op2))
         {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // TODO-WASM-CQ: Wasm's stack-machine codegen requires operands to be evaluated in
             // source order, so we cannot honor GTF_REVERSE_OPS here. For commutative HW
             // intrinsics we could instead physically swap multiOp->Op(1)/Op(2) to retain the
@@ -5052,7 +5034,7 @@ unsigned Compiler::gtSetMultiOpOrder(GenTreeMultiOp* multiOp)
             }
 
             std::swap(level, lvl2);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         }
 
         if (level < 1)
@@ -5921,7 +5903,7 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
                 addrModeCostSz += 4;
             }
         }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         // Only "base + cns" is an addressing mode on Wasm. The constant folds into the memarg, which grows by
         // the size of its ULEB encoding.
         //
@@ -6015,6 +5997,21 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
 #endif // defined(TARGET_RISCV64)
         }
 
+#if defined(TARGET_ARM64)
+        // Keep the index cast available for lowering to fold into the address as
+        // a UXTW/SXTW extended-register form, instead of materializing a CSE temp.
+        // For a scaled address mode the cast sits under the scale node that was
+        // just marked, while an unscaled one has the cast as the index itself.
+        // xarch has no extending address mode: the extension is an instruction
+        // per use there, so it stays priced by CSE.
+        GenTree* index = noCSE ? op2->gtGetOp1() : op2;
+        if ((index != nullptr) && index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&
+            genActualTypeIsInt(index->AsCast()->CastOp()))
+        {
+            index->gtFlags |= GTF_ADDRMODE_NO_CSE;
+        }
+#endif // defined(TARGET_ARM64)
+
         // Finally, adjust the costs on the parenting COMMAs.
         while (addrComma != addr)
         {
@@ -6042,7 +6039,7 @@ static void SetIndirectStoreEvalOrder(Compiler* comp, GenTreeIndir* store, bool*
 {
     assert(store->OperIs(GT_STORE_BLK, GT_STOREIND));
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     *allowReversal = false;
     return;
 #endif
@@ -6404,7 +6401,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 }
                 goto COMMON_CNS;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             case GT_CNS_STR:
                 costEx = IND_COST_EX + 2;
                 costSz = 7;
@@ -6495,7 +6492,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 // TODO-RISCV64-CQ: tune the costs.
                 costEx = 2;
                 costSz = 8;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 costEx = 2;
                 costSz = tree->TypeIs(TYP_FLOAT) ? 5 : 9;
 #else
@@ -7064,7 +7061,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     // TODO-RISCV64-CQ: tune the costs.
                     costEx = 1;
                     costSz = 4;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                     // TODO-WASM: Determine if we need a better costing model for casts.
                     // Some operations may use 2-byte opcodes, and some operations may need
                     // multiple wasm instructions.
@@ -7319,6 +7316,11 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     }
                     break;
 
+                case GT_STORE_LCL_VARS:
+                    costEx = tree->AsStoreLclVars()->gtCount;
+                    costSz = 3 * tree->AsStoreLclVars()->gtCount;
+                    break;
+
                 case GT_STORE_LCL_VAR:
                     if (gtIsLikelyRegVar(tree))
                     {
@@ -7431,6 +7433,18 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                     level += 3;
                 }
                 break;
+
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                costEx += 3;
+                costSz += 2;
+#ifdef TARGET_X86
+                // We use imulEAX for widening multiplications; encourage op1 to be evaluated into EAX/EDX first.
+                level += 4;
+                costEx += 4;
+#endif // TARGET_X86
+                break;
+#endif // !TARGET_64BIT
 
             case GT_MUL:
 
@@ -7587,7 +7601,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                         level++;
                         break;
                     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                     // WASM lowers MaxNative/MinNative to native min/max instructions. Used
                     // both by user calls and by morph's float -> small int saturating clamp.
                     case NI_System_Math_MaxNative:
@@ -7596,7 +7610,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                         level++;
                         break;
                     }
-#endif // TARGET_RISCV64 || TARGET_WASM
+#endif // TARGET_RISCV64 || TARGET_WASMARCH
 
                     default:
                         assert(!"Unknown binary GT_INTRINSIC operator");
@@ -7722,6 +7736,9 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
 
                     case GT_ADD:
                     case GT_MUL:
+#ifndef TARGET_64BIT
+                    case GT_MUL_LONG:
+#endif
 
                     case GT_OR:
                     case GT_XOR:
@@ -7739,7 +7756,7 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
 
                     default:
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
                         // For WASM if we can't swap the operands or swap the operator, don't swap.
 #else
                         // Mark the operand's evaluation order to be swapped.
@@ -8037,7 +8054,7 @@ unsigned Compiler::gtSetEvalOrderMinOpts(GenTree* tree)
         // Check for a nilary operator
         if (op1 == nullptr)
         {
-            // E.g. void GT_RETURN, GT_RETFIT
+            // E.g. void GT_RETURN.
             assert(op2 == nullptr);
             return 0;
         }
@@ -8096,7 +8113,7 @@ unsigned Compiler::gtSetEvalOrderMinOpts(GenTree* tree)
                 else
                 {
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
                     // For WASM if we can't swap the operands or swap the operator, don't swap.
 #else
                     // Mark the operand's evaluation order to be swapped.
@@ -8358,7 +8375,7 @@ bool Compiler::gtTreeHasLocalStore(GenTree* tree, unsigned lclNum)
 #ifdef DEBUG
 bool GenTree::OperSupportsReverseOpEvalOrder(Compiler* comp) const
 {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     return false;
 #endif
 
@@ -8598,7 +8615,7 @@ bool GenTree::TryGetUse(GenTree* operand, GenTree*** pUse)
             case GT_SELECT_INV:
             case GT_SELECT_INC:
 #endif
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             case GT_WASM_SELECT:
 #endif
             case GT_SELECT:
@@ -8716,6 +8733,7 @@ bool GenTree::OperRequiresAsgFlag() const
 {
     switch (OperGet())
     {
+        case GT_STORE_LCL_VARS:
         case GT_STORE_LCL_VAR:
         case GT_STORE_LCL_FLD:
         case GT_STOREIND:
@@ -8924,7 +8942,7 @@ ExceptionSetFlags GenTree::OperExceptions(Compiler* comp)
             return ExceptionSetFlags::None;
 
         case GT_CALL:
-            return AsCall()->CallExceptions(comp);
+            return AsCall()->CallExceptions();
 
         case GT_LOCKADD:
         case GT_XAND:
@@ -9092,6 +9110,19 @@ bool GenTree::OperRequiresGlobRefFlag(Compiler* comp) const
 {
     switch (OperGet())
     {
+        case GT_STORE_LCL_VARS:
+        {
+            const GenTreeStoreLclVars* store = AsStoreLclVars();
+            for (unsigned i = 0; i < store->gtCount; i++)
+            {
+                if (comp->lvaGetDesc(store->GetDestination(i).LclNum)->RequiresGlobRefFlag())
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         case GT_LCL_VAR:
         case GT_LCL_FLD:
         case GT_STORE_LCL_VAR:
@@ -9267,48 +9298,6 @@ GenTreeFlags GenTree::OperEffects(Compiler* comp, ExceptionSetFlags* preciseExce
     return flags;
 }
 
-//-----------------------------------------------------------------------------------
-// GetFieldCount: Return the register count for a multi-reg lclVar.
-//
-// Arguments:
-//     compiler - the current Compiler instance.
-//
-// Return Value:
-//     Returns the number of registers defined by this node.
-//
-// Notes:
-//     This must be a multireg lclVar.
-//
-unsigned int GenTreeLclVar::GetFieldCount(Compiler* compiler) const
-{
-    assert(IsMultiReg());
-    LclVarDsc* varDsc = compiler->lvaGetDesc(GetLclNum());
-    return varDsc->lvFieldCnt;
-}
-
-//-----------------------------------------------------------------------------------
-// GetFieldTypeByIndex: Get a specific register's type, based on regIndex, that is produced
-//                    by this multi-reg node.
-//
-// Arguments:
-//     compiler - the current Compiler instance.
-//     idx      - which register type to return.
-//
-// Return Value:
-//     The register type assigned to this index for this node.
-//
-// Notes:
-//     This must be a multireg lclVar and 'regIndex' must be a valid index for this node.
-//
-var_types GenTreeLclVar::GetFieldTypeByIndex(Compiler* compiler, unsigned idx)
-{
-    assert(IsMultiReg());
-    LclVarDsc* varDsc      = compiler->lvaGetDesc(GetLclNum());
-    LclVarDsc* fieldVarDsc = compiler->lvaGetDesc(varDsc->lvFieldLclStart + idx);
-    assert(!fieldVarDsc->TypeIs(TYP_STRUCT)); // Don't expect struct fields.
-    return fieldVarDsc->TypeGet();
-}
-
 #if DEBUGGABLE_GENTREE
 // static
 GenTree::VtablePtr GenTree::s_vtablesForOpers[] = {nullptr};
@@ -9396,7 +9385,7 @@ GenTree::VtablePtr GenTree::GetVtableForOper(genTreeOps oper)
         }
         break;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_WASM_SELECT:
         {
             GenTreeConditional gt;
@@ -10325,14 +10314,197 @@ GenTree* Compiler::gtNewConWithPattern(var_types type, uint8_t pattern)
 }
 
 //------------------------------------------------------------------------
-// gtNewStoreLclVarNode: Create a local store node.
+// gtNewStoreLclVarsNode: Create a simultaneous multi-local store.
 //
 // Arguments:
-//    lclNum - Number of the local being stored to
-//    value  - Value to store
+//    source - The sole evaluated operand
+//    count  - Number of destination records to initialize
 //
 // Return Value:
-//    The created STORE_LCL_VAR node.
+//    The created node; initialize every destination before using it.
+//
+GenTreeStoreLclVars* Compiler::gtNewStoreLclVarsNode(GenTree* source, unsigned count)
+{
+    GenTreeStoreLclVars::Destination* destinations = new (this, CMK_ASTNode) GenTreeStoreLclVars::Destination[count]{};
+    return gtNewStoreLclVarsNode(source, destinations, count);
+}
+
+//------------------------------------------------------------------------
+// gtNewStoreLclVarsNode: Create a simultaneous multi-local store that uses
+// an existing array of destinations.
+//
+// Arguments:
+//    source       - The sole evaluated operand
+//    destinations - The compiler-allocated destination array
+//    count        - Number of destinations
+//
+// Return Value:
+//    The created node.
+//
+// Remarks:
+//    The node uses the array directly without copying it; its storage must
+//    remain valid for the node's lifetime.
+//
+GenTreeStoreLclVars* Compiler::gtNewStoreLclVarsNode(GenTree*                          source,
+                                                     GenTreeStoreLclVars::Destination* destinations,
+                                                     unsigned                          count)
+{
+    return new (this, GT_STORE_LCL_VARS) GenTreeStoreLclVars(source, destinations, count);
+}
+
+//------------------------------------------------------------------------
+// gtCanExtractRegisterField: Check whether gtNewRegisterFieldExtraction
+// supports extracting a field from a register-sized local.
+//
+// Arguments:
+//    regType   - Type of the register
+//    fieldType - Type of the field to extract
+//    offset    - Byte offset of the field relative to the start of the register
+//
+// Return Value:
+//    True if the extraction is supported.
+//
+bool Compiler::gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset)
+{
+    if (!varTypeUsesFloatReg(regType))
+    {
+        return true;
+    }
+
+    if (!varTypeIsArithmetic(fieldType) && !varTypeIsSIMD(fieldType))
+    {
+        return false;
+    }
+
+#if LOWER_DECOMPOSE_LONGS
+    // Extraction can require TYP_LONG bitcasts, which long decomposition does not support.
+    return varTypeUsesFloatReg(fieldType) && (offset == 0);
+#else
+#ifdef FEATURE_SIMD
+    if (varTypeIsSIMD(regType))
+    {
+        return varTypeIsSIMD(fieldType) ? (offset == 0) : ((offset % genTypeSize(fieldType)) == 0);
+    }
+#endif // FEATURE_SIMD
+
+    return true;
+#endif // LOWER_DECOMPOSE_LONGS
+}
+
+//------------------------------------------------------------------------
+// gtNewRegisterFieldExtraction: Create a tree that extracts a field from a
+// local holding the contents of a register.
+//
+// Arguments:
+//    regLclNum - Local holding the register's value
+//    fieldType - Type of the field to extract
+//    offset    - Byte offset of the field relative to the start of the register
+//
+// Return Value:
+//    A tree of type genActualType(fieldType) producing the field's value, with
+//    small types normalized.
+//
+// Remarks:
+//    The caller must have checked gtCanExtractRegisterField.
+//
+GenTree* Compiler::gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset)
+{
+    GenTree* value = gtNewLclVarNode(regLclNum);
+
+#ifdef FEATURE_SIMD
+    bool useSimdGetElement = varTypeIsSIMD(value) && !varTypeIsSIMD(fieldType);
+
+    // A float in the upper half of a double register. A float at offset 0 is retyped below, and a
+    // misaligned float uses the bitcast path. Wasm cannot read an f64 local as v128, so it always uses
+    // the bitcast path.
+#ifndef TARGET_WASMARCH
+    if (!useSimdGetElement && varTypeIsFloating(value) && varTypeIsFloating(fieldType) && (offset != 0) &&
+        ((offset % genTypeSize(fieldType)) == 0))
+    {
+        assert(value->TypeIs(TYP_DOUBLE));
+        assert(fieldType == TYP_FLOAT);
+        value->gtType     = TYP_SIMD8;
+        useSimdGetElement = true;
+    }
+#endif // !TARGET_WASMARCH
+
+    if (useSimdGetElement)
+    {
+        const unsigned scalarSize = genTypeSize(fieldType);
+        assert((offset % scalarSize) == 0);
+
+        const unsigned laneIndex = offset / scalarSize;
+        return gtNewSimdGetElementNode(fieldType, value, gtNewIconNode(static_cast<ssize_t>(laneIndex)), fieldType,
+                                       genTypeSize(value));
+    }
+#endif // FEATURE_SIMD
+
+    if (varTypeUsesFloatReg(value) && varTypeUsesFloatReg(fieldType) && (offset == 0))
+    {
+        value->gtType = fieldType;
+
+#ifdef FEATURE_SIMD
+        // SIMD12s should be widened. We cannot do that with
+        // WidenSIMD12IfNecessary as it does not expect to see SIMD12
+        // accesses of SIMD16 locals here.
+        if (value->TypeIs(TYP_SIMD12))
+        {
+            value->gtType = TYP_SIMD16;
+        }
+#endif
+        return value;
+    }
+
+    if (varTypeUsesFloatReg(value))
+    {
+        value = gtNewBitCastNode(genTypeSize(value) == 8 ? TYP_LONG : TYP_INT, value);
+    }
+
+    var_types registerType = value->TypeGet();
+
+    if (offset > 0)
+    {
+        assert(value->TypeIs(TYP_INT, TYP_LONG));
+        GenTree* shiftAmount = gtNewIconNode(offset * 8, TYP_INT);
+        value                = gtNewOperNode(varTypeIsSmall(fieldType) && varTypeIsSigned(fieldType) ? GT_RSH : GT_RSZ,
+                              value->TypeGet(), value, shiftAmount);
+    }
+
+    // Insert explicit normalization for small types. This is only required
+    // if we didn't get the normalization via a right shift.
+    if (varTypeIsSmall(fieldType) && (offset + genTypeSize(fieldType) != genTypeSize(registerType)))
+    {
+        value = gtNewCastNode(TYP_INT, value, false, fieldType);
+    }
+
+    // If the node is still too large then get it to the right size
+    if (genTypeSize(value) != genTypeSize(genActualType(fieldType)))
+    {
+        assert(genTypeSize(value) == 8);
+        assert(genTypeSize(genActualType(fieldType)) == 4);
+
+        if (value->OperIsScalarLocal())
+        {
+            // We can use lower bits directly
+            value->gtType = TYP_INT;
+        }
+        else
+        {
+            value = gtNewCastNode(TYP_INT, value, false, TYP_INT);
+        }
+    }
+
+    // Finally insert a bitcast if necessary
+    if (value->TypeGet() != genActualType(fieldType))
+    {
+        value = gtNewBitCastNode(genActualType(fieldType), value);
+    }
+
+    return value;
+}
+
+//------------------------------------------------------------------------
+// gtNewStoreLclVarNode: Create a store of value to lclNum.
 //
 GenTreeLclVar* Compiler::gtNewStoreLclVarNode(unsigned lclNum, GenTree* value)
 {
@@ -10417,7 +10589,7 @@ GenTreeCall* Compiler::gtNewCallNode(gtCallTypes           callType,
     }
     node->gtReturnType = type;
 
-    if (node->CallExceptions(this) != ExceptionSetFlags::None)
+    if (node->CallExceptions() != ExceptionSetFlags::None)
     {
         node->gtFlags |= GTF_EXCEPT;
     }
@@ -11612,6 +11784,18 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
 
         switch (oper)
         {
+            case GT_STORE_LCL_VARS:
+            {
+                GenTreeStoreLclVars* store = tree->AsStoreLclVars();
+                GenTreeStoreLclVars* clone = gtNewStoreLclVarsNode(store->Data(), store->gtCount);
+                for (unsigned i = 0; i < store->gtCount; i++)
+                {
+                    GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
+                    clone->GetDestination(i)               = dest;
+                }
+                copy = clone;
+                break;
+            }
             case GT_STORE_LCL_VAR:
                 // Remember that the local node has been cloned. The flag will be set on 'copy' as well.
                 tree->gtFlags |= GTF_VAR_MOREUSES;
@@ -11626,6 +11810,13 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
                     GenTreeLclFld(tree->TypeGet(), tree->AsLclFld()->GetLclNum(), tree->AsLclFld()->GetLclOffs(),
                                   tree->AsLclFld()->Data(), tree->AsLclFld()->GetLayout());
                 break;
+
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                copy = new (this, GT_MUL_LONG)
+                    GenTreeMultiRegOp(GT_MUL_LONG, tree->TypeGet(), tree->AsOp()->gtOp1, tree->AsOp()->gtOp2);
+                break;
+#endif
 
                 /* These nodes sometimes get bashed to "fat" ones */
 
@@ -11766,7 +11957,6 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
                 copy = new (this, GT_BOUNDS_CHECK)
                     GenTreeBoundsChk(tree->AsBoundsChk()->GetIndex(), tree->AsBoundsChk()->GetArrayLength(),
                                      tree->AsBoundsChk()->gtThrowKind);
-                copy->AsBoundsChk()->gtInxType = tree->AsBoundsChk()->gtInxType;
                 break;
 
             case GT_LEA:
@@ -12367,9 +12557,9 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_PHI_ARG:
         case GT_JMPTABLE:
         case GT_PHYSREG:
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_FRAME_SIZE:
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         case GT_IL_OFFSET:
         case GT_RECORD_ASYNC_RESUME:
         case GT_NOP:
@@ -12387,6 +12577,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_NEG:
         case GT_COPY:
         case GT_RELOAD:
+        case GT_STORE_LCL_VARS:
         case GT_ARR_LENGTH:
         case GT_MDARR_LENGTH:
         case GT_MDARR_LOWER_BOUND:
@@ -12412,6 +12603,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_INC_SATURATE:
         case GT_RETURNTRAP:
         case GT_RETURN_SUSPEND:
+        case GT_RETFILT:
         case GT_PATCHPOINT_FORCED:
         case GT_NONLOCAL_JMP:
             m_edge = &m_node->AsUnOp()->gtOp1;
@@ -12431,7 +12623,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         // Unary operators with an optional operand
         case GT_FIELD_ADDR:
         case GT_RETURN:
-        case GT_RETFILT:
             if (m_node->AsUnOp()->gtOp1 == nullptr)
             {
                 assert(m_node->NullOp1Legal());
@@ -12504,7 +12695,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
             assert(*m_edge != nullptr);
             m_advance = &GenTreeUseEdgeIterator::AdvanceConditional;
             return;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_WASM_SELECT:
             m_edge = &m_node->AsConditional()->gtOp1;
             assert(*m_edge != nullptr);
@@ -12629,7 +12820,7 @@ void GenTreeUseEdgeIterator::AdvanceConditional()
     assert(*m_edge != nullptr);
 }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // GenTreeUseEdgeIterator::AdvanceWasmSelect: produces the next operand in Wasm stack order.
 //
@@ -12652,7 +12843,7 @@ void GenTreeUseEdgeIterator::AdvanceWasmSelect()
 
     assert(*m_edge != nullptr);
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // GenTreeUseEdgeIterator::AdvanceBinOp: produces the next operand of a binary node and advances the state.
@@ -13431,18 +13622,6 @@ void Compiler::gtDispNode(GenTree* tree, IndentStack* indentStack, _In_ _In_opt_
 
                 goto DASH;
 
-            case GT_MUL:
-#if !defined(TARGET_64BIT)
-            case GT_MUL_LONG:
-#endif
-                if (tree->gtFlags & GTF_MUL_64RSLT)
-                {
-                    printf("L");
-                    --msgLength;
-                    break;
-                }
-                goto DASH;
-
             case GT_LCL_FLD:
             case GT_LCL_VAR:
             case GT_LCL_ADDR:
@@ -13451,12 +13630,6 @@ void Compiler::gtDispNode(GenTree* tree, IndentStack* indentStack, _In_ _In_opt_
                 if (tree->gtFlags & GTF_VAR_USEASG)
                 {
                     printf("U");
-                    --msgLength;
-                    break;
-                }
-                if (tree->gtFlags & GTF_VAR_MULTIREG)
-                {
-                    printf((tree->gtFlags & GTF_VAR_DEF) ? "M" : "m");
                     --msgLength;
                     break;
                 }
@@ -13676,6 +13849,11 @@ void Compiler::gtDispNode(GenTree* tree, IndentStack* indentStack, _In_ _In_opt_
                 }
             }
 
+            if (tree->OperIs(GT_STORE_LCL_VARS))
+            {
+                unsigned count = tree->AsStoreLclVars()->gtCount;
+                printf(" (%u dest%s)", count, count == 1 ? "" : "s");
+            }
             if (tree->OperIs(GT_RUNTIMELOOKUP))
             {
                 printf(" %p", dspPtr(tree->AsRuntimeLookup()->gtHnd));
@@ -13757,7 +13935,7 @@ unsigned Compiler::gtDispMultiRegCount(GenTree* tree)
     }
     else
     {
-        return tree->GetMultiRegCount(this);
+        return tree->GetMultiRegCount();
     }
 }
 
@@ -13808,7 +13986,7 @@ void Compiler::gtGetLclVarNameInfo(unsigned lclNum, const char** ilKindOut, cons
     const char* ilName = nullptr;
 
     unsigned ilNum = compMap2ILvarNum(lclNum);
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     int wasmSpillSlotIndex = -1;
     if (m_wasmSpillSlots != nullptr)
     {
@@ -13936,7 +14114,7 @@ void Compiler::gtGetLclVarNameInfo(unsigned lclNum, const char** ilKindOut, cons
         }
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (lclNum == lvaWasmSpArg)
     {
         ilName = "SP";
@@ -13954,7 +14132,7 @@ void Compiler::gtGetLclVarNameInfo(unsigned lclNum, const char** ilKindOut, cons
         ilKind = "spill";
         ilNum  = wasmSpillSlotIndex;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     *ilKindOut = ilKind;
     *ilNameOut = ilName;
@@ -14731,6 +14909,51 @@ void Compiler::gtDispLocal(GenTreeLclVarCommon* tree, IndentStack* indentStack)
 }
 
 //------------------------------------------------------------------------
+// gtDispStoreLclVarsDestinations: Print each GT_STORE_LCL_VARS destination on its own line,
+// showing its type, offset within the source value, local, SSA definition, register, and flags.
+//
+// Arguments:
+//    store       - the node whose destinations to print
+//    indentStack - the indent stack of the node
+//
+// Notes:
+//    Called after the node's line is complete, mirroring the display of promoted struct fields.
+//
+void Compiler::gtDispStoreLclVarsDestinations(GenTreeStoreLclVars* store, IndentStack* indentStack)
+{
+    for (unsigned i = 0; i < store->gtCount; i++)
+    {
+        const GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
+
+        char offset[16];
+        sprintf_s(offset, sizeof(offset), "[+%u]", dest.Offset);
+
+        printf("                                                            ");
+        printIndent(indentStack);
+        printf("    %-6s %-6s -> ", varTypeName(lvaGetDesc(dest.LclNum)->TypeGet()), offset);
+        gtDispLclVar(dest.LclNum);
+        gtDispSsaName(dest.LclNum, dest.SsaNum, /* isDef */ true);
+
+        if (dest.RegNum != REG_NA)
+        {
+            printf(" %s", getRegName(static_cast<regNumber>(dest.RegNum)));
+        }
+
+        if ((dest.Flags & GTF_VAR_DEATH) != 0)
+        {
+            printf(" (last use)");
+        }
+
+        if ((dest.Flags & GTF_SPILL) != 0)
+        {
+            printf(" (spill)");
+        }
+
+        printf("\n");
+    }
+}
+
+//------------------------------------------------------------------------
 // gtDispChild: Print a child node to jitstdout.
 //
 // Arguments:
@@ -14890,7 +15113,7 @@ void Compiler::gtDispTree(GenTree*                    tree,
                         printf(" (Loop)");
                         break;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                     case GenTreeBlk::BlkOpKindNativeOpcode:
                         printf(" (memory.%s)", tree->OperIsCopyBlkOp() ? "copy" : "fill");
                         break;
@@ -15103,6 +15326,11 @@ void Compiler::gtDispTree(GenTree*                    tree,
         }
 #endif
         gtDispCommonEndLine(tree);
+
+        if (tree->OperIs(GT_STORE_LCL_VARS))
+        {
+            gtDispStoreLclVarsDestinations(tree->AsStoreLclVars(), indentStack);
+        }
 
         if (!topOnly)
         {
@@ -15334,14 +15562,14 @@ void Compiler::gtDispTree(GenTree*                    tree,
             break;
 
         case GT_SELECT:
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_WASM_SELECT:
 #endif
             gtDispCommonEndLine(tree);
 
             if (!topOnly)
             {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 if (tree->OperIs(GT_WASM_SELECT))
                 {
                     gtDispChild(tree->AsConditional()->gtOp1, indentStack, IIArc, childMsg, topOnly);
@@ -16031,10 +16259,12 @@ GenTree* Compiler::gtFoldExprCall(GenTreeCall* call)
 
             CORINFO_CLASS_HANDLE cls0 = gtGetClassHandle(arg0, &isArg0Exact, &isArg0NonNull);
             CORINFO_CLASS_HANDLE cls1 = gtGetClassHandle(arg1, &isArg1Exact, &isArg1NonNull);
-            // A null receiver should throw, but a null argument must return false.
+            // A null receiver must throw after evaluating arg1, while a null argument must return false.
+            // Also avoid folding when arg1 has observable side effects and arg0 is not a fresh non-null box.
             // Shared enum types may have the same canonical handle but different runtime types.
             if ((cls0 != cls1) || (cls0 == NO_CLASS_HANDLE) || !isArg0Exact || !isArg1Exact || !isArg1NonNull ||
-                eeIsSharedInst(cls0))
+                eeIsSharedInst(cls0) ||
+                ((!isArg0NonNull || !arg0->IsBoxedValue()) && ((arg1->gtFlags & GTF_OBS_EFFECT) != 0)))
             {
                 break;
             }
@@ -16922,7 +17152,8 @@ GenTree* Compiler::gtFoldExprSpecial(GenTree* tree)
 
         case GT_SUB:
         {
-            if ((op2 == cons) && (val == 0) && !op1->OperIsConst())
+            // Only fold (x - 0) when it doesn't change the tree type.
+            if ((op2 == cons) && (val == 0) && (genActualType(op1) == type))
             {
                 goto DONE_FOLD;
             }
@@ -17523,10 +17754,17 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
         }
     }
 
+    // The copy store implicitly normalizes small-typed values. Add an explicit narrowing cast if needed.
+    GenTree* boxedValue = copySrc;
+    if (varTypeIsSmall(copy) && fgCastNeeded(copySrc, copy->TypeGet()))
+    {
+        boxedValue = gtNewCastNode(TYP_INT, copySrc, false, copy->TypeGet());
+    }
+
     // If this was a trial removal, we're done.
     if (options == BR_DONT_REMOVE)
     {
-        return copySrc;
+        return boxedValue;
     }
 
     if (options == BR_DONT_REMOVE_WANT_TYPE_HANDLE)
@@ -17593,7 +17831,7 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
     }
     else
     {
-        return copySrc;
+        return boxedValue;
     }
 }
 
@@ -18480,7 +18718,11 @@ GenTree* Compiler::gtFoldExprBinaryConstInt(GenTreeOp* tree, GenTreeIntCon* intC
     assert(intCon1 == tree->gtGetOp1());
     assert(intCon2 == tree->gtGetOp2());
 
+#ifndef TARGET_64BIT
+    assert(tree->TypeIs(TYP_INT) || varTypeIsGC(tree) || tree->OperIs(GT_MUL_LONG));
+#else
     assert(tree->TypeIs(TYP_INT) || varTypeIsGC(tree));
+#endif
     // No GC pointer types should be folded here...
     assert(!varTypeIsGC(intCon1->TypeGet()) && !varTypeIsGC(intCon2->TypeGet()));
 
@@ -18599,6 +18841,17 @@ GenTree* Compiler::gtFoldExprBinaryConstInt(GenTreeOp* tree, GenTreeIntCon* intC
             iconVal1 = static_cast<int32_t>(static_cast<uint32_t>(iconVal1) * static_cast<uint32_t>(iconVal2));
             break;
         }
+
+#ifndef TARGET_64BIT
+        case GT_MUL_LONG:
+        {
+            int64_t lconVal = tree->IsUnsigned()
+                                  ? static_cast<int64_t>(static_cast<uint64_t>(static_cast<uint32_t>(iconVal1)) *
+                                                         static_cast<uint64_t>(static_cast<uint32_t>(iconVal2)))
+                                  : static_cast<int64_t>(iconVal1) * static_cast<int64_t>(iconVal2);
+            return gtBashTreeToConstLng(tree, lconVal);
+        }
+#endif
 
         case GT_OR:
         {
@@ -19867,18 +20120,6 @@ bool Compiler::gtSplitTree(BasicBlock* block,
                 return;
             }
 
-#ifndef TARGET_64BIT
-            // GT_MUL with GTF_MUL_64RSLT is required to stay with casts on the
-            // operands. Note that one operand may also be a constant, but we
-            // would have exited early above for that case.
-            if ((user != nullptr) && user->OperIs(GT_MUL) && user->Is64RsltMul())
-            {
-                assert((*use)->OperIs(GT_CAST));
-                SplitOutUse(UseInfo{&(*use)->AsCast()->gtOp1, *use}, false);
-                return;
-            }
-#endif
-
             if ((*use)->OperIs(GT_COMMA))
             {
                 // We might as well get rid of the comma while we're at it. This avoids unnecessarily nested trees and
@@ -20661,12 +20902,7 @@ bool GenTree::canBeContained() const
 {
     assert(OperIsLIR());
 
-    if (IsMultiRegLclVar())
-    {
-        return false;
-    }
-
-    if (gtHasReg(nullptr))
+    if (gtHasReg())
     {
         return false;
     }
@@ -22239,6 +22475,55 @@ bool Compiler::gtIsTypeof(GenTree* tree, CORINFO_CLASS_HANDLE* handle)
 }
 
 //------------------------------------------------------------------------
+// gtIsSpanLength: Check whether a node loads the length field of a Span<T>.
+//
+// Arguments:
+//    tree - the node to check
+//
+// Return Value:
+//    True if "tree" is an "int" load of "Span<T>._length", either as a field of
+//    an unpromoted span local (LCL_FLD) or through an implicit byref span (an
+//    indirection at the length offset).
+//
+// Notes:
+//    Span lengths are never negative, so recognizing them lets range analysis
+//    treat comparisons against them as checked bounds, matching the promoted
+//    case where the length field local carries the "never negative" flag.
+//
+bool Compiler::gtIsSpanLength(GenTree* tree)
+{
+    if (!tree->TypeIs(TYP_INT))
+    {
+        return false;
+    }
+
+    if (tree->OperIs(GT_LCL_FLD))
+    {
+        GenTreeLclFld* const lclFld = tree->AsLclFld();
+        return lvaGetDesc(lclFld)->IsSpan() && (lclFld->GetLclOffs() == OFFSETOF__CORINFO_Span__length);
+    }
+
+    if (tree->OperIs(GT_IND))
+    {
+        GenTree* const addr = tree->AsIndir()->Addr();
+
+        if (addr->OperIs(GT_ADD) && addr->gtGetOp1()->OperIs(GT_LCL_VAR) &&
+            addr->gtGetOp2()->IsIntegralConst(OFFSETOF__CORINFO_Span__length))
+        {
+            GenTreeLclVar* const lclVar = addr->gtGetOp1()->AsLclVar();
+
+            if (lvaGetDesc(lclVar->GetLclNum())->IsSpan())
+            {
+                assert(lvaIsImplicitByRefLocal(lclVar->GetLclNum()));
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+//------------------------------------------------------------------------
 // gtCallGetDefinedRetBufLclAddr:
 //   Get the tree corresponding to the address of the retbuf that this call defines.
 //
@@ -23358,6 +23643,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //
 // Arguments:
 //   comp               - The compiler
+//   tgtSimdSize        - The vector size of the blend, in bytes
 //   tgtMaskSize        - The mask size to check compatibility against
 //   tgtSimdBaseJitType - The target simd base jit type to use if supported
 //   broadcastOpIndex   - A pointer to receive the position of the operand supporting broadcast
@@ -23370,6 +23656,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //   after containment analysis before embedding the mask.
 //
 bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
+                                          unsigned   tgtSimdSize,
                                           unsigned   tgtMaskSize,
                                           var_types& tgtSimdBaseType,
                                           size_t*    broadcastOpIndex /* = nullptr */)
@@ -23407,9 +23694,67 @@ bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
     var_types                 simdBaseType = node->GetSimdBaseType();
     var_types                 simdType     = node->TypeGet();
 
-    instruction ins             = HWIntrinsicInfo::lookupIns(intrinsic, simdBaseType, comp);
-    unsigned    maskBaseSize    = CodeGenInterface::instKMaskBaseSize(ins);
-    unsigned    tgtMaskBaseSize = tgtMaskSize / (genTypeSize(simdType) / 16);
+    // An extraction can have a SIMD size larger than its result width.
+    if ((node->GetSimdSize() != tgtSimdSize) || (genTypeSize(simdType) != tgtSimdSize))
+    {
+        return false;
+    }
+
+    instruction ins = HWIntrinsicInfo::lookupIns(intrinsic, simdBaseType, comp);
+
+    switch (ins)
+    {
+        case INS_cvtpd2dq:
+        case INS_cvtpd2ps:
+        case INS_cvttpd2dq:
+        case INS_vcvtdq2ph:
+        case INS_vcvtneps2bf16:
+        case INS_vcvtpd2ph:
+        case INS_vcvtpd2udq:
+        case INS_vcvtps2ph:
+        case INS_vcvtps2phx:
+        case INS_vcvtqq2ph:
+        case INS_vcvtqq2ps:
+        case INS_vcvttpd2dqs:
+        case INS_vcvttpd2udq:
+        case INS_vcvttpd2udqs:
+        case INS_vcvtudq2ph:
+        case INS_vcvtuqq2ph:
+        case INS_vcvtuqq2ps:
+        case INS_vpmovdb:
+        case INS_vpmovdw:
+        case INS_vpmovqb:
+        case INS_vpmovqd:
+        case INS_vpmovqw:
+        case INS_vpmovsdb:
+        case INS_vpmovsdw:
+        case INS_vpmovsqb:
+        case INS_vpmovsqd:
+        case INS_vpmovsqw:
+        case INS_vpmovswb:
+        case INS_vpmovusdb:
+        case INS_vpmovusdw:
+        case INS_vpmovusqb:
+        case INS_vpmovusqd:
+        case INS_vpmovusqw:
+        case INS_vpmovuswb:
+        case INS_vpmovwb:
+        {
+            // Narrowing conversions apply the write mask per (narrower) destination element, with
+            // the element count set by the source vector length, and zero any destination bits
+            // above the converted elements. The mask size checks below assume the mask lanes
+            // evenly cover the result type, which doesn't hold here.
+            return false;
+        }
+
+        default:
+        {
+            break;
+        }
+    }
+
+    unsigned maskBaseSize    = CodeGenInterface::instKMaskBaseSize(ins);
+    unsigned tgtMaskBaseSize = tgtMaskSize / (genTypeSize(simdType) / 16);
 
     tgtSimdBaseType = TYP_UNDEF;
 
@@ -23751,7 +24096,7 @@ GenTree* Compiler::gtNewSimdAbsNode(var_types type, GenTree* op1, var_types simd
 
     assert(intrinsic != NI_Illegal);
     return gtNewSimdHWIntrinsicNode(type, op1, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     return gtNewSimdHWIntrinsicNode(type, op1, NI_PackedSimd_Abs, simdBaseType, simdSize);
 #else
 #error Unsupported platform
@@ -24202,7 +24547,7 @@ GenTree* Compiler::gtNewSimdBinOpNode(
 
         case GT_MUL:
         {
-#if defined(TARGET_XARCH) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
             if (varTypeIsByte(simdBaseType))
             {
                 // If we can widen to the next vector size up, we can get by
@@ -24455,7 +24800,7 @@ GenTree* Compiler::gtNewSimdCeilNode(var_types type, GenTree* op1, var_types sim
     {
         intrinsic = NI_AdvSimd_Ceiling;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     intrinsic = NI_PackedSimd_Ceiling;
 #else
 #error Unsupported platform
@@ -24615,7 +24960,7 @@ GenTree* Compiler::gtNewSimdCvtNode(
     {
         return gtNewSimdCvtNativeNode(type, fixupVal, simdTargetBaseType, simdSourceBaseType, simdSize);
     }
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     return gtNewSimdCvtNativeNode(type, op1, simdTargetBaseType, simdSourceBaseType, simdSize);
 #else
 #error Unsupported platform
@@ -24856,7 +25201,7 @@ GenTree* Compiler::gtNewSimdCvtNativeNode(
         default:
             unreached();
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     NamedIntrinsic intrinsic = NI_Illegal;
 
     switch (simdTargetBaseType)
@@ -24962,7 +25307,7 @@ GenTree* Compiler::gtNewSimdCmpOpNode(
     assert(varTypeIsIntegral(simdBaseType));
     assert(!canUseEvexEncodingDebugOnly());
     assert((simdSize == 16) || ((simdSize == 32) && compOpportunisticallyDependsOn(InstructionSet_AVX2)));
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     assert(simdBaseType == TYP_ULONG);
 #endif
 
@@ -25022,8 +25367,8 @@ GenTree* Compiler::gtNewSimdCmpOpNode(
         }
 #endif // TARGET_XARCH
 
-#if defined(TARGET_XARCH) || defined(TARGET_WASM)
-#if defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
+#if defined(TARGET_WASMARCH)
         case GT_GE:
         case GT_LE:
 #endif
@@ -25095,7 +25440,7 @@ GenTree* Compiler::gtNewSimdCmpOpNode(
 
             return gtNewSimdCmpOpNode(op, type, op1, op2, simdBaseType, simdSize);
         }
-#endif // TARGET_XARCH || TARGET_WASM
+#endif // TARGET_XARCH || TARGET_WASMARCH
 
         case GT_NE:
         {
@@ -25276,7 +25621,7 @@ GenTree* Compiler::gtNewSimdCndSelNode(
 
     NamedIntrinsic intrinsic = NI_Illegal;
 
-#if defined(TARGET_XARCH) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
     return gtNewSimdHWIntrinsicNode(type, op1, op2, op3, NI_Vector_ConditionalSelect, simdBaseType, simdSize);
 #elif defined(TARGET_ARM64)
     if (simdSize == SIZE_UNKNOWN)
@@ -26026,7 +26371,7 @@ GenTree* Compiler::gtNewSimdFloorNode(var_types type, GenTree* op1, var_types si
     {
         intrinsic = NI_AdvSimd_Floor;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     intrinsic = NI_PackedSimd_Floor;
 #else
 #error Unsupported platform
@@ -26083,12 +26428,12 @@ GenTree* Compiler::gtNewSimdFmaNode(
     // We expect op1 and op2 to have already been spilled
 
     std::swap(op1, op3);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Wasm has no single rounding FMA, and this should be guarded against already in import.
     unreached();
 #else
 #error Unsupported platform
-#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASM
+#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASMARCH
 
     assert(intrinsic != NI_Illegal);
     return gtNewSimdHWIntrinsicNode(type, op1, op2, op3, intrinsic, simdBaseType, simdSize);
@@ -26947,7 +27292,7 @@ GenTree* Compiler::gtNewSimdLoadAlignedNode(var_types type, GenTree* op1, var_ty
 
     assert(intrinsic != NI_Illegal);
     return gtNewSimdHWIntrinsicNode(type, op1, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     // ARM64/WASM doesn't have aligned loads, but aligned loads are only validated to be
     // aligned when optimizations are disable, so only skip the intrinsic handling
     // if optimizations are enabled
@@ -27027,7 +27372,7 @@ GenTree* Compiler::gtNewSimdLoadNonTemporalNode(var_types type, GenTree* op1, va
 
     assert(intrinsic != NI_Illegal);
     return gtNewSimdHWIntrinsicNode(type, op1, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     // ARM64/WASM doesn't have aligned loads, but aligned loads are only validated to be
     // aligned when optimizations are disable, so only skip the intrinsic handling
     // if optimizations are enabled
@@ -27565,7 +27910,7 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
             op1 = gtNewSimdCreateScalarUnsafeNode(type, op1, simdBaseType, simdSize);
             op2 = gtNewSimdCreateScalarUnsafeNode(type, op2, simdBaseType, simdSize);
         }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         if (isScalar)
         {
             simdSize = 16;
@@ -27853,7 +28198,7 @@ GenTree* Compiler::gtNewSimdMinMaxNativeNode(
             intrinsic = isMax ? NI_AdvSimd_Max : NI_AdvSimd_Min;
         }
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (isScalar)
     {
         simdSize = 16;
@@ -27914,7 +28259,7 @@ GenTree* Compiler::gtNewSimdNarrowNode(
 
     assert(varTypeIsArithmetic(simdBaseType) && !varTypeIsLong(simdBaseType));
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
     GenTree* tmp1;
     GenTree* tmp2;
 #endif
@@ -28372,7 +28717,7 @@ GenTree* Compiler::gtNewSimdNarrowNode(
 
         return gtNewSimdHWIntrinsicNode(type, tmp2, NI_AdvSimd_ExtractNarrowingLower, simdBaseType, simdSize);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (varTypeIsFloating(simdBaseType))
     {
         assert(simdBaseType == TYP_FLOAT);
@@ -28692,7 +29037,7 @@ GenTree* Compiler::gtNewSimdCreateAlternatingSequenceNode(
     return gtNewSimdZipNode(type, even, odd, simdBaseType, simdSize, false);
 }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 //----------------------------------------------------------------------------------------------
 // Compiler::gtNewSimdWasmTwoSourceShuffleNode: Builds a two-source constant permute for WASM
 //
@@ -28754,7 +29099,7 @@ GenTree* Compiler::gtNewSimdWasmTwoSourceShuffleNode(
 
     return gtNewSimdBinOpNode(GT_OR, type, scatter1, scatter2, simdBaseType, simdSize);
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 //----------------------------------------------------------------------------------------------
 // Compiler::gtNewSimdConcatNode: Creates a new simd ConcatLowerLower/... node
@@ -28836,7 +29181,7 @@ GenTree* Compiler::gtNewSimdConcatNode(var_types type,
         return gtNewSimdHWIntrinsicNode(type, op1, op2, gtNewIconNode(immediate), NI_X86Base_Shuffle, TYP_FLOAT,
                                         simdSize);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // WASM has no native cross-vector concat. The lower result half comes from op1 and the upper
     // from op2, so build the selectors and let the shared two-source shuffle scatter them.
 
@@ -29007,7 +29352,7 @@ GenTree* Compiler::gtNewSimdZipNode(
 #elif defined(TARGET_ARM64)
     NamedIntrinsic intrinsic = upper ? NI_AdvSimd_Arm64_ZipHigh : NI_AdvSimd_Arm64_ZipLow;
     return gtNewSimdHWIntrinsicNode(type, op1, op2, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // WASM lacks a native interleave. Even lanes come from op1 and odd lanes from op2, so build the
     // selectors and let the shared two-source shuffle scatter them.
 
@@ -29023,7 +29368,7 @@ GenTree* Compiler::gtNewSimdZipNode(
     return gtNewSimdWasmTwoSourceShuffleNode(type, op1, op2, selectors, simdBaseType, simdSize);
 #else
 #error Unsupported platform
-#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASM
+#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASMARCH
 
 #if defined(TARGET_XARCH)
     // var lower = Zip(left, right, upper: false);
@@ -29223,7 +29568,7 @@ GenTree* Compiler::gtNewSimdUnzipNode(
             ? gtNewSimdHWIntrinsicNode(type, lower, NI_Vector_ToVector256Unsafe, simdBaseType, simdSize / 2)
             : gtNewSimdHWIntrinsicNode(type, lower, NI_Vector_ToVector512Unsafe, simdBaseType, simdSize / 2);
     return gtNewSimdWithUpperNode(type, result, higher, simdBaseType, simdSize);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // WASM lacks a native deinterleave. The lower result half gathers op1's even/odd elements and
     // the upper half gathers op2's, so build the selectors and let the shared two-source shuffle
     // scatter them.
@@ -29240,7 +29585,7 @@ GenTree* Compiler::gtNewSimdUnzipNode(
     return gtNewSimdWasmTwoSourceShuffleNode(type, op1, op2, selectors, simdBaseType, simdSize);
 #else
 #error Unsupported platform
-#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASM
+#endif // !TARGET_XARCH && !TARGET_ARM64 && !TARGET_WASMARCH
 }
 
 //----------------------------------------------------------------------------------------------
@@ -29361,7 +29706,7 @@ GenTree* Compiler::gtNewSimdRoundNode(var_types type, GenTree* op1, var_types si
     {
         intrinsic = (simdSize == SIZE_UNKNOWN) ? NI_Sve_RoundToNearest : NI_AdvSimd_RoundToNearest;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     intrinsic = NI_PackedSimd_RoundToNearest;
 #else
 #error Unsupported platform
@@ -29438,7 +29783,7 @@ GenTree* Compiler::gtNewSimdShuffleVariableNode(
     if (!isShuffleNative)
 #elif defined(TARGET_ARM64)
     if ((!isShuffleNative) && (elementSize > 1))
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if ((!isShuffleNative) && (elementSize > 1))
 #else
 #error Unsupported platform
@@ -29906,7 +30251,7 @@ GenTree* Compiler::gtNewSimdShuffleVariableNode(
     }
 
     retNode = gtNewSimdHWIntrinsicNode(type, op1, op2, lookupIntrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     assert(simdSize == 16);
 
     // Swizzle (i8x16.swizzle) operates on byte indices, so for non-byte element types we expand each
@@ -29975,7 +30320,7 @@ GenTree* Compiler::gtNewSimdShuffleVariableNode(
     if (!isShuffleNative)
 #elif defined(TARGET_ARM64)
     if ((!isShuffleNative) && (elementSize > 1))
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if ((!isShuffleNative) && (elementSize > 1))
 #else
 #error Unsupported platform
@@ -30656,7 +31001,7 @@ GenTree* Compiler::gtNewSimdShuffleNode(
     op2->AsVecCon()->gtSimdVal = vecCns;
 
     return gtNewSimdHWIntrinsicNode(type, op1, op2, lookupIntrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     assert(simdSize == 16);
 
     uint64_t value  = 0;
@@ -30735,7 +31080,7 @@ GenTree* Compiler::gtNewSimdSqrtNode(var_types type, GenTree* op1, var_types sim
     {
         intrinsic = NI_AdvSimd_Arm64_Sqrt;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     intrinsic = NI_PackedSimd_Sqrt;
 #else
 #error Unsupported platform
@@ -30823,7 +31168,7 @@ GenTree* Compiler::gtNewSimdStoreAlignedNode(
     }
 
     return gtNewSimdHWIntrinsicNode(TYP_VOID, op1, op2, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     // ARM64/WASM doesn't have aligned stores, but aligned stores are only validated to be
     // aligned when optimizations are disable, so only skip the intrinsic handling
     // if optimizations are enabled
@@ -30881,7 +31226,7 @@ GenTree* Compiler::gtNewSimdStoreNonTemporalNode(
     }
 
     return gtNewSimdHWIntrinsicNode(TYP_VOID, op1, op2, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_ARM64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     // ARM64/WASM doesn't have aligned stores, but aligned stores are only validated to be
     // aligned when optimizations are disable, so only skip the intrinsic handling
     // if optimizations are enabled
@@ -31152,7 +31497,7 @@ GenTree* Compiler::gtNewSimdSumNode(var_types type, GenTree* op1, var_types simd
             unreached();
         }
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // WASM only has V128 and no native horizontal reduction, so reduce via a shuffle + add
     // tree, reading lane 0 at the end. Using increasing strides keeps the grouping identical
     // to the software `Sum(lower) + Sum(upper)` fallback, which matters for floating-point
@@ -31314,7 +31659,7 @@ GenTree* Compiler::gtNewSimdTruncNode(var_types type, GenTree* op1, var_types si
     {
         intrinsic = (simdSize == SIZE_UNKNOWN) ? NI_Sve_RoundToZero : NI_AdvSimd_RoundToZero;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     intrinsic = NI_PackedSimd_Truncate;
 #else
 #error Unsupported platform
@@ -31613,7 +31958,7 @@ GenTree* Compiler::gtNewSimdWidenLowerNode(var_types type, GenTree* op1, var_typ
     }
 
     return tmp1;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (varTypeIsFloating(simdBaseType))
     {
         assert(simdBaseType == TYP_FLOAT);
@@ -31861,7 +32206,7 @@ GenTree* Compiler::gtNewSimdWidenUpperNode(var_types type, GenTree* op1, var_typ
         GenTree* tmp1 = gtNewSimdHWIntrinsicNode(TYP_SIMD16, op1, intrinsic, simdBaseType, simdSize);
         return gtNewSimdGetUpperNode(TYP_SIMD8, tmp1, simdBaseType, 16);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (varTypeIsFloating(simdBaseType))
     {
         assert(simdBaseType == TYP_FLOAT);
@@ -31936,7 +32281,7 @@ GenTree* Compiler::gtNewSimdWithElementNode(
     }
 
     hwIntrinsicID = NI_AdvSimd_Insert;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Keep the platform-neutral NI_Vector_WithElement so that constant folding
     // (gtFoldExprHWIntrinsic) and value numbering apply; it is rewritten to
     // NI_PackedSimd_ReplaceScalar during lowering.
@@ -32199,7 +32544,7 @@ bool GenTreeHWIntrinsic::OperIsMemoryLoad(GenTree** pAddr) const
 {
     GenTree* addr = nullptr;
 
-#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     NamedIntrinsic      intrinsicId = GetHWIntrinsicId();
     HWIntrinsicCategory category    = HWIntrinsicInfo::lookupCategory(intrinsicId);
 
@@ -32389,7 +32734,7 @@ bool GenTreeHWIntrinsic::OperIsMemoryLoad(GenTree** pAddr) const
         }
     }
 #endif // TARGET_XARCH
-#endif // TARGET_XARCH || TARGET_ARM64 || TARGET_WASM
+#endif // TARGET_XARCH || TARGET_ARM64 || TARGET_WASMARCH
 
     if (pAddr != nullptr)
     {
@@ -32456,7 +32801,7 @@ bool GenTreeHWIntrinsic::OperIsMemoryStore(GenTree** pAddr) const
 {
     GenTree* addr = nullptr;
 
-#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     NamedIntrinsic      intrinsicId = GetHWIntrinsicId();
     HWIntrinsicCategory category    = HWIntrinsicInfo::lookupCategory(intrinsicId);
 
@@ -32529,7 +32874,7 @@ bool GenTreeHWIntrinsic::OperIsMemoryStore(GenTree** pAddr) const
         }
     }
 #endif // TARGET_XARCH
-#endif // TARGET_XARCH || TARGET_ARM64 || TARGET_WASM
+#endif // TARGET_XARCH || TARGET_ARM64 || TARGET_WASMARCH
 
     if (pAddr != nullptr)
     {
@@ -32923,7 +33268,7 @@ void GenTreeHWIntrinsic::SetHWIntrinsicId(NamedIntrinsic intrinsicId)
     assert((oldOperandCount == static_cast<size_t>(newOperandCount)) || newCountUnknown);
 
     // All ids being set must be valid
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     // TODO-WASM: Re-enable once we have more intrinsics implemented.
     assert(!HWIntrinsicInfo::IsInvalidNodeId(intrinsicId));
 #endif
@@ -33103,7 +33448,7 @@ genTreeOps GenTreeHWIntrinsic::GetOperForHWIntrinsicId(bool* isScalar, bool getE
 genTreeOps GenTreeHWIntrinsic::GetOperForHWIntrinsicId(NamedIntrinsic id, var_types simdBaseType, bool* isScalar)
 {
     *isScalar = false;
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     switch (id)
     {
 #if defined(TARGET_XARCH)
@@ -33604,7 +33949,7 @@ genTreeOps GenTreeHWIntrinsic::GetOperForHWIntrinsicId(NamedIntrinsic id, var_ty
             return GT_NONE;
         }
     }
-#endif // !defined(TARGET_WASM)
+#endif // !defined(TARGET_WASMARCH)
     return GT_NONE;
 }
 
@@ -33682,7 +34027,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForUnOp(
             {
                 id = NI_AdvSimd_Negate;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Negate;
 #elif !defined(TARGET_XARCH)
 #error Unsupported platform
@@ -33696,7 +34041,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForUnOp(
 
 #if defined(TARGET_ARM64)
             id = (simdSize == SIZE_UNKNOWN) ? NI_Sve_Not : NI_AdvSimd_Not;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Not;
 #elif !defined(TARGET_XARCH)
 #error Unsupported platform
@@ -33822,7 +34167,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_Add;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Add;
 #else
 #error Unsupported platform
@@ -33858,7 +34203,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             }
 #elif defined(TARGET_ARM64)
             id = NI_AdvSimd_And;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_And;
 #else
 #error Unsupported platform
@@ -33905,7 +34250,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             assert(simdSize == 16 || simdSize == 8);
 
             id = NI_AdvSimd_BitwiseClear;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_AndNot;
 #else
 #error Unsupported platform
@@ -33947,7 +34292,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_Arm64_Divide;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Divide;
 #else
 #error Unsupported platform
@@ -34003,7 +34348,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = op2->IsCnsIntOrI() ? NI_AdvSimd_ShiftLeftLogical : NI_AdvSimd_ShiftLogical;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_ShiftLeft;
 #else
 #error Unsupported platform
@@ -34067,7 +34412,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = isFullVectorOp(op2) ? NI_AdvSimd_Multiply : NI_AdvSimd_MultiplyByScalar;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (!varTypeIsByte(simdBaseType))
             {
                 id = NI_PackedSimd_Multiply;
@@ -34106,7 +34451,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             }
 #elif defined(TARGET_ARM64)
             id = NI_AdvSimd_Or;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Or;
 #else
 #error Unsupported platform
@@ -34195,7 +34540,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = op2->IsCnsIntOrI() ? NI_AdvSimd_ShiftRightArithmetic : NI_AdvSimd_ShiftArithmetic;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_ShiftRightArithmetic;
 #else
 #error Unsupported platform
@@ -34251,7 +34596,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = varTypeIsInt(op2) ? NI_AdvSimd_ShiftRightLogical : NI_AdvSimd_ShiftLogical;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_ShiftRightLogical;
 #else
 #error Unsupported platform
@@ -34297,7 +34642,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_Subtract;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Subtract;
 #else
 #error Unsupported platform
@@ -34333,7 +34678,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForBinOp(Compiler*  comp,
             }
 #elif defined(TARGET_ARM64)
             id = NI_AdvSimd_Xor;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_Xor;
 #else
 #error Unsupported platform
@@ -34508,7 +34853,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_CompareEqual;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_CompareEqual;
 #else
 #error Unsupported platform
@@ -34552,7 +34897,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_CompareGreaterThanOrEqual;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdBaseType != TYP_ULONG)
             {
                 id = NI_PackedSimd_CompareGreaterThanOrEqual;
@@ -34613,7 +34958,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_CompareGreaterThan;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdBaseType != TYP_ULONG)
             {
                 id = NI_PackedSimd_CompareGreaterThan;
@@ -34660,7 +35005,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_CompareLessThanOrEqual;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdBaseType != TYP_ULONG)
             {
                 id = NI_PackedSimd_CompareLessThanOrEqual;
@@ -34723,7 +35068,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             {
                 id = NI_AdvSimd_CompareLessThan;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdBaseType != TYP_ULONG)
             {
                 id = NI_PackedSimd_CompareLessThan;
@@ -34758,7 +35103,7 @@ NamedIntrinsic GenTreeHWIntrinsic::GetHWIntrinsicIdForCmpOp(Compiler*  comp,
             }
 #elif defined(TARGET_ARM64)
             id = NI_Illegal;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             id = NI_PackedSimd_CompareNotEqual;
 #else
 #error Unsupported platform
@@ -35191,7 +35536,7 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
                 m_regType[i] = comp->getJitGCType(gcPtrs[i]);
             }
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 
             // For Wasm, structs are either returned by-ref or as primitives.
             unreached();
@@ -35794,6 +36139,40 @@ bool GenTreeLclVarCommon::EqualsLocal(GenTreeLclVarCommon* lcl1, GenTreeLclVarCo
 }
 
 //------------------------------------------------------------------------
+// AreDestinationsEqual:
+//   Check if two stores have equal ordered destination local numbers and source offsets.
+//
+// Arguments:
+//   first  - The first store
+//   second - The second store
+//
+// Returns:
+//   True if equal.
+//
+// Remarks:
+//   Does not check the data node for equality.
+//
+bool GenTreeStoreLclVars::AreDestinationsEqual(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second)
+{
+    if (first->gtCount != second->gtCount)
+    {
+        return false;
+    }
+
+    for (unsigned i = 0; i < first->gtCount; i++)
+    {
+        const Destination& firstDest  = first->GetDestination(i);
+        const Destination& secondDest = second->GetDestination(i);
+        if ((firstDest.LclNum != secondDest.LclNum) || (firstDest.Offset != secondDest.Offset))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//------------------------------------------------------------------------
 // GenTreeLclVar::IsNeverNegative: Gets true if the lcl var is never negative; otherwise false.
 //
 // Arguments:
@@ -36158,10 +36537,10 @@ bool GenTree::CanDivOrModPossiblyOverflow(Compiler* comp) const
 #if defined(FEATURE_HW_INTRINSICS)
 #if defined(FEATURE_MASKED_HW_INTRINSICS) && defined(TARGET_ARM64)
 //------------------------------------------------------------------------
-// GenTree::IsSveMaskOperand:
+// GenTree::CanBeSveMask:
 //   Return true if this node can be represented directly as an SVE predicate.
 //
-bool GenTree::IsSveMaskOperand() const
+bool GenTree::CanBeSveMask() const
 {
     return OperIsConvertMaskToVector() || varTypeIsMask(this) || IsVectorZero();
 }
@@ -36462,7 +36841,7 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
         for (size_t i = firstVectorOperand; (i <= opCount) && canFold; i++)
         {
             GenTree* operand = tree->Op(i);
-            canFold          = operand->IsSveMaskOperand() &&
+            canFold          = operand->CanBeSveMask() &&
                       (!operand->OperIsConvertMaskToVector() ||
                        (genTypeSize(operand->AsHWIntrinsic()->GetSimdBaseType()) == genTypeSize(simdBaseType)));
         }
@@ -36601,7 +36980,7 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
                 case NI_X86Base_MoveMask:
                 case NI_AVX_MoveMask:
                 case NI_AVX2_MoveMask:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 case NI_PackedSimd_Bitmask:
 #endif
                 {
@@ -36669,7 +37048,7 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
                 }
 #endif // TARGET_XARCH
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #ifdef TARGET_ARM64
                 case NI_ArmBase_LeadingZeroCount:
 #elif defined(TARGET_XARCH)
@@ -36726,7 +37105,7 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
 #elif defined(TARGET_ARM64)
                 case NI_Vector_GetLower:
                 case NI_Vector_ToVector128Unsafe:
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 case NI_Vector_AsVector2:
 #else
 #error Unsupported platform
@@ -37868,7 +38247,7 @@ GenTree* Compiler::gtFoldExprHWIntrinsic(GenTreeHWIntrinsic* tree)
         assert(opCount == 3);
         switch (ni)
         {
-#if defined(TARGET_XARCH) || defined(TARGET_WASM)
+#if defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
             case NI_Vector_ConditionalSelect:
 #elif defined(TARGET_ARM64)
             case NI_AdvSimd_BitwiseSelect:
@@ -38353,8 +38732,11 @@ bool Compiler::gtCanSkipCovariantStoreCheck(GenTree* value, GenTree* array)
     CORINFO_CLASS_HANDLE arrayElementHandle = nullptr;
     CorInfoType          arrayElemType      = info.compCompHnd->getChildType(arrayHandle, &arrayElementHandle);
 
-    // Verify array type handle is really an array of ref type
-    assert(arrayElemType == CORINFO_TYPE_CLASS);
+    // The array may not be an array of ref type, e.g. in a mismatched GDV-guessed inlinee.
+    if ((arrayElemType != CORINFO_TYPE_CLASS) || (arrayElementHandle == NO_CLASS_HANDLE))
+    {
+        return false;
+    }
 
     // Check for exactly object[]
     if (arrayIsExact && (arrayElementHandle == impGetObjectClass()))
@@ -38365,7 +38747,7 @@ bool Compiler::gtCanSkipCovariantStoreCheck(GenTree* value, GenTree* array)
 
     const bool arrayTypeIsSealed = info.compCompHnd->isExactType(arrayElementHandle);
 
-    if ((!arrayIsExact && !arrayTypeIsSealed) || (arrayElementHandle == NO_CLASS_HANDLE))
+    if (!arrayIsExact && !arrayTypeIsSealed)
     {
         // Bail out if we don't know array's exact type
         return false;

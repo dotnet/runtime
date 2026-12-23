@@ -1064,7 +1064,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         var_types targetType = varDsc->GetRegisterType(tree);
         // targetType must be a normal scalar type and not a TYP_STRUCT
@@ -1165,106 +1165,98 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         return;
     }
 
-    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiReg())
-    {
-        // This is the case of storing to a multi-reg local, currently supported
-        // only in ARM64 CodeGen. It may require HFA and SIMD features enabled.
-        NYI_RISCV64("genCodeForStoreLclVar-----unimplemented on RISCV64 yet----");
-    }
-    else
-    {
-        regNumber targetReg  = lclNode->GetRegNum();
-        emitter*  emit       = GetEmitter();
-        unsigned  varNum     = lclNode->GetLclNum();
-        var_types targetType = varDsc->GetRegisterType(lclNode);
+    LclVarDsc* varDsc     = m_compiler->lvaGetDesc(lclNode);
+    regNumber  targetReg  = lclNode->GetRegNum();
+    emitter*   emit       = GetEmitter();
+    unsigned   varNum     = lclNode->GetLclNum();
+    var_types  targetType = varDsc->GetRegisterType(lclNode);
 
 #ifdef FEATURE_SIMD
-        // storing of TYP_SIMD12 (i.e. Vector3) field
-        if (lclNode->TypeIs(TYP_SIMD12))
-        {
-            genStoreLclTypeSIMD12(lclNode);
-            return;
-        }
+    // storing of TYP_SIMD12 (i.e. Vector3) field
+    if (lclNode->TypeIs(TYP_SIMD12))
+    {
+        genStoreLclTypeSIMD12(lclNode);
+        return;
+    }
 #endif // FEATURE_SIMD
 
-        genConsumeRegs(data);
+    genConsumeRegs(data);
 
-        regNumber dataReg = REG_NA;
-        if (data->isContained())
+    regNumber dataReg = REG_NA;
+    if (data->isContained())
+    {
+        // This is only possible for a zero-init or bitcast.
+        const bool zeroInit = data->IsIntegralConst(0);
+
+        // TODO-RISCV64-CQ: supporting the SIMD.
+        assert(!varTypeIsSIMD(targetType));
+
+        if (zeroInit)
         {
-            // This is only possible for a zero-init or bitcast.
-            const bool zeroInit = data->IsIntegralConst(0);
+            dataReg = REG_R0;
+        }
+        else if (data->IsIntegralConst())
+        {
+            ssize_t cnsVal = data->AsIntConCommon()->IconValue();
+            // If spilled, use RA as the temp: the reserved register may be needed below
+            // to form the address of a stack local whose offset does not fit in simm12.
+            dataReg = (targetReg == REG_NA) ? REG_RA : targetReg;
 
-            // TODO-RISCV64-CQ: supporting the SIMD.
-            assert(!varTypeIsSIMD(targetType));
-
-            if (zeroInit)
+            if (data->IsIconHandle() && data->AsIntCon()->FitsInAddrBase(m_compiler) &&
+                data->AsIntCon()->AddrNeedsReloc(m_compiler))
             {
-                dataReg = REG_R0;
-            }
-            else if (data->IsIntegralConst())
-            {
-                ssize_t cnsVal = data->AsIntConCommon()->IconValue();
-                // If spilled, use RA as the temp: the reserved register may be needed below
-                // to form the address of a stack local whose offset does not fit in simm12.
-                dataReg = (targetReg == REG_NA) ? REG_RA : targetReg;
-
-                if (data->IsIconHandle() && data->AsIntCon()->FitsInAddrBase(m_compiler) &&
-                    data->AsIntCon()->AddrNeedsReloc(m_compiler))
-                {
-                    // Support emitting PC-relative addresses for handles hoisted by constant CSE
-                    emitAttr attr = EA_SET_FLG(emitActualTypeSize(targetType), EA_DSP_RELOC_FLG);
-                    emit->emitIns_R_AI(INS_addi, attr, dataReg, dataReg, cnsVal);
-                }
-                else
-                {
-                    emit->emitLoadImmediate<true>(EA_PTRSIZE, dataReg, cnsVal);
-                }
+                // Support emitting PC-relative addresses for handles hoisted by constant CSE
+                emitAttr attr = EA_SET_FLG(emitActualTypeSize(targetType), EA_DSP_RELOC_FLG);
+                emit->emitIns_R_AI(INS_addi, attr, dataReg, dataReg, cnsVal);
             }
             else
             {
-                assert(data->OperIs(GT_BITCAST));
-                const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
-                assert(!bitcastSrc->isContained());
-                dataReg = bitcastSrc->GetRegNum();
+                emit->emitLoadImmediate<true>(EA_PTRSIZE, dataReg, cnsVal);
             }
         }
         else
         {
-            assert(!data->isContained());
-            dataReg = data->GetRegNum();
+            assert(data->OperIs(GT_BITCAST));
+            const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
+            assert(!bitcastSrc->isContained());
+            dataReg = bitcastSrc->GetRegNum();
         }
-        assert(dataReg != REG_NA);
+    }
+    else
+    {
+        assert(!data->isContained());
+        dataReg = data->GetRegNum();
+    }
+    assert(dataReg != REG_NA);
 
-        if (targetReg == REG_NA) // store into stack based LclVar
+    if (targetReg == REG_NA) // store into stack based LclVar
+    {
+        inst_set_SV_var(lclNode);
+
+        instruction ins  = ins_StoreFromSrc(dataReg, targetType);
+        emitAttr    attr = emitActualTypeSize(targetType);
+
+        emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
+
+        genUpdateLife(lclNode);
+
+        varDsc->SetRegNum(REG_STK);
+    }
+    else // store into register (i.e move into register)
+    {
+        if (data->IsIconHandle(GTF_ICON_TLS_HDL))
         {
-            inst_set_SV_var(lclNode);
-
-            instruction ins  = ins_StoreFromSrc(dataReg, targetType);
-            emitAttr    attr = emitActualTypeSize(targetType);
-
-            emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
-
-            genUpdateLife(lclNode);
-
-            varDsc->SetRegNum(REG_STK);
+            assert(data->AsIntCon()->IconValue() == 0);
+            emitAttr attr = emitActualTypeSize(targetType);
+            // need to load the address from thread pointer reg
+            emit->emitIns_R_R(INS_mov, attr, targetReg, REG_TP);
         }
-        else // store into register (i.e move into register)
+        else
         {
-            if (data->IsIconHandle(GTF_ICON_TLS_HDL))
-            {
-                assert(data->AsIntCon()->IconValue() == 0);
-                emitAttr attr = emitActualTypeSize(targetType);
-                // need to load the address from thread pointer reg
-                emit->emitIns_R_R(INS_mov, attr, targetReg, REG_TP);
-            }
-            else
-            {
-                inst_Mov(targetType, targetReg, dataReg, true);
-            }
-            genProduceReg(lclNode);
+            inst_Mov(targetType, targetReg, dataReg, true);
         }
+        genProduceReg(lclNode);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 }
 
@@ -3829,6 +3821,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -4900,8 +4896,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     //
     if (isPow2(node->GetElemSize()))
     {
-        DWORD scale;
-        BitScanForward(&scale, node->GetElemSize());
+        uint32_t scale;
+        minipal_bit_scan_forward(&scale, node->GetElemSize());
 
         // dest = base + (index << scale)
         if (node->GetElemSize() <= 64)
@@ -5446,20 +5442,21 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 
         if (target->isContainedIntOrIImmed())
         {
+            // A direct call: auipc + jalr with a relocation. No register is needed for the target, and ireg is
+            // left unset because the emitter chooses the auipc and jalr registers itself.
             params.callType = EC_FUNC_TOKEN;
-            params.ireg     = internalRegisters.GetSingle(call);
             params.addr     = (void*)target->AsIntCon()->IconValue();
         }
         else
         {
             params.callType = EC_INDIR_R;
             params.ireg     = target->GetRegNum();
-        }
 
-        // We have already generated code for gtControlExpr evaluating it into a register.
-        // We just need to emit "call reg" in this case.
-        //
-        assert(genIsValidIntReg(params.ireg));
+            // We have already generated code for gtControlExpr evaluating it into a register.
+            // We just need to emit "call reg" in this case.
+            //
+            assert(genIsValidIntReg(params.ireg));
+        }
 
         genEmitCallWithCurrentGC(params);
     }

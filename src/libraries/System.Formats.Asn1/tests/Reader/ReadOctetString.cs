@@ -158,10 +158,14 @@ namespace System.Formats.Asn1.Tests.Reader
             Assert.Equal(1000, contents.Length);
 
             // Check that it is, in fact, the same memory. No copies with this API.
-            Assert.True(
-                Unsafe.AreSame(
-                    ref MemoryMarshal.GetReference(contents),
-                    ref input[4]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(
+                    Unsafe.AreSame(
+                        ref MemoryMarshal.GetReference(contents),
+                        ref input[4]));
+            }
         }
 
         [Theory]

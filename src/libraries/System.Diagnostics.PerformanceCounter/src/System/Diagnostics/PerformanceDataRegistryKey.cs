@@ -24,7 +24,13 @@ namespace System.Diagnostics
         public static PerformanceDataRegistryKey OpenRemoteBaseKey(string machineName)
         {
             // connect to the specified remote registry
-            int ret = Interop.Advapi32.RegConnectRegistry(machineName, new IntPtr(PerformanceData), out SafeRegistryHandle foreignHKey);
+            SafeRegistryHandle foreignHKey;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Advapi32.RegConnectRegistry(machineName, new IntPtr(PerformanceData), out foreignHKey);
+            }
             if (ret == 0 && !foreignHKey.IsInvalid)
             {
                 return new PerformanceDataRegistryKey(foreignHKey);
@@ -61,28 +67,32 @@ namespace System.Diagnostics
             int ret;
             int type = 0;
             byte[] data = CreateBlob(size, usePool);
-            while (Interop.Errors.ERROR_MORE_DATA == (ret = Interop.Advapi32.RegQueryValueEx(_hkey, name, lpReserved: null, ref type, data, ref sizeInput)))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (size == int.MaxValue)
+                while (Interop.Errors.ERROR_MORE_DATA == (ret = Interop.Advapi32.RegQueryValueEx(_hkey, name, lpReserved: null, ref type, data, ref sizeInput)))
                 {
+                    if (size == int.MaxValue)
+                    {
+                        ReleaseData(data, usePool);
+
+                        // ERROR_MORE_DATA was returned however we cannot increase the buffer size beyond Int32.MaxValue
+                        Win32Error(ret, name);
+                    }
+                    else if (size > (int.MaxValue / 2))
+                    {
+                        // at this point in the loop "size * 2" would cause an overflow
+                        size = int.MaxValue;
+                    }
+                    else
+                    {
+                        size *= 2;
+                    }
+                    sizeInput = size;
+
                     ReleaseData(data, usePool);
-
-                    // ERROR_MORE_DATA was returned however we cannot increase the buffer size beyond Int32.MaxValue
-                    Win32Error(ret, name);
+                    data = CreateBlob(size, usePool);
                 }
-                else if (size > (int.MaxValue / 2))
-                {
-                    // at this point in the loop "size * 2" would cause an overflow
-                    size = int.MaxValue;
-                }
-                else
-                {
-                    size *= 2;
-                }
-                sizeInput = size;
-
-                ReleaseData(data, usePool);
-                data = CreateBlob(size, usePool);
             }
 
             if (ret != 0)

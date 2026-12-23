@@ -108,7 +108,6 @@ namespace ILVerify
         InitLocals,                     // initlocals must be set for verifiable methods with one or more local variables.
         CallCtor,                       // call to .ctor only allowed to initialize this pointer from within a .ctor. Try newobj.
 
-        ////@GENERICSVER: new generics related error messages
         ExpectedValClassObjRefVariable, // Value type, ObjRef type or variable type expected.
         ReadOnly,                       // Missing ldelema or call following readonly prefix.
         Constrained,                    // Missing callvirt following constrained prefix.
@@ -121,7 +120,7 @@ namespace ILVerify
         ReadonlyUnexpectedCallee,             // The readonly prefix may only be applied to calls to array methods returning ByRefs.
         ReadOnlyIllegalWrite,                 // Illegal write to readonly ByRef.
         TailCallInsideER,                     // The tail.call (or calli or callvirt) instruction cannot be used to transfer control out of a try, filter, catch, or finally block.
-        BackwardBranch,                       // Stack height at all points must be determinable in a single forward scan of IL.
+        BackwardBranch,                       // No longer used.
         NewobjAbstractClass,                  // Cannot construct an instance of abstract class.
         UnmanagedPointer,                     // Unmanaged pointers are not a verifiable type.
         LdftnNonFinalVirtual,                 // Cannot LDFTN a non-final virtual method for delegate creation if target object is potentially not the same type as the method class.
@@ -145,5 +144,9 @@ namespace ILVerify
         ExpectedSignatureToken, // Expected signature token.
         ReadOnlyInMkrefany, // A readonly ByRef cannot be used with mkrefany.
         LocallocInHandler, // localloc cannot be used in an exception filter or handler.
+        EndfinallyInNestedTry, // Endfinally inside a try block nested in a finally handler.
+        EndfinallyInNestedFilter, // Endfinally inside a filter nested in a finally handler.
+        EndfaultInNestedTry, // Endfault inside a try block nested in a fault handler.
+        EndfaultInNestedFilter, // Endfault inside a filter nested in a fault handler.
     }
 }

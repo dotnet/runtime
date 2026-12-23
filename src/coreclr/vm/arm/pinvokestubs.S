@@ -55,45 +55,6 @@
 
 // ------------------------------------------------------------------
 // IN:
-// InlinedCallFrame (r0) = pointer to the InlinedCallFrame data, including the GS cookie slot (GS cookie right
-//                          before actual InlinedCallFrame data)
-//
-//
-    LEAF_ENTRY JIT_PInvokeEnd, _TEXT
-
-        ldr     r1, [r0, #InlinedCallFrame__m_pThread]
-
-        // r0 = pFrame
-        // r1 = pThread
-
-        // pThread->m_fPreemptiveGCDisabled = 1
-        mov     r2, 1
-        str     r2, [r1, #Thread_m_fPreemptiveGCDisabled]
-
-        // Check return trap
-#if defined(__clang__)
-        ldr     r2, =g_TrapReturningThreads-(1f+4)
-1:
-        add     r2, pc
-#else
-        ldr     r2, =g_TrapReturningThreads
-#endif
-        ldr     r2, [r2]
-        cbnz    r2, LOCAL_LABEL(RarePath)
-
-        // pThread->m_pFrame = pFrame->m_Next
-        ldr     r2, [r0, #Frame__m_Next]
-        str     r2, [r1, #Thread_m_pFrame]
-
-        bx      lr
-
-LOCAL_LABEL(RarePath):
-        b       C_FUNC(JIT_PInvokeEndRarePath)
-
-    LEAF_END JIT_PInvokeEnd, _TEXT
-
-// ------------------------------------------------------------------
-// IN:
 // InlinedCallFrame (r4) = pointer to the InlinedCallFrame data
 // OUT:
 // Thread (r5) = pointer to Thread

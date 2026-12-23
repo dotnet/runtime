@@ -166,7 +166,7 @@ void Compiler::lvaInitTypeRef()
         info.compArgsCount++;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Managed Wasm ABI passes stack pointer as first arg...
@@ -331,7 +331,7 @@ void Compiler::lvaInitTypeRef()
     // emitter when the varNum is greater that 32767 (see emitLclVarAddr::initLclVarAddr)
     lvaAllocOutgoingArgSpaceVar();
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     lvaAllocWasmStackPtr();
 #endif
 
@@ -360,7 +360,7 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
 
     unsigned varNum = 0;
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Wasm stack pointer is first arg
@@ -427,7 +427,7 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
     lvaInitVarArgsHandle(&varNum);
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
     {
         // Wasm portable entry point is the very last arg
@@ -470,7 +470,7 @@ void Compiler::lvaInitThisPtr(unsigned* curVarNum)
 
     lvaArg0Var = info.compThisArg = *curVarNum;
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     noway_assert(info.compThisArg == 1);
 #else
     noway_assert(info.compThisArg == 0);
@@ -504,7 +504,7 @@ void Compiler::lvaInitRetBuffArg(unsigned* curVarNum, bool useFixedRetBufReg)
     (*curVarNum)++;
 }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 
 //-----------------------------------------------------------------------------
 // lvaInitWasmStackPtr: set up the wasm stack pointer argument
@@ -569,7 +569,7 @@ void Compiler::lvaInitWasmPortableEntryPtr(unsigned* curVarNum)
     }
 }
 
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 //-----------------------------------------------------------------------------
 // lvaInitUserArgs:
@@ -1280,12 +1280,12 @@ unsigned Compiler::compMap2ILvarNum(unsigned varNum) const
         return (unsigned)ICorDebugInfo::ASYNC_CONTINUATION_ILNUM;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if ((varNum == lvaWasmSpArg) || (varNum == lvaWasmPortableEntryPointArg))
     {
         return (unsigned)ICorDebugInfo::UNKNOWN_ILNUM;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     unsigned originalVarNum = varNum;
 
@@ -1314,7 +1314,7 @@ unsigned Compiler::compMap2ILvarNum(unsigned varNum) const
         varNum--;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if (lvaWasmSpArg != BAD_VAR_NUM && originalVarNum > lvaWasmSpArg && lvaGetDesc(lvaWasmSpArg)->lvIsParam)
     {
         varNum--;
@@ -2998,6 +2998,15 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
     }
 #endif // defined(FEATURE_SIMD) && !defined(TARGET_64BIT)
 
+#if defined(FEATURE_SIMD)
+    // A promoted field of an OSR local lives at its exact offset within the parent's
+    // home on the Tier0 frame, so its home is not padded out to 16 bytes.
+    if (varDsc->TypeIs(TYP_SIMD12) && varDsc->lvIsOSRLocal && varDsc->lvIsStructField)
+    {
+        return varDsc->lvExactSize();
+    }
+#endif // defined(FEATURE_SIMD)
+
     return roundUp(varDsc->lvExactSize(), TARGET_POINTER_SIZE);
 }
 
@@ -3156,53 +3165,6 @@ var_types LclVarDsc::GetStackSlotHomeType() const
     return genActualType(GetRegisterType());
 }
 
-//----------------------------------------------------------------------------------------------
-// CanBeReplacedWithItsField: check if a whole struct reference could be replaced by a field.
-//
-// Arguments:
-//    comp - the compiler instance;
-//
-// Return Value:
-//    true if that can be replaced, false otherwise.
-//
-// Notes:
-//    The replacement can be made only for independently promoted structs
-//    with 1 field without holes.
-//
-bool LclVarDsc::CanBeReplacedWithItsField(Compiler* comp) const
-{
-    if (!lvPromoted)
-    {
-        return false;
-    }
-
-    if (comp->lvaGetPromotionType(this) != Compiler::PROMOTION_TYPE_INDEPENDENT)
-    {
-        return false;
-    }
-    if (lvFieldCnt != 1)
-    {
-        return false;
-    }
-    if (lvContainsHoles)
-    {
-        return false;
-    }
-
-#if defined(FEATURE_SIMD)
-    // If we return `struct A { SIMD16 a; }` we split the struct into several fields.
-    // In order to do that we have to have its field `a` in memory. Right now lowering cannot
-    // handle RETURN struct(multiple registers)->SIMD16(one register), but it can be improved.
-    LclVarDsc* fieldDsc = comp->lvaGetDesc(lvFieldLclStart);
-    if (varTypeIsSIMD(fieldDsc))
-    {
-        return false;
-    }
-#endif // FEATURE_SIMD
-
-    return true;
-}
-
 //------------------------------------------------------------------------
 // lvaMarkLclRefs: increment local var references counts and more
 //
@@ -3239,6 +3201,19 @@ bool LclVarDsc::CanBeReplacedWithItsField(Compiler* comp) const
 void Compiler::lvaMarkLclRefs(GenTree* tree, BasicBlock* block, Statement* stmt)
 {
     const weight_t weight = block->getBBWeight(this);
+
+    if (tree->OperIs(GT_STORE_LCL_VARS))
+    {
+        tree->VisitLogicalLocalDefs(this, [=](const auto& def) {
+            LclVarDsc* dsc = lvaGetDesc(def.GetLclNum());
+            dsc->incRefCnts(weight, this);
+            dsc->lvAllDefsAreNoGc                  = false;
+            dsc->lvSingleDefRegCandidate           = false;
+            dsc->lvDisqualifySingleDefRegCandidate = true;
+            return GenTree::VisitResult::Continue;
+        });
+        return;
+    }
 
     /* Is this a call to unmanaged code ? */
     if (tree->IsCall() && compMethodRequiresPInvokeFrame())
@@ -3699,6 +3674,16 @@ void Compiler::lvaComputePreciseRefCounts(bool isRecompute, bool setSlotNumbers)
             const weight_t weight = block->getBBWeight(this);
             for (GenTree* node : LIR::AsRange(block))
             {
+                if (node->OperIs(GT_STORE_LCL_VARS))
+                {
+                    node->VisitLogicalLocalDefs(this, [=](const auto& def) {
+                        LclVarDsc* dsc = lvaGetDesc(def.GetLclNum());
+                        weight_t   defWeight =
+                            dsc->lvTracked && dsc->IsLiveInOutOfHandler() && !dsc->lvDoNotEnregister ? 0 : weight;
+                        dsc->incRefCnts(defWeight, this);
+                        return GenTree::VisitResult::Continue;
+                    });
+                }
                 if (node->OperIsAnyLocal())
                 {
                     LclVarDsc* varDsc = lvaGetDesc(node->AsLclVarCommon());
@@ -4538,7 +4523,7 @@ void Compiler::lvaFixVirtualFrameOffsets()
 
         JITDUMP("--- delta bump %d for FP frame\n", delta);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     else
     {
         // The FP always points at the bottom of the fixed portion of the frame.
@@ -5301,7 +5286,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // These Wasm locals must be allocated last.
             if ((lclNum == lvaWasmVirtualIP) || (lclNum == lvaWasmResumeIP) || (lclNum == lvaWasmFunctionIndex))
             {
@@ -5642,7 +5627,7 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
     }
 #endif // FEATURE_FIXED_OUT_ARGS
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // These Wasm locals must be allocated last
     //
     if (lvaWasmResumeIP != BAD_VAR_NUM)
@@ -5837,7 +5822,7 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
     noway_assert(lclNum != BAD_VAR_NUM);
 
     LclVarDsc* lcl = lvaGetDesc(lclNum);
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
     // Align >=8 byte locals to 8 bytes.
     //
     // Before final frame layout, assume the worst case, that every >=8 byte local will need
@@ -5911,7 +5896,7 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(unsigned lclNum, unsigned size, i
         }
 #endif
     }
-#endif // TARGET_64BIT || TARGET_WASM
+#endif // TARGET_64BIT || TARGET_WASMARCH
 
     /* Reserve space on the stack by bumping the frame size */
 
@@ -6130,7 +6115,7 @@ void Compiler::lvaAlignFrame()
             lvaIncrementFrameSize(STACK_ALIGN - (adjustFrameSize % STACK_ALIGN));
         }
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Keep the stack aligned to STACK_ALIGN.
     unsigned pad = 0;
     if ((compLclFrameSize % STACK_ALIGN) != 0)
@@ -6179,7 +6164,7 @@ void Compiler::lvaAssignFrameOffsetsToPromotedStructs()
         // This is not true for the System V systems since there is no
         // outgoing args space. Assign the dependently promoted fields properly.
 
-#if defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASM)
+#if defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASMARCH)
         // ARM: lo/hi parts of a promoted long arg need to be updated.
         //
         // For System V platforms there is no outgoing args space.
@@ -6198,7 +6183,7 @@ void Compiler::lvaAssignFrameOffsetsToPromotedStructs()
         // OSR/Swift must also assign offsets here.
         //
         const bool mustProcessParams = opts.IsOSR() || (info.compCallConv == CorInfoCallConvExtension::Swift);
-#endif // defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASM)
+#endif // defined(UNIX_AMD64_ABI) || defined(TARGET_ARM) || defined(TARGET_X86) || defined(TARGET_WASMARCH)
 
         if (varDsc->lvIsStructField && (!varDsc->lvIsParam || mustProcessParams))
         {
@@ -6546,10 +6531,6 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
         {
             printf("R");
         }
-        if (varDsc->lvIsMultiRegDest)
-        {
-            printf("M");
-        }
 #ifdef JIT32_GCENCODER
         if (varDsc->lvPinned)
             printf("P");
@@ -6564,10 +6545,6 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
     if (varDsc->lvIsMultiRegRet)
     {
         printf(" multireg-ret");
-    }
-    if (varDsc->lvIsMultiRegDest)
-    {
-        printf(" multireg-dest");
     }
     if (varDsc->lvMustInit)
     {

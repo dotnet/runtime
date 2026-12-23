@@ -43,11 +43,19 @@ namespace System.DirectoryServices.Protocols
             // User wants to setup a connectionless session with server.
             if (directoryIdentifier.Connectionless)
             {
-                _ldapHandle = new ConnectionHandle(Interop.Ldap.cldap_open(hostname, directoryIdentifier.PortNumber), _needDispose);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ldapHandle = new ConnectionHandle(Interop.Ldap.cldap_open(hostname, directoryIdentifier.PortNumber), _needDispose);
+                }
             }
             else
             {
-                _ldapHandle = new ConnectionHandle(Interop.Ldap.ldap_init(hostname, directoryIdentifier.PortNumber), _needDispose);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ldapHandle = new ConnectionHandle(Interop.Ldap.ldap_init(hostname, directoryIdentifier.PortNumber), _needDispose);
+                }
             }
         }
 
@@ -59,10 +67,20 @@ namespace System.DirectoryServices.Protocols
                 tv_sec = new CLong((int)(_connectionTimeOut.Ticks / TimeSpan.TicksPerSecond))
             };
             Debug.Assert(!_ldapHandle.IsInvalid);
-            return Interop.Ldap.ldap_connect(_ldapHandle, timeout);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Ldap.ldap_connect(_ldapHandle, timeout);
+            }
         }
 
         private int InternalBind(NetworkCredential tempCredential, SEC_WINNT_AUTH_IDENTITY_EX cred, BindMethod method)
-            => tempCredential == null && AuthType == AuthType.External ? Interop.Ldap.ldap_bind_s(_ldapHandle, null, IntPtr.Zero, method) : Interop.Ldap.ldap_bind_s(_ldapHandle, null, cred, method);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return tempCredential == null && AuthType == AuthType.External ? Interop.Ldap.ldap_bind_s(_ldapHandle, null, IntPtr.Zero, method) : Interop.Ldap.ldap_bind_s(_ldapHandle, null, cred, method);
+            }
+        }
     }
 }

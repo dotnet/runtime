@@ -72,7 +72,7 @@ extends:
             condition:
               and(or(
                 eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_coreclr.containsChange'], true),
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_mono_and_wasm.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_wasm_and_mobile.containsChange'], true),
                 eq(variables['isRollingBuild'], true)),
                 notIn(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
 
@@ -144,7 +144,7 @@ extends:
               - template: /eng/pipelines/coreclr/templates/build-cache-stats.yml
             condition:
               and(or(
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_mono_and_wasm.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_wasm_and_mobile.containsChange'], true),
                 eq(variables['isRollingBuild'], true)),
                 notIn(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
 

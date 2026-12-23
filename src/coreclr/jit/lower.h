@@ -153,7 +153,7 @@ private:
     bool     LowerCallMemcmp(GenTreeCall* call, GenTree** next);
     bool     LowerCallMemset(GenTreeCall* call, GenTree** next);
     void     LowerCFGCall(GenTreeCall* call);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     void AddWasmPortableEntryPointArg(GenTreeCall* call, GenTree* value);
     void LowerPEPCall(GenTreeCall* call);
     void TryMoveWasmSelectCondition(GenTreeConditional* select);
@@ -179,6 +179,7 @@ private:
     void       LowerJmpMethod(GenTree* jmp);
     void       LowerRet(GenTreeOp* ret);
     GenTree*   LowerStoreLocCommon(GenTreeLclVarCommon* lclVar);
+    GenTree*   LowerStoreLclVars(GenTreeStoreLclVars* store);
     void       LowerRetStruct(GenTreeUnOp* ret);
     void       LowerRetSingleRegStructLclVar(GenTreeUnOp* ret);
     GenTree*   LowerAsyncContinuation(GenTree* asyncCont);
@@ -186,6 +187,13 @@ private:
     void       LowerRetFieldList(GenTreeOp* ret, GenTreeFieldList* fieldList);
     unsigned   StoreFieldListToNewLocal(ClassLayout* layout, GenTreeFieldList* fieldList);
     void       LowerArgFieldList(CallArg* arg, GenTreeFieldList* fieldList);
+
+    static bool          TryGetStoreLclVarsRegisterCount(GenTree* source, unsigned* regCount);
+    static var_types     GetStoreLclVarsRegisterType(GenTree* source, unsigned regIndex);
+    static bool          IsDirectReturnRegisterDestination(var_types type, var_types regType);
+    static bool          IsReturnRegisterCaptureType(var_types type, var_types regType);
+    GenTreeStoreLclVars* TryLowerStoreLclVarsByExtraction(GenTreeStoreLclVars* store);
+
     template <typename GetRegisterInfoFunc>
     bool IsFieldListCompatibleWithRegisters(GenTreeFieldList* fieldList, unsigned numRegs, GetRegisterInfoFunc func);
     template <typename GetRegisterInfoFunc>
@@ -447,7 +455,7 @@ private:
     GenTree* TryLowerMulWithConstant(GenTreeOp* node);
 #endif // TARGET_XARCH
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     static void      SetMultiplyUsed(GenTree* node DEBUGARG(const char* reason));
     GenTreeAddrMode* GetFoldableAddrMode(GenTreeIndir* indirNode);
     void             TryFoldLclAddrOffset(GenTreeIndir* indirNode);
@@ -480,7 +488,6 @@ private:
 #endif
 
     void     WidenSIMD12IfNecessary(GenTreeLclVarCommon* node);
-    bool     CheckMultiRegLclVar(GenTreeLclVar* lclNode, int registerCount);
     GenTree* LowerStoreLoc(GenTreeLclVarCommon* tree);
     void     LowerRotate(GenTree* tree);
     void     LowerShift(GenTreeOp* shift);
@@ -520,7 +527,7 @@ private:
     GenTree* LowerCnsMask(GenTreeMskCon* mask);
     bool     TryLowerAddForPossibleContainment(GenTreeOp* node, GenTree** next);
     void     StoreFFRValue(GenTreeHWIntrinsic* node);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     GenTree* LowerHWIntrinsicCompareUnsignedLong(GenTreeHWIntrinsic* node);
     GenTree* LowerHWIntrinsicWithImm(GenTreeHWIntrinsic* node);
     GenTree* LowerHWIntrinsicNativeShuffle(GenTreeHWIntrinsic* node);

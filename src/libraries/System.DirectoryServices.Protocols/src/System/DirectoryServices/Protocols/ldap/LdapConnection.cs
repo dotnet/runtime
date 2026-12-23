@@ -17,7 +17,7 @@ namespace System.DirectoryServices.Protocols
     internal delegate DirectoryResponse GetLdapResponseCallback(int messageId, LdapOperation operation, ResultAll resultType, TimeSpan requestTimeout, bool exceptionOnTimeOut);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal unsafe delegate Interop.BOOL QUERYCLIENTCERT(IntPtr Connection, IntPtr trusted_CAs, IntPtr* certificateHandle);
+    internal delegate Interop.BOOL QUERYCLIENTCERT(IntPtr Connection, IntPtr trusted_CAs, IntPtr* certificateHandle);
 
     public partial class LdapConnection : DirectoryConnection, IDisposable
     {
@@ -63,7 +63,7 @@ namespace System.DirectoryServices.Protocols
         {
         }
 
-        public unsafe LdapConnection(LdapDirectoryIdentifier identifier, NetworkCredential credential, AuthType authType)
+        public LdapConnection(LdapDirectoryIdentifier identifier, NetworkCredential credential, AuthType authType)
         {
             _directoryIdentifier = identifier;
             _directoryCredential = (credential != null) ? new NetworkCredential(credential.UserName, credential.Password, credential.Domain) : null;
@@ -83,10 +83,14 @@ namespace System.DirectoryServices.Protocols
 
             Init();
             SessionOptions = new LdapSessionOptions(this);
-            _clientCertificateRoutine = new QUERYCLIENTCERT(ProcessClientCertificate);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _clientCertificateRoutine = new QUERYCLIENTCERT(ProcessClientCertificate);
+            }
         }
 
-        internal unsafe LdapConnection(LdapDirectoryIdentifier identifier, NetworkCredential credential, AuthType authType, IntPtr handle)
+        internal LdapConnection(LdapDirectoryIdentifier identifier, NetworkCredential credential, AuthType authType, IntPtr handle)
         {
             _directoryIdentifier = identifier;
             _needDispose = false;
@@ -94,7 +98,11 @@ namespace System.DirectoryServices.Protocols
             _directoryCredential = credential;
             _connectionAuthType = authType;
             SessionOptions = new LdapSessionOptions(this);
-            _clientCertificateRoutine = new QUERYCLIENTCERT(ProcessClientCertificate);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _clientCertificateRoutine = new QUERYCLIENTCERT(ProcessClientCertificate);
+            }
         }
 
         ~LdapConnection() => Dispose(false);
@@ -485,7 +493,7 @@ namespace System.DirectoryServices.Protocols
             return s_partialResultsProcessor.GetCompleteResult((LdapPartialAsyncResult)asyncResult);
         }
 
-        private unsafe int SendRequestHelper(DirectoryRequest request, ref int messageID)
+        private int SendRequestHelper(DirectoryRequest request, ref int messageID)
         {
             IntPtr serverControlArray = IntPtr.Zero;
             LdapControl[] managedServerControls = null;
@@ -532,11 +540,19 @@ namespace System.DirectoryServices.Protocols
                     for (int i = 0; i < managedServerControls.Length; i++)
                     {
                         IntPtr controlPtr = Marshal.AllocHGlobal(structSize);
-                        Marshal.StructureToPtr(managedServerControls[i], controlPtr, false);
-                        pServerControlArray[i] = (void*)controlPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(managedServerControls[i], controlPtr, false);
+                            pServerControlArray[i] = (void*)controlPtr;
+                        }
                     }
 
-                    pServerControlArray[managedServerControls.Length] = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pServerControlArray[managedServerControls.Length] = null;
+                    }
                 }
 
                 // build client control
@@ -548,11 +564,19 @@ namespace System.DirectoryServices.Protocols
                     for (int i = 0; i < managedClientControls.Length; i++)
                     {
                         IntPtr controlPtr = Marshal.AllocHGlobal(structSize);
-                        Marshal.StructureToPtr(managedClientControls[i], controlPtr, false);
-                        pClientControlArray[i] = (void*)controlPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(managedClientControls[i], controlPtr, false);
+                            pClientControlArray[i] = (void*)controlPtr;
+                        }
                     }
 
-                    pClientControlArray[managedClientControls.Length] = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pClientControlArray[managedClientControls.Length] = null;
+                    }
                 }
 
                 if (request is DeleteRequest)
@@ -611,7 +635,11 @@ namespace System.DirectoryServices.Protocols
                         bv_len = new CLong(byteArray.Length),
                         bv_val = Marshal.AllocHGlobal(byteArray.Length)
                     };
-                    Marshal.Copy(byteArray, 0, berValuePtr.bv_val, byteArray.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(byteArray, 0, berValuePtr.bv_val, byteArray.Length);
+                    }
 
                     // It is a compare request.
                     error = LdapPal.CompareDirectoryEntries(
@@ -642,10 +670,18 @@ namespace System.DirectoryServices.Protocols
                     for (i = 0; i < addModCount - 1; i++)
                     {
                         IntPtr controlPtr = Marshal.AllocHGlobal(modStructSize);
-                        Marshal.StructureToPtr(modifications[i], controlPtr, false);
-                        pModArray[i] = (void*)controlPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(modifications[i], controlPtr, false);
+                            pModArray[i] = (void*)controlPtr;
+                        }
                     }
-                    pModArray[i] = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pModArray[i] = null;
+                    }
 
                     if (request is AddRequest)
                     {
@@ -677,7 +713,11 @@ namespace System.DirectoryServices.Protocols
                             bv_len = new CLong(val.Length),
                             bv_val = Marshal.AllocHGlobal(val.Length)
                         };
-                        Marshal.Copy(val, 0, berValuePtr.bv_val, val.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.Copy(val, 0, berValuePtr.bv_val, val.Length);
+                        }
                     }
 
                     error = LdapPal.ExtendedDirectoryOperation(
@@ -711,10 +751,18 @@ namespace System.DirectoryServices.Protocols
                         for (i = 0; i < attributeCount; i++)
                         {
                             IntPtr controlPtr = LdapPal.StringToPtr(searchRequest.Attributes[i]);
-                            pSearchAttributes[i] = (void*)controlPtr;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pSearchAttributes[i] = (void*)controlPtr;
+                            }
                         }
 
-                        pSearchAttributes[i] = null;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pSearchAttributes[i] = null;
+                        }
                     }
 
                     // Process the scope.
@@ -773,13 +821,26 @@ namespace System.DirectoryServices.Protocols
                     // Release the memory from the heap.
                     for (int i = 0; i < managedServerControls.Length; i++)
                     {
-                        IntPtr tempPtr = Marshal.ReadIntPtr(serverControlArray, IntPtr.Size * i);
+                        IntPtr tempPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(serverControlArray, IntPtr.Size * i);
+                        }
                         if (tempPtr != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(tempPtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(tempPtr);
+                            }
                         }
                     }
-                    Marshal.FreeHGlobal(serverControlArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(serverControlArray);
+                    }
                 }
 
                 if (managedServerControls != null)
@@ -788,14 +849,22 @@ namespace System.DirectoryServices.Protocols
                     {
                         if (managedServerControls[i].ldctl_oid != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(managedServerControls[i].ldctl_oid);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(managedServerControls[i].ldctl_oid);
+                            }
                         }
 
                         if (managedServerControls[i].ldctl_value != null)
                         {
                             if (managedServerControls[i].ldctl_value.bv_val != IntPtr.Zero)
                             {
-                                Marshal.FreeHGlobal(managedServerControls[i].ldctl_value.bv_val);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.FreeHGlobal(managedServerControls[i].ldctl_value.bv_val);
+                                }
                             }
                         }
                     }
@@ -806,14 +875,27 @@ namespace System.DirectoryServices.Protocols
                     // Release the memory from the heap.
                     for (int i = 0; i < managedClientControls.Length; i++)
                     {
-                        IntPtr tempPtr = Marshal.ReadIntPtr(clientControlArray, IntPtr.Size * i);
+                        IntPtr tempPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(clientControlArray, IntPtr.Size * i);
+                        }
                         if (tempPtr != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(tempPtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(tempPtr);
+                            }
                         }
                     }
 
-                    Marshal.FreeHGlobal(clientControlArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(clientControlArray);
+                    }
                 }
 
                 if (managedClientControls != null)
@@ -822,14 +904,22 @@ namespace System.DirectoryServices.Protocols
                     {
                         if (managedClientControls[i].ldctl_oid != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(managedClientControls[i].ldctl_oid);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(managedClientControls[i].ldctl_oid);
+                            }
                         }
 
                         if (managedClientControls[i].ldctl_value != null)
                         {
                             if (managedClientControls[i].ldctl_value.bv_val != IntPtr.Zero)
                             {
-                                Marshal.FreeHGlobal(managedClientControls[i].ldctl_value.bv_val);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.FreeHGlobal(managedClientControls[i].ldctl_value.bv_val);
+                                }
                             }
                         }
                     }
@@ -840,40 +930,74 @@ namespace System.DirectoryServices.Protocols
                     // release the memory from the heap
                     for (int i = 0; i < addModCount - 1; i++)
                     {
-                        IntPtr tempPtr = Marshal.ReadIntPtr(modArray, IntPtr.Size * i);
+                        IntPtr tempPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(modArray, IntPtr.Size * i);
+                        }
                         if (tempPtr != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(tempPtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(tempPtr);
+                            }
                         }
                     }
 
-                    Marshal.FreeHGlobal(modArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(modArray);
+                    }
                 }
 
                 // Free the pointers.
                 for (int x = 0; x < ptrToFree.Count; x++)
                 {
                     IntPtr tempPtr = (IntPtr)ptrToFree[x];
-                    Marshal.FreeHGlobal(tempPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(tempPtr);
+                    }
                 }
 
                 if (berValuePtr != null && berValuePtr.bv_val != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(berValuePtr.bv_val);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(berValuePtr.bv_val);
+                    }
                 }
 
                 if (searchAttributes != IntPtr.Zero)
                 {
                     for (int i = 0; i < attributeCount; i++)
                     {
-                        IntPtr tempPtr = Marshal.ReadIntPtr(searchAttributes, IntPtr.Size * i);
+                        IntPtr tempPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(searchAttributes, IntPtr.Size * i);
+                        }
                         if (tempPtr != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(tempPtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(tempPtr);
+                            }
                         }
                     }
 
-                    Marshal.FreeHGlobal(searchAttributes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(searchAttributes);
+                    }
                 }
             }
         }
@@ -889,7 +1013,11 @@ namespace System.DirectoryServices.Protocols
             // If the user specify certificate through property and not though option, we don't need to check the certificate authority.
             if (SessionOptions._clientCertificateDelegate == null)
             {
-                *certificate = ClientCertificates[0].Handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *certificate = ClientCertificates[0].Handle;
+                }
                 return Interop.BOOL.TRUE;
             }
 
@@ -897,16 +1025,30 @@ namespace System.DirectoryServices.Protocols
             var list = new ArrayList();
             if (CAs != IntPtr.Zero)
             {
-                SecPkgContext_IssuerListInfoEx trustedCAs = *(SecPkgContext_IssuerListInfoEx*)CAs;
+                SecPkgContext_IssuerListInfoEx trustedCAs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    trustedCAs = *(SecPkgContext_IssuerListInfoEx*)CAs;
+                }
                 int issuerNumber = trustedCAs.cIssuers;
                 for (int i = 0; i < issuerNumber; i++)
                 {
                     IntPtr tempPtr = (IntPtr)((byte*)trustedCAs.aIssuers + sizeof(CRYPTOAPI_BLOB) * (nint)i);
-                    CRYPTOAPI_BLOB info = *(CRYPTOAPI_BLOB*)tempPtr;
+                    CRYPTOAPI_BLOB info;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        info = *(CRYPTOAPI_BLOB*)tempPtr;
+                    }
                     int dataLength = info.cbData;
 
                     byte[] context = new byte[dataLength];
-                    Marshal.Copy(info.pbData, context, 0, dataLength);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(info.pbData, context, 0, dataLength);
+                    }
                     list.Add(context);
                 }
             }
@@ -924,11 +1066,19 @@ namespace System.DirectoryServices.Protocols
             X509Certificate cert = SessionOptions._clientCertificateDelegate(this, certAuthorities);
             if (cert != null)
             {
-                *certificate = cert.Handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *certificate = cert.Handle;
+                }
                 return Interop.BOOL.TRUE;
             }
 
-            *certificate = IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *certificate = IntPtr.Zero;
+            }
             return Interop.BOOL.FALSE;
         }
 
@@ -1224,7 +1374,11 @@ namespace System.DirectoryServices.Protocols
                                 bv_len = new CLong(byteControlValue.Length),
                                 bv_val = Marshal.AllocHGlobal(sizeof(byte) * byteControlValue.Length)
                             };
-                            Marshal.Copy(byteControlValue, 0, managedControls[i].ldctl_value.bv_val, (int)managedControls[i].ldctl_value.bv_len.Value);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(byteControlValue, 0, managedControls[i].ldctl_value.bv_val, (int)managedControls[i].ldctl_value.bv_len.Value);
+                            }
                         }
                     }
                 }
@@ -1233,7 +1387,7 @@ namespace System.DirectoryServices.Protocols
             return managedControls;
         }
 
-        internal static unsafe LdapMod[] BuildAttributes(CollectionBase directoryAttributes, ArrayList ptrToFree)
+        internal static LdapMod[] BuildAttributes(CollectionBase directoryAttributes, ArrayList ptrToFree)
         {
             LdapMod[] attributes = null;
 
@@ -1315,7 +1469,11 @@ namespace System.DirectoryServices.Protocols
 
                             // need to free the memory allocated on the heap when we are done
                             ptrToFree.Add(berValues[j].bv_val);
-                            Marshal.Copy(byteArray, 0, berValues[j].bv_val, (int)berValues[j].bv_len.Value);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(byteArray, 0, berValues[j].bv_val, (int)berValues[j].bv_len.Value);
+                            }
                         }
                     }
 
@@ -1331,10 +1489,18 @@ namespace System.DirectoryServices.Protocols
 
                         // Need to free the memory allocated on the heap when we are done.
                         ptrToFree.Add(controlPtr);
-                        Marshal.StructureToPtr(berValues[m], controlPtr, false);
-                        pAttributesValues[m] = (void*)controlPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(berValues[m], controlPtr, false);
+                            pAttributesValues[m] = (void*)controlPtr;
+                        }
                     }
-                    pAttributesValues[m] = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pAttributesValues[m] = null;
+                    }
                 }
             }
 
@@ -1460,11 +1626,19 @@ namespace System.DirectoryServices.Protocols
                                     if (requestValue != IntPtr.Zero)
                                     {
                                         val = new BerVal();
-                                        Marshal.PtrToStructure(requestValue, val);
+                                        // SAFETY: To be audited
+                                        unsafe
+                                        {
+                                            Marshal.PtrToStructure(requestValue, val);
+                                        }
                                         if (val.bv_len.Value != 0 && val.bv_val != IntPtr.Zero)
                                         {
                                             requestValueArray = new byte[val.bv_len.Value];
-                                            Marshal.Copy(val.bv_val, requestValueArray, 0, (int)val.bv_len.Value);
+                                            // SAFETY: To be audited
+                                            unsafe
+                                            {
+                                                Marshal.Copy(val.bv_val, requestValueArray, 0, (int)val.bv_len.Value);
+                                            }
                                         }
                                     }
 
@@ -1595,7 +1769,7 @@ namespace System.DirectoryServices.Protocols
             throw ConstructException(error, operation);
         }
 
-        internal unsafe int ConstructParsedResult(IntPtr ldapResult, ref int serverError, ref string responseDn, ref string responseMessage, ref Uri[] responseReferral, ref DirectoryControl[] responseControl)
+        internal int ConstructParsedResult(IntPtr ldapResult, ref int serverError, ref string responseDn, ref string responseMessage, ref Uri[] responseReferral, ref DirectoryControl[] responseControl)
         {
             IntPtr dn = IntPtr.Zero;
             IntPtr message = IntPtr.Zero;
@@ -1618,7 +1792,12 @@ namespace System.DirectoryServices.Protocols
                     if (referral != IntPtr.Zero)
                     {
                         char** tempPtr = (char**)referral;
-                        char* singleReferral = tempPtr[0];
+                        char* singleReferral;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            singleReferral = tempPtr[0];
+                        }
                         int i = 0;
                         var referralList = new ArrayList();
                         while (singleReferral != null)
@@ -1627,7 +1806,11 @@ namespace System.DirectoryServices.Protocols
                             referralList.Add(s);
 
                             i++;
-                            singleReferral = tempPtr[i];
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                singleReferral = tempPtr[i];
+                            }
                         }
 
                         if (referralList.Count > 0)
@@ -1645,7 +1828,12 @@ namespace System.DirectoryServices.Protocols
                     {
                         int i = 0;
                         IntPtr tempControlPtr = control;
-                        IntPtr singleControl = Marshal.ReadIntPtr(tempControlPtr, 0);
+                        IntPtr singleControl;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            singleControl = Marshal.ReadIntPtr(tempControlPtr, 0);
+                        }
                         var controlList = new ArrayList();
                         while (singleControl != IntPtr.Zero)
                         {
@@ -1653,7 +1841,11 @@ namespace System.DirectoryServices.Protocols
                             controlList.Add(directoryControl);
 
                             i++;
-                            singleControl = Marshal.ReadIntPtr(tempControlPtr, i * IntPtr.Size);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                singleControl = Marshal.ReadIntPtr(tempControlPtr, i * IntPtr.Size);
+                            }
                         }
 
                         responseControl = new DirectoryControl[controlList.Count];
@@ -1776,21 +1968,38 @@ namespace System.DirectoryServices.Protocols
                 if (valuesArray != IntPtr.Zero)
                 {
                     int count = 0;
-                    IntPtr tempPtr = Marshal.ReadIntPtr(valuesArray, IntPtr.Size * count);
+                    IntPtr tempPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tempPtr = Marshal.ReadIntPtr(valuesArray, IntPtr.Size * count);
+                    }
                     while (tempPtr != IntPtr.Zero)
                     {
                         BerVal bervalue = new BerVal();
-                        Marshal.PtrToStructure(tempPtr, bervalue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(tempPtr, bervalue);
+                        }
                         byte[] byteArray;
                         if (bervalue.bv_len.Value > 0 && bervalue.bv_val != IntPtr.Zero)
                         {
                             byteArray = new byte[bervalue.bv_len.Value];
-                            Marshal.Copy(bervalue.bv_val, byteArray, 0, (int)bervalue.bv_len.Value);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(bervalue.bv_val, byteArray, 0, (int)bervalue.bv_len.Value);
+                            }
                             attribute.Add(byteArray);
                         }
 
                         count++;
-                        tempPtr = Marshal.ReadIntPtr(valuesArray, IntPtr.Size * count);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(valuesArray, IntPtr.Size * count);
+                        }
                     }
                 }
             }
@@ -1819,14 +2028,22 @@ namespace System.DirectoryServices.Protocols
                     int count = 0;
                     if (referenceArray != IntPtr.Zero)
                     {
-                        tempPtr = Marshal.ReadIntPtr(referenceArray, IntPtr.Size * count);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(referenceArray, IntPtr.Size * count);
+                        }
                         while (tempPtr != IntPtr.Zero)
                         {
                             string s = LdapPal.PtrToString(tempPtr);
                             referralList.Add(s);
 
                             count++;
-                            tempPtr = Marshal.ReadIntPtr(referenceArray, IntPtr.Size * count);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                tempPtr = Marshal.ReadIntPtr(referenceArray, IntPtr.Size * count);
+                            }
                         }
 
                         LdapPal.FreeValue(referenceArray);
@@ -1915,13 +2132,21 @@ namespace System.DirectoryServices.Protocols
         private static DirectoryControl ConstructControl(IntPtr controlPtr)
         {
             LdapControl control = new LdapControl();
-            Marshal.PtrToStructure(controlPtr, control);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(controlPtr, control);
+            }
 
             Debug.Assert(control.ldctl_oid != IntPtr.Zero);
             string controlType = LdapPal.PtrToString(control.ldctl_oid);
 
             byte[] bytes = new byte[control.ldctl_value.bv_len.Value];
-            Marshal.Copy(control.ldctl_value.bv_val, bytes, 0, (int)control.ldctl_value.bv_len.Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(control.ldctl_value.bv_val, bytes, 0, (int)control.ldctl_value.bv_len.Value);
+            }
 
             bool criticality = control.ldctl_iscritical;
 

@@ -9,12 +9,13 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.DirectoryServices.AccountManagement
 {
     internal sealed class AuthZSet : ResultSet
     {
-        internal unsafe AuthZSet(
+        internal AuthZSet(
                     byte[] userSid,
                     NetCred credentials,
                     ContextOptions contextOptions,
@@ -61,30 +62,67 @@ namespace System.DirectoryServices.AccountManagement
 
                 GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Initializing resource manager");
 
+                int resourceManagerFlags = Interop.Authz.AUTHZ_RM_FLAG_NO_AUDIT;
+                SafeTokenHandle threadToken;
+                bool hasImpersonationToken;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hasImpersonationToken = Interop.Advapi32.OpenThreadToken(
+                                                    Interop.Kernel32.GetCurrentThread(),
+                                                    TokenAccessLevels.Query,
+                                                    true,
+                                                    out threadToken
+                                                    );
+                }
+                using (threadToken)
+                {
+                    if (hasImpersonationToken)
+                    {
+                        resourceManagerFlags |= Interop.Authz.AUTHZ_RM_FLAG_INITIALIZE_UNDER_IMPERSONATION;
+                    }
+                    else
+                    {
+                        int error = Marshal.GetLastPInvokeError();
+                        if (error != Interop.Errors.ERROR_NO_TOKEN)
+                        {
+                            throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, error));
+                        }
+                    }
+                }
+
                 // Create a resource manager
-                f = Interop.Authz.AuthzInitializeResourceManager(
-                                            Interop.Authz.AUTHZ_RM_FLAG_NO_AUDIT,
-                                            IntPtr.Zero,
-                                            IntPtr.Zero,
-                                            IntPtr.Zero,
-                                            null,
-                                            out pResManager
-                                            );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    f = Interop.Authz.AuthzInitializeResourceManager(
+                                                resourceManagerFlags,
+                                                IntPtr.Zero,
+                                                IntPtr.Zero,
+                                                IntPtr.Zero,
+                                                null,
+                                                out pResManager
+                                                );
+                }
 
                 if (f)
                 {
                     GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Getting ctx from SID");
 
                     // Construct a context for the user based on the user's SID
-                    f = Interop.Authz.AuthzInitializeContextFromSid(
-                                                0,                  // default flags
-                                                _psUserSid.DangerousGetHandle(),
-                                                pResManager,
-                                                IntPtr.Zero,
-                                                luid,
-                                                IntPtr.Zero,
-                                                out pClientContext
-                                                );
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        f = Interop.Authz.AuthzInitializeContextFromSid(
+                                                    0,                  // default flags
+                                                    _psUserSid.DangerousGetHandle(),
+                                                    pResManager,
+                                                    IntPtr.Zero,
+                                                    luid,
+                                                    IntPtr.Zero,
+                                                    out pClientContext
+                                                    );
+                    }
 
                     if (f)
                     {
@@ -93,13 +131,17 @@ namespace System.DirectoryServices.AccountManagement
                         GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Getting info from ctx");
 
                         // Extract the group SIDs from the user's context.  Determine the size of the buffer we need.
-                        f = Interop.Authz.AuthzGetInformationFromContext(
-                                                    pClientContext,
-                                                    2,                    // AuthzContextInfoGroupsSids
-                                                    0,
-                                                    out bufferSize,
-                                                    IntPtr.Zero
-                                                    );
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            f = Interop.Authz.AuthzGetInformationFromContext(
+                                                        pClientContext,
+                                                        2,                    // AuthzContextInfoGroupsSids
+                                                        0,
+                                                        out bufferSize,
+                                                        IntPtr.Zero
+                                                        );
+                        }
                         if (!f && (bufferSize > 0) && (Marshal.GetLastPInvokeError() == 122) /*ERROR_INSUFFICIENT_BUFFER*/)
                         {
                             GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "Getting info from ctx (size={0})", bufferSize);
@@ -110,13 +152,17 @@ namespace System.DirectoryServices.AccountManagement
                             pBuffer = Marshal.AllocHGlobal(bufferSize);
 
                             // Extract the group SIDs from the user's context, into our buffer.0
-                            f = Interop.Authz.AuthzGetInformationFromContext(
-                                                        pClientContext,
-                                                        2,                    // AuthzContextInfoGroupsSids
-                                                        bufferSize,
-                                                        out bufferSize,
-                                                        pBuffer
-                                                        );
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                f = Interop.Authz.AuthzGetInformationFromContext(
+                                                            pClientContext,
+                                                            2,                    // AuthzContextInfoGroupsSids
+                                                            bufferSize,
+                                                            out bufferSize,
+                                                            pBuffer
+                                                            );
+                            }
 
                             if (f)
                             {
@@ -131,7 +177,12 @@ namespace System.DirectoryServices.AccountManagement
 
                                 // Extract TOKEN_GROUPS.GroupCount
 
-                                Interop.TOKEN_GROUPS tokenGroups = *(Interop.TOKEN_GROUPS*)pBuffer;
+                                Interop.TOKEN_GROUPS tokenGroups;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    tokenGroups = *(Interop.TOKEN_GROUPS*)pBuffer;
+                                }
 
                                 uint groupCount = tokenGroups.GroupCount;
 
@@ -145,7 +196,11 @@ namespace System.DirectoryServices.AccountManagement
 
                                 for (int i = 0; i < groupCount; i++)
                                 {
-                                    groups[i] = *(Interop.SID_AND_ATTRIBUTES*)currentItem;
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        groups[i] = *(Interop.SID_AND_ATTRIBUTES*)currentItem;
+                                    }
 
                                     currentItem += sizeof(Interop.SID_AND_ATTRIBUTES);
                                 }
@@ -207,13 +262,31 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (pClientContext != IntPtr.Zero)
-                    Interop.Authz.AuthzFreeContext(pClientContext);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Authz.AuthzFreeContext(pClientContext);
+                    }
+                }
 
                 if (pResManager != IntPtr.Zero)
-                    Interop.Authz.AuthzFreeResourceManager(pResManager);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Authz.AuthzFreeResourceManager(pResManager);
+                    }
+                }
 
                 if (pBuffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pBuffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pBuffer);
+                    }
+                }
             }
         }
 
@@ -279,7 +352,12 @@ namespace System.DirectoryServices.AccountManagement
                     // Is the SID from the same domain as the user?
                     bool sameDomain = false;
 
-                    bool success = Interop.Advapi32.EqualDomainSid(_psUserSid.DangerousGetHandle(), pSid, ref sameDomain);
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Advapi32.EqualDomainSid(_psUserSid.DangerousGetHandle(), pSid, ref sameDomain);
+                    }
 
                     // if failed, psUserSid must not be a domain sid
                     if (!success)
@@ -326,20 +404,24 @@ namespace System.DirectoryServices.AccountManagement
                     // EqualDomainSid will return false if pSid is a BUILTIN SID, but that's okay, we treat those as domain (not local)
                     // groups for domain users.
                     bool inMachineDomain = false;
-                    if (Interop.Advapi32.EqualDomainSid(_psMachineSid.DangerousGetHandle(), pSid, ref inMachineDomain))
-                        if (inMachineDomain)
-                        {
-                            // At this point we know that the group was issued by the local machine.  Now determine if this machine is
-                            // a DC.  Cache the results of the read.
-
-                            if (!_localMachineIsDC.HasValue)
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.Advapi32.EqualDomainSid(_psMachineSid.DangerousGetHandle(), pSid, ref inMachineDomain))
+                            if (inMachineDomain)
                             {
-                                _localMachineIsDC = (bool?)Utils.IsMachineDC(null);
-                                GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "CurrentAsPrincipal: IsLocalMachine a DC, localMachineIsDC={0}", _localMachineIsDC.Value);
-                            }
+                                // At this point we know that the group was issued by the local machine.  Now determine if this machine is
+                                // a DC.  Cache the results of the read.
 
-                            isLocalGroup = !_localMachineIsDC.Value;
-                        }
+                                if (!_localMachineIsDC.HasValue)
+                                {
+                                    _localMachineIsDC = (bool?)Utils.IsMachineDC(null);
+                                    GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "CurrentAsPrincipal: IsLocalMachine a DC, localMachineIsDC={0}", _localMachineIsDC.Value);
+                                }
+
+                                isLocalGroup = !_localMachineIsDC.Value;
+                            }
+                    }
 
                     GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "CurrentAsPrincipal: user is non-SAM, isLocalGroup={0}", isLocalGroup);
                 }
@@ -419,19 +501,23 @@ namespace System.DirectoryServices.AccountManagement
                     IntPtr pSid = _groupSidList[_currentGroup].pSid;
 
                     bool sameDomain = false;
-                    if (Utils.ClassifySID(pSid) == SidType.RealObject && Interop.Advapi32.EqualDomainSid(_psUserSid.DangerousGetHandle(), pSid, ref sameDomain))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        if (sameDomain)
+                        if (Utils.ClassifySID(pSid) == SidType.RealObject && Interop.Advapi32.EqualDomainSid(_psUserSid.DangerousGetHandle(), pSid, ref sameDomain))
                         {
-                            int lastRid = Utils.GetLastRidFromSid(pSid);
-
-                            if (lastRid == 513)     // DOMAIN_GROUP_RID_USERS
+                            if (sameDomain)
                             {
-                                // This is the NONE group for a local user.  This isn't a real group, and
-                                // has no impact on authorization (per ColinBr).  Skip it.
-                                needToRetry = true;
+                                int lastRid = Utils.GetLastRidFromSid(pSid);
 
-                                GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "MoveNext: found NONE group, skipping");
+                                if (lastRid == 513)     // DOMAIN_GROUP_RID_USERS
+                                {
+                                    // This is the NONE group for a local user.  This isn't a real group, and
+                                    // has no impact on authorization (per ColinBr).  Skip it.
+                                    needToRetry = true;
+
+                                    GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "MoveNext: found NONE group, skipping");
+                                }
                             }
                         }
                     }
@@ -537,7 +623,13 @@ namespace System.DirectoryServices.AccountManagement
             protected override bool ReleaseHandle()
             {
                 if (handle != IntPtr.Zero)
-                    Marshal.FreeHGlobal(handle);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(handle);
+                    }
+                }
 
                 return true;
             }

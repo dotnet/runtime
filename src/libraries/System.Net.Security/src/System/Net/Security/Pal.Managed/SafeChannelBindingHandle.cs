@@ -11,7 +11,7 @@ namespace System.Net.Security
     internal sealed class SafeChannelBindingHandle : ChannelBinding
     {
         private const int CertHashMaxSize = 128;
-        private static unsafe int SecChannelBindingSize => sizeof(SecChannelBindings);
+        private static int SecChannelBindingSize => sizeof(SecChannelBindings);
 
         private readonly int _cbtPrefixByteArraySize;
         internal int Length { get; private set; }
@@ -24,11 +24,15 @@ namespace System.Net.Security
             Debug.Assert(certHashBytes.Length <= CertHashMaxSize);
 
             int length = certHashBytes.Length;
-            Marshal.Copy(certHashBytes, 0, CertHashPtr, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(certHashBytes, 0, CertHashPtr, length);
+            }
             SetCertHashLength(length);
         }
 
-        internal unsafe SafeChannelBindingHandle(ChannelBindingKind kind)
+        internal SafeChannelBindingHandle(ChannelBindingKind kind)
         {
             Debug.Assert(kind == ChannelBindingKind.Endpoint || kind == ChannelBindingKind.Unique);
             ReadOnlySpan<byte> cbtPrefix = kind == ChannelBindingKind.Endpoint ?
@@ -38,7 +42,11 @@ namespace System.Net.Security
             _cbtPrefixByteArraySize = cbtPrefix.Length;
             handle = Marshal.AllocHGlobal(SecChannelBindingSize + _cbtPrefixByteArraySize + CertHashMaxSize);
             IntPtr cbtPrefixPtr = handle + SecChannelBindingSize;
-            cbtPrefix.CopyTo(new Span<byte>((byte*)cbtPrefixPtr, cbtPrefix.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                cbtPrefix.CopyTo(new Span<byte>((byte*)cbtPrefixPtr, cbtPrefix.Length));
+            }
             CertHashPtr = cbtPrefixPtr + _cbtPrefixByteArraySize;
             Length = CertHashMaxSize;
         }
@@ -53,14 +61,22 @@ namespace System.Net.Security
                 ApplicationDataLength = cbtLength,
                 ApplicationDataOffset = SecChannelBindingSize
             };
-            Marshal.StructureToPtr(channelBindings, handle, true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(channelBindings, handle, true);
+            }
         }
 
         public override bool IsInvalid => handle == IntPtr.Zero;
 
         protected override bool ReleaseHandle()
         {
-            Marshal.FreeHGlobal(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

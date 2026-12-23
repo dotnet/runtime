@@ -1612,16 +1612,18 @@ private:
 // different cases are distinguished only when an error is detected.
 //
 // Arguments:
-//    compiler - A compiler context.
+//    compiler          - A compiler context.
+//    block             - The basic block owning this range.
+//    checkUnusedValues - Whether to check unused value annotations.
 //
 // Return Value:
 //    'true' if the LIR for the specified range is legal.
 //
-bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
+bool LIR::Range::CheckLIR(Compiler* compiler, const BasicBlock* block, bool checkUnusedValues) const
 {
     if (IsEmpty())
     {
-        // Nothing more to check.
+        assert(!block->HasTerminator());
         return true;
     }
 
@@ -1634,6 +1636,8 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
     {
         // Verify that the node is allowed in LIR.
         assert(node->OperIsLIR());
+
+        compiler->fgDebugCheckTerminator(block, *node, *node == m_lastNode);
 
         if (node->isContained())
         {
@@ -1650,6 +1654,11 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
         // GTF_REVERSE_OPS for an LIR-only flag we will need to move this check to the points at which we
         // insert nodes into an LIR range.
         assert((node->gtFlags & GTF_REVERSE_OPS) == 0);
+
+        if (node->OperIs(GT_STORE_LCL_VARS))
+        {
+            compiler->fgDebugCheckStoreLclVarsDisjoint(node->AsStoreLclVars());
+        }
 
         // TODO: validate catch arg stores
 
@@ -1784,10 +1793,8 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 
 //------------------------------------------------------------------------
 // LIR::InsertBeforeTerminator:
-//    Insert an LIR range before the terminating instruction in the given
-//    basic block. If the basic block has no terminating instruction (i.e.
-//    it has a jump kind that is not `BBJ_RETURN`, `BBJ_COND`, or
-//    `BBJ_SWITCH`), the range is inserted at the end of the block.
+//    Insert an LIR range before the block's terminator node, or at the end
+//    if the block has no terminator node.
 //
 // Arguments:
 //    block - The block in which to insert the range.
@@ -1795,35 +1802,8 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 //
 void LIR::InsertBeforeTerminator(BasicBlock* block, LIR::Range&& range)
 {
-    LIR::Range& blockRange = LIR::AsRange(block);
-
-    GenTree* insertionPoint = nullptr;
-    if (block->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_RETURN))
-    {
-        insertionPoint = blockRange.LastNode();
-        assert(insertionPoint != nullptr);
-
-#if DEBUG
-        switch (block->GetKind())
-        {
-            case BBJ_COND:
-                assert(insertionPoint->OperIsConditionalJump());
-                break;
-
-            case BBJ_SWITCH:
-                assert(insertionPoint->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
-                break;
-
-            case BBJ_RETURN:
-                assert(insertionPoint->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL));
-                break;
-
-            default:
-                unreached();
-        }
-#endif
-    }
-
+    LIR::Range& blockRange     = LIR::AsRange(block);
+    GenTree*    insertionPoint = block->HasTerminator() ? blockRange.LastNode() : nullptr;
     blockRange.InsertBefore(insertionPoint, std::move(range));
 }
 

@@ -14,21 +14,29 @@ internal static partial class Interop
     internal static partial class CoreFoundation
     {
         [LibraryImport(Libraries.CoreFoundationLibrary, EntryPoint = "CFArrayGetCount")]
-        private static partial CFIndex _CFArrayGetCount(SafeCFArrayHandle cfArray);
+        private static unsafe partial CFIndex _CFArrayGetCount(SafeCFArrayHandle cfArray);
 
         // Follows the "Get" version of the "Create" rule, so needs to return an IntPtr to
         // prevent CFRelease from being called on the SafeHandle close.
         [LibraryImport(Libraries.CoreFoundationLibrary, EntryPoint = "CFArrayGetValueAtIndex")]
-        private static partial IntPtr CFArrayGetValueAtIndex(SafeCFArrayHandle cfArray, CFIndex index);
+        private static unsafe partial IntPtr CFArrayGetValueAtIndex(SafeCFArrayHandle cfArray, CFIndex index);
 
         internal static long CFArrayGetCount(SafeCFArrayHandle cfArray)
         {
-            return _CFArrayGetCount(cfArray).ToInt64();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _CFArrayGetCount(cfArray).ToInt64();
+            }
         }
 
         internal static IntPtr CFArrayGetValueAtIndex(SafeCFArrayHandle cfArray, int index)
         {
-            return CFArrayGetValueAtIndex(cfArray, new CFIndex(index));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CFArrayGetValueAtIndex(cfArray, new CFIndex(index));
+            }
         }
     }
 }
@@ -49,7 +57,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

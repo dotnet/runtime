@@ -344,6 +344,7 @@ namespace System.Threading
                     nameof(releaseCount), releaseCount, SR.SemaphoreSlim_Release_CountWrong);
             }
             int returnCount;
+            TaskNode? asyncWaitersToRelease = null;
 
             lock (m_lockObjAndDisposed)
             {
@@ -393,15 +394,27 @@ namespace System.Threading
                 {
                     Debug.Assert(m_asyncTail is not null, "tail should not be null if head isn't null");
                     int maxAsyncToRelease = currentCount - waitCount;
+                    TaskNode? lastAsyncWaiterToRelease = null;
                     while (maxAsyncToRelease > 0 && m_asyncHead is not null)
                     {
                         --currentCount;
                         --maxAsyncToRelease;
 
-                        // Get the next async waiter to release and queue it to be completed
+                        // Get the next async waiter to release. It is completed after the lock is released,
+                        // because completing it queues its continuation, which may wake a thread pool worker.
+                        // Until then the released waiters stay chained, in order, through their Next fields.
                         TaskNode waiterTask = m_asyncHead;
                         RemoveAsyncWaiter(waiterTask); // ensures waiterTask.Next/Prev are null
-                        waiterTask.TrySetResult(result: true);
+                        if (lastAsyncWaiterToRelease is null)
+                        {
+                            asyncWaitersToRelease = waiterTask;
+                        }
+                        else
+                        {
+                            lastAsyncWaiterToRelease.Next = waiterTask;
+                        }
+
+                        lastAsyncWaiterToRelease = waiterTask;
                     }
                 }
                 m_currentCount = currentCount;
@@ -411,6 +424,16 @@ namespace System.Threading
                 {
                     m_waitHandle.Set();
                 }
+            }
+
+            // A waiter that was removed from the list can no longer be canceled or timed out,
+            // so only this thread completes it.
+            while (asyncWaitersToRelease is not null)
+            {
+                TaskNode waiterTask = asyncWaitersToRelease;
+                asyncWaitersToRelease = waiterTask.Next;
+                waiterTask.Next = null;
+                waiterTask.TrySetResult(result: true);
             }
 
             // And return the count

@@ -285,7 +285,7 @@ namespace System.Net.Http
             }
         }
 
-        public void ChangeDefaultCredentialsPolicy(
+        public static void ChangeDefaultCredentialsPolicy(
             SafeWinHttpHandle requestHandle,
             uint authTarget,
             bool allowDefaultCredentials)

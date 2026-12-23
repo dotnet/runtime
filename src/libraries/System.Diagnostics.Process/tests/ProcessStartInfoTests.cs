@@ -563,7 +563,6 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(ProcessStartInfoTests), nameof(IsAdmin_IsNotNano_RemoteExecutorIsSupported))] // Nano has no "netapi32.dll", Admin rights are required
         [PlatformSpecific(TestPlatforms.Windows)]
         [OuterLoop("Requires admin privileges")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/80019", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public void TestUserCredentialsPropertiesOnWindows(bool killOnParentExit)
@@ -1185,7 +1184,6 @@ namespace System.Diagnostics.Tests
         [MemberData(nameof(UseShellExecute))]
         [OuterLoop("Launches notepad")]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void StartInfo_NotepadWithContent(bool useShellExecute)
         {
             string tempFile = GetTestFilePath() + ".txt";
@@ -1219,7 +1217,6 @@ namespace System.Diagnostics.Tests
                                                     nameof(PlatformDetection.IsNotWindows8x))] // https://github.com/dotnet/runtime/issues/22007
         [OuterLoop("Launches notepad")]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void StartInfo_TextFile_ShellExecute()
         {
             // create a new extension that nobody else should be using
@@ -1262,17 +1259,26 @@ namespace System.Diagnostics.Tests
             char* pszOut,
             ref uint pcchOut);
 
-        private static unsafe string GetAssociationString(int flags, int str, string pszAssoc, string pszExtra)
+        private static string GetAssociationString(int flags, int str, string pszAssoc, string pszExtra)
         {
             uint count = 0;
-            int result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, null, ref count);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, null, ref count);
+            }
             if (result != 1)
                 return $"Didn't get expected HRESULT (1) when getting char count. HRESULT was 0x{result:x8}";
 
             string value = new string((char)0, (int)count - 1);
             fixed (char* s = value)
             {
-                result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, s, ref count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, s, ref count);
+                }
             }
 
             if (result != 0)
@@ -1334,7 +1340,6 @@ namespace System.Diagnostics.Tests
         private const int ERROR_SHARING_VIOLATION = 0x20;
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(UseShellExecute))]
         [PlatformSpecific(TestPlatforms.Windows)]
         public void StartInfo_BadVerb(bool useShellExecute)
@@ -1350,7 +1355,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(UseShellExecute))]
         [PlatformSpecific(TestPlatforms.Windows)]
         public void StartInfo_BadExe(bool useShellExecute)
@@ -1417,7 +1421,6 @@ namespace System.Diagnostics.Tests
         [MemberData(nameof(UseShellExecute))]
         [OuterLoop("Launches notepad")]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void StartInfo_NotepadWithContent_withArgumentList(bool useShellExecute)
         {
             string tempFile = GetTestFilePath() + ".txt";

@@ -30,7 +30,7 @@ namespace System.Diagnostics
                     return TicksToTimeSpan(Interop.Process.GetThreadInfo(_processId, 0).systemTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     // procfs psinfo only reports the total; it is all counted as user time.
                     EnsureState(State.HaveNonExitedId);
@@ -63,7 +63,7 @@ namespace System.Diagnostics
                     return TicksToTimeSpan(stat.userTime + stat.systemTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     return TotalProcessorTimeSunOS;
                 }
@@ -92,7 +92,7 @@ namespace System.Diagnostics
                     return TicksToTimeSpan(Interop.Process.GetThreadInfo(_processId, 0).userTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     // procfs psinfo only reports the total; it is all counted as user time.
                     return TotalProcessorTimeSunOS;
@@ -119,7 +119,7 @@ namespace System.Diagnostics
                     return new DateTime(DateTime.UnixEpoch.Ticks + (stat.startTime * TimeSpan.TicksPerSecond)).ToLocalTime();
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     Interop.procfs.ProcessInfo processInfo = GetProcInfo();
                     DateTime startTime = DateTime.UnixEpoch +
@@ -150,7 +150,7 @@ namespace System.Diagnostics
                     return Interop.Process.GetParentPid(_processId);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     return GetProcInfo().ParentPid;
                 }
@@ -178,10 +178,14 @@ namespace System.Diagnostics
 
             if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD())
             {
-                return Interop.Sys.Stat("/usr/local/bin/open", out _) == 0 ? "/usr/local/bin/open" : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.Stat("/usr/local/bin/open", out _) == 0 ? "/usr/local/bin/open" : null;
+                }
             }
 
-            if (ProcessManager.IsSunOS())
+            if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 return ProcessUtils.FindProgramInPath("xdg-open");
             }
@@ -235,9 +239,13 @@ namespace System.Diagnostics
                 EnsureState(State.HaveNonExitedId);
 
                 IntPtr set;
-                if (Interop.Sys.SchedGetAffinity(_processId, out set) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(); // match Windows exception
+                    if (Interop.Sys.SchedGetAffinity(_processId, out set) != 0)
+                    {
+                        throw new Win32Exception(); // match Windows exception
+                    }
                 }
 
                 return set;
@@ -251,9 +259,13 @@ namespace System.Diagnostics
 
                 EnsureState(State.HaveNonExitedId);
 
-                if (Interop.Sys.SchedSetAffinity(_processId, ref value) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(); // match Windows exception
+                    if (Interop.Sys.SchedSetAffinity(_processId, ref value) != 0)
+                    {
+                        throw new Win32Exception(); // match Windows exception
+                    }
                 }
             }
         }
@@ -293,7 +305,7 @@ namespace System.Diagnostics
 
                 maxWorkingSet = (IntPtr)rsslim;
             }
-            else if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD() || ProcessManager.IsSunOS())
+            else if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD() || OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 GetWorkingSetLimitsBsd(out minWorkingSet, out maxWorkingSet);
             }
@@ -317,7 +329,7 @@ namespace System.Diagnostics
                 throw new PlatformNotSupportedException(SR.MinimumWorkingSetNotSupported);
             }
 
-            if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD() || ProcessManager.IsSunOS())
+            if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD() || OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 SetWorkingSetLimitsCoreBsd(newMin, newMax, out resultingMin, out resultingMax);
                 return;

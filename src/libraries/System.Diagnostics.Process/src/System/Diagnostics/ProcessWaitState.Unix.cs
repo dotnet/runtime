@@ -366,7 +366,12 @@ namespace System.Diagnostics
                 bool exited;
                 // We won't be able to get an exit code, but we'll at least be able to determine if the process is
                 // still running.
-                int killResult = Interop.Sys.Kill(_processId, 0); // 0 means don't send a signal, used to check if process is still alive
+                int killResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    killResult = Interop.Sys.Kill(_processId, 0); // 0 means don't send a signal, used to check if process is still alive
+                }
                 if (killResult == 0)
                 {
                     // Process is still running.  This could also be a defunct process that has completed
@@ -585,7 +590,12 @@ namespace System.Diagnostics
                 // Try to get the state of the child process
                 int exitCode;
                 int terminatingSignal;
-                int waitResult = Interop.Sys.WaitPidExitedNoHang(_processId, out exitCode, out terminatingSignal);
+                int waitResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    waitResult = Interop.Sys.WaitPidExitedNoHang(_processId, out exitCode, out terminatingSignal);
+                }
 
                 if (waitResult == _processId)
                 {
@@ -691,7 +701,11 @@ namespace System.Diagnostics
                     {
                         int exitCode;
                         int terminatingSignal;
-                        pid = Interop.Sys.WaitPidExitedNoHang(-1, out exitCode, out terminatingSignal);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pid = Interop.Sys.WaitPidExitedNoHang(-1, out exitCode, out terminatingSignal);
+                        }
                         if (pid <= 0)
                         {
                             break;

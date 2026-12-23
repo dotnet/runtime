@@ -48,11 +48,11 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct SYSTEM_THREAD_INFORMATION
+        internal struct SYSTEM_THREAD_INFORMATION
         {
             private InlineArray3<long> Reserved1;
             private readonly uint Reserved2;
-            internal void* StartAddress;
+            internal unsafe void* StartAddress;
             internal CLIENT_ID ClientId;
             internal int Priority;
             internal int BasePriority;
@@ -62,10 +62,10 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CLIENT_ID
+        internal struct CLIENT_ID
         {
-            internal void* UniqueProcess;
-            internal void* UniqueThread;
+            internal unsafe void* UniqueProcess;
+            internal unsafe void* UniqueThread;
         }
     }
 }

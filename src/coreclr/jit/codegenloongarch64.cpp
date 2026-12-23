@@ -1062,7 +1062,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         var_types targetType = varDsc->GetRegisterType(tree);
         // targetType must be a normal scalar type and not a TYP_STRUCT
@@ -1163,104 +1163,86 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         return;
     }
 
-    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiReg())
-    {
-        NYI_LOONGARCH64("genCodeForStoreLclVar : unimplemented on LoongArch64 yet");
-        regNumber    operandReg = genConsumeReg(data);
-        unsigned int regCount   = varDsc->lvFieldCnt;
-        for (unsigned i = 0; i < regCount; ++i)
-        {
-            regNumber varReg = lclNode->GetRegByIndex(i);
-            assert(varReg != REG_NA);
-            unsigned   fieldLclNum = varDsc->lvFieldLclStart + i;
-            LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(fieldLclNum);
-            assert(fieldVarDsc->TypeIs(TYP_FLOAT));
-            GetEmitter()->emitIns_R_R_I(INS_st_d, emitTypeSize(TYP_FLOAT), varReg, operandReg, i);
-        }
-        genProduceReg(lclNode);
-    }
-    else
-    {
-        regNumber targetReg  = lclNode->GetRegNum();
-        emitter*  emit       = GetEmitter();
-        unsigned  varNum     = lclNode->GetLclNum();
-        var_types targetType = varDsc->GetRegisterType(lclNode);
+    LclVarDsc* varDsc     = m_compiler->lvaGetDesc(lclNode);
+    regNumber  targetReg  = lclNode->GetRegNum();
+    emitter*   emit       = GetEmitter();
+    unsigned   varNum     = lclNode->GetLclNum();
+    var_types  targetType = varDsc->GetRegisterType(lclNode);
 
 #ifdef FEATURE_SIMD
-        // storing of TYP_SIMD12 (i.e. Vector3) field
-        if (lclNode->TypeIs(TYP_SIMD12))
-        {
-            genStoreLclTypeSIMD12(lclNode);
-            return;
-        }
+    // storing of TYP_SIMD12 (i.e. Vector3) field
+    if (lclNode->TypeIs(TYP_SIMD12))
+    {
+        genStoreLclTypeSIMD12(lclNode);
+        return;
+    }
 #endif // FEATURE_SIMD
 
-        genConsumeRegs(data);
+    genConsumeRegs(data);
 
-        regNumber dataReg = REG_NA;
-        if (data->isContained())
+    regNumber dataReg = REG_NA;
+    if (data->isContained())
+    {
+        // This is only possible for a zero-init or bitcast.
+        const bool zeroInit = data->IsIntegralConst(0);
+
+        // TODO-LOONGARCH64-CQ: supporting the SIMD.
+        assert(!varTypeIsSIMD(targetType));
+
+        if (zeroInit)
         {
-            // This is only possible for a zero-init or bitcast.
-            const bool zeroInit = data->IsIntegralConst(0);
-
-            // TODO-LOONGARCH64-CQ: supporting the SIMD.
-            assert(!varTypeIsSIMD(targetType));
-
-            if (zeroInit)
-            {
-                dataReg = REG_R0;
-            }
-            else if (data->IsIntegralConst())
-            {
-                ssize_t imm = data->AsIntConCommon()->IconValue();
-                emit->emitIns_I_la(EA_PTRSIZE, REG_R21, imm);
-                dataReg = REG_R21;
-            }
-            else
-            {
-                assert(data->OperIs(GT_BITCAST));
-                const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
-                assert(!bitcastSrc->isContained());
-                dataReg = bitcastSrc->GetRegNum();
-            }
+            dataReg = REG_R0;
+        }
+        else if (data->IsIntegralConst())
+        {
+            ssize_t imm = data->AsIntConCommon()->IconValue();
+            emit->emitIns_I_la(EA_PTRSIZE, REG_R21, imm);
+            dataReg = REG_R21;
         }
         else
         {
-            assert(!data->isContained());
-            dataReg = data->GetRegNum();
+            assert(data->OperIs(GT_BITCAST));
+            const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
+            assert(!bitcastSrc->isContained());
+            dataReg = bitcastSrc->GetRegNum();
         }
-        assert(dataReg != REG_NA);
+    }
+    else
+    {
+        assert(!data->isContained());
+        dataReg = data->GetRegNum();
+    }
+    assert(dataReg != REG_NA);
 
-        if (targetReg == REG_NA) // store into stack based LclVar
+    if (targetReg == REG_NA) // store into stack based LclVar
+    {
+        inst_set_SV_var(lclNode);
+
+        instruction ins  = ins_StoreFromSrc(dataReg, targetType);
+        emitAttr    attr = emitActualTypeSize(targetType);
+
+        emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
+
+        genUpdateLife(lclNode);
+
+        varDsc->SetRegNum(REG_STK);
+    }
+    else // store into register (i.e move into register)
+    {
+        if (data->IsIconHandle(GTF_ICON_TLS_HDL))
         {
-            inst_set_SV_var(lclNode);
-
-            instruction ins  = ins_StoreFromSrc(dataReg, targetType);
-            emitAttr    attr = emitActualTypeSize(targetType);
-
-            emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
-
-            genUpdateLife(lclNode);
-
-            varDsc->SetRegNum(REG_STK);
+            assert(data->AsIntCon()->IconValue() == 0);
+            emitAttr attr = emitActualTypeSize(targetType);
+            // need to load the address from $tp.
+            emit->emitIns_R_R_I(INS_ori, attr, targetReg, REG_TP, 0);
         }
-        else // store into register (i.e move into register)
+        else if (dataReg != targetReg)
         {
-            if (data->IsIconHandle(GTF_ICON_TLS_HDL))
-            {
-                assert(data->AsIntCon()->IconValue() == 0);
-                emitAttr attr = emitActualTypeSize(targetType);
-                // need to load the address from $tp.
-                emit->emitIns_R_R_I(INS_ori, attr, targetReg, REG_TP, 0);
-            }
-            else if (dataReg != targetReg)
-            {
-                // Assign into targetReg when dataReg (from op1) is not the same register
-                inst_Mov(targetType, targetReg, dataReg, true, emitActualTypeSize(targetType));
-            }
-            genProduceReg(lclNode);
+            // Assign into targetReg when dataReg (from op1) is not the same register
+            inst_Mov(targetType, targetReg, dataReg, true, emitActualTypeSize(targetType));
         }
+        genProduceReg(lclNode);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 }
 
@@ -3972,6 +3954,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -5071,8 +5057,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     //
     if (isPow2(node->GetElemSize()))
     {
-        DWORD scale;
-        BitScanForward(&scale, node->GetElemSize());
+        uint32_t scale;
+        minipal_bit_scan_forward(&scale, node->GetElemSize());
 
         // dest = base + (index << scale)
         if (node->GetElemSize() <= 64)
@@ -6025,10 +6011,10 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         GenTree* memBase = lea->Base();
         GenTree* index   = lea->Index();
 
-        DWORD scale;
+        uint32_t scale;
 
         assert(isPow2(lea->gtScale));
-        BitScanForward(&scale, lea->gtScale);
+        minipal_bit_scan_forward(&scale, lea->gtScale);
         assert(scale <= 4);
 
         if (offset == 0)

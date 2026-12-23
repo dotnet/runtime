@@ -16,5 +16,13 @@ namespace Internal.TypeSystem
             // Type system contexts that support computing field layout need to override this.
             throw new NotSupportedException();
         }
+
+        // Abstraction to allow different runtimes to have different policy about which statics region
+        // (GC, non-GC, thread-local) a static field is placed in
+        protected internal virtual StaticBaseKind ComputeStaticBase(FieldDesc field)
+        {
+            // Type system contexts that support this need to override this.
+            throw new NotSupportedException();
+        }
     }
 }

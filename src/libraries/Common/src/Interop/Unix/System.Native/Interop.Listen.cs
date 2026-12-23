@@ -9,6 +9,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Listen")]
-        internal static partial Error Listen(SafeHandle socket, int backlog);
+        internal static unsafe partial Error Listen(SafeHandle socket, int backlog);
     }
 }

@@ -1,14 +1,31 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using ILCompiler.DependencyAnalysis.Wasm;
+using ILCompiler.ObjectWriter.WasmInstructions;
 using Internal.CallingConvention;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun;
+
+/// <summary>
+/// Values the Wasm thunks share with the VM and the interpreter.
+/// </summary>
+internal static class WasmThunkConstants
+{
+    /// <summary>TERMINATE_R2R_STACK_WALK: the frame pointer value that ends an R2R stack walk.</summary>
+    public const int TerminateR2RStackWalk = 1;
+
+    /// <summary>INTERP_STACK_SLOT_SIZE: the size of an interpreter argument slot.</summary>
+    public const int InterpStackSlotSize = 8;
+
+    /// <summary>The alignment of the shadow stack pointer.</summary>
+    public const int StackAlignment = 16;
+}
 
 internal enum WasmThunkArgKind
 {
@@ -59,26 +76,43 @@ internal readonly struct WasmThunkArg
 }
 
 /// <summary>
-/// Maps each element of a managed Wasm signature, in Wasm parameter order, to its location in the
+/// Maps each element of a Wasm signature, in Wasm parameter order, to its location in the
 /// ArgIterator argument area.
 /// </summary>
+/// <remarks>
+/// A managed signature takes the leading <c>$sp</c> and the trailing portable entry point; an
+/// unmanaged (native) signature is only the lowered parameters, with any return buffer first.
+/// </remarks>
 internal sealed class WasmThunkArgLayout
 {
     public TransitionBlock TransitionBlock { get; }
+
+    /// <summary>The target's pointer type, used for addresses into linear memory.</summary>
+    public WasmPointerType Pointer { get; }
     public int SizeOfFrameArgumentArray { get; }
     public WasmThunkArg[] Args { get; }
+
+    /// <summary>True for a native signature, which has neither <c>$sp</c> nor the portable entry point.</summary>
+    public bool IsUnmanaged { get; }
+
+    /// <summary>The Wasm parameter of the portable entry point; -1 for an unmanaged signature.</summary>
     public int PortableEntrypointParamIndex { get; }
+
+    public static bool IsUnmanagedSignature(WasmSignature wasmSignature)
+        => !wasmSignature.SignatureString.EndsWith('p');
 
     public WasmThunkArgLayout(WasmSignature wasmSignature, TypeSystemContext context)
     {
         (MethodSignature signature, ArgIterator<TypeHandle> argit, TransitionBlock transitionBlock) = BuildArgIterator(wasmSignature, context);
         TransitionBlock = transitionBlock;
+        Pointer = new WasmPointerType(context.Target);
         SizeOfFrameArgumentArray = argit.SizeOfFrameArgumentArray();
+        IsUnmanaged = IsUnmanagedSignature(wasmSignature);
 
         string sig = wasmSignature.SignatureString;
         WasmResultType wasmParams = wasmSignature.FuncType.Params;
         List<WasmThunkArg> args = new List<WasmThunkArg>();
-        int wasmParamIndex = 1; // 0 is $sp
+        int wasmParamIndex = IsUnmanaged ? 0 : 1; // 0 is $sp in a managed signature
 
         void AddHiddenArg(WasmThunkArgKind kind, int offset)
         {
@@ -97,7 +131,10 @@ internal sealed class WasmThunkArgLayout
             pos++;
         }
 
-        if (sig[pos] == 'T')
+        // A managed signature always ends in 'p', so only an unmanaged one can run out here.
+        char Peek(int offset = 0) => (pos + offset < sig.Length) ? sig[pos + offset] : '\0';
+
+        if (Peek() == 'T')
         {
             Debug.Assert(argit.HasThis);
             AddHiddenArg(WasmThunkArgKind.This, transitionBlock.ThisOffset);
@@ -116,14 +153,14 @@ internal sealed class WasmThunkArgLayout
             pos++;
         }
 
-        if (sig[pos] == 'a')
+        if (Peek() == 'a')
         {
             Debug.Assert(argit.HasAsyncContinuation);
             AddHiddenArg(WasmThunkArgKind.AsyncContinuation, argit.GetAsyncContinuationArgOffset());
             pos++;
         }
 
-        for (int i = 0; sig[pos] != 'p'; i++)
+        for (int i = 0; Peek() is not ('p' or '\0'); i++)
         {
             int offset = argit.GetNextOffset();
             TypeDesc type = signature[i];
@@ -143,7 +180,7 @@ internal sealed class WasmThunkArgLayout
                 indirectStructSize = WasmLowering.ParseStructSize(sig, ref pos);
                 Debug.Assert(indirectStructSize == type.GetElementSize().AsInt);
             }
-            else if ((c is 'l' or 'V') && char.IsDigit(sig[pos + 1]))
+            else if ((c is 'l' or 'V') && char.IsDigit(Peek(1)))
             {
                 wasmParamCount = sig[pos + 1] - '0';
                 Debug.Assert(WasmLowering.TryGetMultiSegmentLayout(type, out WasmValueType slotType, out int slotCount) &&
@@ -162,11 +199,105 @@ internal sealed class WasmThunkArgLayout
         }
 
         Debug.Assert(argit.GetNextOffset() == TransitionBlock.InvalidOffset);
-        Debug.Assert((pos == sig.Length - 1) && (wasmParamIndex == wasmParams.Types.Length - 1),
+        int trailingParams = IsUnmanaged ? 0 : 1;
+        Debug.Assert((pos == sig.Length - trailingParams) && (wasmParamIndex == wasmParams.Types.Length - trailingParams),
             $"Wasm thunk argument layout does not cover the parameters of '{sig}'");
 
         Args = args.ToArray();
-        PortableEntrypointParamIndex = wasmParamIndex;
+        PortableEntrypointParamIndex = IsUnmanaged ? -1 : wasmParamIndex;
+    }
+
+    /// <summary>
+    /// Stores the thunk's arguments, as the interpreter reads them, into the argument area. Each argument
+    /// lands at <paramref name="baseAddress"/> plus its ArgIterator offset plus <paramref name="offsetAdjustment"/>.
+    /// </summary>
+    /// <returns>The Wasm parameter of the return buffer, if the signature has one.</returns>
+    public int? EmitArgumentSpill(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offsetAdjustment)
+    {
+        int? retBufParamIndex = null;
+        foreach (WasmThunkArg arg in Args)
+        {
+            if (arg.Kind == WasmThunkArgKind.RetBuf)
+            {
+                retBufParamIndex = arg.WasmParamIndex;
+                continue;
+            }
+
+            int currentOffset = arg.Offset + offsetAdjustment;
+            Debug.Assert(currentOffset >= 0);
+
+            if (arg.IsEmptyStruct)
+            {
+                expressions.Add(baseAddress());
+                expressions.Add(I32.Const(0));
+                expressions.Add(I32.Store((ulong)currentOffset));
+            }
+            else if (arg.IsIndirectStruct)
+            {
+                // Indirect struct — copy the exact contents from the incoming pointer
+                int structSize = arg.IndirectStructSize;
+
+                // memory.copy: (dst, src, len) -> ()
+                expressions.Add(baseAddress());
+                Pointer.AddConst(expressions, currentOffset);
+                expressions.Add(Local.Get(arg.WasmParamIndex));
+                expressions.Add(Pointer.Const(structSize));
+                expressions.Add(Memory.Copy());
+
+                // Pad remaining bytes to alignment boundary with zeros
+                int alignment = structSize <= 4 ? 4 : 8;
+                int padding = AlignmentHelper.AlignUp(structSize, alignment) - structSize;
+                if (padding > 0)
+                {
+                    // memory.fill: (dst, val, len) -> ()
+                    expressions.Add(baseAddress());
+                    Pointer.AddConst(expressions, currentOffset + structSize);
+                    expressions.Add(I32.Const(0));
+                    expressions.Add(Pointer.Const(padding));
+                    expressions.Add(Memory.Fill());
+                }
+            }
+            else
+            {
+                // Scalars, hidden arguments, and each slot of a multi-slot value.
+                int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
+                for (int slot = 0; slot < arg.WasmParamCount; slot++)
+                {
+                    expressions.Add(baseAddress());
+                    expressions.Add(Local.Get(arg.WasmParamIndex + slot));
+                    expressions.Add(Memory.Store(arg.WasmType, (ulong)(currentOffset + (slot * slotSize))));
+                }
+            }
+        }
+
+        return retBufParamIndex;
+    }
+
+    /// <summary>
+    /// The size of the buffer a thunk lends the interpreter for a result of <paramref name="returnType"/>.
+    /// </summary>
+    public static int ReturnBufferSize(WasmValueType returnType) => returnType == WasmValueType.V128 ? 16 : 8;
+
+    /// <summary>
+    /// Zeroes the buffer the interpreter returns a value into, so a result narrower than its Wasm type
+    /// reads back with zeroed upper bytes.
+    /// </summary>
+    public void EmitZeroReturnBuffer(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offset, int size)
+    {
+        if (size <= 8)
+        {
+            expressions.Add(baseAddress());
+            expressions.Add(I64.Const(0));
+            expressions.Add(I64.Store((ulong)offset));
+        }
+        else
+        {
+            expressions.Add(baseAddress());
+            Pointer.AddConst(expressions, offset);
+            expressions.Add(I32.Const(0));
+            expressions.Add(Pointer.Const(size));
+            expressions.Add(Memory.Fill());
+        }
     }
 
     /// <summary>

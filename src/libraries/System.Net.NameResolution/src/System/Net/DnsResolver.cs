@@ -528,7 +528,7 @@ namespace System.Net
         /// <summary>
         /// Builds the reverse-lookup .arpa domain name for an IPv4 or IPv6 address.
         /// </summary>
-        internal static unsafe string BuildArpaName(IPAddress address)
+        internal static string BuildArpaName(IPAddress address)
         {
             if (address.AddressFamily == AddressFamily.InterNetwork)
             {
