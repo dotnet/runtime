@@ -5082,7 +5082,6 @@ VOID ETW::MethodLog::SendEventsForJitMethodsHelper(LoaderAllocator *pLoaderAlloc
                                                    BOOL fGetCodeIds)
 {
     _ASSERTE(pLoaderAllocatorFilter == nullptr || pLoaderAllocatorFilter->IsCollectible());
-    _ASSERTE(pLoaderAllocatorFilter == nullptr || !fGetCodeIds);
 
 #ifdef FEATURE_DYNAMIC_CODE_COMPILED
     SendEventsForJitMethodsHelper2(
@@ -5149,8 +5148,8 @@ VOID ETW::MethodLog::SendEventsForJitMethodsHelper2(
 
         PCODE codeStart = PINSTRToPCODE(heapIterator.GetMethodCode());
 
-        // Get info relevant to the native code version. In some cases, such as collectible loader
-        // allocators, we don't support code versioning so we need to short circuit the call.
+        // Get info relevant to the native code version. In some cases, such as dynamic methods, we don't
+        // support code versioning so we need to short circuit the call.
         DWORD nativeCodeVersionId = 0;
         ReJITID ilCodeId = 0;
         NativeCodeVersion nativeCodeVersion;
@@ -5412,7 +5411,7 @@ VOID ETW::EnumerationLog::IterateCollectibleLoaderAllocator(AssemblyLoaderAlloca
         // Unload Jit Method events
         if (enumerationOptions & ETW::EnumerationLog::EnumerationStructs::JitMethodUnload)
         {
-            ETW::MethodLog::SendEventsForJitMethods(FALSE /*getCodeVersionIds*/, pLoaderAllocator, enumerationOptions);
+            ETW::MethodLog::SendEventsForJitMethods(TRUE /*getCodeVersionIds*/, pLoaderAllocator, enumerationOptions);
         }
 
         // Iterate on all Assemblies loaded from the same AssemblyLoaderAllocator
@@ -5435,7 +5434,7 @@ VOID ETW::EnumerationLog::IterateCollectibleLoaderAllocator(AssemblyLoaderAlloca
         // Load Jit Method events
         if (enumerationOptions & ETW::EnumerationLog::EnumerationStructs::JitMethodLoad)
         {
-            ETW::MethodLog::SendEventsForJitMethods(FALSE /*getCodeVersionIds*/, pLoaderAllocator, enumerationOptions);
+            ETW::MethodLog::SendEventsForJitMethods(TRUE /*getCodeVersionIds*/, pLoaderAllocator, enumerationOptions);
         }
     } EX_CATCH { } EX_END_CATCH
 }

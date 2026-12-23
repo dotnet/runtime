@@ -214,10 +214,11 @@ public class MethodDescTests
     /// tiered compilation is not versionable.
     /// </summary>
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, true)]
-    public void IsVersionable_ReJITContractOptional(bool advertiseReJIT, bool reJITEnabled, bool expected)
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, false)] // Collectible methods are not eligible for ReJIT
+    public void IsVersionable_ReJITContractOptional(bool advertiseReJIT, bool reJITEnabled, bool isCollectible, bool expected)
     {
         MockTarget.Architecture arch = new() { IsLittleEndian = true, Is64Bit = true };
         TargetPointer methodDescAddress = TargetPointer.Null;
@@ -231,6 +232,12 @@ public class MethodDescTests
             methodDescBuilder =>
             {
                 MockMethodTable objectMethodTable = methodDescBuilder.RTSBuilder.SystemObjectMethodTable;
+                MockLoaderModule module = methodDescBuilder.LoaderBuilder.AddModule(simpleName: "testModule");
+                methodDescBuilder.LoaderBuilder.GetAssembly(module).IsCollectible = isCollectible;
+                MockMethodTableAuxiliaryData auxData = methodDescBuilder.RTSBuilder.AddMethodTableAuxiliaryData();
+                objectMethodTable.AuxiliaryData = auxData.Address;
+                auxData.LoaderModule = module.Address;
+
                 byte methodDescSize = (byte)(methodDescBuilder.MethodDescLayout.Size / methodDescBuilder.MethodDescAlignment);
                 MockMethodDescChunk chunk = methodDescBuilder.AddMethodDescChunk("testMethod", methodDescSize);
                 chunk.MethodTable = objectMethodTable.Address;

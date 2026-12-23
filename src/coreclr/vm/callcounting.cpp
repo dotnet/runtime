@@ -422,6 +422,19 @@ CallCountingManager::~CallCountingManager()
         ++it)
     {
         CallCountingInfo *callCountingInfo = *it;
+        if (callCountingInfo->GetStage() != CallCountingInfo::Stage::Complete)
+        {
+            callCountingInfo->SetStage(CallCountingInfo::Stage::Complete);
+        }
+        if (callCountingInfo->GetCallCountingStub() != nullptr)
+        {
+            // The stub is deleted along with the stub allocator
+            callCountingInfo->ClearCallCountingStub();
+            _ASSERTE(s_callCountingStubCount != 0);
+            --s_callCountingStubCount;
+            _ASSERTE(s_completedCallCountingStubCount != 0);
+            --s_completedCallCountingStubCount;
+        }
         delete callCountingInfo;
     }
 

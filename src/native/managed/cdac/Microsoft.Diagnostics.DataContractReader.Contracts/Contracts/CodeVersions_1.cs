@@ -32,7 +32,15 @@ internal readonly partial struct CodeVersions_1 : ICodeVersions
             return ILCodeVersionHandle.CreateSynthetic(module, methodDefToken);
         }
         Data.ILCodeVersioningState ilState = _target.ProcessedData.GetOrAdd<Data.ILCodeVersioningState>(ilVersionStateAddress);
-        return ActiveILCodeVersionHandleFromState(ilState);
+        ILCodeVersionHandle activeVersion = ActiveILCodeVersionHandleFromState(ilState);
+        if (((ICodeVersions)this).GetSource(activeVersion) == CodeVersionSource.ReJIT)
+        {
+            // Collectible methods are not eligible for ReJIT, they keep using the original IL
+            IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
+            if (rts.IsCollectibleMethod(rts.GetMethodDescHandle(methodDesc)))
+                return ILCodeVersionHandle.CreateSynthetic(module, methodDefToken);
+        }
+        return activeVersion;
     }
 
     ILCodeVersionHandle ICodeVersions.GetILCodeVersion(NativeCodeVersionHandle nativeCodeVersionHandle)
@@ -152,11 +160,7 @@ internal readonly partial struct CodeVersions_1 : ICodeVersions
     {
         IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
         MethodDescHandle md = rts.GetMethodDescHandle(methodDescAddress);
-        if (rts.IsDynamicMethod(md))
-            return false;
-        if (rts.IsCollectibleMethod(md))
-            return false;
-        return true;
+        return !rts.IsDynamicMethod(md);
     }
 
     TargetCodePointer ICodeVersions.GetNativeCode(NativeCodeVersionHandle codeVersionHandle)

@@ -52,6 +52,10 @@ public:
             _ASSERTE(s_pgoMgrLock.OwnedByCurrentThread());
             m_next = s_InitialPgoManager.m_next;
             m_prev = &s_InitialPgoManager;
+            if (m_next != NULL)
+            {
+                m_next->m_prev = this;
+            }
             s_InitialPgoManager.m_next = this;
         }
         else
@@ -67,7 +71,10 @@ public:
         {
             CrstHolder holder(&s_pgoMgrLock);
             m_prev->m_next = m_next;
-            m_next->m_prev = m_prev;
+            if (m_next != NULL)
+            {
+                m_next->m_prev = m_prev;
+            }
         }
     }
 

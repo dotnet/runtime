@@ -221,6 +221,7 @@ public virtual ILCodeVersionHandle GetActiveILCodeVersion(TargetPointer methodDe
 1. Check if the method has an `ILCodeVersioningState`.
 2. If the method does not have an `ILCodeVersioningState`, the synthetic ILCodeVersion must be active. Return the synthetic ILCodeVersion for the method.
 3. Otherwise, read the active ILCodeVersion off of the `ILCodeVersioningState`.
+4. If the source of that ILCodeVersion is `ReJIT` and the method is collectible, return the synthetic ILCodeVersion for the method instead. Collectible methods are not eligible for ReJIT. The `ILCodeVersioningState` is shared by all instantiations of a generic method, some of which may be collectible.
 
 ### Finding ILCodeVersion from a NativeCodeVersion
 ```csharp
@@ -382,11 +383,7 @@ bool ICodeVersions.CodeVersionManagerSupportsMethod(TargetPointer methodDescAddr
 {
     IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
     MethodDescHandle md = rts.GetMethodDescHandle(methodDescAddress);
-    if (rts.IsDynamicMethod(md))
-        return false;
-    if (rts.IsCollectibleMethod(md))
-        return false;
-    return true;
+    return !rts.IsDynamicMethod(md);
 }
 ```
 

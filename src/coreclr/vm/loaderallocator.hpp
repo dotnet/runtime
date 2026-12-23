@@ -752,6 +752,9 @@ public:
         PgoManager::CreatePgoManager(&m_pgoManager, true);
         return GetPgoManager();
     }
+
+    // Removes the PGO data from the global list. The data itself is in the loader heaps.
+    void DeletePgoManager();
 #endif // FEATURE_PGO
 #else
 #ifdef FEATURE_PGO
@@ -896,6 +899,9 @@ public:
 
 #ifdef FEATURE_TIERED_COMPILATION
 public:
+    // Called when no code of this LoaderAllocator can run anymore, before anything that belongs to it is deleted
+    void DetachFromTieredCompilation();
+
     PTR_CallCountingManager GetCallCountingManager()
     {
         LIMITED_METHOD_CONTRACT;
