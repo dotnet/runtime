@@ -12,6 +12,7 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
 
         private static ProxyInfo sessionProxySettings;
         private static ProxyInfo requestProxySettings;
+        private static List<uint> winHttpOptionAutoLogonPolicyList = new List<uint>();
         private static List<IntPtr> winHttpOptionClientCertContextList = new List<IntPtr>();
 
         public static ProxyInfo SessionProxySettings
@@ -68,6 +69,8 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
 
         public static uint? WinHttpOptionReceiveTimeout { get; set; }
 
+        public static List<uint> WinHttpOptionAutoLogonPolicy { get { return winHttpOptionAutoLogonPolicyList; } }
+
         public static List<IntPtr> WinHttpOptionClientCertContext { get { return winHttpOptionClientCertContextList; } }
 
         public static (uint OnOff, uint KeepAliveTime, uint KeepAliveInterval)? WinHttpOptionTcpKeepAlive { get; set; }
@@ -96,6 +99,7 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
             WinHttpOptionSendTimeout = null;
             WinHttpOptionReceiveTimeout = null;
             WinHttpOptionTcpKeepAlive = null;
+            winHttpOptionAutoLogonPolicyList.Clear();
             winHttpOptionClientCertContextList.Clear();
         }
 

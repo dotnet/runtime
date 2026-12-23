@@ -34,6 +34,83 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
         }
 
         [Fact]
+        public void Redirect_RememberedProxyAuthenticationScheme_IsClearedUntilNextChallenge()
+        {
+            using var handler = new WinHttpHandler();
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://www.contoso.com/");
+            using var requestHandle = new FakeSafeWinHttpHandle(true);
+            using var state = new WinHttpRequestState
+            {
+                Handler = handler,
+                RequestMessage = request,
+                RequestHandle = requestHandle,
+                Proxy = new WebProxy(FakeProxy) { Credentials = CredentialCache.DefaultCredentials },
+                ProxyAuthScheme = Interop.WinHttp.WINHTTP_AUTH_SCHEME_NTLM,
+                LastStatusCode = HttpStatusCode.ProxyAuthenticationRequired
+            };
+
+            var authHelper = new WinHttpAuthHelper();
+            authHelper.PreAuthenticateRequest(state);
+
+            Assert.Equal(
+                new uint[] { Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_MEDIUM },
+                APICallHistory.WinHttpOptionAutoLogonPolicy);
+
+            const string RedirectUri = "http://redirect.contoso.com/";
+            IntPtr redirectUriPointer = Marshal.StringToHGlobalUni(RedirectUri);
+            state.Pin();
+            try
+            {
+                WinHttpRequestCallback.WinHttpCallback(
+                    requestHandle.DangerousGetHandle(),
+                    state.ToIntPtr(),
+                    Interop.WinHttp.WINHTTP_CALLBACK_STATUS_REDIRECT,
+                    redirectUriPointer,
+                    (uint)((RedirectUri.Length + 1) * sizeof(char)));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(redirectUriPointer);
+            }
+
+            Assert.Equal(0U, state.ProxyAuthScheme);
+            Assert.Equal((HttpStatusCode)0, state.LastStatusCode);
+            Assert.Equal(new Uri(RedirectUri), request.RequestUri);
+            Assert.Equal(
+                new uint[]
+                {
+                    Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_MEDIUM,
+                    Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH
+                },
+                APICallHistory.WinHttpOptionAutoLogonPolicy);
+
+            authHelper.PreAuthenticateRequest(state);
+
+            Assert.Equal(2, APICallHistory.WinHttpOptionAutoLogonPolicy.Count);
+
+            TestControl.ResponseStatusCode = HttpStatusCode.ProxyAuthenticationRequired;
+            TestControl.SupportedAuthSchemes = Interop.WinHttp.WINHTTP_AUTH_SCHEME_NTLM;
+            TestControl.AuthTarget = Interop.WinHttp.WINHTTP_AUTH_TARGET_PROXY;
+
+            uint serverAuthScheme = 0;
+            authHelper.CheckResponseForAuthentication(state, ref serverAuthScheme);
+
+            Assert.Equal(Interop.WinHttp.WINHTTP_AUTH_SCHEME_NTLM, state.ProxyAuthScheme);
+            Assert.True(state.RetryRequest);
+
+            authHelper.PreAuthenticateRequest(state);
+
+            Assert.Equal(
+                new uint[]
+                {
+                    Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_MEDIUM,
+                    Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH,
+                    Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_MEDIUM
+                },
+                APICallHistory.WinHttpOptionAutoLogonPolicy);
+        }
+
+        [Fact]
         public void Ctor_ExpectedDefaultPropertyValues()
         {
             var handler = new WinHttpHandler();
