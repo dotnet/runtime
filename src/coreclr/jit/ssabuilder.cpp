@@ -122,10 +122,6 @@ SsaBuilder::SsaBuilder(Compiler* pCompiler)
     : m_compiler(pCompiler)
     , m_allocator(pCompiler->getAllocator(CMK_SSA))
     , m_renameStack(m_allocator, pCompiler->lvaCount)
-    , m_memoryPhiCacheTokens(nullptr)
-    , m_memoryPhiSsaNumStamps(nullptr)
-    , m_memoryPhiSsaNumStampCapacity(0)
-    , m_nextMemoryPhiCacheToken(0)
 {
 }
 
@@ -321,9 +317,6 @@ void SsaBuilder::InsertPhiFunctions()
 
     JITDUMP("Inserting phi functions:\n");
 
-    // Reuse one tracked-local set across all source blocks and their iterated dominance frontiers.
-    VARSET_TP phiVars = VarSetOps::MakeEmpty(m_compiler);
-
     for (unsigned i = 0; i < count; ++i)
     {
         BasicBlock* block = postOrder[i];
@@ -363,27 +356,9 @@ void SsaBuilder::InsertPhiFunctions()
             DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n", bbInDomFront->bbNum,
                             block->bbNum);
 
-            // Only scan the Phi prefix when this source block defines tracked locals.
+            // For each local var number "lclNum" that "block" assigns to...
             if (hasLocalDefs)
             {
-                VarSetOps::ClearD(m_compiler, phiVars);
-
-                // Phi definitions form a statement prefix. Record their tracked locals so we do not
-                // repeatedly walk this prefix for each local defined in the source block.
-                for (Statement* const phiStmt : bbInDomFront->Statements())
-                {
-                    if (!phiStmt->IsPhiDefnStmt())
-                    {
-                        break;
-                    }
-
-                    const unsigned phiLclNum = phiStmt->GetRootNode()->AsLclVar()->GetLclNum();
-                    LclVarDsc* const phiVarDsc = m_compiler->lvaGetDesc(phiLclNum);
-                    assert(phiVarDsc->lvTracked);
-                    VarSetOps::AddElemD(m_compiler, phiVars, phiVarDsc->lvVarIndex);
-                }
-
-                // For each local var number "lclNum" that "block" assigns to...
                 VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
                 unsigned        varIndex = 0;
                 while (defVars.NextElem(&varIndex))
@@ -391,23 +366,20 @@ void SsaBuilder::InsertPhiFunctions()
                     unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
                     DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
 
-                    // bbVarDef contains tracked locals, and Build() sets lvInSsa
-                    // directly from lvTracked before phi placement.
-                    assert(m_compiler->lvaInSsa(lclNum));
+                    if (!m_compiler->lvaInSsa(lclNum))
+                    {
+                        DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
+                        continue;
+                    }
 
-                    // Check if variable "lclNum" is live in the frontier block.
                     if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
                     {
                         continue;
                     }
 
-                    // Check if we've already inserted a phi node.
-                    if (!VarSetOps::IsMember(m_compiler, phiVars, varIndex))
+                    if (GetPhiNode(bbInDomFront, lclNum) == nullptr)
                     {
-                        // We have a variable i that is defined in block j and live at l, and l belongs to DF(j). So
-                        // insert a phi node at l.
                         InsertPhi(m_compiler, bbInDomFront, lclNum);
-                        VarSetOps::AddElemD(m_compiler, phiVars, varIndex);
                     }
                 }
             }
@@ -781,7 +753,6 @@ void SsaBuilder::AddMemoryDefToEHSuccessorPhis(MemoryKind memoryKind, BasicBlock
 #endif // DEBUG
             handlerMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(ssaNum, handlerMemoryPhi);
         }
-        RecordMemoryPhiArg(succ, memoryKind, ssaNum);
 
         DBG_SSA_JITDUMP("   Added phi arg u:%d for %s to phi defn in handler block " FMT_BB ".\n", ssaNum,
                         memoryKindNames[memoryKind], succ->bbNum);
@@ -895,59 +866,6 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
-// EnsureMemoryPhiSsaNumStamps: Grow the generation-stamp array to cover an SSA number.
-//
-void SsaBuilder::EnsureMemoryPhiSsaNumStamps(unsigned maxSsaNum)
-{
-    if (maxSsaNum < m_memoryPhiSsaNumStampCapacity)
-    {
-        return;
-    }
-
-    unsigned newCapacity = max(64u, m_memoryPhiSsaNumStampCapacity);
-    while (newCapacity <= maxSsaNum)
-    {
-        newCapacity *= 2;
-    }
-
-    unsigned* newStamps = m_allocator.allocate<unsigned>(newCapacity);
-    if (m_memoryPhiSsaNumStamps == nullptr)
-    {
-        memset(newStamps, 0, newCapacity * sizeof(unsigned));
-    }
-    else
-    {
-        memcpy(newStamps, m_memoryPhiSsaNumStamps, m_memoryPhiSsaNumStampCapacity * sizeof(unsigned));
-        memset(newStamps + m_memoryPhiSsaNumStampCapacity, 0,
-               (newCapacity - m_memoryPhiSsaNumStampCapacity) * sizeof(unsigned));
-    }
-
-    m_memoryPhiSsaNumStamps        = newStamps;
-    m_memoryPhiSsaNumStampCapacity = newCapacity;
-}
-
-//------------------------------------------------------------------------
-// RecordMemoryPhiArg: Keep an active adaptive membership cache in sync with a phi.
-//
-void SsaBuilder::RecordMemoryPhiArg(BasicBlock* block, MemoryKind memoryKind, unsigned ssaNum)
-{
-    if (m_memoryPhiCacheTokens == nullptr)
-    {
-        return;
-    }
-
-    const size_t cacheIndex = static_cast<size_t>(block->bbNum) * MemoryKindCount + memoryKind;
-    const unsigned token   = m_memoryPhiCacheTokens[cacheIndex];
-    if (token == 0)
-    {
-        return;
-    }
-
-    EnsureMemoryPhiSsaNumStamps(ssaNum);
-    m_memoryPhiSsaNumStamps[ssaNum] = token;
-}
-
-//------------------------------------------------------------------------
 // AddPhiArgsToSuccessors: Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
 //
 // Arguments:
@@ -1002,58 +920,14 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
                 else
                 {
                     const unsigned ssaNum = block->bbMemorySsaNumOut[memoryKind];
-                    const size_t cacheIndex = static_cast<size_t>(succ->bbNum) * MemoryKindCount + memoryKind;
-                    unsigned token = (m_memoryPhiCacheTokens == nullptr) ? 0 : m_memoryPhiCacheTokens[cacheIndex];
                     bool found = false;
-
-                    if (token != 0)
+                    for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
+                         curArg = curArg->m_nextArg)
                     {
-                        EnsureMemoryPhiSsaNumStamps(ssaNum);
-                        found = (m_memoryPhiSsaNumStamps[ssaNum] == token);
-                        if (!found)
+                        if (curArg->m_ssaNum == ssaNum)
                         {
-                            m_memoryPhiSsaNumStamps[ssaNum] = token;
-                        }
-                    }
-                    else
-                    {
-                        unsigned argCount = 0;
-                        for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
-                             curArg = curArg->m_nextArg)
-                        {
-                            found = found || (curArg->m_ssaNum == ssaNum);
-                            argCount++;
-                        }
-
-                        // Keep the allocation-free linear path for small phis. For larger phis,
-                        // build one reusable generation-stamped membership set and retain it for
-                        // the remainder of SSA renaming.
-                        constexpr unsigned MemoryPhiCacheThreshold = 8;
-                        if (argCount >= MemoryPhiCacheThreshold)
-                        {
-                            if (m_memoryPhiCacheTokens == nullptr)
-                            {
-                                const size_t cacheCount =
-                                    (static_cast<size_t>(m_compiler->fgBBNumMax) + 1) * MemoryKindCount;
-                                m_memoryPhiCacheTokens = m_allocator.allocate<unsigned>(cacheCount);
-                                memset(m_memoryPhiCacheTokens, 0, cacheCount * sizeof(unsigned));
-                            }
-
-                            EnsureMemoryPhiSsaNumStamps(m_compiler->lvMemoryPerSsaData.GetCount());
-                            token = ++m_nextMemoryPhiCacheToken;
-                            assert(token != 0);
-                            m_memoryPhiCacheTokens[cacheIndex] = token;
-
-                            for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
-                                 curArg = curArg->m_nextArg)
-                            {
-                                m_memoryPhiSsaNumStamps[curArg->m_ssaNum] = token;
-                            }
-
-                            if (!found)
-                            {
-                                m_memoryPhiSsaNumStamps[ssaNum] = token;
-                            }
+                            found = true;
+                            break;
                         }
                     }
 
@@ -1199,7 +1073,6 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
                 handlerMemoryPhi = new (m_compiler)
                     BasicBlock::MemoryPhiArg(predEnterBlock->bbMemorySsaNumOut[memoryKind], handlerMemoryPhi);
             }
-            RecordMemoryPhiArg(handlerStart, memoryKind, predEnterBlock->bbMemorySsaNumOut[memoryKind]);
             DBG_SSA_JITDUMP("  Added phi arg for %s u:%d from " FMT_BB " in " FMT_BB ".\n", memoryKindNames[memoryKind],
                             predEnterBlock->bbMemorySsaNumOut[memoryKind], predEnterBlock->bbNum, handlerStart->bbNum);
         }
