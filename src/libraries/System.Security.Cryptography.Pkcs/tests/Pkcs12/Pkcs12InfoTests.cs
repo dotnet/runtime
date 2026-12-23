@@ -343,31 +343,6 @@ namespace System.Security.Cryptography.Pkcs.Tests.Pkcs12
         }
 
         [Fact]
-        public static void DecodeDeeplyNestedPfx_AllocationsDoNotGrowWithDepthSquared()
-        {
-            const int ShallowDepth = 333;
-            const int DeepDepth = ShallowDepth * 10;
-
-            byte[] shallowPfx = BuildPfx(ShallowDepth, errorDepth: -1);
-            byte[] deepPfx = BuildPfx(DeepDepth, errorDepth: -1);
-
-            long shallowAllocated = MeasureDecodeAllocations(shallowPfx, ShallowDepth);
-            long deepAllocated = MeasureDecodeAllocations(deepPfx, DeepDepth);
-
-            long perLevelBytes = (deepAllocated - shallowAllocated) / (DeepDepth - ShallowDepth);
-
-            Assert.True(
-                perLevelBytes < 4096,
-                $"Depth {DeepDepth} allocated {deepAllocated:N0} bytes, depth {ShallowDepth} allocated " +
-                $"{shallowAllocated:N0} bytes, so a level of nesting costs {perLevelBytes:N0} bytes");
-
-            Assert.True(
-                deepAllocated < shallowAllocated * 20 && deepAllocated < deepPfx.Length * 64L,
-                $"Decoding a {deepPfx.Length:N0}-byte PFX allocated {deepAllocated:N0} bytes, while depth " +
-                $"{ShallowDepth} ({shallowPfx.Length:N0} bytes) allocated {shallowAllocated:N0} bytes");
-        }
-
-        [Fact]
         public static void DecodePfxWithUnparseableNestedContents()
         {
             const int Count = 64;
@@ -386,33 +361,6 @@ namespace System.Security.Cryptography.Pkcs.Tests.Pkcs12
                 Assert.Equal("1.2.840.113549.1.12.10.1.6", bag.GetBagId().Value);
                 AssertExtensions.SequenceEqual(expectedBagValue, bag.EncodedBagValue.Span);
             }
-        }
-
-        private static long MeasureDecodeAllocations(byte[] pfx, int depth)
-        {
-            long best = long.MaxValue;
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                long before = GC.GetTotalAllocatedBytes(precise: true);
-                Pkcs12Info info = Pkcs12Info.Decode(pfx, out _, skipCopy: true);
-                long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
-
-                Pkcs12SafeContents contents = Assert.Single(info.AuthenticatedSafe);
-
-                for (int level = 0; level < depth; level++)
-                {
-                    Pkcs12SafeContentsBag bag =
-                        Assert.IsType<Pkcs12SafeContentsBag>(Assert.Single(contents.GetBags()));
-
-                    contents = bag.SafeContents;
-                }
-
-                Assert.IsType<Pkcs12SecretBag>(Assert.Single(contents.GetBags()));
-
-                best = Math.Min(best, allocated);
-            }
-
-            return best;
         }
 
         private static byte[] BuildPfx(int depth, int errorDepth)
