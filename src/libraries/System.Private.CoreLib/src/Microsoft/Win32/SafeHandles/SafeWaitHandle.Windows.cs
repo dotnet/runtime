@@ -307,10 +307,7 @@ namespace Microsoft.Win32.SafeHandles
                     }
                 }
 
-                // When timing out, queue the callback to the thread pool because if it calls
-                // Unregister, we would deadlock waiting for the timer callback to finish.
-                ThreadPool.UnsafeQueueHighPriorityWorkItemInternal(
-                    new CompleteWaitThreadPoolWorkItem(registeredWaitHandle, timedOut: true));
+                PortableThreadPool.CompleteWait(registeredWaitHandle, timedOut: true);
             }
 
             internal void CancelWait(RegisteredWaitHandle registeredWaitHandle)
