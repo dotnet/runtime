@@ -5051,7 +5051,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     CSECost cost = EstimateCSECost(m_compiler, candidate, canEnregister, cse_def_cost, cse_use_cost,
                                    needsSpillAcrossCall ? 0u : preserved);
 
-    constexpr unsigned sizeWeight = 2;
+    constexpr unsigned sizeWeight    = 2;
     const unsigned     extra_no_cost = cost.sizeSavings * sizeWeight;
     const weight_t     no_cse_cost   = cost.removed + extra_no_cost;
     weight_t           yes_cse_cost  = cost.WithCSE() + extra_yes_cost;
