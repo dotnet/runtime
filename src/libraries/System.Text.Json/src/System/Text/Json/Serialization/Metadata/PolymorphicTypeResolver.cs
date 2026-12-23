@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace System.Text.Json.Serialization.Metadata
 {
@@ -18,6 +19,9 @@ namespace System.Text.Json.Serialization.Metadata
         private readonly ConcurrentDictionary<Type, DerivedJsonTypeInfo?> _typeToDiscriminatorId = new();
         private readonly Dictionary<object, DerivedJsonTypeInfo>? _discriminatorIdtoType;
         private readonly JsonSerializerOptions _options;
+#if NET
+        private ConditionalWeakTable<Type, Type?>? _collectibleRuntimeTypeCache;
+#endif
 
         public PolymorphicTypeResolver(JsonSerializerOptions options, JsonPolymorphismOptions polymorphismOptions, Type baseType, bool converterCanHaveMetadata)
         {
@@ -142,7 +146,7 @@ namespace System.Text.Json.Serialization.Metadata
         {
             Debug.Assert(BaseType.IsAssignableFrom(runtimeType));
 
-            if (!_typeToDiscriminatorId.TryGetValue(runtimeType, out DerivedJsonTypeInfo? result))
+            if (!TryGetCachedRuntimeType(runtimeType, out DerivedJsonTypeInfo? result))
             {
                 switch (UnknownDerivedTypeHandling)
                 {
@@ -182,11 +186,29 @@ namespace System.Text.Json.Serialization.Metadata
             }
         }
 
+        private bool TryGetCachedRuntimeType(Type runtimeType, out DerivedJsonTypeInfo? result)
+        {
+            if (_typeToDiscriminatorId.TryGetValue(runtimeType, out result))
+            {
+                return true;
+            }
+
+#if NET
+            if (_collectibleRuntimeTypeCache is { } cache && cache.TryGetValue(runtimeType, out Type? resolvedType))
+            {
+                result = resolvedType is null ? null : _typeToDiscriminatorId[resolvedType];
+                return true;
+            }
+#endif
+            return false;
+        }
+
         private void CacheRuntimeType(Type runtimeType, DerivedJsonTypeInfo? result)
         {
 #if NET
             if (runtimeType.IsCollectible)
             {
+                (_collectibleRuntimeTypeCache ??= new()).TryAdd(runtimeType, result?.JsonTypeInfo.Type);
                 return;
             }
 #endif
