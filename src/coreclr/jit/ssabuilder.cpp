@@ -317,6 +317,9 @@ void SsaBuilder::InsertPhiFunctions()
 
     JITDUMP("Inserting phi functions:\n");
 
+    // Reuse one tracked-local set across all source blocks and their iterated dominance frontiers.
+    VARSET_TP phiVars = VarSetOps::MakeEmpty(m_compiler);
+
     for (unsigned i = 0; i < count; ++i)
     {
         BasicBlock* block = postOrder[i];
@@ -349,12 +352,6 @@ void SsaBuilder::InsertPhiFunctions()
         {
             continue;
         }
-
-        // Build the set of existing phi locals once per frontier block. The old variable-first
-        // traversal called GetPhiNode for every (local, frontier-block) pair, repeatedly scanning
-        // the same phi prefix. This block-first traversal makes that scan linear in the number of
-        // existing phis, followed by constant-time membership checks for each defined local.
-        VARSET_TP phiVars = VarSetOps::MakeEmpty(m_compiler);
 
         for (BasicBlock* bbInDomFront : blockIDF)
         {
