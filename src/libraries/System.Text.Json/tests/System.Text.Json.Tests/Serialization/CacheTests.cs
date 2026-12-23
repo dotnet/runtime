@@ -658,6 +658,41 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenAConverterFactoryReturnsABaseTypeConverter()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var options = new JsonSerializerOptions { Converters = { new BaseTypeConverterFactory() } };
+                    WeakReference loadContext = SerializeTypeConvertedByItsBaseTypeConverter(options);
+
+                    for (int i = 0; i < 10 && loadContext.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(loadContext.IsAlive);
+                    GC.KeepAlive(options);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference SerializeTypeConvertedByItsBaseTypeConverter(JsonSerializerOptions options)
+            {
+                var loadContext = new AssemblyLoadContext(nameof(TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenAConverterFactoryReturnsABaseTypeConverter), isCollectible: true);
+                Type collectibleType = LoadCollectibleCopy(loadContext, typeof(CancelEventArgsLoadedIntoCollectibleContext));
+                Assert.True(collectibleType.IsCollectible);
+
+                options.MakeReadOnly(populateMissingResolver: true);
+                Assert.Equal(collectibleType, options.GetTypeInfo(collectibleType).Type);
+
+                loadContext.Unload();
+                return new WeakReference(loadContext);
+            }
+        }
+
         public static bool IsRemoteExecutorAndReflectionEmitSupported => RemoteExecutor.IsSupported && PlatformDetection.IsReflectionEmitSupported;
 
         [ConditionalFact(typeof(CacheTests), nameof(IsRemoteExecutorAndReflectionEmitSupported))]
@@ -1431,6 +1466,15 @@ namespace System.Text.Json.Serialization.Tests
 
         public class EventArgsLoadedIntoCollectibleContext : EventArgs
         {
+        }
+
+        public class BaseTypeConverterFactory : JsonConverterFactory
+        {
+            public override bool CanConvert(Type typeToConvert) =>
+                typeToConvert.IsCollectible && typeToConvert.BaseType == typeof(CancelEventArgs);
+
+            public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+                options.GetConverter(typeof(CancelEventArgs));
         }
 
         public class ClassWithObjectProperty
