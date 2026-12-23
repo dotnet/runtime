@@ -5631,15 +5631,17 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                     double f64Cns = op1->AsDblCon()->DconValue();
                     retNode       = gtNewLconNode(*reinterpret_cast<int64_t*>(&f64Cns));
                 }
-#if TARGET_64BIT
-                else
+#if !LOWER_DECOMPOSE_LONGS
+                // Wasm32 supports native i64 values; leave its MinOpts path unchanged.
+                else if (TargetArchitecture::Is64Bit || opts.OptimizationEnabled())
                 {
-                    // TODO-Cleanup: We should support this on 32-bit but it requires decomposition work
                     impPopStack();
 
                     op1     = impImplicitR4orR8Cast(op1, TYP_DOUBLE);
                     retNode = gtNewBitCastNode(TYP_LONG, op1);
                 }
+#else
+                // TODO-Cleanup: Support nonconstant inputs on 32-bit targets that require long decomposition.
 #endif
                 break;
             }
@@ -5673,14 +5675,15 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                     int64_t i64Cns = op1->AsIntConCommon()->LngValue();
                     retNode        = gtNewDconNodeD(*reinterpret_cast<double*>(&i64Cns));
                 }
-#if TARGET_64BIT
-                else
+#if !LOWER_DECOMPOSE_LONGS
+                else if (TargetArchitecture::Is64Bit || opts.OptimizationEnabled())
                 {
-                    // TODO-Cleanup: We should support this on 32-bit but it requires decomposition work
                     impPopStack();
 
                     retNode = gtNewBitCastNode(TYP_DOUBLE, op1);
                 }
+#else
+                // TODO-Cleanup: Support nonconstant inputs on 32-bit targets that require long decomposition.
 #endif
                 break;
             }

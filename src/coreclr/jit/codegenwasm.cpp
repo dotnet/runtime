@@ -2494,21 +2494,37 @@ void CodeGen::genCodeForBitCast(GenTreeOp* tree)
 {
     assert(tree->OperIs(GT_BITCAST));
 
-    if (tree->gtGetOp1()->isContained())
+    GenTree*  op1    = tree->gtGetOp1();
+    var_types toType = tree->TypeGet();
+    assert(toType == genActualType(tree));
+
+    instruction ins = WasmBitCastInstruction(toType, op1->TypeGet());
+
+    if (op1->isContained())
     {
-        assert(tree->gtGetOp1()->OperIs(GT_LCL_VAR));
-        genCodeForLclVar(tree->gtGetOp1()->AsLclVar());
+        assert(op1->OperIs(GT_LCL_VAR));
+        GenTreeLclVar* lcl    = op1->AsLclVar();
+        LclVarDsc*     varDsc = m_compiler->lvaGetDesc(lcl);
+        var_types      type   = varDsc->GetRegisterType(lcl);
+        assert(!varDsc->lvIsRegCandidate());
+
+        if (m_compiler->opts.OptimizationEnabled() && (ins != INS_none) && !varTypeIsGC(toType) && !varTypeIsGC(type) &&
+            (genTypeSize(type) == genTypeSize(toType)))
+        {
+            // A stack slot has no Wasm value type, so a same-width load can reinterpret the bits directly.
+            genConsumeRegs(lcl);
+            genWasmLoadStackLocal(lcl->GetLclNum(), toType);
+            ins = INS_none;
+        }
+        else
+        {
+            genCodeForLclVar(lcl);
+        }
     }
     else
     {
         genConsumeOperands(tree);
     }
-
-    var_types toType   = tree->TypeGet();
-    var_types fromType = genActualType(tree->gtGetOp1()->TypeGet());
-    assert(toType == genActualType(tree));
-
-    instruction ins = WasmBitCastInstruction(toType, fromType);
 
     if (ins != INS_none)
     {
@@ -3095,6 +3111,12 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
     WasmProduceReg(tree);
 }
 
+void CodeGen::genWasmLoadStackLocal(unsigned lclNum, var_types type)
+{
+    GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
+    GetEmitter()->emitIns_S(ins_Load(type), emitTypeSize(type), lclNum, 0);
+}
+
 //------------------------------------------------------------------------
 // genCodeForLclVar: Produce code for a GT_LCL_VAR node.
 //
@@ -3120,8 +3142,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
         }
         else
         {
-            GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
-            GetEmitter()->emitIns_S(ins_Load(type), emitTypeSize(type), tree->GetLclNum(), 0);
+            genWasmLoadStackLocal(tree->GetLclNum(), type);
         }
         WasmProduceReg(tree);
     }
