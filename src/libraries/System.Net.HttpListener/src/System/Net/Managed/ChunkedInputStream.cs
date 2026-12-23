@@ -162,9 +162,11 @@ namespace System.Net
                 int nread = base.EndRead(base_ares);
                 if (nread == 0)
                 {
-                    if (_decoder.WantMore)
+                    if (!_closed && _decoder.WantMore)
                     {
-                        throw new HttpListenerException((int)HttpStatusCode.BadRequest);
+                        // Fail the read without sending an error page into the application's response.
+                        ares.Complete(new HttpListenerException((int)HttpStatusCode.BadRequest));
+                        return false;
                     }
 
                     _no_more_data = true;

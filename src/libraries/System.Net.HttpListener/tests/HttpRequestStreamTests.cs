@@ -739,6 +739,60 @@ namespace System.Net.Tests
             }
         }
 
+        private async Task<HttpListenerContext> SendChunkedRequestAsync(NetworkStream client, string body)
+        {
+            var listeningUri = new Uri(_factory.ListeningUrl);
+            string request =
+                $"POST {listeningUri.PathAndQuery} HTTP/1.1\r\n" +
+                $"Host: {listeningUri.Authority}\r\n" +
+                "Transfer-Encoding: chunked\r\n\r\n" +
+                body;
+
+            await client.WriteAsync(Encoding.ASCII.GetBytes(request));
+            return await _listener.GetContextAsync().WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds));
+        }
+
+        [ConditionalFact(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        public async Task ReadAsync_ChunkedStreamClosedDuringPendingRead_ReturnsZero()
+        {
+            using Socket client = _factory.GetConnectedSocket();
+            using var stream = new NetworkStream(client);
+            HttpListenerContext context = await SendChunkedRequestAsync(stream, "");
+            using HttpListenerResponse response = context.Response;
+            Stream input = context.Request.InputStream;
+            Task<int> read = input.ReadAsync(new byte[1], 0, 1);
+            Assert.False(read.IsCompleted);
+
+            input.Close();
+            await stream.WriteAsync("0\r\n\r\n"u8.ToArray());
+
+            Assert.Equal(0, await read.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
+            Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        }
+
+        [ConditionalFact(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        public async Task ReadAsync_TruncatedChunkedBody_DoesNotModifyStartedResponse()
+        {
+            using Socket client = _factory.GetConnectedSocket();
+            using var stream = new NetworkStream(client);
+            HttpListenerContext context = await SendChunkedRequestAsync(stream, "");
+            using HttpListenerResponse response = context.Response;
+            response.KeepAlive = false;
+            response.SendChunked = true;
+            Task<int> read = context.Request.InputStream.ReadAsync(new byte[1], 0, 1);
+            response.OutputStream.Write("Hello"u8);
+            client.Shutdown(SocketShutdown.Send);
+
+            HttpListenerException exception = await Assert.ThrowsAsync<HttpListenerException>(
+                () => read.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
+            Assert.Equal((int)HttpStatusCode.BadRequest, exception.ErrorCode);
+            response.Close();
+
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            string reply = await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds));
+            Assert.EndsWith("\r\n\r\n5\r\nHello\r\n0\r\n\r\n", reply);
+        }
+
         [ConditionalTheory(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
         // No chunk size received.
         [InlineData("", false)]
@@ -764,17 +818,10 @@ namespace System.Net.Tests
         public async Task Read_TruncatedChunkedBody_ThrowsHttpListenerException(string body, bool useAsync)
         {
             using (Socket client = _factory.GetConnectedSocket())
+            using (var stream = new NetworkStream(client))
             {
-                Uri listeningUri = new Uri(_factory.ListeningUrl);
-                string request =
-                    $"POST {listeningUri.PathAndQuery} HTTP/1.1\r\n" +
-                    $"Host: {listeningUri.Host}\r\n" +
-                    "Transfer-Encoding: chunked\r\n" +
-                    "\r\n" +
-                    body;
-
-                await client.SendAsync(Encoding.ASCII.GetBytes(request));
-                HttpListenerContext context = await _listener.GetContextAsync();
+                HttpListenerContext context = await SendChunkedRequestAsync(stream, body);
+                using HttpListenerResponse response = context.Response;
                 client.Shutdown(SocketShutdown.Send);
 
                 Task readTask = Task.Run(async () =>
