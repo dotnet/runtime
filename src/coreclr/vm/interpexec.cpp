@@ -941,6 +941,7 @@ NOINLINE static void InterpTryActivateDelayedR2RCode(InterpreterFrame* pInterpre
     }
     CONTRACTL_END;
 
+    pFrame->ip = ip;
     pInterpreterFrame->SetTopInterpMethodContextFrame(pFrame);
     // entry[0] is the INTOP_INIT_TRY_ACTIVATE opcode; entry[3] is the readiness flag pointer.
     // A debugger breakpoint on this instruction replaces entry[0] and dispatches the saved opcode, and
@@ -1699,9 +1700,11 @@ SWITCH_OPCODE:
                 INTOP_CASE(INTOP_INIT_TRY_ACTIVATE)
                 {
                     memset(LOCAL_VAR_ADDR(ip[1], void), 0, ip[2]);
-                    pFrame->ip = ip;
                     if (g_TrapReturningThreads)
+                    {
+                        pFrame->ip = ip;
                         InterpHandleThreadTrap();
+                    }
 
                     uint32_t* flag = reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(static_cast<uint32_t>(ip[3])));
                     if (flag != nullptr && VolatileLoad(flag) != 0)

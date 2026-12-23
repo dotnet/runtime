@@ -84,11 +84,11 @@ later. There are a few valid ways to do implement this.
 #### Interpreter opcodes for attempting delayed activation
 
 In this implementation, if either the EntryPoints module or the Code module is not activated when a method is
-discovered, interpreter code is generated for the method, with a custom SAFEPOINT op variant that takes an operand that
-is a pointer to the EntryPoints or Code module's activation status flag. The interpreter handles this opcode by
-retrying method activation if the flag is set.
+discovered, interpreter code is generated for the method, with the method entry `INIT` opcode patched to an
+`INIT_TRY_ACTIVATE` variant that takes an operand that is a pointer to the EntryPoints or Code module's activation
+status flag. The interpreter handles this opcode by retrying method activation if the flag is set.
 
-When the method reaches a terminal state, it will patch the SAFEPOINT opcode to be a standard opcode that doesn't
+When the method reaches a terminal state, it will patch the `INIT_TRY_ACTIVATE` opcode back to `INIT`, which doesn't
 attempt activation.
 
 #### Track methods awaiting a module
