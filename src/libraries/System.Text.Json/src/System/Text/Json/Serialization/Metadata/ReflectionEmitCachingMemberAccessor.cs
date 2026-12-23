@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #if NETFRAMEWORK || NET
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -15,7 +14,7 @@ namespace System.Text.Json.Serialization.Metadata
         private readonly ReflectionEmitMemberAccessor _sourceAccessor;
         private readonly Cache<(string id, Type declaringType, MemberInfo? member)> _cache;
 #if NET
-        private readonly ConditionalWeakTable<Type, ConcurrentDictionary<(string id, Type declaringType, MemberInfo? member), object?>> _collectibleTypeCache = new();
+        private readonly ConditionalWeakTable<Type, Cache<(string id, Type declaringType, MemberInfo? member)>> _collectibleTypeCache = new();
 #endif
 
         [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
@@ -23,8 +22,11 @@ namespace System.Text.Json.Serialization.Metadata
         public ReflectionEmitCachingMemberAccessor()
         {
             _sourceAccessor = new ReflectionEmitMemberAccessor();
-            _cache = new(slidingExpiration: TimeSpan.FromMilliseconds(1000), evictionInterval: TimeSpan.FromMilliseconds(200));
+            _cache = CreateCache();
         }
+
+        private static Cache<(string id, Type declaringType, MemberInfo? member)> CreateCache() =>
+            new(slidingExpiration: TimeSpan.FromMilliseconds(1000), evictionInterval: TimeSpan.FromMilliseconds(200));
 
         public override void Clear()
         {
@@ -45,10 +47,7 @@ namespace System.Text.Json.Serialization.Metadata
 
             if (collectibleOwner is not null)
             {
-                return (TValue)_collectibleTypeCache.GetOrCreateValue(collectibleOwner).GetOrAdd(
-                    key,
-                    static (key, valueFactory) => valueFactory(key),
-                    valueFactory)!;
+                return _collectibleTypeCache.GetOrAdd(collectibleOwner, static _ => CreateCache()).GetOrAdd(key, valueFactory);
             }
 #endif
 
