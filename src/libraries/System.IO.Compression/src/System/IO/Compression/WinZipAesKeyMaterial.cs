@@ -26,7 +26,7 @@ namespace System.IO.Compression
         {
             if (OperatingSystem.IsBrowser())
             {
-                throw new PlatformNotSupportedException(SR.WinZipEncryptionNotSupportedOnBrowser);
+                throw new PlatformNotSupportedException(SR.WinZipEncryptionNotSupportedOnPlatform);
             }
             Salt = salt;
             EncryptionKey = encryptionKey;
@@ -39,11 +39,11 @@ namespace System.IO.Compression
         /// <summary>
         /// Derives key material from a password and optional salt using PBKDF2-SHA1.
         /// </summary>
-        internal static unsafe WinZipAesKeyMaterial Create(ReadOnlySpan<char> password, byte[]? salt, int keySizeBits)
+        internal static WinZipAesKeyMaterial Create(ReadOnlySpan<char> password, byte[]? salt, int keySizeBits)
         {
             if (OperatingSystem.IsBrowser())
             {
-                throw new PlatformNotSupportedException(SR.WinZipEncryptionNotSupportedOnBrowser);
+                throw new PlatformNotSupportedException(SR.WinZipEncryptionNotSupportedOnPlatform);
             }
             int saltSize = GetSaltSize(keySizeBits);
             int keySizeBytes = keySizeBits / 8;

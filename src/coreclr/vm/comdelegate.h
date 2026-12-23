@@ -10,7 +10,6 @@
 #ifndef _COMDELEGATE_H_
 #define _COMDELEGATE_H_
 
-class Stub;
 class ShuffleThunkCache;
 
 #include "cgensys.h"
@@ -42,19 +41,11 @@ public:
     // One time init.
     static void Init();
 
-    // Get the invoke method for the delegate. Used to transition delegates to multicast delegates.
-    FCDECL1(static PCODE, GetMulticastInvoke, MethodTable* pDelegateMT);
-    FCDECL1(static MethodDesc*, GetInvokeMethod, MethodTable* pDelegateMT);
-
     // Marshals a delegate to a unmanaged callback.
     static LPVOID ConvertToCallback(OBJECTREF pDelegate);
 
     // Marshals an unmanaged callback to Delegate
     static OBJECTREF ConvertToDelegate(LPVOID pCallback, MethodTable* pMT);
-
-#ifdef FEATURE_COMINTEROP
-    static CLRToCOMCallInfo * PopulateCLRToCOMCallInfo(MethodTable * pDelMT);
-#endif // FEATURE_COMINTEROP
 
     static PCODE GetStubForILStub(EEImplMethodDesc* pDelegateMD, MethodDesc** ppStubMD, DWORD dwStubFlags);
     static MethodDesc* GetILStubMethodDesc(EEImplMethodDesc* pDelegateMD, DWORD dwStubFlags);
@@ -65,7 +56,7 @@ public:
     static BOOL IsDelegate(MethodTable *pMT);
 
     // Get the cpu stub for a delegate invoke.
-    static Stub* GetInvokeMethodStub(EEImplMethodDesc* pMD);
+    static PCODE GetInvokeMethodStub(EEImplMethodDesc* pMD);
 
     static MethodDesc* GetMethodDesc(OBJECTREF obj);
     static MethodDesc* GetMethodDescForOpenVirtualDelegate(DELEGATEREF delegate);
@@ -97,13 +88,20 @@ public:
                              BindToMethodDetails *pBindToMethodDetails);
 };
 
-extern "C" void QCALLTYPE Delegate_Construct(MethodTable* pDelegateMT, MethodTable* pTargetMT, PCODE method, BindToMethodDetails *pBindToMethodDetails);
+extern "C"
+{
+    // Get the invoke method for the delegate. Used to transition delegates to multicast delegates.
+    FCDECL1(PCODE, Delegate_GetMulticastInvoke, MethodTable* pDelegateMT);
+    FCDECL1(MethodDesc*, Delegate_GetInvokeMethod, MethodTable* pDelegateMT);
+}
 
-extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegateMT);
+extern "C" void QCALLTYPE Delegate_Construct(MethodTable* pDelegateMT, MethodTable* pTargetMT, PCODE method, BindToMethodDetails *pBindToMethodDetails, QCallExceptionStatus* qcallError);
 
-extern "C" PCODE QCALLTYPE Delegate_AdjustTarget(MethodTable* pMTTarg, PCODE method);
+extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegateMT, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE Delegate_InitializeVirtualCallStub(QCall::ObjectHandleOnStack d, PCODE method);
+extern "C" PCODE QCALLTYPE Delegate_AdjustTarget(MethodTable* pMTTarg, PCODE method, QCallExceptionStatus* qcallError);
+
+extern "C" void QCALLTYPE Delegate_InitializeVirtualCallStub(QCall::ObjectHandleOnStack d, PCODE method, QCallExceptionStatus* qcallError);
 
 // These flags effect the way BindToMethodInfo and BindToMethodName are allowed to bind a delegate to a target method. Their
 // values must be kept in sync with the definition in bcl\system\delegate.cs.
@@ -119,14 +117,16 @@ enum DelegateBindingFlags
 };
 
 extern "C" BOOL QCALLTYPE Delegate_BindToMethodName(MethodTable* pDelegateMT, MethodTable *pTargetMT,
-    QCall::TypeHandle pMethodType, LPCUTF8 pszMethodName, DelegateBindingFlags flags, QCall::ObjectHandleOnStack targetParameter, BindToMethodDetails *pBindToMethodDetails);
+    QCall::TypeHandle pMethodType, LPCUTF8 pszMethodName, DelegateBindingFlags flags, QCall::ObjectHandleOnStack targetParameter, BindToMethodDetails *pBindToMethodDetails,
+    QCallExceptionStatus* qcallError);
 
 extern "C" BOOL QCALLTYPE Delegate_BindToMethodInfo(MethodTable* pDelegateMT, MethodTable *pTargetMT,
-    MethodDesc * method, QCall::TypeHandle pMethodType, DelegateBindingFlags flags, QCall::ObjectHandleOnStack targetParameter, BindToMethodDetails *pBindToMethodDetails);
+    MethodDesc * method, QCall::TypeHandle pMethodType, DelegateBindingFlags flags, QCall::ObjectHandleOnStack targetParameter, BindToMethodDetails *pBindToMethodDetails,
+    QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE Delegate_CreateMethodInfo(MethodDesc* methodDesc, QCall::ObjectHandleOnStack retMethodInfo);
+extern "C" void QCALLTYPE Delegate_CreateMethodInfo(MethodDesc* methodDesc, QCall::ObjectHandleOnStack retMethodInfo, QCallExceptionStatus* qcallError);
 
-extern "C" MethodDesc* QCALLTYPE Delegate_GetMethodDesc(QCall::ObjectHandleOnStack instance);
+extern "C" MethodDesc* QCALLTYPE Delegate_GetMethodDesc(QCall::ObjectHandleOnStack instance, QCallExceptionStatus* qcallError);
 
 void DistributeEvent(OBJECTREF *pDelegate,
                      OBJECTREF *pDomain);
@@ -175,21 +175,17 @@ struct ShuffleEntry
 class ShuffleThunkCache : public StubCacheBase
 {
 public:
-    ShuffleThunkCache(LoaderHeap* heap) : StubCacheBase(heap)
+    ShuffleThunkCache(LoaderAllocator* pLoaderAllocator) : StubCacheBase(pLoaderAllocator)
     {
     }
 private:
-    //---------------------------------------------------------
-    // Compile a static delegate shufflethunk. Always returns
-    // STANDALONE since we don't interpret these things.
-    //---------------------------------------------------------
-    virtual DWORD CompileStub(const BYTE *pRawStub,
-                             StubLinker *pstublinker)
+    virtual StubCodeBlockKind CompileStub(const BYTE *pRawStub,
+                                          StubLinker *pstublinker)
     {
         STANDARD_VM_CONTRACT;
 
         ((CPUSTUBLINKER*)pstublinker)->EmitShuffleThunk((ShuffleEntry*)pRawStub);
-        return NEWSTUB_FL_SHUFFLE_THUNK;
+        return STUB_CODE_BLOCK_SHUFFLE_THUNK;
     }
 
     //---------------------------------------------------------

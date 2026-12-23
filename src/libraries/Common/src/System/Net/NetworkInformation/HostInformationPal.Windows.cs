@@ -71,7 +71,7 @@ namespace System.Net.NetworkInformation
                 Initialize();
         }
 
-        private static unsafe void Initialize()
+        private static void Initialize()
         {
             lock (s_syncObject)
             {
@@ -81,35 +81,52 @@ namespace System.Net.NetworkInformation
                 uint size = 0;
 
                 // First we need to get the size of the buffer
-                uint result = Interop.IpHlpApi.GetNetworkParams(IntPtr.Zero, &size);
+                uint result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetNetworkParams(IntPtr.Zero, &size);
+                }
 
                 while (result == Interop.IpHlpApi.ERROR_BUFFER_OVERFLOW)
                 {
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetNetworkParams(buffer, &size);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetNetworkParams(buffer, &size);
+                        }
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             Interop.IpHlpApi.FIXED_INFO* pFixedInfo = (Interop.IpHlpApi.FIXED_INFO*)buffer;
 
-                            s_hostName = pFixedInfo->HostName;
-                            s_domainName = pFixedInfo->DomainName;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                s_hostName = pFixedInfo->HostName;
+                                s_domainName = pFixedInfo->DomainName;
 
-                            s_hostName = pFixedInfo->HostName;
-                            s_domainName = pFixedInfo->DomainName;
-                            s_nodeType = pFixedInfo->nodeType;
-                            s_scopeId = pFixedInfo->ScopeId;
-                            s_enableRouting = pFixedInfo->enableRouting != 0;
-                            s_enableProxy = pFixedInfo->enableProxy != 0;
-                            s_enableDns = pFixedInfo->enableDns != 0;
+                                s_hostName = pFixedInfo->HostName;
+                                s_domainName = pFixedInfo->DomainName;
+                                s_nodeType = pFixedInfo->nodeType;
+                                s_scopeId = pFixedInfo->ScopeId;
+                                s_enableRouting = pFixedInfo->enableRouting != 0;
+                                s_enableProxy = pFixedInfo->enableProxy != 0;
+                                s_enableDns = pFixedInfo->enableDns != 0;
+                            }
 
                             s_initialized = true;
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
 

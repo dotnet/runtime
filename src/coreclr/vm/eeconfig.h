@@ -20,7 +20,7 @@ class TypeNamesList
 {
     class TypeName
     {
-        LPUTF8      typeName;
+        AStringHolder typeName;
         TypeName *next;           // Next name
 
         friend class TypeNamesList;
@@ -95,6 +95,7 @@ public:
     bool          TieredCompilation_CallCounting()  const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_CallCounting; }
     UINT16        TieredCompilation_CallCountThreshold() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_CallCountThreshold; }
     DWORD         TieredCompilation_CallCountingDelayMs() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_CallCountingDelayMs; }
+    bool          TieredCompilation_R2RFirstCallDelays() const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_R2RFirstCallDelays; }
     bool          TieredCompilation_UseCallCountingStubs() const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_UseCallCountingStubs; }
     DWORD         TieredCompilation_DeleteCallCountingStubsAfter() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_DeleteCallCountingStubsAfter; }
 #endif // FEATURE_TIERED_COMPILATION
@@ -435,16 +436,6 @@ public:
 
     DWORD GetHostTestThreadAbort() const {LIMITED_METHOD_CONTRACT; return testThreadAbort;}
 
-#define INJECTFAULT_LOADERHEAP      0x1
-#define INJECTFAULT_GCHEAP          0x2
-#define INJECTFAULT_SO              0x4
-#define INJECTFAULT_GMHEAP          0x8
-#define INJECTFAULT_DYNAMICCODEHEAP 0x10
-#define INJECTFAULT_MAPVIEWOFFILE   0x20
-#define INJECTFAULT_JITHEAP         0x40
-
-    DWORD ShouldInjectFault(DWORD faultType) const {LIMITED_METHOD_CONTRACT; return fShouldInjectFault & faultType;}
-
 #endif
 
 #ifdef FEATURE_INTERPRETER
@@ -585,7 +576,6 @@ private: //----------------------------------------------------------------
 #endif // _DEBUG
 
 #ifdef _DEBUG
-    DWORD fShouldInjectFault;
     DWORD testThreadAbort;
 #endif
 
@@ -598,6 +588,7 @@ private: //----------------------------------------------------------------
     UINT16 tieredCompilation_CallCountThreshold;
     DWORD tieredCompilation_BackgroundWorkerTimeoutMs;
     DWORD tieredCompilation_CallCountingDelayMs;
+    bool fTieredCompilation_R2RFirstCallDelays;
     DWORD tieredCompilation_DeleteCallCountingStubsAfter;
 #endif
     DWORD tieredCompilation_DefaultTier;

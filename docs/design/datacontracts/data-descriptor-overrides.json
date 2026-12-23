@@ -4,36 +4,15 @@
       "type.<type size>": "uint32",
       "type.Table": "pointer",
       "type.TableSize": "uint32"
+    },
+    "StackWalk": {
+      "ReadyToRunInfo.GCInfoBase": "pointer",
+      "WasmRuntimeFunctionGroup.HighBitsOfUnwindOffset": "uint8[]",
+      "WasmRuntimeFunctionGroup.LowBitsOfUnwindOffset": "uint8[]",
+      "WasmRuntimeFunctionGroup.MidBitsOfUnwindOffset": "uint8[]"
+    },
+    "StackWalk@c2": {
+      "MethodTableAuxiliaryData.<type size>": "uint32"
     }
-  },
-  "_suppress": {
-    "PrecodeStubs@c1": [
-      "PrecodeMachineDescriptor.DynamicHelperPrecodeType",
-      "PrecodeMachineDescriptor.FixupBytes",
-      "PrecodeMachineDescriptor.FixupIgnoredBytes",
-      "PrecodeMachineDescriptor.FixupStubPrecodeSize",
-      "PrecodeMachineDescriptor.InterpreterPrecodeType",
-      "PrecodeMachineDescriptor.StubBytes",
-      "PrecodeMachineDescriptor.StubIgnoredBytes",
-      "PrecodeMachineDescriptor.StubPrecodeSize",
-      "PrecodeMachineDescriptor.UMEntryPrecodeType"
-    ],
-    "PrecodeStubs@c2": [
-      "PrecodeMachineDescriptor.DynamicHelperPrecodeType",
-      "PrecodeMachineDescriptor.FixupBytes",
-      "PrecodeMachineDescriptor.FixupIgnoredBytes",
-      "PrecodeMachineDescriptor.FixupStubPrecodeSize",
-      "PrecodeMachineDescriptor.InterpreterPrecodeType",
-      "PrecodeMachineDescriptor.StubBytes",
-      "PrecodeMachineDescriptor.StubIgnoredBytes",
-      "PrecodeMachineDescriptor.StubPrecodeSize",
-      "PrecodeMachineDescriptor.UMEntryPrecodeType"
-    ],
-    "PrecodeStubs@c3": [
-      "PrecodeMachineDescriptor.FixupPrecodeType",
-      "PrecodeMachineDescriptor.OffsetOfPrecodeType",
-      "PrecodeMachineDescriptor.ReadWidthOfPrecodeType",
-      "PrecodeMachineDescriptor.ShiftOfPrecodeType"
-    ]
   }
 }

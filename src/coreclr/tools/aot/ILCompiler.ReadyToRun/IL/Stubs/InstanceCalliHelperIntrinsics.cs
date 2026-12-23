@@ -1,6 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
  // The .NET Foundation licenses this file to you under the MIT license.
- 
+
  using System;
  using System.Reflection.Metadata.Ecma335;
  using Internal.TypeSystem;
@@ -14,7 +14,7 @@ namespace Internal.IL
         {
             MethodIL methodIL = EcmaMethodIL.Create((EcmaMethod)method);
 
-            if (method.Name.StartsWith("Invoke"u8))
+            if (method.Name == "Call"u8)
             {
                 methodIL = new ExplicitThisCall(methodIL);
             }

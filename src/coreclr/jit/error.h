@@ -16,46 +16,72 @@ class Compiler;
 
 struct ErrorTrapParam
 {
-    int                errc;
-    ICorJitInfo*       jitInfo;
-    EXCEPTION_POINTERS exceptionPointers;
-    ErrorTrapParam()
-    {
-        jitInfo = nullptr;
-    }
+    int          errc;
+    ICorJitInfo* jitInfo;
 };
 
-// Only catch JIT internal errors (will not catch EE generated Errors)
+// The error traps only catch the JIT's internal errors, not the EE's exceptions, which pass through them.
+// setErrorTrap is followed by impJitErrorTrap (the handler), then by endErrorTrap.
+#ifdef HOST_UNIX
+// On Unix, the JIT raises its internal errors as C++ exceptions of this type.
+struct JitFatalException
+{
+    int errorCode;
+};
+
+inline void __JITcatch(const JitFatalException& exception, ErrorTrapParam* pParam)
+{
+    pParam->errc = exception.errorCode;
+
+    if (pParam->jitInfo != nullptr)
+    {
+        pParam->jitInfo->reportFatalError((CorJitResult)pParam->errc);
+    }
+}
+
+#define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
+    {                                                                                                                  \
+        ErrorTrapParam __JITparam;                                                                                     \
+        __JITparam.errc    = CORJIT_INTERNALERROR;                                                                     \
+        __JITparam.jitInfo = compHnd;                                                                                  \
+        ParamType paramDef = paramRef;                                                                                 \
+        try                                                                                                            \
+        {
+
+#define impJitErrorTrap()                                                                                              \
+    }                                                                                                                  \
+    catch (const JitFatalException& __JITfatal)                                                                        \
+    {                                                                                                                  \
+        __JITcatch(__JITfatal, &__JITparam);                                                                           \
+        int __errc = __JITparam.errc;                                                                                  \
+        (void)__errc;
+
+#define endErrorTrap()                                                                                                 \
+    }                                                                                                                  \
+    }
+#else // !HOST_UNIX
 extern LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam);
 
 #define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
-    struct __JITParam : ErrorTrapParam                                                                                 \
     {                                                                                                                  \
-        ParamType param;                                                                                               \
-    } __JITparam;                                                                                                      \
-    __JITparam.errc    = CORJIT_INTERNALERROR;                                                                         \
-    __JITparam.jitInfo = compHnd;                                                                                      \
-    __JITparam.param   = paramRef;                                                                                     \
-    PAL_TRY(__JITParam*, __JITpParam, &__JITparam)                                                                     \
-    {                                                                                                                  \
-        ParamType paramDef = __JITpParam->param;
+        ErrorTrapParam __JITparam;                                                                                     \
+        __JITparam.errc    = CORJIT_INTERNALERROR;                                                                     \
+        __JITparam.jitInfo = compHnd;                                                                                  \
+        ParamType paramDef = paramRef;                                                                                 \
+        __try                                                                                                          \
+        {
 
-// Only catch JIT internal errors (will not catch EE generated Errors)
 #define impJitErrorTrap()                                                                                              \
     }                                                                                                                  \
-    PAL_EXCEPT_FILTER(__JITfilter)                                                                                     \
+    __except (__JITfilter(GetExceptionInformation(), &__JITparam))                                                     \
     {                                                                                                                  \
         int __errc = __JITparam.errc;                                                                                  \
         (void)__errc;
 
 #define endErrorTrap()                                                                                                 \
     }                                                                                                                  \
-    PAL_ENDTRY
-
-#define finallyErrorTrap()                                                                                             \
-    }                                                                                                                  \
-    PAL_FINALLY                                                                                                        \
-    {
+    }
+#endif // !HOST_UNIX
 
 /*****************************************************************************/
 
@@ -81,14 +107,13 @@ extern void ANALYZER_NORETURN noWayAssertBodyConditional();
 extern void ANALYZER_NORETURN noWayAssertBodyConditional(const char* cond, const char* file, unsigned line);
 
 // Define MEASURE_NOWAY to 1 to enable code to count and rank individual noway_assert calls by occurrence.
-// These asserts would be dynamically executed, but not necessarily fail. The provides some insight into
+// These asserts would be dynamically executed, but not necessarily fail. This provides some insight into
 // the dynamic prevalence of these (if not a direct measure of their cost), which exist in non-DEBUG as
-// well as DEBUG builds.
-#ifdef DEBUG
-#define MEASURE_NOWAY 1
-#else // !DEBUG
+// well as DEBUG builds. This is off by default, including in DEBUG builds, to avoid bloating every
+// noway_assert.
+#ifndef MEASURE_NOWAY
 #define MEASURE_NOWAY 0
-#endif // !DEBUG
+#endif // !defined(MEASURE_NOWAY)
 
 #if MEASURE_NOWAY
 extern void RecordNowayAssertGlobal(const char* filename, unsigned line, const char* condStr);
@@ -169,7 +194,6 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) do { } while (0)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
 #elif defined(TARGET_X86)
 
@@ -180,7 +204,6 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) do { } while (0)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
 #elif defined(TARGET_ARM)
 
@@ -191,7 +214,6 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) do { } while (0)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
 #elif defined(TARGET_ARM64)
 
@@ -202,7 +224,6 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) do { } while (0)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
 #elif defined(TARGET_LOONGARCH64)
 #define NYI_AMD64(msg)  do { } while (0)
@@ -212,7 +233,6 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) NYIRAW("NYI_LOONGARCH64: " msg)
 #define NYI_RISCV64(msg) do { } while (0)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
 #elif defined(TARGET_RISCV64)
 #define NYI_AMD64(msg)  do { } while (0)
@@ -222,9 +242,8 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) NYIRAW("NYI_RISCV64: " msg)
 #define NYI_WASM(msg) do { } while (0)
-#define NYI_WASM_SIMD(msg) do { } while (0)
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 #define NYI_AMD64(msg)  do { } while (0)
 #define NYI_X86(msg)    do { } while (0)
 #define NYI_ARM(msg)    do { } while (0)
@@ -232,13 +251,7 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
 #define NYI_LOONGARCH64(msg) do { } while (0)
 #define NYI_RISCV64(msg) do { } while (0)
 
-#define NYI_WASM(msg) do { if (JitConfig.JitWasmNyiToR2RUnsupported() > 0) \
-   { JITDUMP("NYI_WASM: " msg); implReadyToRunUnsupported(); } \
-   else { NYIRAW("NYI_WASM: " msg); } } while (0)
-
-#define NYI_WASM_SIMD(msg) do { if (JitConfig.JitWasmSimdNyiToR2RUnsupported() > 0) \
-   { JITDUMP("NYI_WASM_SIMD: " msg); implReadyToRunUnsupported(); } \
-   else { NYIRAW("NYI_WASM_SIMD: " msg); } } while (0)
+#define NYI_WASM(msg) NYIRAW("NYI_WASM: " msg)
 
 #else
 
@@ -279,7 +292,7 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
     do                                                                                                                 \
     {                                                                                                                  \
         if (minipal_is_native_debugger_present())                                                                      \
-            DebugBreak();                                                                                              \
+            minipal_debugbreak();                                                                                      \
     } while (0)
 #endif
 

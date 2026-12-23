@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Linq;
 using System.Reflection;
@@ -108,10 +109,17 @@ namespace System.Threading.Tasks.Tests
         {
             if (depth <= 1)
             {
-                await gate;
+                await StateMachineAsync_RecursiveChainGated_Leaf(gate);
                 return;
             }
             await StateMachineAsync_RecursiveChainGated(depth - 1, gate);
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_RecursiveChainGated_Leaf(Task gate)
+        {
+            await gate;
         }
 
         [RuntimeAsyncMethodGeneration(false)]
@@ -1530,15 +1538,6 @@ namespace System.Threading.Tasks.Tests
             const int MaxFrames = byte.MaxValue;
             const int Iterations = 128;
 
-            // Warm up the recursive method so its state machine id is frozen at its tier-0 version, then
-            // snapshot that id before tracing. (Snapshot is a no-op on non-Mono, where ids resolve
-            // reflectively; the warmup itself runs on all runtimes.)
-            var warmupGate = new TaskCompletionSource();
-            Task warmup = StateMachineAsync_RecursiveChainGated(2, warmupGate.Task);
-            warmupGate.SetResult();
-            warmup.GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_RecursiveChainGated), BindingFlags.NonPublic | BindingFlags.Static)!);
-
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword, () =>
             {
                 RunScenarioAndFlush(async () =>
@@ -1558,20 +1557,17 @@ namespace System.Threading.Tasks.Tests
             var stream = ParseAllEvents(events);
 
             // The deep chains overflow the per-thread buffer many times over, so the rent/overflow path is
-            // exercised. The regression check: every chain resume must carry the full (capped) frame count.
-            // Scope to our recursive chains by method rather than by frame count -- a callstack truncated by
-            // the overflow bug has fewer frames but still consists of the recursive method, so it stays in
-            // scope and is caught.
+            // exercised. Each leaf resume must carry the full (capped) frame count. Later resumes can
+            // legitimately be shorter when stack protection queues the remaining continuations.
+            // Filter by the leaf method rather than frame count so truncated leaf callstacks are still caught.
             var chainCallstacks = stream.OfType(AsyncEventID.ResumeStateMachineAsyncCallstack)
-                .Where(cs => cs.Frames.Any(f => GetMethodNameFromMethodId(cs.CallstackType, f.MethodId) == nameof(StateMachineAsync_RecursiveChainGated)))
+                .Where(cs => cs.Frames.Any(f => GetMethodNameFromMethodId(cs.CallstackType, f.MethodId) == nameof(StateMachineAsync_RecursiveChainGated_Leaf)))
                 .ToList();
-            AssertNotEmpty(stream, chainCallstacks);
+            AssertEqual(stream, Iterations, chainCallstacks.Count);
 
-            int leafDepth = chainCallstacks.Max(cs => (int)cs.FrameCount);
-            AssertEqual(stream, MaxFrames, leafDepth);
             foreach (var cs in chainCallstacks)
             {
-                AssertEqual(stream, leafDepth, (int)cs.FrameCount);
+                AssertEqual(stream, MaxFrames, (int)cs.FrameCount);
                 AssertEqual(stream, (int)cs.FrameCount, cs.Frames.Count);
             }
         }
@@ -1603,12 +1599,6 @@ namespace System.Threading.Tasks.Tests
             var rng = new Random(42);
             for (int i = 0; i < iterations; i++)
                 depths[i] = rng.Next(1, 60);
-
-            // Warm up the recursive method so its state machine id is frozen at its tier-0 version, then
-            // snapshot that id before tracing. (Snapshot is a no-op on non-Mono, where ids resolve
-            // reflectively; the warmup itself runs on all runtimes.)
-            StateMachineAsync_CallstackStressWithVaryingDepths_Recurse(2).GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_CallstackStressWithVaryingDepths_Recurse), BindingFlags.NonPublic | BindingFlags.Static)!);
 
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
             {
@@ -1762,7 +1752,7 @@ namespace System.Threading.Tasks.Tests
         // compiler emits a generic state machine (<Marker>d__N`1). Instantiated with a reference type the JIT
         // reaches the async body through the shared (__Canon) generic code, whose per-instantiation MethodDesc
         // is an instantiating (wrapper) stub. The V1 methodId is the native code start of MoveNext, so
-        // RuntimeMethodHandle_GetNativeCode must peel wrapper stubs to the shared body's code for the id to map
+        // RuntimeMethodHandle_GetDiagnosticCodeStart must peel wrapper stubs to the shared body's code for the id to map
         // back to a managed method; otherwise a frame would carry a stub thunk address that resolves to null.
         [RuntimeAsyncMethodGeneration(false)]
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1788,15 +1778,12 @@ namespace System.Threading.Tasks.Tests
             return result;
         }
 
-        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR,
-        // and the Mono reverse-map fallback (CollectStateMachineMoveNextMethods) deliberately skips generic state
-        // machines (ContainsGenericParameters), so a generic frame can't be named on Mono without proper rundown
-        // or JIT-map data.
+        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR.
         //
         // A reference type (string) reaches the shared __Canon body through an instantiating (wrapper) stub that
-        // RuntimeMethodHandle_GetNativeCode must peel; a value type (int) is fully specialized into its own code
+        // RuntimeMethodHandle_GetDiagnosticCodeStart must peel; a value type (int) is fully specialized into its own code
         // (no wrapper stub) and resolves directly. Both must symbolize to their managed names.
-        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported), nameof(IsNotMonoRuntime))]
+        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         [InlineData(typeof(string))]
         [InlineData(typeof(int))]
         public void StateMachineAsync_GenericChain_FramesResolveToSharedBody(Type argType)
@@ -3379,6 +3366,249 @@ namespace System.Threading.Tasks.Tests
                     AssertTrue(stream, resumeEvt.Timestamp <= completeEvt.Timestamp,
                         $"Dispatcher {dispatcherId}: CompleteStateMachineAsyncContext must follow ResumeStateMachineAsyncContext.");
                 }
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_ResumeDispatchStack_ContainsExpectedBoundaryFrames(
+            StrongBox<(List<string> Boundaries, List<string> DiagnosticFrames)> capture)
+        {
+            await Task.Yield();
+            capture.Value = CaptureAsyncBoundarySequence();
+        }
+
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ResumeDispatchStack()
+        {
+            var capture = new StrongBox<(List<string> Boundaries, List<string> DiagnosticFrames)>();
+
+            var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
+            {
+                RunScenario(() => StateMachineAsync_ResumeDispatchStack_ContainsExpectedBoundaryFrames(capture));
+            });
+
+            // DumpAllEvents(events);
+
+            Assert.True(capture.Value.Boundaries is not null,
+                "The state-machine continuation did not run (no boundary sequence was captured).");
+
+            // A V1 leaf resume runs through MoveNextAsDispatcher.
+            AssertBoundarySubsequence(
+                capture.Value.Boundaries,
+                capture.Value.DiagnosticFrames,
+                "V1.MoveNextAsDispatcher");
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+        private static async ValueTask StateMachineAsync_PoolingResumeDispatchStack_ContainsExpectedBoundaryFrames(
+            StrongBox<(List<string> Boundaries, List<string> DiagnosticFrames)> capture)
+        {
+            await Task.Yield();
+            capture.Value = CaptureAsyncBoundarySequence();
+        }
+
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_PoolingResumeDispatchStack()
+        {
+            var capture = new StrongBox<(List<string> Boundaries, List<string> DiagnosticFrames)>();
+
+            var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
+            {
+                RunScenario(() => StateMachineAsync_PoolingResumeDispatchStack_ContainsExpectedBoundaryFrames(capture).AsTask());
+            });
+
+            // DumpAllEvents(events);
+
+            Assert.True(capture.Value.Boundaries is not null,
+                "The pooling state-machine continuation did not run (no boundary sequence was captured).");
+
+            AssertBoundarySubsequence(
+                capture.Value.Boundaries,
+                capture.Value.DiagnosticFrames,
+                "V1.AsyncStateMachineDispatcher.MoveNext");
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_InlineCompletionClimb_Child(Task childGate)
+        {
+            await childGate;
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_InlineCompletionClimb_ContainsExpectedBoundaryFrames(
+            Task childTask, StrongBox<(List<string> Boundaries, List<string> Types, List<string> DiagnosticFrames)> capture)
+        {
+            // This continuation is resumed inline as the child's continuation while the child is still
+            // completing, so the child's frames (its dispatch boundary + state-machine MoveNext) remain on the
+            // physical stack beneath this capture point -- the inline-completion layout the CPU stitcher must
+            // account for via completed-frame trimming.
+            await childTask;
+            capture.Value = CaptureAsyncStack();
+        }
+
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_InlineCompletionClimb()
+        {
+            var capture = new StrongBox<(List<string> Boundaries, List<string> Types, List<string> DiagnosticFrames)>();
+
+            var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
+            {
+                RunScenarioAndFlush(async () =>
+                {
+                    var childGate = new TaskCompletionSource();
+
+                    // Child suspends on childGate; parent suspends awaiting child.
+                    Task child = StateMachineAsync_InlineCompletionClimb_Child(childGate.Task);
+                    Task parent = StateMachineAsync_InlineCompletionClimb_ContainsExpectedBoundaryFrames(child, capture);
+
+                    // Completing the child inline resumes the parent inline (the climb under test): the child's
+                    // still-completing frames stay on the physical stack beneath the parent's resume.
+                    childGate.SetResult();
+
+                    await parent;
+                    await child;
+                });
+            });
+
+            // DumpAllEvents(events);
+
+            Assert.True(capture.Value.Boundaries is not null,
+                "The inline completion climb did not run (no stack was captured).");
+
+            // The still-completing child's state-machine frame remains on the stack below the resuming parent
+            // (leaf->root: parent above child), so a CPU sample here sees the completed child leaf frame.
+            AssertFrameOrder(
+                capture.Value.Types,
+                capture.Value.DiagnosticFrames,
+                nameof(StateMachineAsync_InlineCompletionClimb_ContainsExpectedBoundaryFrames),
+                nameof(StateMachineAsync_InlineCompletionClimb_Child));
+
+            // The child was resumed as a leaf through MoveNextAsDispatcher, and that boundary is still on the
+            // stack beneath the parent, so the completed leaf frame is paired with its dispatch boundary.
+            Assert.True(capture.Value.Boundaries.Contains("V1.MoveNextAsDispatcher"),
+                $"Expected boundary 'V1.MoveNextAsDispatcher' was not present. Captured boundaries (leaf->root): " +
+                $"[{string.Join(" -> ", capture.Value.Boundaries)}]. Captured diagnostic frames (leaf->root): " +
+                $"[{string.Join(" -> ", capture.Value.DiagnosticFrames)}].");
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_ContinuationListChurn_Worker(CancellationToken stop)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await Task.Yield();
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_ContinuationListChurn_Churn(Task target, CancellationToken stop)
+        {
+            Task[] waits = new Task[32];
+            while (!stop.IsCancellationRequested)
+            {
+                using var cancel = new CancellationTokenSource();
+                for (int i = 0; i < waits.Length; i++)
+                {
+                    waits[i] = target.WaitAsync(cancel.Token);
+                }
+
+                cancel.Cancel();
+                try
+                {
+                    await Task.WhenAll(waits);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+        }
+
+        // Each churner adds a batch of WaitAsync registrations to a worker task and cancels them together, leaving the
+        // worker's continuation list mostly null. The next registration compacts the list in place, shrinking its Count
+        // while the profiler walks the list to capture the worker's resume callstack.
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ResumeCallstack_ConcurrentContinuationListChurn_DoesNotThrow()
+        {
+            CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
+            {
+                Stopwatch duration = Stopwatch.StartNew();
+                while (duration.Elapsed < TimeSpan.FromSeconds(3))
+                {
+                    using var stop = new CancellationTokenSource();
+
+                    var tasks = new List<Task>();
+                    Task[] targets = new Task[Math.Max(2, Environment.ProcessorCount / 4)];
+                    for (int i = 0; i < targets.Length; i++)
+                    {
+                        Task target = StateMachineAsync_ContinuationListChurn_Worker(stop.Token);
+                        targets[i] = target;
+                        for (int j = 0; j < 3; j++)
+                        {
+                            tasks.Add(Task.Run(() => StateMachineAsync_ContinuationListChurn_Churn(target, stop.Token)));
+                        }
+                    }
+
+                    Thread.Sleep(500);
+                    stop.Cancel();
+                    Task.WaitAll(targets);
+                    Task.WaitAll(tasks.ToArray());
+                }
+            });
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_EventBufferStress_Worker(CancellationToken stop)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await StateMachineAsync_EventBufferStress_Inner();
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_EventBufferStress_Inner()
+        {
+            await Task.Yield();
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                StateMachineAsyncCoreKeywords | ResumeStateMachineAsyncCallstackKeyword,
+                StateMachineAsync_EventBufferStress_Worker,
+                _ => SendFlushCommand());
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllStateMachineAsyncKeywords,
+                StateMachineAsync_EventBufferStress_Worker,
+                ToggleKeywords(AllStateMachineAsyncKeywords, StateMachineAsyncCoreKeywords));
+        }
+
+        [ConditionalTheory(nameof(IsStateMachineAsyncSupported))]
+        [InlineData("V1.MoveNextAsDispatcher", true)]
+        [InlineData("V1.AsyncStateMachineDispatcher.MoveNext", false)]
+        public void V1AsyncDispatchMethod_NameContract_IsStable(string key, bool requiresNoInlining)
+        {
+            MethodInfo method = AssertAsyncDispatchMethodExists(key);
+            if (requiresNoInlining)
+            {
+                AssertMethodImplementationFlags(method, MethodImplAttributes.NoInlining, key);
             }
         }
     }

@@ -39,6 +39,8 @@ namespace ILCompiler
         private readonly bool _singleFileCompilation;
         private readonly bool _outNearInput;
         private readonly string _outputFilePath;
+        private readonly string _generatePortableCallHelpers;
+        private readonly bool _pgoInstrumentation;
 
         public Program(Crossgen2RootCommand command)
         {
@@ -47,6 +49,8 @@ namespace ILCompiler
             _singleFileCompilation = Get(command.SingleFileCompilation);
             _outNearInput = Get(command.OutNearInput);
             _outputFilePath = Get(command.OutputFilePath);
+            _generatePortableCallHelpers = Get(command.GeneratePortableCallHelpers);
+            _pgoInstrumentation = Get(command.PgoInstrumentation);
 
             if (Get(command.WaitForDebugger))
             {
@@ -68,7 +72,7 @@ namespace ILCompiler
 
         public int Run()
         {
-            if (_outputFilePath == null && !_outNearInput)
+            if (_outputFilePath == null && !_outNearInput && _generatePortableCallHelpers is null)
                 throw new CommandLineException(SR.MissingOutputFile);
 
             if (_singleFileCompilation && !_outNearInput)
@@ -78,7 +82,42 @@ namespace ILCompiler
 
             (TargetArchitecture targetArchitecture, TargetOS targetOS, TargetAbi targetAbi) =
                 Helpers.GetTargetSpec(Get(_command.TargetArchitecture), Get(_command.TargetOS));
-            bool targetAllowsRuntimeCodeGeneration = GetTargetAllowsRuntimeCodeGeneration(targetOS, targetArchitecture);
+
+            if (Get(_command.GenerateWasmDataObject) is string symbol)
+            {
+                if (targetArchitecture is not (TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64) ||
+                    string.IsNullOrEmpty(symbol) || _outputFilePath is null || _generatePortableCallHelpers is not null ||
+                    _command.Result.GetValue(_command.InputFilePaths) is not { Count: 1 } inputFiles)
+                {
+                    throw new CommandLineException(SR.GenerateWasmDataObjectInvalidArguments);
+                }
+
+                foreach (string input in inputFiles.Values)
+                    WasmDataObject.Write(_outputFilePath, symbol, File.ReadAllBytes(input), new TargetDetails(targetArchitecture, targetOS, targetAbi), logger);
+
+                return 0;
+            }
+
+            bool supportsPortableCallHelpers = (targetArchitecture, targetOS) is
+                (TargetArchitecture.Wasm32, TargetOS.Browser or TargetOS.Wasi) or
+                (TargetArchitecture.Wasm64, TargetOS.Browser);
+            if (_generatePortableCallHelpers is not null && !supportsPortableCallHelpers)
+            {
+                throw new CommandLineException(SR.GeneratePortableCallHelpersRequiresWasmTarget);
+            }
+            if (targetArchitecture == TargetArchitecture.Wasm64 && _generatePortableCallHelpers is null &&
+                (targetOS != TargetOS.Browser || Get(_command.OutputFormat) != ReadyToRunContainerFormat.Wasm))
+            {
+                throw new CommandLineException(SR.Wasm64ReadyToRunUnsupported);
+            }
+            bool targetAllowsRuntimeCodeGeneration = Get(_command.TargetAllowsRuntimeCodeGeneration)
+                ?? GetTargetAllowsRuntimeCodeGeneration(targetOS, targetArchitecture);
+            bool targetIsSingleThreaded = Get(_command.TargetSingleThreaded)
+                ?? GetTargetIsSingleThreaded(targetArchitecture);
+
+            if (_pgoInstrumentation &&
+                (targetOS != TargetOS.Browser || targetArchitecture != TargetArchitecture.Wasm32 || !targetIsSingleThreaded))
+                throw new CommandLineException(SR.ErrorPgoInstrumentationRequiresBrowserWasm);
 
             // Crossgen2 is partial AOT and its pre-compiled methods can be thrown away at runtime if
             // they mismatch in required ISAs or computed layouts of structs. On targets that allow
@@ -123,7 +162,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in inputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -134,7 +173,7 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in unrootedInputFilePathsArg)
                     {
-                        if (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
                         {
                             versionBubbleIncludesCoreLib = true;
                             break;
@@ -148,6 +187,7 @@ namespace ILCompiler
             //
             _typeSystemContext = new ReadyToRunCompilerContext(targetDetails, genericsMode, versionBubbleIncludesCoreLib,
                 targetAllowsRuntimeCodeGeneration,
+                targetIsSingleThreaded,
                 instructionSetSupport,
                 oldTypeSystemContext: null);
 
@@ -185,10 +225,7 @@ namespace ILCompiler
                         _allInputFilePaths.Add(inputFile.Key, inputFile.Value);
                         inputFilePaths.Add(inputFile.Key, inputFile.Value);
                         _referenceableModules.Add(module);
-                        if (compositeRootPath == null)
-                        {
-                            compositeRootPath = Path.GetDirectoryName(inputFile.Value);
-                        }
+                        compositeRootPath ??= Path.GetDirectoryName(inputFile.Value);
                     }
                     catch (TypeSystemException.BadImageFormatException)
                     {
@@ -206,10 +243,7 @@ namespace ILCompiler
                             _allInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             unrootedInputFilePaths.Add(unrootedInputFile.Key, unrootedInputFile.Value);
                             _referenceableModules.Add(module);
-                            if (compositeRootPath == null)
-                            {
-                                compositeRootPath = Path.GetDirectoryName(unrootedInputFile.Value);
-                            }
+                            compositeRootPath ??= Path.GetDirectoryName(unrootedInputFile.Value);
                         }
                     }
                     catch (TypeSystemException.BadImageFormatException)
@@ -275,6 +309,19 @@ namespace ILCompiler
             _typeSystemContext.SetSystemModule((EcmaModule)_typeSystemContext.GetModuleForSimpleName(systemModuleName));
             ReadyToRunCompilerContext typeSystemContext = _typeSystemContext;
 
+            if (_generatePortableCallHelpers is not null)
+            {
+                return PortableCallHelpers.PortableCallHelpersGenerator.Run(typeSystemContext, new PortableCallHelpers.PortableCallHelpersGeneratorOptions
+                {
+                    OutputDirectory = _generatePortableCallHelpers,
+                    PInvokeModules = Get(_command.DirectPInvoke),
+                    PInvokeModuleLists = Get(_command.DirectPInvokeList),
+                    // The normalized name, so that platform attributes match regardless of how
+                    // --targetos was spelled on the command line.
+                    TargetOS = targetOS.ToString().ToLowerInvariant(),
+                }, logger);
+            }
+
             if (_singleFileCompilation)
             {
                 var singleCompilationInputFilePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -289,10 +336,11 @@ namespace ILCompiler
 
                     if (!_inputBubble)
                     {
-                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || (String.Compare(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase) == 0);
+                        bool singleCompilationVersionBubbleIncludesCoreLib = versionBubbleIncludesCoreLib || string.Equals(inputFile.Key, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase);
 
                         typeSystemContext = new ReadyToRunCompilerContext(targetDetails, genericsMode, singleCompilationVersionBubbleIncludesCoreLib,
                             targetAllowsRuntimeCodeGeneration,
+                            targetIsSingleThreaded,
                             _typeSystemContext.InstructionSetSupport,
                             _typeSystemContext);
                         typeSystemContext.InputFilePaths = singleCompilationInputFilePaths;
@@ -309,8 +357,8 @@ namespace ILCompiler
                 {
                     foreach (var inputFile in inputFilePaths)
                     {
-                        var tmpOutFile = inputFile.Value.Replace(".dll", ".ni.dll.tmp");
-                        var outFile = inputFile.Value.Replace(".dll", ".ni.dll");
+                        var tmpOutFile = GetNearOutputFilePath(inputFile.Value, temporary: true);
+                        var outFile = GetNearOutputFilePath(inputFile.Value, temporary: false);
                         Console.WriteLine($@"Moving R2R PE file: {tmpOutFile} to {outFile}");
                         System.IO.File.Move(tmpOutFile, outFile);
                     }
@@ -324,6 +372,23 @@ namespace ILCompiler
             return 0;
         }
 
+        private static string GetNearOutputFilePath(string inFilePath, bool temporary)
+        {
+            string inputFileExtension = Path.GetExtension(inFilePath);
+            if (inputFileExtension.Equals(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.ChangeExtension(inFilePath, temporary ? ".ni.dll.tmp" : ".ni.dll");
+            }
+            else if (inputFileExtension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.ChangeExtension(inFilePath, temporary ? ".ni.exe.tmp" : ".ni.exe");
+            }
+            else
+            {
+                throw new CommandLineException(string.Format(SR.UnsupportedInputFileExtension, inputFileExtension));
+            }
+        }
+
         private void RunSingleCompilation(Dictionary<string, string> inFilePaths, InstructionSetSupport instructionSetSupport, string compositeRootPath, Dictionary<string, string> unrootedInputFilePaths, HashSet<ModuleDesc> versionBubbleModulesHash, ReadyToRunCompilerContext typeSystemContext, Logger logger)
         {
             //
@@ -332,26 +397,14 @@ namespace ILCompiler
             var e = inFilePaths.GetEnumerator();
             e.MoveNext();
             string inFilePath = e.Current.Value;
-            string inputFileExtension = Path.GetExtension(inFilePath);
-            string nearOutFilePath = inputFileExtension switch
-            {
-                ".dll" => Path.ChangeExtension(inFilePath,
-                    _singleFileCompilation&& _inputBubble
-                        ? ".ni.dll.tmp"
-                        : ".ni.dll"),
-                ".exe" => Path.ChangeExtension(inFilePath,
-                    _singleFileCompilation && _inputBubble
-                        ? ".ni.exe.tmp"
-                        : ".ni.exe"),
-                _ => throw new CommandLineException(string.Format(SR.UnsupportedInputFileExtension, inputFileExtension))
-            };
+            string nearOutFilePath = GetNearOutputFilePath(inFilePath, temporary: _singleFileCompilation && _inputBubble);
 
             string outFile = _outNearInput ? nearOutFilePath : _outputFilePath;
             string dgmlLogFileName = Get(_command.DgmlLogFileName);
 
             using (PerfEventSource.StartStopEvents.CompilationEvents())
             {
-                ICompilation compilation;
+                ReadyToRunCodegenCompilation compilation;
                 using (PerfEventSource.StartStopEvents.LoadingEvents())
                 {
                     List<EcmaModule> inputModules = new List<EcmaModule>();
@@ -389,7 +442,7 @@ namespace ILCompiler
                                 if (!versionBubbleModulesHash.Contains(module))
                                 {
                                     if (crossModulePgoAssemblyName == "*" ||
-                                            (String.Compare(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase) == 0))
+                                            string.Equals(crossModulePgoAssemblyName, module.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
                                     {
                                         crossModuleInlineableCode.Add((EcmaModule)module);
                                     }
@@ -430,6 +483,41 @@ namespace ILCompiler
                         throw new Exception(string.Format(SR.ErrorContainerFormatRequiresComposite, format));
                     }
 
+                    string webcilComponentBundle = Get(_command.WebcilComponentBundle);
+                    if (webcilComponentBundle is not null)
+                    {
+                        if (!composite || format != ReadyToRunContainerFormat.Wasm || _singleFileCompilation ||
+                            !typeSystemContext.Target.IsWasm)
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundleRequiresWasmComposite);
+                        }
+                        if (string.IsNullOrWhiteSpace(webcilComponentBundle))
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundlePathEmpty);
+                        }
+
+                        string bundlePath = Path.GetFullPath(webcilComponentBundle);
+                        StringComparison pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                        if (string.Equals(bundlePath, Path.GetFullPath(outFile), pathComparison))
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundlePathCollision);
+                        }
+
+                        foreach (string inputFile in _allInputFilePaths.Values)
+                        {
+                            string relativePath = Path.GetRelativePath(compositeRootPath, inputFile);
+                            if (relativePath == inputFile || relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                            {
+                                relativePath = Path.GetFileName(inputFile);
+                            }
+                            string componentPath = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outFile)), relativePath), ".wasm");
+                            if (string.Equals(bundlePath, Path.GetFullPath(inputFile), pathComparison) ||
+                                string.Equals(bundlePath, componentPath, pathComparison))
+                            {
+                                throw new CommandLineException(SR.ErrorWebcilComponentBundlePathCollision);
+                            }
+                        }
+                    }
                     if (rtrHeaderSymbolName is not null)
                     {
                         if (!composite)
@@ -441,6 +529,12 @@ namespace ILCompiler
                         {
                             throw new Exception(SR.ErrorReadyToRunHeaderSymbolNameEmpty);
                         }
+                    }
+
+                    bool stripILBodies = Get(_command.StripILBodies);
+                    if (!composite && stripILBodies)
+                    {
+                        throw new Exception(SR.ErrorStripILBodiesRequiresComposite);
                     }
 
                     bool compileBubbleGenerics = Get(_command.CompileBubbleGenerics);
@@ -458,6 +552,7 @@ namespace ILCompiler
                     groupConfig.CrossModuleInlineable = crossModuleInlineableCode;
                     groupConfig.CompileAllPossibleCrossModuleCode = false;
                     groupConfig.InstructionSetSupport = instructionSetSupport;
+                    groupConfig.DirectPInvokes = new DirectPInvokeSet(typeSystemContext.Target, Get(_command.DirectPInvoke), Get(_command.DirectPInvokeList));
 
                     // Handle non-local generics command line option
                     ModuleDesc nonLocalGenericsHome = compileBubbleGenerics ? inputModules[0] : null;
@@ -480,7 +575,7 @@ namespace ILCompiler
                             nonLocalGenericsModule = Path.GetFileNameWithoutExtension(nonLocalGenericsModule);
                         foreach (var module in inputModules)
                         {
-                            if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                            if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                             {
                                 matchFound = true;
                                 nonLocalGenericsHome = module;
@@ -493,7 +588,7 @@ namespace ILCompiler
                         {
                             foreach (var module in _referenceableModules)
                             {
-                                if (String.Compare(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase) == 0)
+                                if (string.Equals(module.Assembly.GetName().Name, nonLocalGenericsModule, StringComparison.OrdinalIgnoreCase))
                                 {
                                     matchFound = true;
                                     break;
@@ -649,31 +744,38 @@ namespace ILCompiler
                     DependencyTrackingLevel trackingLevel = dgmlLogFileName == null ?
                         DependencyTrackingLevel.None : (Get(_command.GenerateFullDgmlLog) ? DependencyTrackingLevel.All : DependencyTrackingLevel.First);
 
-                    NodeFactoryOptimizationFlags nodeFactoryFlags = new NodeFactoryOptimizationFlags();
+                    NodeFactoryOptimizationFlags nodeFactoryFlags = default(NodeFactoryOptimizationFlags);
                     nodeFactoryFlags.OptimizeAsyncMethods = Get(_command.AsyncMethodOptimization);
                     nodeFactoryFlags.TypeValidation = Get(_command.TypeValidation);
                     nodeFactoryFlags.DeterminismStress = Get(_command.DeterminismStress);
                     nodeFactoryFlags.PrintReproArgs = Get(_command.PrintReproInstructions);
                     nodeFactoryFlags.EnableCachedInterfaceDispatchSupport = Get(_command.EnableCachedInterfaceDispatchSupport) ?? !typeSystemContext.TargetAllowsRuntimeCodeGeneration;
+                    nodeFactoryFlags.GenerateUnboxingStubs = Get(_command.GenerateUnboxingStubs) ?? !typeSystemContext.TargetAllowsRuntimeCodeGeneration;
+                    nodeFactoryFlags.AuxiliaryModules = Get(_command.AuxiliaryModules);
                     nodeFactoryFlags.StripInliningInfo = Get(_command.StripInliningInfo);
                     nodeFactoryFlags.StripDebugInfo = Get(_command.StripDebugInfo);
-                    nodeFactoryFlags.StripILBodies = Get(_command.StripILBodies);
+                    nodeFactoryFlags.PgoInstrumentation = _pgoInstrumentation;
+                    nodeFactoryFlags.StripILBodies = stripILBodies && !_pgoInstrumentation;
 
                     builder
                         .UseMapFile(Get(_command.Map))
                         .UseMapCsvFile(Get(_command.MapCsv))
                         .UsePdbFile(Get(_command.Pdb), Get(_command.PdbPath))
                         .UsePerfMapFile(Get(_command.PerfMap), Get(_command.PerfMapPath), Get(_command.PerfMapFormatVersion))
+                        .UseWasmDebugInfo(Get(_command.WasmDebugInfoOption))
+                        .UseDeferredWasmCalls(!Get(_command.DisableDeferredWasmCalls))
                         .UseProfileFile(jsonProfile != null)
                         .UseProfileData(profileDataManager)
                         .UseNodeFactoryOptimizationFlags(nodeFactoryFlags)
                         .FileLayoutAlgorithms(Get(_command.MethodLayout), Get(_command.FileLayout))
                         .UseCompositeImageSettings(compositeImageSettings)
+                        .UseWebcilComponentBundle(webcilComponentBundle)
                         .UseJitPath(Get(_command.JitPath))
                         .UseInstructionSetSupport(instructionSetSupport)
                         .UseCustomPESectionAlignment(Get(_command.CustomPESectionAlignment))
                         .UseVerifyTypeAndFieldLayout(Get(_command.VerifyTypeAndFieldLayout))
                         .UseHotColdSplitting(Get(_command.HotColdSplitting))
+                        .UseVerifyGCModeTransitions(Get(_command.VerifyGCModeTransitions))
                         .GenerateOutputFile(outFile)
                         .UseImageBase(_imageBase)
                         .UseContainerFormat(format)
@@ -692,18 +794,19 @@ namespace ILCompiler
 
                     builder.UsePrintReproInstructions(CreateReproArgumentString);
 
-                    compilation = builder.ToCompilation();
+                    compilation = (ReadyToRunCodegenCompilation)builder.ToCompilation();
 
                 }
-                compilation.Compile(outFile);
+                using (compilation)
+                {
+                    compilation.Compile(outFile);
 
-                if (dgmlLogFileName != null)
-                    compilation.WriteDependencyLog(dgmlLogFileName);
+                    if (dgmlLogFileName != null)
+                        compilation.WriteDependencyLog(dgmlLogFileName);
 
-                compilation.Dispose();
-
-                if (((ReadyToRunCodegenCompilation)compilation).DeterminismCheckFailed)
-                    throw new Exception("Determinism Check Failed");
+                    if (compilation.DeterminismCheckFailed)
+                        throw new Exception("Determinism Check Failed");
+                }
             }
         }
 
@@ -711,6 +814,12 @@ namespace ILCompiler
         {
             return operatingSystem is not (TargetOS.iOS or TargetOS.iOSSimulator or TargetOS.MacCatalyst or TargetOS.tvOS or TargetOS.tvOSSimulator or TargetOS.Browser or TargetOS.Wasi)
                 && architecture is not TargetArchitecture.Wasm32;
+        }
+
+        // CoreCLR on WebAssembly is built without FEATURE_MULTITHREADING by default.
+        private static bool GetTargetIsSingleThreaded(TargetArchitecture architecture)
+        {
+            return architecture is TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64;
         }
 
         private void CheckManagedCppInputFiles(IEnumerable<string> inputPaths)
@@ -725,7 +834,7 @@ namespace ILCompiler
             }
         }
 
-        private TypeDesc FindType(CompilerTypeSystemContext context, string typeName)
+        private static TypeDesc FindType(CompilerTypeSystemContext context, string typeName)
         {
             ModuleDesc systemModule = context.SystemModule;
 
@@ -915,7 +1024,6 @@ namespace ILCompiler
 
         // From wincrypt.h
         private const byte PublicKeyBlobId = 0x06;
-        private const byte PrivateKeyBlobId = 0x07;
 
         // internal for testing
         internal const int s_publicKeyHeaderSize = SnPublicKeyBlobSize - 1;

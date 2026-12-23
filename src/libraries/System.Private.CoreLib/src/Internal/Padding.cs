@@ -26,7 +26,8 @@ namespace Internal
     [StructLayout(LayoutKind.Explicit, Size = PaddingHelpers.CACHE_LINE_SIZE)]
     internal struct PaddedReference
     {
+        // SAFETY: Overlaps no other field.
         [FieldOffset(0)]
-        public object? Object;
+        public safe object? Object;
     }
 }

@@ -46,15 +46,16 @@ namespace System
 
         private IDictionary CreateDataContainer()
         {
-            if (IsImmutableAgileException(this))
+            if (IsImmutableException(this))
                 return new EmptyReadOnlyDictionaryInternal();
             else
                 return new ListDictionaryInternal();
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsImmutableAgileException(Exception e);
+        private static extern bool IsImmutableException(Exception e);
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetMethodFromStackTrace")]
         private static partial void GetMethodFromStackTrace(ObjectHandleOnStack stackTrace, ObjectHandleOnStack method);
 
@@ -130,15 +131,16 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void PrepareForForeignExceptionRaise();
 
+        // SAFETY: Reads a global counter.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern uint GetExceptionCount();
+        internal static extern safe uint GetExceptionCount();
 
         // This is invoked by ExceptionDispatchInfo.Throw to restore the exception stack trace, corresponding to the original throw of the
         // exception, just before the exception is "rethrown".
         internal void RestoreDispatchState(in DispatchState dispatchState)
         {
             // Restore only for non-preallocated exceptions
-            if (!IsImmutableAgileException(this))
+            if (!IsImmutableException(this))
             {
                 // When restoring back the fields, we again create a copy and set reference to them
                 // in the exception object. This will ensure that when this exception is thrown and these
@@ -213,6 +215,7 @@ namespace System
             return retMesg!;
         }
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetMessageFromNativeResources")]
         private static partial void GetMessageFromNativeResources(ExceptionMessageKind kind, StringHandleOnStack retMesg);
 
@@ -236,6 +239,7 @@ namespace System
             }
         }
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetFrozenStackTrace")]
         private static partial void GetFrozenStackTrace(ObjectHandleOnStack exception, ObjectHandleOnStack stackTrace);
 
@@ -256,7 +260,7 @@ namespace System
         {
             // If this is a preallocated singleton exception, silently skip the operation,
             // regardless of the value of throwIfHasExistingStack.
-            if (IsImmutableAgileException(this))
+            if (IsImmutableException(this))
             {
                 return false;
             }

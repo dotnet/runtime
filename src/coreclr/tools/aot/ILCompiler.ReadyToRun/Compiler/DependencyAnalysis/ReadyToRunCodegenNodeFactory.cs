@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 
 using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
@@ -23,6 +24,7 @@ using ILCompiler.ReadyToRun.TypeSystem;
 using ILCompiler.ReadyToRun;
 
 using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencyList;
+using DependencySink = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencySink;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -66,10 +68,13 @@ namespace ILCompiler.DependencyAnalysis
         public int DeterminismStress;
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
+        public bool GenerateUnboxingStubs;
+        public bool AuxiliaryModules;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
         public bool StripILBodies;
+        public bool PgoInstrumentation;
         public HashSet<MethodDesc> CompiledMethodDefs;
     }
 
@@ -78,6 +83,18 @@ namespace ILCompiler.DependencyAnalysis
     public sealed partial class NodeFactory
     {
         private bool _markingComplete;
+
+        internal List<Import> DeferredImportPlacement { get; set; }
+
+        internal void CompleteDeferredImportPlacement()
+        {
+            List<Import> imports = DeferredImportPlacement;
+            DeferredImportPlacement = null;
+            foreach (Import import in imports)
+            {
+                import.CompleteDeferredPlacement(this);
+            }
+        }
 
         public CompilerTypeSystemContext TypeSystemContext { get; }
 
@@ -101,7 +118,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public ulong ImageBase;
 
-        List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
+        private List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
 
         public bool MarkingComplete => _markingComplete;
 
@@ -136,6 +153,72 @@ namespace ILCompiler.DependencyAnalysis
             return _localMethodCache.GetOrAdd(method);
         }
 
+        private bool CanPrecompileUnboxingStub(MethodDesc targetMethod)
+        {
+            if (!CompilationModuleGroup.ContainsMethodBody(targetMethod, false))
+                return false;
+
+            // The IL implementation of the generic unboxing thunk does not support a MethodDesc
+            // generic context. Wasm uses a generated assembly stub for this case instead.
+            if (targetMethod.RequiresInstMethodDescArg() && !Target.IsWasm)
+                return false;
+
+            // TODO See comment in UnboxingThunk.EmitIL
+            if (targetMethod.IsAsyncCall())
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Does an instance method on a value type need an unboxing thunk, i.e. can it be entered
+        /// with a boxed 'this'? Interface implementations and virtual overrides are both emitted as
+        /// virtual by compilers, so IsVirtual covers both.
+        /// </summary>
+        public bool NeedsUnboxingStub(MethodDesc method)
+        {
+            return OptimizationFlags.GenerateUnboxingStubs
+                && method.OwningType.IsValueType
+                && !method.Signature.IsStatic
+                && method.IsVirtual
+                && CanPrecompileUnboxingStub(method);
+        }
+
+        public DependencyNodeCore<NodeFactory> UnboxingStub(MethodDesc targetMethod)
+        {
+            Debug.Assert(NeedsUnboxingStub(targetMethod));
+
+            if (Target.IsWasm)
+            {
+                return _wasmUnboxingStubTargets.GetOrAdd(targetMethod);
+            }
+
+            ModuleDesc ownerModule = ((MetadataType)targetMethod.GetTypicalMethodDefinition().OwningType).Module;
+            MethodDesc thunk = targetMethod.IsSharedByGenericInstantiations && !targetMethod.HasInstantiation
+                ? TypeSystemContext.GetSpecialUnboxingThunk(targetMethod, ownerModule)
+                : TypeSystemContext.GetUnboxingThunk(targetMethod, ownerModule);
+
+            return _localMethodCache.GetOrAdd(thunk);
+        }
+
+        private WasmUnboxingStubTargetNode CreateWasmUnboxingStubTargetNode(MethodDesc targetMethod)
+        {
+            ModuleDesc ownerModule = ((MetadataType)targetMethod.GetTypicalMethodDefinition().OwningType).Module;
+            MethodDesc thunk = targetMethod.IsSharedByGenericInstantiations && !targetMethod.HasInstantiation
+                ? TypeSystemContext.GetSpecialUnboxingThunk(targetMethod, ownerModule)
+                : TypeSystemContext.GetUnboxingThunk(targetMethod, ownerModule);
+            UnboxingStubKind kind = targetMethod.RequiresInstMethodDescArg()
+                ? UnboxingStubKind.MethodDesc
+                : (targetMethod.RequiresInstMethodTableArg() ? UnboxingStubKind.MethodTable : UnboxingStubKind.Normal);
+            WasmSignature signature = WasmLowering.GetSignature(thunk.Signature, WasmLowering.LoweringFlags.None);
+            WasmSignature targetSignature = WasmLowering.GetSignature(targetMethod);
+            WasmTypeNode targetType = WasmTypeNode(targetSignature);
+            bool hasReturnBuffer = kind != UnboxingStubKind.Normal && signature.SignatureString[0] == 'S';
+            WasmUnboxingStubNode stub = _wasmUnboxingStubs.GetOrAdd(
+                new WasmUnboxingStubKey(signature, targetType, kind, hasReturnBuffer));
+            return new WasmUnboxingStubTargetNode(targetMethod, signature, stub);
+        }
+
         private NodeCache<TypeDesc, AllMethodsOnTypeNode> _allMethodsOnType;
 
         public AllMethodsOnTypeNode AllMethodsOnType(TypeDesc type)
@@ -157,7 +240,7 @@ namespace ILCompiler.DependencyAnalysis
             return _arrayInterfaceMethods.GetOrAdd((ArrayType)arrayType.ConvertToCanonForm(CanonicalFormKind.Specific));
         }
 
-        public void AddVirtualMethodDiscoveryDependencies(ref DependencyList dependencies, TypeDesc type)
+        public void AddVirtualMethodDiscoveryDependencies(DependencySink dependencies, TypeDesc type)
         {
             if (CompilationCurrentPhase != 0)
                 return;
@@ -172,14 +255,12 @@ namespace ILCompiler.DependencyAnalysis
                 type.IsDefType &&
                 CompilationModuleGroup.VersionsWithType(type))
             {
-                dependencies ??= new DependencyList();
                 dependencies.Add(InheritedVirtualMethods(type), "Inherited virtual/interface methods on type");
             }
             // Arrays implement the generic collection interfaces through SZArrayHelper. Discover those
             // implementations so that e.g. ((ICollection<int>)intArray).Count gets discovered.
             else if (type.IsSzArray)
             {
-                dependencies ??= new DependencyList();
                 dependencies.Add(ArrayInterfaceMethods((ArrayType)type), "Array generic interface methods");
             }
         }
@@ -207,14 +288,14 @@ namespace ILCompiler.DependencyAnalysis
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromDict;
 
-        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromDict.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromType;
 
-        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromType.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
@@ -295,7 +376,7 @@ namespace ILCompiler.DependencyAnalysis
 
             Header = new GlobalHeaderNode(flags, associatedModule);
             ImageBase = imageBase;
-            if (!win32Resources.IsEmpty)
+            if (win32Resources is { IsEmpty: false })
                 Win32ResourcesNode = new Win32ResourcesNode(win32Resources);
 
             if (CompilationModuleGroup.IsCompositeBuildMode)
@@ -381,7 +462,7 @@ namespace ILCompiler.DependencyAnalysis
 
             _wasmImportThunks = new NodeCache<WasmImportThunkKey, ISymbolDefinitionNode>(key =>
             {
-                return new WasmImportThunk(this, key.Signature, key.Helper, key.ContainingImportSection, key.UseVirtualCall, key.UseJumpableStub);
+                return new WasmImportThunk(this, key.Signature, key.Helper, key.UseJumpableStub);
             });
 
             _wasmImportThunkPortableEntrypoints = new NodeCache<WasmImportThunkPortableEntrypointKey, ISymbolDefinitionNode>(key =>
@@ -394,10 +475,27 @@ namespace ILCompiler.DependencyAnalysis
                 return new WasmR2RToInterpreterThunkNode(this, key);
             });
 
-            _wasmInterpreterToR2RThunks = new NodeCache<WasmSignature, WasmInterpreterToR2RThunkNode>(key =>
+            _wasmInterpreterToCompiledCodeThunks = new NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode>(key =>
             {
-                return new WasmInterpreterToR2RThunkNode(this, key);
+                return new WasmInterpreterToCompiledCodeThunkNode(this, key);
             });
+
+            _wasmClosedStaticRetBufThunks = new NodeCache<WasmClosedStaticRetBufThunkKey, WasmClosedStaticRetBufThunkNode>(key =>
+            {
+                return new WasmClosedStaticRetBufThunkNode(this, key.Signature);
+            });
+
+            _wasmVirtualDispatchThunks = new NodeCache<WasmVirtualDispatchThunkKey, WasmVirtualDispatchThunkNode>(key =>
+            {
+                return new WasmVirtualDispatchThunkNode(this, key.Signature);
+            });
+
+            _wasmUnboxingStubs = new NodeCache<WasmUnboxingStubKey, WasmUnboxingStubNode>(key =>
+            {
+                return new WasmUnboxingStubNode(this, key.Signature, key.TargetType, key.Kind, key.HasReturnBuffer);
+            });
+
+            _wasmUnboxingStubTargets = new NodeCache<MethodDesc, WasmUnboxingStubTargetNode>(CreateWasmUnboxingStubTargetNode);
 
             _importMethods = new NodeCache<TypeAndMethod, IMethodNode>(CreateMethodEntrypoint);
 
@@ -479,6 +577,21 @@ namespace ILCompiler.DependencyAnalysis
             {
                 return new WasmTypeNode(key);
             });
+
+            _externFunctionSymbols = new(key =>
+            {
+                return new ExternFunctionSymbolNode(key.Name, key.Signature, isUnmanagedCallersOnly: true,
+                    isAsyncCall: false, hasGenericContextArg: false, new LinkageMetadata(key.Name));
+            });
+
+            _wasmMethodRelativeVirtualIPs = new(method =>
+            {
+                return new WasmMethodRelativeVirtualIPNode(this, method);
+            });
+            _wasmMethodFrameIdentities = new(method =>
+            {
+                return new WasmMethodFrameIdentityNode(this, method);
+            });
         }
 
         public int CompilationCurrentPhase { get; private set; }
@@ -497,6 +610,8 @@ namespace ILCompiler.DependencyAnalysis
 
         public RuntimeFunctionsTableNode RuntimeFunctionsTable;
 
+        internal WasmAsyncResumeInfoFixupsNode WasmAsyncResumeInfoFixups;
+
         public HotColdMapNode HotColdMap;
 
         public RuntimeFunctionsGCInfoNode RuntimeFunctionsGCInfo;
@@ -510,6 +625,7 @@ namespace ILCompiler.DependencyAnalysis
         public ImportSectionsTableNode ImportSectionsTable;
 
         public InstrumentationDataTableNode InstrumentationDataTable;
+        public PgoInstrumentationSchemaTableNode PgoInstrumentationSchemas { get; private set; }
         public InliningInfoNode CrossModuleInlningInfo;
         public ImportReferenceProvider ImportReferenceProvider;
 
@@ -523,6 +639,10 @@ namespace ILCompiler.DependencyAnalysis
 
         public ImportSectionNode EagerImports;
 
+        public ImportSectionNode EagerMethodImports;
+
+        public ImportSectionNode EagerStringImports;
+
         public ImportSectionNode MethodImports;
 
         public ImportSectionNode DispatchImports;
@@ -530,6 +650,7 @@ namespace ILCompiler.DependencyAnalysis
         public ImportSectionNode StringImports;
 
         public ImportSectionNode HelperImports;
+        public ImportSectionNode DelegateCtorImports;
 
         public ImportSectionNode PrecodeImports;
 
@@ -851,16 +972,12 @@ namespace ILCompiler.DependencyAnalysis
         {
             public readonly WasmSignature Signature;
             public readonly ReadyToRunHelper Helper;
-            public readonly ImportSectionNode ContainingImportSection;
-            public readonly bool UseVirtualCall;
             public readonly bool UseJumpableStub;
 
-            public WasmImportThunkKey(WasmSignature signature, ReadyToRunHelper helper, ImportSectionNode containingImportSection, bool useVirtualCall, bool useJumpableStub)
+            public WasmImportThunkKey(WasmSignature signature, ReadyToRunHelper helper, bool useJumpableStub)
             {
                 Signature = signature;
                 Helper = helper;
-                ContainingImportSection = containingImportSection;
-                UseVirtualCall = useVirtualCall;
                 UseJumpableStub = useJumpableStub;
             }
 
@@ -868,8 +985,6 @@ namespace ILCompiler.DependencyAnalysis
             {
                 return Signature.Equals(other.Signature) &&
                     Helper == other.Helper &&
-                    ContainingImportSection == other.ContainingImportSection &&
-                    UseVirtualCall == other.UseVirtualCall &&
                     UseJumpableStub == other.UseJumpableStub;
             }
 
@@ -882,17 +997,15 @@ namespace ILCompiler.DependencyAnalysis
             {
                 return HashCode.Combine(Helper.GetHashCode(),
                     Signature.GetHashCode(),
-                    ContainingImportSection.GetHashCode(),
-                    UseVirtualCall.GetHashCode(),
                     UseJumpableStub.GetHashCode());
             }
         }
 
         private NodeCache<WasmImportThunkKey, ISymbolDefinitionNode> _wasmImportThunks;
 
-        public ISymbolDefinitionNode WasmImportThunk(WasmSignature signature, ReadyToRunHelper helper, ImportSectionNode containingImportSection, bool useVirtualCall, bool useJumpableStub)
+        public ISymbolDefinitionNode WasmImportThunk(WasmSignature signature, ReadyToRunHelper helper, bool useJumpableStub)
         {
-            WasmImportThunkKey thunkKey = new WasmImportThunkKey(signature, helper, containingImportSection, useVirtualCall, useJumpableStub);
+            WasmImportThunkKey thunkKey = new WasmImportThunkKey(signature, helper, useJumpableStub);
             return _wasmImportThunks.GetOrAdd(thunkKey);
         }
 
@@ -935,24 +1048,98 @@ namespace ILCompiler.DependencyAnalysis
             return _wasmR2RToInterpreterThunks.GetOrAdd(wasmSignature);
         }
 
-        private NodeCache<WasmSignature, WasmInterpreterToR2RThunkNode> _wasmInterpreterToR2RThunks;
-        public WasmInterpreterToR2RThunkNode WasmInterpreterToR2RThunk(WasmSignature wasmSignature)
+        private NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode> _wasmInterpreterToCompiledCodeThunks;
+        public WasmInterpreterToCompiledCodeThunkNode WasmInterpreterToCompiledCodeThunk(WasmSignature wasmSignature)
         {
-            return _wasmInterpreterToR2RThunks.GetOrAdd(wasmSignature);
+            return _wasmInterpreterToCompiledCodeThunks.GetOrAdd(wasmSignature);
+        }
+
+        private readonly struct WasmClosedStaticRetBufThunkKey : IEquatable<WasmClosedStaticRetBufThunkKey>
+        {
+            public WasmSignature Signature { get; }
+
+            public WasmClosedStaticRetBufThunkKey(WasmSignature signature)
+            {
+                Signature = signature;
+            }
+
+            public bool Equals(WasmClosedStaticRetBufThunkKey other) =>
+                Signature.FuncType.Equals(other.Signature.FuncType);
+
+            public override bool Equals(object obj) =>
+                obj is WasmClosedStaticRetBufThunkKey other && Equals(other);
+
+            public override int GetHashCode() => Signature.FuncType.GetHashCode();
+        }
+
+        private NodeCache<WasmClosedStaticRetBufThunkKey, WasmClosedStaticRetBufThunkNode> _wasmClosedStaticRetBufThunks;
+        public WasmClosedStaticRetBufThunkNode WasmClosedStaticRetBufThunk(WasmSignature wasmSignature)
+        {
+            return _wasmClosedStaticRetBufThunks.GetOrAdd(new WasmClosedStaticRetBufThunkKey(wasmSignature));
+        }
+
+        private readonly struct WasmVirtualDispatchThunkKey : IEquatable<WasmVirtualDispatchThunkKey>
+        {
+            public WasmSignature Signature { get; }
+
+            public WasmVirtualDispatchThunkKey(WasmSignature signature)
+            {
+                Signature = signature;
+            }
+
+            public bool Equals(WasmVirtualDispatchThunkKey other)
+            {
+                return Signature.FuncType.Equals(other.Signature.FuncType);
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is WasmVirtualDispatchThunkKey other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                return Signature.FuncType.GetHashCode();
+            }
+        }
+
+        private NodeCache<WasmVirtualDispatchThunkKey, WasmVirtualDispatchThunkNode> _wasmVirtualDispatchThunks;
+        public WasmVirtualDispatchThunkNode WasmVirtualDispatchThunk(WasmSignature wasmSignature)
+        {
+            return _wasmVirtualDispatchThunks.GetOrAdd(new WasmVirtualDispatchThunkKey(wasmSignature));
         }
 
         public void AttachToDependencyGraph(DependencyAnalyzerBase<NodeFactory> graph, ILProvider ilProvider)
         {
             graph.ComputingDependencyPhaseChange += Graph_ComputingDependencyPhaseChange;
 
-            var compilerIdentifierNode = new CompilerIdentifierNode(Target);
+            var compilerIdentifierNode = new CompilerIdentifierNode();
             Header.Add(Internal.Runtime.ReadyToRunSectionType.CompilerIdentifier, compilerIdentifierNode);
 
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
 
+            if (OptimizationFlags.AuxiliaryModules &&
+                Target.Architecture == TargetArchitecture.Wasm32 &&
+                Target.OperatingSystem == TargetOS.Browser)
+            {
+                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+            }
+
+            if (Target.IsWasm)
+            {
+                WasmAsyncResumeInfoFixups = new WasmAsyncResumeInfoFixupsNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.WasmAsyncResumeInfo, WasmAsyncResumeInfoFixups);
+            }
+
             RuntimeFunctionsGCInfo = new RuntimeFunctionsGCInfoNode();
             graph.AddRoot(RuntimeFunctionsGCInfo, "GC info is always generated");
+
+            if (Target.IsWasm)
+            {
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.WasmGCInfo, RuntimeFunctionsGCInfo);
+            }
 
             if (!Target.IsWasm)
             {
@@ -1056,6 +1243,11 @@ namespace ILCompiler.DependencyAnalysis
 
             ImportSectionsTable = new ImportSectionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.ImportSections, ImportSectionsTable);
+            if (OptimizationFlags.PgoInstrumentation)
+            {
+                PgoInstrumentationSchemas = new PgoInstrumentationSchemaTableNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.PgoInstrumentationSchemas, PgoInstrumentationSchemas);
+            }
 
             if (!OptimizationFlags.StripDebugInfo)
             {
@@ -1072,6 +1264,26 @@ namespace ILCompiler.DependencyAnalysis
                 emitGCRefMap: false);
             ImportSectionsTable.AddEmbeddedObject(EagerImports);
 
+            EagerStringImports = new ImportSectionNode(
+                "EagerStringImports",
+                ReadyToRunImportSectionType.StringHandle,
+                ReadyToRunImportSectionFlags.Eager,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: false);
+            ImportSectionsTable.AddEmbeddedObject(EagerStringImports);
+
+            // All eager validation and data-cell fixups must precede method activation,
+            // which can permanently publish R2R code and consume those cells.
+            EagerMethodImports = new ImportSectionNode(
+                "Z_EagerMethodImports",
+                ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.Eager,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: false);
+            ImportSectionsTable.AddEmbeddedObject(EagerMethodImports);
+
             // All ready-to-run images have a module import helper which gets patched by the runtime on image load
             ModuleImport = new Import(EagerImports, new ReadyToRunHelperSignature(
                 ReadyToRunHelper.Module));
@@ -1081,7 +1293,7 @@ namespace ILCompiler.DependencyAnalysis
             // as a dependency of any StringDiscoverableAssemblyStubNode that gets marked.
             InjectStringThunksImport = new Import(EagerImports, new InjectStringThunksSignature());
 
-            if ((Target.Architecture != TargetArchitecture.X86) && (Target.Architecture != TargetArchitecture.Wasm32))
+            if (Target.Architecture != TargetArchitecture.X86 && !Target.IsWasm)
             {
                 Import personalityRoutineImport = new Import(EagerImports, new ReadyToRunHelperSignature(
                     ReadyToRunHelper.PersonalityRoutine));
@@ -1145,7 +1357,7 @@ namespace ILCompiler.DependencyAnalysis
                 "DispatchImports",
                 ReadyToRunImportSectionType.StubDispatch,
                 ReadyToRunImportSectionFlags.PCode,
-                this.OptimizationFlags.EnableCachedInterfaceDispatchSupport ? (byte)(2 * Target.PointerSize) : (byte)Target.PointerSize,
+                (this.OptimizationFlags.EnableCachedInterfaceDispatchSupport && !Target.IsWasm) ? (byte)(2 * Target.PointerSize) : (byte)Target.PointerSize,
                 emitPrecode: false,
                 emitGCRefMap: true);
             ImportSectionsTable.AddEmbeddedObject(DispatchImports);
@@ -1158,6 +1370,15 @@ namespace ILCompiler.DependencyAnalysis
                 emitPrecode: false,
                 emitGCRefMap: false);
             ImportSectionsTable.AddEmbeddedObject(HelperImports);
+
+            DelegateCtorImports = new ImportSectionNode(
+                "DelegateCtorImports",
+                ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.PCode,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: true);
+            ImportSectionsTable.AddEmbeddedObject(DelegateCtorImports);
 
             PrecodeImports = new ImportSectionNode(
                 "PrecodeImports",
@@ -1180,9 +1401,12 @@ namespace ILCompiler.DependencyAnalysis
             graph.AddRoot(ImportSectionsTable, "Import sections table is always generated");
             graph.AddRoot(ModuleImport, "Module import is always generated");
             graph.AddRoot(EagerImports, "Eager imports are always generated");
+            graph.AddRoot(EagerStringImports, "Eager string imports are always generated");
+            graph.AddRoot(EagerMethodImports, "Eager method imports are always generated");
             graph.AddRoot(MethodImports, "Method imports are always generated");
             graph.AddRoot(DispatchImports, "Dispatch imports are always generated");
             graph.AddRoot(HelperImports, "Helper imports are always generated");
+            graph.AddRoot(DelegateCtorImports, "Delegate constructor imports are always generated");
             graph.AddRoot(PrecodeImports, "Precode helper imports are always generated");
             graph.AddRoot(ILBodyPrecodeImports, "IL body precode imports are always generated");
             graph.AddRoot(StringImports, "String imports are always generated");
@@ -1201,7 +1425,7 @@ namespace ILCompiler.DependencyAnalysis
             CompilationCurrentPhase = newPhase;
         }
 
-        private ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
+        private static ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
         {
             ReadyToRunHelper r2rHelper;
 
@@ -1230,7 +1454,7 @@ namespace ILCompiler.DependencyAnalysis
             return r2rHelper;
         }
 
-        struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
+        private struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
         {
             public readonly MethodWithToken Method;
             public readonly bool IsUnboxingStub;
@@ -1356,6 +1580,77 @@ namespace ILCompiler.DependencyAnalysis
 
         private NodeCache<WasmFuncType, WasmTypeNode> _wasmTypeNodes;
 
+        private readonly struct ExternFunctionSymbolKey : IEquatable<ExternFunctionSymbolKey>
+        {
+            public readonly Utf8String Name;
+            public readonly MethodSignature Signature;
+
+            public ExternFunctionSymbolKey(Utf8String name, MethodSignature signature)
+            {
+                Name = name;
+                Signature = signature;
+            }
+
+            // A symbol is imported once, so the key is the name alone and the first signature wins.
+            public bool Equals(ExternFunctionSymbolKey other) => Name.Equals(other.Name);
+            public override bool Equals(object obj) => obj is ExternFunctionSymbolKey other && Equals(other);
+            public override int GetHashCode() => Name.GetHashCode();
+        }
+
+        private NodeCache<ExternFunctionSymbolKey, ExternFunctionSymbolNode> _externFunctionSymbols;
+
+        /// <summary>
+        /// An unmanaged function defined outside the image and imported by its linker symbol,
+        /// <paramref name="name"/>. A symbol has one node, with the signature it was first requested with.
+        /// </summary>
+        public ExternFunctionSymbolNode ExternFunctionSymbol(Utf8String name, MethodSignature signature)
+        {
+            return _externFunctionSymbols.GetOrAdd(new ExternFunctionSymbolKey(name, signature));
+        }
+
+        private WasmCallHelperEntryLookupNode _wasmCallHelperEntryLookup;
+
+        /// <summary>The entry table search that the call helper object's P/Invoke and QCall resolvers share.</summary>
+        public WasmCallHelperEntryLookupNode WasmCallHelperEntryLookup
+        {
+            get
+            {
+                if (_wasmCallHelperEntryLookup is null)
+                    Interlocked.CompareExchange(ref _wasmCallHelperEntryLookup, new WasmCallHelperEntryLookupNode(this), null);
+                return _wasmCallHelperEntryLookup;
+            }
+        }
+
+        private NodeCache<MethodWithGCInfo, WasmMethodRelativeVirtualIPNode> _wasmMethodRelativeVirtualIPs;
+        private NodeCache<MethodWithGCInfo, WasmMethodFrameIdentityNode> _wasmMethodFrameIdentities;
+
+        private readonly struct WasmUnboxingStubKey : IEquatable<WasmUnboxingStubKey>
+        {
+            public readonly WasmSignature Signature;
+            public readonly WasmTypeNode TargetType;
+            public readonly UnboxingStubKind Kind;
+            public readonly bool HasReturnBuffer;
+
+            public WasmUnboxingStubKey(WasmSignature signature, WasmTypeNode targetType, UnboxingStubKind kind, bool hasReturnBuffer)
+            {
+                Signature = signature;
+                TargetType = targetType;
+                Kind = kind;
+                HasReturnBuffer = hasReturnBuffer;
+            }
+
+            public bool Equals(WasmUnboxingStubKey other) =>
+                Signature.FuncType.Equals(other.Signature.FuncType) &&
+                TargetType == other.TargetType &&
+                Kind == other.Kind &&
+                HasReturnBuffer == other.HasReturnBuffer;
+            public override bool Equals(object obj) => obj is WasmUnboxingStubKey other && Equals(other);
+            public override int GetHashCode() => HashCode.Combine(Signature.FuncType, TargetType, Kind, HasReturnBuffer);
+        }
+
+        private NodeCache<WasmUnboxingStubKey, WasmUnboxingStubNode> _wasmUnboxingStubs;
+        private NodeCache<MethodDesc, WasmUnboxingStubTargetNode> _wasmUnboxingStubTargets;
+
         public WasmTypeNode WasmTypeNode(CorInfoWasmType[] types)
         {
             WasmFuncType funcType = WasmFuncType.FromCorInfoSignature(types);
@@ -1373,6 +1668,21 @@ namespace ILCompiler.DependencyAnalysis
         {
             WasmFuncType funcType = WasmLowering.GetSignature(method).FuncType;
             return _wasmTypeNodes.GetOrAdd(funcType);
+        }
+
+        public WasmTypeNode WasmTypeNode(INodeWithTypeSignature node)
+        {
+            return _wasmTypeNodes.GetOrAdd(WasmLowering.GetSignature(node).FuncType);
+        }
+
+        internal WasmMethodRelativeVirtualIPNode WasmMethodRelativeVirtualIP(MethodWithGCInfo method)
+        {
+            return _wasmMethodRelativeVirtualIPs.GetOrAdd(method);
+        }
+
+        internal WasmMethodFrameIdentityNode WasmMethodFrameIdentity(MethodWithGCInfo method)
+        {
+            return _wasmMethodFrameIdentities.GetOrAdd(method);
         }
     }
 }

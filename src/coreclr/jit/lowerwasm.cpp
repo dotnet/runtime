@@ -35,11 +35,37 @@ void Lowering::SetMultiplyUsed(GenTree* node DEBUGARG(const char* reason))
 // IsCallTargetInRange: Can a call target address be encoded in-place?
 //
 // Return Value:
-//    Always true since there are no encoding range considerations on WASM.
+//    True when PEP is disabled or this is ReadyToRun, where direct call targets are function symbols that can
+//    be encoded directly even with PEP codegen.
 //
 bool Lowering::IsCallTargetInRange(void* addr)
 {
-    return true;
+    return !m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PORTABLE_ENTRY_POINTS) || m_compiler->IsReadyToRun();
+}
+
+//---------------------------------------------------------------------------------------------
+// AddWasmPortableEntryPointArg: Add and lower the portable entrypoint argument for a managed call.
+//
+// Arguments:
+//    call  - The managed call.
+//    value - The portable entrypoint value.
+//
+void Lowering::AddWasmPortableEntryPointArg(GenTreeCall* call, GenTree* value)
+{
+    NewCallArg portableEntryPointArg = NewCallArg::Primitive(value).WellKnown(WellKnownArg::WasmPortableEntryPoint);
+    CallArg*   arg                   = call->gtArgs.PushBack(m_compiler, portableEntryPointArg);
+
+    arg->SetEarlyNode(nullptr);
+    arg->SetLateNode(value);
+    call->gtArgs.PushLateBack(arg);
+
+    unsigned  argIndex = call->gtArgs.CountArgs() - 1;
+    regNumber argReg   = MakeWasmReg(argIndex, WasmValueType::I);
+    arg->AbiInfo =
+        ABIPassingInformation::FromSegmentByValue(m_compiler,
+                                                  ABIPassingSegment::InRegister(argReg, 0, TARGET_POINTER_SIZE));
+    BlockRange().InsertBefore(call, value);
+    LowerArg(call, arg);
 }
 
 //---------------------------------------------------------------------------------------------
@@ -76,24 +102,7 @@ void Lowering::LowerPEPCall(GenTreeCall* call)
     DISPTREE(call);
 
     JITDUMP("Add new arg to call arg list corresponding to PEP target");
-    NewCallArg pepTargetArg =
-        NewCallArg::Primitive(callTargetLclForArg).WellKnown(WellKnownArg::WasmPortableEntryPoint);
-    CallArg* pepArg = call->gtArgs.PushBack(m_compiler, pepTargetArg);
-
-    pepArg->SetEarlyNode(nullptr);
-    pepArg->SetLateNode(callTargetLclForArg);
-    call->gtArgs.PushLateBack(pepArg);
-
-    // Set up ABI information for this arg; PEP's should be passed as the last param to a wasm function
-    unsigned  pepIndex = call->gtArgs.CountArgs() - 1;
-    regNumber pepReg   = MakeWasmReg(pepIndex, WasmValueType::I);
-    pepArg->AbiInfo =
-        ABIPassingInformation::FromSegmentByValue(m_compiler,
-                                                  ABIPassingSegment::InRegister(pepReg, 0, TARGET_POINTER_SIZE));
-    BlockRange().InsertBefore(call, callTargetLclForArg);
-
-    // Lower the new PEP arg now that the call abi info is updated and lcl var is inserted
-    LowerArg(call, pepArg);
+    AddWasmPortableEntryPointArg(call, callTargetLclForArg);
     DISPTREE(call);
 
     JITDUMP("Rewrite PEP call's control expression to indirect through the new local variable\n");
@@ -149,8 +158,130 @@ GenTree* Lowering::LowerStoreLoc(GenTreeLclVarCommon* storeLoc)
         verifyLclFldDoNotEnregister(storeLoc->GetLclNum());
     }
 
+    // Record blocks with local-to-local copies for fgWasmForwardLocalCopies.
+    if (m_compiler->opts.OptimizationEnabled() && storeLoc->OperIs(GT_STORE_LCL_VAR) &&
+        storeLoc->Data()->OperIs(GT_LCL_VAR))
+    {
+        ArrayStack<BasicBlock*>*& copyBlocks = m_compiler->m_wasmLocalCopyBlocks;
+        if (copyBlocks == nullptr)
+        {
+            copyBlocks = new (m_compiler, CMK_Lower) ArrayStack<BasicBlock*>(m_compiler->getAllocator(CMK_Lower));
+        }
+
+        if (copyBlocks->Empty() || (copyBlocks->Top() != m_block))
+        {
+            copyBlocks->Push(m_block);
+        }
+    }
+
+    // Record blocks with stores of invariant values for fgWasmRematerializeInvariantLocals.
+    if (m_compiler->opts.OptimizationEnabled() && storeLoc->OperIs(GT_STORE_LCL_VAR) &&
+        Compiler::fgWasmIsRematerializableValue(storeLoc->Data()))
+    {
+        ArrayStack<BasicBlock*>*& rematBlocks = m_compiler->m_wasmRematBlocks;
+        if (rematBlocks == nullptr)
+        {
+            rematBlocks = new (m_compiler, CMK_Lower) ArrayStack<BasicBlock*>(m_compiler->getAllocator(CMK_Lower));
+        }
+
+        if (rematBlocks->Empty() || (rematBlocks->Top() != m_block))
+        {
+            rematBlocks->Push(m_block);
+        }
+    }
+
     ContainCheckStoreLoc(storeLoc);
     return storeLoc->gtNext;
+}
+
+//------------------------------------------------------------------------
+// GetFoldableAddrMode: Get the address mode of an indirection whose offset can fold into the memarg.
+//
+// Arguments:
+//    indirNode - The indirection node of interest
+//
+// Return Value:
+//    The address node, or nullptr if its offset cannot be folded.
+//
+// Notes:
+//    The memarg offset is added in infinite precision, while "i32.add" wraps, so the two only differ when
+//    "base + offset" would exceed the address space. Require a GC-typed base and a non-negative offset: a
+//    GC-typed base points into a live object, so an address that far out of range is already invalid, and
+//    morph keeps such addresses with their base (see the "varTypeIsGC" guards in "fgOptimizeAddition" and
+//    "fgMorphSmpOp"). Where they differ we now trap instead of reading wrapped low memory. Note the offset
+//    must be checked here rather than on the original constant, because "SetOffset" truncates it to "int".
+//
+//    SIMD12 indirections re-materialize the address for the trailing lane access, and write barriers pass the
+//    whole address to a helper, so neither can fold.
+//
+GenTreeAddrMode* Lowering::GetFoldableAddrMode(GenTreeIndir* indirNode)
+{
+    GenTree* const addr = indirNode->Addr();
+
+    if (!addr->OperIs(GT_LEA) || indirNode->TypeIs(TYP_SIMD12) ||
+        ((addr->gtLIRFlags & LIR::Flags::MultiplyUsed) != LIR::Flags::None))
+    {
+        return nullptr;
+    }
+
+    GenTreeAddrMode* const lea = addr->AsAddrMode();
+
+    if (!lea->HasBase() || lea->HasIndex() || !varTypeIsGC(lea->Base()) || (lea->Offset() < 0))
+    {
+        return nullptr;
+    }
+
+    // Ignore an ordering side effect on the base, unless it is a volatile load. Non-null assertion prop marks
+    // indirections it proves non-faulting with GTF_ORDER_SIDEEFF only to keep them from being hoisted above the
+    // proof, and folding moves the base later, not earlier.
+    const GenTree* const base        = lea->Base();
+    const bool           isVolatile  = base->OperIsIndir() && ((base->gtFlags & GTF_IND_VOLATILE) != 0);
+    const GenTreeFlags   ignoreFlags = isVolatile ? GTF_EMPTY : GTF_ORDER_SIDEEFF;
+
+    if (!IsInvariantInRange(lea->Base(), indirNode, ignoreFlags))
+    {
+        return nullptr;
+    }
+
+    if (indirNode->OperIs(GT_STOREIND) &&
+        m_compiler->codeGen->gcInfo.gcIsWriteBarrierStoreIndNode(indirNode->AsStoreInd()))
+    {
+        return nullptr;
+    }
+
+    return lea;
+}
+
+//------------------------------------------------------------------------
+// TryFoldLclAddrOffset: Fold a local address's frame offset into its indirection's memarg.
+//
+// Arguments:
+//    indirNode - The indirection node of interest
+//
+// Notes:
+//    Codegen for GT_LCL_ADDR is "local.get $FP; i32.const <frame offset>; i32.add". Flagging the node makes
+//    it emit just the frame pointer, and the indirection supplies the frame offset as its memarg instead.
+//    The frame pointer plus a non-negative frame offset stays within the shadow stack, so the memarg's
+//    infinite-precision addition cannot differ from the "i32.add" it replaces.
+//
+//    SIMD12 indirections re-materialize the address for the trailing lane access, and a multiply-used
+//    address is read back from a wasm local that would no longer hold the full address, so neither folds.
+//
+//    Folding relies on the flagged node keeping its single use: because GT_LCL_ADDR is invariant, neither
+//    the stackifier ("CanMoveForward") nor "fgWasmSpillRefs" can replace it with a temporary.
+//
+void Lowering::TryFoldLclAddrOffset(GenTreeIndir* indirNode)
+{
+    GenTree* const addr = indirNode->Addr();
+
+    if (!indirNode->OperIs(GT_IND, GT_STOREIND) || !addr->OperIs(GT_LCL_ADDR) || indirNode->TypeIs(TYP_SIMD12) ||
+        ((addr->gtLIRFlags & LIR::Flags::MultiplyUsed) != LIR::Flags::None))
+    {
+        return;
+    }
+
+    assert(addr->IsInvariant());
+    addr->gtLIRFlags |= LIR::Flags::FoldedAddr;
 }
 
 //------------------------------------------------------------------------
@@ -171,7 +302,11 @@ GenTree* Lowering::LowerStoreIndir(GenTreeStoreInd* node)
         // SIMD12 stores also re-materialize the address for the trailing lane store, so force it there as well -
         // unless the address is a re-materializable LCL_ADDR (the local-to-stack store rewrite), which codegen
         // re-emits directly.
-        SetMultiplyUsed(node->Addr() DEBUGARG("LowerStoreIndir Addr (null check or simd12 lane store)"));
+        // A foldable address is never materialized, so the base is what gets re-used.
+        //
+        GenTreeAddrMode* const foldable = GetFoldableAddrMode(node);
+        SetMultiplyUsed((foldable != nullptr ? foldable->Base() : node->Addr())
+                            DEBUGARG("LowerStoreIndir Addr (null check or simd12 lane store)"));
     }
 
     ContainCheckStoreIndir(node);
@@ -243,7 +378,6 @@ GenTree* Lowering::LowerNeg(GenTreeOp* node)
 //
 GenTree* Lowering::LowerJTrue(GenTreeOp* jtrue)
 {
-    // TODO-WASM: recognize eqz cases
     return nullptr;
 }
 
@@ -321,8 +455,13 @@ void Lowering::LowerInitBlockStore(GenTreeBlk* blkNode)
     }
     else
     {
-        // Use the wasm `memory.fill` instruction.
+        // Use a native Wasm store or memory.fill.
         blkNode->gtBlkOpKind = GenTreeBlk::BlkOpKindNativeOpcode;
+        if (src->IsIntegralConst(0))
+        {
+            // Codegen picks the constant's type for scalar zero stores.
+            src->SetContained();
+        }
     }
 
     if ((blkNode->gtBlkOpKind != GenTreeBlk::BlkOpKindNativeOpcode) || ((blkNode->gtFlags & GTF_IND_NONFAULTING) == 0))
@@ -463,27 +602,47 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
         return;
     }
 
+    // A null check of a constant null address always throws; codegen branches
+    // straight to the throw helper without materializing the address.
+    //
+    if (indirNode->OperIs(GT_NULLCHECK) && ((indirNode->gtFlags & GTF_IND_NONFAULTING) == 0) &&
+        indirNode->Addr()->IsIntegralConst(0))
+    {
+        MakeSrcContained(indirNode, indirNode->Addr());
+        return;
+    }
+
+    GenTreeAddrMode* const foldable = GetFoldableAddrMode(indirNode);
+
     if (indirNode->OperIs(GT_IND) &&
         (((indirNode->gtFlags & GTF_IND_NONFAULTING) == 0) || indirNode->TypeIs(TYP_SIMD12)))
     {
         // SIMD12 loads re-materialize the address for the trailing lane load, so force it there regardless.
-        SetMultiplyUsed(indirNode->Addr() DEBUGARG("ContainCheckIndir load Addr (null check or simd12 lane load)"));
+        // A foldable address is never materialized, so the base is what gets re-used.
+        //
+        SetMultiplyUsed((foldable != nullptr ? foldable->Base() : indirNode->Addr())
+                            DEBUGARG("ContainCheckIndir load Addr (null check or simd12 lane load)"));
     }
 
-    // TODO-WASM-CQ: contain suitable LEAs here. Take note of the fact that for this to be correct we must prove the
-    // LEA doesn't overflow. It will involve creating a new frontend node to represent "nuw" (offset) addition.
+    if (foldable != nullptr)
+    {
+        MakeSrcContained(indirNode, foldable);
+    }
+    else
+    {
+        TryFoldLclAddrOffset(indirNode);
+    }
 
     // Contain a relocatable address constant so it folds into the load's memarg offset.
     //
-    // Codegen for such a constant is "global.get $imageBase; i32.const <reloc>; i32.add"; containing it lets
-    // genCodeForIndir emit just the image base and put the relocated address in the memarg instead. Only loads
-    // can do this: the parent emits the base in place of the address, and a store cannot because its value
-    // operand has already been pushed. A multiply-used address is excluded because codegen re-materializes it
-    // from a register that would no longer hold the full address.
+    // The load emits the address base and puts the relocated address in the memarg. A store cannot contain
+    // its address because its value operand has already been pushed. Multiply-used addresses are excluded
+    // because codegen re-materializes them from registers that must still hold the full address.
     //
-    GenTree* addr = indirNode->Addr();
+    GenTree* addr                    = indirNode->Addr();
+    bool     isNativeFunctionAddress = m_compiler->IsNativeAot() && addr->IsIconHandle(GTF_ICON_FTN_ADDR);
     if (indirNode->OperIs(GT_IND) && !indirNode->TypeIs(TYP_SIMD12) && addr->IsIconHandle() &&
-        addr->AsIntConCommon()->ImmedValNeedsReloc(m_compiler) &&
+        !isNativeFunctionAddress && addr->AsIntConCommon()->ImmedValNeedsReloc(m_compiler) &&
         ((addr->gtLIRFlags & LIR::Flags::MultiplyUsed) == LIR::Flags::None))
     {
         MakeSrcContained(indirNode, addr);
@@ -559,7 +718,21 @@ void Lowering::ContainCheckCast(GenTreeCast* node)
 //
 void Lowering::ContainCheckCompare(GenTreeOp* cmp)
 {
-    // TODO-WASM-CQ: do containment for [i32|i64].eqz.
+    if (!cmp->OperIs(GT_EQ, GT_NE))
+    {
+        return;
+    }
+
+    GenTree* zero = cmp->gtGetOp2();
+    if (!zero->IsIntegralConst(0))
+    {
+        zero = cmp->gtGetOp1();
+    }
+
+    if (zero->IsIntegralConst(0))
+    {
+        MakeSrcContained(cmp, zero);
+    }
 }
 
 //------------------------------------------------------------------------
@@ -570,6 +743,43 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
 //
 void Lowering::ContainCheckSelect(GenTreeOp* node)
 {
+}
+
+//------------------------------------------------------------------------
+// TryMoveWasmSelectCondition: Move the condition tree to the top of the
+// Wasm value stack when it can be evaluated after both value operands.
+//
+void Lowering::TryMoveWasmSelectCondition(GenTreeConditional* select)
+{
+    GenTree* condition = select->gtCond;
+    if (condition->gtNext == select)
+    {
+        return;
+    }
+
+    bool               isClosed;
+    LIR::ReadOnlyRange range = BlockRange().GetTreeRange(condition, &isClosed);
+    if (!isClosed)
+    {
+        return;
+    }
+
+    for (GenTree* node : range)
+    {
+        if ((node->gtLIRFlags & LIR::Flags::MultiplyUsed) != 0)
+        {
+            return;
+        }
+    }
+
+    if (!IsRangeInvariantInRange(range.FirstNode(), range.LastNode(), select, nullptr))
+    {
+        return;
+    }
+
+    JITDUMP("Moving select condition to Wasm stack order\n");
+    LIR::Range conditionRange = BlockRange().Remove(std::move(range));
+    BlockRange().InsertBefore(select, std::move(conditionRange));
 }
 
 //------------------------------------------------------------------------

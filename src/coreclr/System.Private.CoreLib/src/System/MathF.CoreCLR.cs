@@ -14,81 +14,100 @@ namespace System
 {
     public static partial class MathF
     {
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Acos(float x);
+        public static extern safe float Acos(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Acosh(float x);
+        public static extern safe float Acosh(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Asin(float x);
+        public static extern safe float Asin(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Asinh(float x);
+        public static extern safe float Asinh(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Atan(float x);
+        public static extern safe float Atan(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Atanh(float x);
+        public static extern safe float Atanh(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Atan2(float y, float x);
+        public static extern safe float Atan2(float y, float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Cbrt(float x);
+        public static extern safe float Cbrt(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Ceiling(float x);
+        public static extern safe float Ceiling(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Cos(float x);
+        public static extern safe float Cos(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Cosh(float x);
+        public static extern safe float Cosh(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Exp(float x);
+        public static extern safe float Exp(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Floor(float x);
+        public static extern safe float Floor(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float FusedMultiplyAdd(float x, float y, float z);
+        public static extern safe float FusedMultiplyAdd(float x, float y, float z);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Log(float x);
+        public static extern safe float Log(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Log2(float x);
+        public static extern safe float Log2(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Log10(float x);
+        public static extern safe float Log10(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Pow(float x, float y);
+        public static extern safe float Pow(float x, float y);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Sin(float x);
+        public static extern safe float Sin(float x);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe (float Sin, float Cos) SinCos(float x)
@@ -103,21 +122,25 @@ namespace System
             return (sin, cos);
         }
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Sinh(float x);
+        public static extern safe float Sinh(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Sqrt(float x);
+        public static extern safe float Sqrt(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Tan(float x);
+        public static extern safe float Tan(float x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern float Tanh(float x);
+        public static extern safe float Tanh(float x);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe float ModF(float x, float* intptr);

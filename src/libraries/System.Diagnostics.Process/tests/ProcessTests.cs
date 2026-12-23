@@ -250,17 +250,7 @@ namespace System.Diagnostics.Tests
                 AssertRemoteProcessStandardOutputLine(remoteHandle, PosixSignalHandlerStartedMessage, WaitInMS);
                 AssertRemoteProcessStandardOutputLine(remoteHandle, PosixSignalHandlerDisposedMessage, WaitInMS);
 
-                // https://github.com/dotnet/runtime/issues/125733
-                // Mono prints running threads stack trace listings and does not quit on receiving SIGQUIT
-                if (PlatformDetection.IsMonoRuntime && signal == PosixSignal.SIGQUIT && !PlatformDetection.IsWindows)
-                {
-                    // Terminate process using SIGTERM instead.
-                    SendSignal(PosixSignal.SIGTERM, remoteHandle.Process);
-                }
-                else
-                {
-                    SendSignal(signal, remoteHandle.Process);
-                }
+                SendSignal(signal, remoteHandle.Process);
 
                 Assert.True(remoteHandle.Process.WaitForExit(WaitInMS));
                 Assert.True(remoteHandle.Process.StandardOutput.EndOfStream);
@@ -463,6 +453,52 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
+        public void TestExited_ConcurrentSubscriptions(bool removeHandlers)
+        {
+            const int HandlerCount = 1000;
+            using var p = new ProcessWithAccessibleOnExited();
+            int calls = 0;
+            EventHandler handler = (_, _) => Interlocked.Increment(ref calls);
+
+            if (removeHandlers)
+            {
+                for (int i = 0; i < HandlerCount; i++)
+                {
+                    p.Exited += handler;
+                }
+            }
+
+            p.RaiseExited();
+            Assert.Equal(removeHandlers ? HandlerCount : 0, calls);
+            calls = 0;
+
+            // Exercise handler-list updates without process-exit timing. Lost updates cause
+            // missing callbacks after adds or retained callbacks after removes. Repetition
+            // increases race exposure, but does not force a particular interleaving.
+            Parallel.For(0, HandlerCount, _ =>
+            {
+                if (removeHandlers)
+                {
+                    p.Exited -= handler;
+                }
+                else
+                {
+                    p.Exited += handler;
+                }
+            });
+
+            p.RaiseExited();
+            Assert.Equal(removeHandlers ? 0 : HandlerCount, calls);
+        }
+
+        private sealed class ProcessWithAccessibleOnExited : Process
+        {
+            public void RaiseExited() => OnExited();
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
         public void TestExited_SynchronizingObject(bool invokeRequired)
         {
             var mres = new ManualResetEventSlim();
@@ -557,7 +593,6 @@ namespace System.Diagnostics.Tests
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasWindowsShell))]
         [OuterLoop("Launches File Explorer")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_OnWindows_OpenMissingFile_Throws()
         {
             string fileToOpen = Path.Combine(Environment.CurrentDirectory, "_no_such_file.TXT");
@@ -570,7 +605,6 @@ namespace System.Diagnostics.Tests
         [InlineData(true)]
         [InlineData(false)]
         [OuterLoop("Launches File Explorer")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_OnWindows_DoesNotThrow(bool isFolder)
         {
             string fileToOpen;
@@ -612,7 +646,6 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsServerCore),
             nameof(PlatformDetection.IsNotWindowsNanoServer), nameof(PlatformDetection.IsNotWindowsIoTCore),
             nameof(PlatformDetection.IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [InlineData(true), InlineData(false)]
         [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Not supported on iOS, tvOS and MacCatalyst.")]
         [SkipOnPlatform(TestPlatforms.Android, "Android doesn't allow executing custom shell scripts")]
@@ -641,7 +674,6 @@ namespace System.Diagnostics.Tests
         private static bool IsNotAppSandbox => PlatformDetection.IsNotAppSandbox;
 
         [ConditionalFact(typeof(ProcessTests), nameof(UseShellExecuteExecuteOrderIsRunnablePlatform), nameof(IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_ExecuteOrder()
         {
             // Create a directory that we will use as PATH
@@ -686,7 +718,6 @@ namespace System.Diagnostics.Tests
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsServerCore),
             nameof(PlatformDetection.IsNotWindowsNanoServer), nameof(PlatformDetection.IsNotWindowsIoTCore),
             nameof(PlatformDetection.IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Not supported on iOS, tvOS and MacCatalyst.")]
         [SkipOnPlatform(TestPlatforms.Android, "Android doesn't allow executing custom shell scripts")]
         public void ProcessStart_UseShellExecute_WorkingDirectory()
@@ -818,12 +849,21 @@ namespace System.Diagnostics.Tests
 
             if (OperatingSystem.IsWindows())
             {
-                Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                }
             }
             else
             {
-                IEnumerable<int> testProcessIds = Process.GetProcessesByName(RemoteExecutor.HostRunnerName).Select(p => p.Id);
-                Assert.Contains(_process.Id, testProcessIds);
+                // The child's name may transiently reflect the parent's thread name immediately
+                // after Process.Start if execve() hasn't finished updating it yet, so retry briefly.
+                RetryHelper.Execute(() =>
+                {
+                    IEnumerable<int> testProcessIds = Process.GetProcessesByName(RemoteExecutor.HostRunnerName).Select(p => p.Id);
+                    Assert.Contains(_process.Id, testProcessIds);
+                });
             }
         }
 
@@ -945,7 +985,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)max;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MaxWorkingSet);
@@ -993,7 +1037,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)min;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MinWorkingSet);
@@ -1140,11 +1188,15 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public void TestPrivateMemorySize64()
+        public void TestPrivateMemorySize64AndPrivateMemorySize()
         {
             CreateDefaultProcess();
 
-            AssertNonZeroAllZeroDarwin(_process.PrivateMemorySize64);
+            Assert.InRange(_process.PrivateMemorySize64, 1, long.MaxValue);
+
+#pragma warning disable CS0618
+            Assert.Equal(unchecked((int)_process.PrivateMemorySize64), _process.PrivateMemorySize);
+#pragma warning restore CS0618
         }
 
         [Fact]
@@ -1430,9 +1482,16 @@ namespace System.Diagnostics.Tests
         {
             CreateDefaultProcess();
 
-            // Process.ProcessName drops the extension when it's exe.
-            string processName = RemoteExecutor.HostRunner.EndsWith(".exe") ?_process.ProcessName : Path.GetFileNameWithoutExtension(_process.ProcessName);
-            Assert.Equal(Path.GetFileNameWithoutExtension(RemoteExecutor.HostRunner), processName, StringComparer.OrdinalIgnoreCase);
+            // ProcessName may transiently reflect the parent's thread name immediately
+            // after Process.Start if execve() hasn't finished updating it yet, so retry briefly.
+            RetryHelper.Execute(() =>
+            {
+                _process.Refresh();
+
+                // Process.ProcessName drops the extension when it's exe.
+                string processName = RemoteExecutor.HostRunner.EndsWith(".exe") ? _process.ProcessName : Path.GetFileNameWithoutExtension(_process.ProcessName);
+                Assert.Equal(Path.GetFileNameWithoutExtension(RemoteExecutor.HostRunner), processName, StringComparer.OrdinalIgnoreCase);
+            });
         }
 
         [Fact]
@@ -1482,9 +1541,17 @@ namespace System.Diagnostics.Tests
 
             uint sessionId;
 #if TargetsWindows
-                Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                }
 #else
-                sessionId = (uint)Interop.getsid(_process.Id);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sessionId = (uint)Interop.getsid(_process.Id);
+                }
 #endif
 
             Assert.Equal(sessionId, (uint)_process.SessionId);
@@ -1845,6 +1912,51 @@ namespace System.Diagnostics.Tests
             GC.Collect();
             GC.WaitForPendingFinalizers();
             Assert.True(FinalizingProcess.WasFinalized);
+        }
+
+        private static bool IsPreciseGcAndRemoteExecutorSupported =>
+            PlatformDetection.IsPreciseGcSupported && RemoteExecutor.IsSupported;
+
+        [ConditionalFact(typeof(ProcessTests), nameof(IsPreciseGcAndRemoteExecutorSupported))]
+        public void RedirectedOutputHandlesAreFinalizedAfterAsyncReads()
+        {
+            (WeakReference<SafeFileHandle> output, WeakReference<SafeFileHandle> error) = ReadOutputAndError();
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(output.TryGetTarget(out _));
+            Assert.False(error.TryGetTarget(out _));
+        }
+
+        // The helper is synchronous on purpose: the continuation of an async helper references the process
+        // until the thread that completed it is done with it, which races with the GC in the test.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (WeakReference<SafeFileHandle>, WeakReference<SafeFileHandle>) ReadOutputAndError()
+        {
+            RemoteInvokeOptions options = new()
+            {
+                StartInfo = new ProcessStartInfo { RedirectStandardOutput = true, RedirectStandardError = true }
+            };
+
+            using RemoteInvokeHandle handle = RemoteExecutor.Invoke(static () =>
+            {
+                Console.Write("out");
+                Console.Error.Write("err");
+            }, options);
+
+            Process process = handle.Process;
+            WeakReference<SafeFileHandle> outputHandle = new(((FileStream)process.StandardOutput.BaseStream).SafeFileHandle, trackResurrection: true);
+            WeakReference<SafeFileHandle> errorHandle = new(((FileStream)process.StandardError.BaseStream).SafeFileHandle, trackResurrection: true);
+
+            Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+            Task<string> errorTask = process.StandardError.ReadToEndAsync();
+            Assert.Equal("out", outputTask.Result);
+            Assert.Equal("err", errorTask.Result);
+            process.WaitForExit();
+
+            return (outputHandle, errorHandle);
         }
 
         [Theory]
@@ -2355,16 +2467,6 @@ namespace System.Diagnostics.Tests
 #pragma warning restore 0618
         }
 
-        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public void TestPrivateMemorySize()
-        {
-            CreateDefaultProcess();
-
-#pragma warning disable 0618
-            AssertNonZeroAllZeroDarwin(_process.PrivateMemorySize);
-#pragma warning restore 0618
-        }
-
         [Fact]
         public void PrivateMemorySize_GetNotStarted_ThrowsInvalidOperationException()
         {
@@ -2562,14 +2664,15 @@ namespace System.Diagnostics.Tests
             };
             using (Process px = Process.Start(psi))
             {
-                // Reading of long process names is flaky during process startup and shutdown.
-                // Wait a bit to skip over the period where the ProcessName is not reliable.
-                Thread.Sleep(100);
-
-                Process[] runningProcesses = Process.GetProcesses();
                 try
                 {
-                    Assert.Contains(runningProcesses, p => p.ProcessName == LongProcessName);
+                    // ProcessName may transiently reflect the parent's thread name immediately
+                    // after Process.Start if execve() hasn't finished updating it yet, so retry briefly.
+                    RetryHelper.Execute(() =>
+                    {
+                        Process[] runningProcesses = Process.GetProcesses();
+                        Assert.Contains(runningProcesses, p => p.ProcessName == LongProcessName);
+                    });
                 }
                 finally
                 {
@@ -2641,6 +2744,27 @@ namespace System.Diagnostics.Tests
             testProcess.StartInfo = psi;
 
             AssertExtensions.Throws<ArgumentNullException>("ArgumentList[0]", () => testProcess.Start());
+        }
+
+        [Fact]
+        public void ArgumentsContainingNullThrowsOnStart()
+        {
+            ProcessStartInfo psi = new ProcessStartInfo("unused")
+            {
+                Arguments = "argument\0suffix"
+            };
+
+            AssertExtensions.Throws<ArgumentException>("Arguments", () => Process.Start(psi));
+        }
+
+        [Fact]
+        public void ArgumentListArgumentContainingNullThrowsOnStart()
+        {
+            ProcessStartInfo psi = new ProcessStartInfo("unused");
+            psi.ArgumentList.Add("valid");
+            psi.ArgumentList.Add("argument\0suffix");
+
+            AssertExtensions.Throws<ArgumentException>("ArgumentList[1]", () => Process.Start(psi));
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]

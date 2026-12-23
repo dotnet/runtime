@@ -4,6 +4,8 @@
 #include "pal_trust_macos.h"
 #include "pal_utilities.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 static bool CheckTrustMatch(SecCertificateRef cert,
                             SecTrustSettingsDomain domain,
                             SecTrustSettingsResult result,

@@ -12,7 +12,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#endif
+#endif // HOST_UNIX
 
 DbgTransportTarget g_DbgTransportTarget{};
 
@@ -20,9 +20,8 @@ DbgTransportTarget g_DbgTransportTarget{};
 // Polling interval for the per-process exit poller thread.
 static const useconds_t s_processExitPollIntervalUsec = 250 * 1000;
 
-// Polls the target PID for exit. Uses waitpid(WNOHANG) for child processes
-// (immune to PID reuse) and falls back to kill(pid, 0) for non-children
-// (best-effort, racy under PID reuse). Signals m_hProcessExited on exit.
+// Polls the target PID for exit without consuming the exit status of a child process.
+// The kill-based fallback for non-children can race PID reuse.
 /* static */
 void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
 {
@@ -32,36 +31,35 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
     {
         bool exited = false;
 
-        int status;
-        pid_t r;
+#ifdef WNOWAIT
+        siginfo_t info = {};
+        int r;
         do
         {
-            r = waitpid(entry->m_dwPID, &status, WNOHANG);
+            r = waitid(P_PID, entry->m_dwPID, &info, WEXITED | WNOHANG | WNOWAIT);
         } while (r == -1 && errno == EINTR);
 
-        if (r == (pid_t)entry->m_dwPID)
+        if (r == 0)
         {
-            exited = true;
+            exited = info.si_pid == (pid_t)entry->m_dwPID &&
+                (info.si_code == CLD_EXITED || info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED);
         }
-        else if (r == -1 && errno == ECHILD)
+        else
+#endif // WNOWAIT
         {
-            // Not our child; fall back to kill(pid, 0).
-            if (kill(entry->m_dwPID, 0) != 0 && errno == ESRCH)
-            {
-                exited = true;
-            }
+            exited = HasTransportTargetExited(entry->m_dwPID);
         }
 
         if (exited)
         {
-            SetEvent(entry->m_hProcessExited);
+            entry->m_hProcessExited->Set();
             break;
         }
 
         usleep(s_processExitPollIntervalUsec);
     }
 
-    return NULL;
+    return nullptr;
 }
 #endif // HOST_UNIX
 
@@ -104,7 +102,7 @@ void DbgTransportTarget::Shutdown()
 // on for process termination.
 HRESULT DbgTransportTarget::GetTransportForProcess(const ProcessDescriptor  *pProcessDescriptor,
                                                    DbgTransportSession     **ppTransport,
-                                                   HANDLE                   *phProcessHandle)
+                                                   WaitHandle             **ppProcessHandle)
 {
     RSLockHolder lock(&m_sLock);
     HRESULT hr = S_OK;
@@ -115,20 +113,20 @@ HRESULT DbgTransportTarget::GetTransportForProcess(const ProcessDescriptor  *pPr
     if (entry == NULL)
     {
 
-       NewHolder<ProcessEntry> newEntry = new(nothrow) ProcessEntry();
+       NewHolder<ProcessEntry> newEntry(new(nothrow) ProcessEntry());
        if (newEntry == NULL)
            return E_OUTOFMEMORY;
 
-       NewHolder<DbgTransportSession> transport = new(nothrow) DbgTransportSession();
+       NewHolder<DbgTransportSession> transport(new(nothrow) DbgTransportSession());
        if (transport == NULL)
        {
            return E_OUTOFMEMORY;
        }
 
 
-       // Probe the process to make sure it exists, then create a waitable handle that becomes
-       // signaled on process exit. On HOST_WINDOWS the process handle itself is waitable; on
-       // HOST_UNIX we create a manual-reset event and start a thread to poll for exit.
+       // Probe the process to make sure it exists, then create a waitable that becomes signaled
+       // on process exit. Windows uses the process handle itself; Unix uses a latch set by
+       // a poller thread.
 #ifdef HOST_UNIX
        if (kill(dwPID, 0) != 0)
        {
@@ -136,50 +134,58 @@ HRESULT DbgTransportTarget::GetTransportForProcess(const ProcessDescriptor  *pPr
            return (errno == ESRCH) ? E_INVALIDARG : E_FAIL;
        }
 
-       HANDLE hProcessExited = CreateEvent(NULL, TRUE, FALSE, NULL);
-       if (hProcessExited == NULL)
+       WaitLatch *pProcessExited = new (nothrow) WaitLatch();
+       if ((pProcessExited == NULL) || !pProcessExited->IsValid())
+       {
+           delete pProcessExited;
+           transport->Shutdown();
+           return E_FAIL;
+       }
+#else // HOST_UNIX
+       HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, dwPID);
+       if (hProcess == NULL)
        {
            transport->Shutdown();
            return HRESULT_FROM_GetLastError();
        }
-#else // HOST_UNIX
-       HANDLE hProcessExited = OpenProcess(PROCESS_ALL_ACCESS, FALSE, dwPID);
-       if (hProcessExited == NULL)
+
+       NativeHandle *pProcessExited = new (nothrow) NativeHandle(hProcess);
+       bool allocationFailed = pProcessExited == nullptr;
+       DWORD error = GetLastError();
+       CloseHandle(hProcess);
+       if (allocationFailed || !pProcessExited->IsValid())
        {
+           delete pProcessExited;
            transport->Shutdown();
-           return HRESULT_FROM_GetLastError();
+           return allocationFailed ? E_OUTOFMEMORY : HRESULT_FROM_WIN32(error);
        }
 #endif // HOST_UNIX
 
        newEntry->m_dwPID = dwPID;
-       newEntry->m_hProcessExited = hProcessExited;
+       newEntry->m_hProcessExited = pProcessExited;
 #ifdef HOST_UNIX
        newEntry->m_fStopPoller = false;
        newEntry->m_fPollerStarted = false;
 
-       if (pthread_create(&newEntry->m_pollerThread, NULL, &ProcessExitPollerThread, newEntry.GetValue()) != 0)
+       if (pthread_create(&newEntry->m_pollerThread, nullptr, &ProcessExitPollerThread, static_cast<ProcessEntry*>(newEntry)) != 0)
        {
            transport->Shutdown();
-           CloseHandle(hProcessExited);
-           newEntry->m_hProcessExited = NULL;
            return E_FAIL;
        }
        newEntry->m_fPollerStarted = true;
 #endif // HOST_UNIX
 
        // Initialize it (this immediately starts the remote connection process).
-       hr = transport->Init(*pProcessDescriptor, hProcessExited);
+       hr = transport->Init(*pProcessDescriptor, *pProcessExited);
        if (FAILED(hr))
        {
            transport->Shutdown();
-           // ProcessEntry destructor stops the poller thread and closes the event handle.
+           // ProcessEntry destructor stops the poller and releases the waitable.
            return hr;
        }
 
-       entry = newEntry;
-       newEntry.SuppressRelease();
-       entry->m_transport = transport;
-       transport.SuppressRelease();
+       entry = newEntry.Detach();
+       entry->m_transport = transport.Detach();
        entry->m_cProcessRef = 0;
 
        // Adding new entry to the list.
@@ -190,18 +196,15 @@ HRESULT DbgTransportTarget::GetTransportForProcess(const ProcessDescriptor  *pPr
     entry->m_cProcessRef++;
     _ASSERTE(entry->m_cProcessRef > 0);
     _ASSERTE(entry->m_transport != NULL);
-    _ASSERTE((intptr_t)entry->m_hProcessExited > 0);
+    _ASSERTE(entry->m_hProcessExited->IsValid());
 
     *ppTransport = entry->m_transport;
-    if (!DuplicateHandle(GetCurrentProcess(),
-                         entry->m_hProcessExited,
-                         GetCurrentProcess(),
-                         phProcessHandle,
-                         0,      // ignored since we are going to pass DUPLICATE_SAME_ACCESS
-                         FALSE,
-                         DUPLICATE_SAME_ACCESS))
+    *ppProcessHandle = new (nothrow) WaitHandle(*entry->m_hProcessExited);
+    if ((*ppProcessHandle == nullptr) || !(*ppProcessHandle)->IsValid())
     {
-        return HRESULT_FROM_GetLastError();
+        delete *ppProcessHandle;
+        *ppProcessHandle = nullptr;
+        return E_FAIL;
     }
 
     return hr;
@@ -227,7 +230,7 @@ void DbgTransportTarget::ReleaseTransport(DbgTransportSession *pTransport)
 
         _ASSERTE(entry->m_cProcessRef > 0);
         _ASSERTE(entry->m_transport != NULL);
-        _ASSERTE((intptr_t)entry->m_hProcessExited > 0);
+        _ASSERTE(entry->m_hProcessExited->IsValid());
 
         if (entry->m_transport == pTransport)
         {
@@ -237,8 +240,17 @@ void DbgTransportTarget::ReleaseTransport(DbgTransportSession *pTransport)
             // If no more holders remove the entry from the list and free resources
             if (entry->m_cProcessRef == 0)
             {
+#ifdef HOST_UNIX
+                DbgTransportSession *cleanupTransport = entry->m_transport;
+                cleanupTransport->AddRef();
+#endif // HOST_UNIX
                 *prevPtr = entry->m_pNext;
                 delete entry;
+#ifdef HOST_UNIX
+                lock.Release();
+                cleanupTransport->CleanupTargetProcess(false, 10);
+                cleanupTransport->Release();
+#endif // HOST_UNIX
             }
             return;
         }
@@ -271,14 +283,14 @@ DbgTransportTarget::ProcessEntry::~ProcessEntry()
     if (m_fPollerStarted)
     {
         m_fStopPoller = true;
-        pthread_join(m_pollerThread, NULL);
+        pthread_join(m_pollerThread, nullptr);
         m_fPollerStarted = false;
     }
-#endif
+#endif // HOST_UNIX
 
     if (m_hProcessExited != NULL)
     {
-        CloseHandle(m_hProcessExited);
+        delete m_hProcessExited;
         m_hProcessExited = NULL;
     }
 

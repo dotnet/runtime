@@ -6,11 +6,11 @@
 
 #include <signal.h>
 
-#ifdef SIGRTMIN
-#define INJECT_ACTIVATION_SIGNAL SIGRTMIN
-#else
-#define INJECT_ACTIVATION_SIGNAL SIGUSR1
-#endif
+#ifdef TARGET_WASI
+struct siginfo_t;
+#endif // TARGET_WASI
+
+#include <unix/ActivationSignal.h>
 
 typedef void (*SignalHandler)(int code, siginfo_t* siginfo, void* context);
 

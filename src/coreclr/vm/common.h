@@ -56,15 +56,16 @@ using std::min;
 
 //-----------------------------------------------------------------------------------------------------------
 
-#include "stdmacros.h"
-
 #define POISONC ((UINT_PTR)((sizeof(int *) == 4)?0xCCCCCCCCL:0xCCCCCCCCCCCCCCCCLL))
 
+#include <contract.h>
 #include "switches.h"
 #include "holder.h"
 #include "classnames.h"
 #include "util.hpp"
 #include "corpriv.h"
+
+#include <stdmacros.h>
 
 #include <daccess.h>
 
@@ -145,8 +146,8 @@ typedef PTR_Object OBJECTREF;
 typedef DPTR(OBJECTREF) PTR_OBJECTREF;
 typedef DPTR(PTR_OBJECTREF) PTR_PTR_OBJECTREF;
 
-Thread* GetThread();
-Thread* GetThreadNULLOk();
+Thread* GetThread() noexcept;
+Thread* GetThreadNULLOk() noexcept;
 
 EXTERN_C Thread* STDCALL GetThreadHelper();
 
@@ -172,7 +173,9 @@ Thread * const CURRENT_THREAD = NULL;
 AppDomain* GetAppDomain();
 #endif //!DACCESS_COMPILE
 
+#ifdef TARGET_WINDOWS
 extern BOOL isMemoryReadable(const TADDR start, unsigned len);
+#endif
 
 FORCEINLINE void* memcpyNoGCRefs(void * dest, const void * src, size_t len)
 {
@@ -210,7 +213,6 @@ namespace Loader
 #include "cgensys.h"
 #include "ceemain.h"
 #include "hash.h"
-#include "eecontract.h"
 #include "pedecoder.h"
 #include "sstring.h"
 #include "slist.h"
@@ -293,7 +295,7 @@ void* GetClrModuleBase();
 // regular GC write barrier. These places need to this macro. This macro is usually used before memcpy-like operation followed
 // by SetCardsAfterBulkCopy.
 //
-#define GCHeapMemoryBarrier() MemoryBarrier()
+#define GCHeapMemoryBarrier() minipal_memory_barrier()
 #endif
 
 
@@ -343,8 +345,8 @@ extern DummyGlobalContract ___contract;
 #undef FPO_ON
 #endif
 
-void LogErrorToHost(const char* format, ...);
+#include <minipal/types.h>
+void LogErrorToHost(const char* format, ...) MINIPAL_ATTR_FORMAT_PRINTF(1, 2);
 
 #endif // !_common_h_
-
 

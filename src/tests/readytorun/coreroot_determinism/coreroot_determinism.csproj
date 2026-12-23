@@ -2,7 +2,9 @@
   <PropertyGroup>
     <!-- Needed for CLRTestTargetUnsupported, CrossGenTest -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
-    <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' != 'coreclr'">true</CLRTestTargetUnsupported>
+    <!-- TODO: Re-enable when WASM R2R host tooling can compare emitted components for determinism.
+         Tracked by https://github.com/dotnet/runtime/issues/131321. -->
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
     <!-- This is an explicit crossgen test -->
     <CrossGenTest>false</CrossGenTest>
     <!-- We skip the ReadyToRun tests when sanitized due to build complexity -->

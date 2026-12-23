@@ -41,10 +41,17 @@ public:
             RegOptional = 0x04, // Set on a node if it produces a value, but does not
                                 // require a register (i.e. it can be used from memory).
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             MultiplyUsed = 0x08, // Set by lowering on nodes that the RA should allocate into
                                  // a dedicated register (WASM local), for multiple uses.
-#endif                           // TARGET_WASM
+
+            FoldedAddr = 0x10,            // Set by lowering on a GT_LCL_ADDR whose frame offset is folded into
+                                          // the memarg of the indirection using it. Codegen for such a node
+                                          // emits just the frame pointer.
+            HasMultiplyUsedLclVar = 0x20, // Set by WASM register allocation on a node that consumes a
+                                          // multiply-used local read. Used to extend the live range of the underlying
+                                          // local through the actual consumer of the value.
+#endif                                    // TARGET_WASMARCH
         };
     };
 
@@ -321,7 +328,7 @@ public:
         ReadOnlyRange GetRangeOfOperandTrees(GenTree* root, bool* isClosed, unsigned* sideEffects) const;
 
 #ifdef DEBUG
-        bool CheckLIR(Compiler* compiler, bool checkUnusedValues = false) const;
+        bool CheckLIR(Compiler* compiler, const BasicBlock* block, bool checkUnusedValues = false) const;
 #endif
     };
 

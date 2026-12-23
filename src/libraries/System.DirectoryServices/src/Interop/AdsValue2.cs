@@ -31,14 +31,14 @@ namespace System.DirectoryServices
     internal struct AdsValue
     {
         [FieldOffset(0)]
-        public int /*AdsType*/ dwType;
+        public unsafe int /*AdsType*/ dwType;
         [FieldOffset(4)]
-        internal int pad;
+        internal unsafe int pad;
         [FieldOffset(8)]
-        public Ads_Pointer pointer;
+        public unsafe Ads_Pointer pointer;
         [FieldOffset(8)]
-        public Ads_OctetString octetString;
+        public unsafe Ads_OctetString octetString;
         [FieldOffset(8)]
-        public Ads_Generic generic;
+        public unsafe Ads_Generic generic;
     }
 }

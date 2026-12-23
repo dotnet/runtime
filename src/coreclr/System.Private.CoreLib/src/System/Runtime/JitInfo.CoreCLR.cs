@@ -14,8 +14,9 @@ namespace System.Runtime
         /// </summary>
         /// <param name="currentThread">Whether the returned value should be specific to the current thread. Default: false</param>
         /// <returns>The number of bytes of IL the JIT has compiled.</returns>
+        // SAFETY: Reads JIT statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern long GetCompiledILBytes(bool currentThread = false);
+        public static extern safe long GetCompiledILBytes(bool currentThread = false);
 
         /// <summary>
         /// Get the number of methods that have been compiled. If <paramref name="currentThread"/> is true,
@@ -23,11 +24,13 @@ namespace System.Runtime
         /// </summary>
         /// <param name="currentThread">Whether the returned value should be specific to the current thread. Default: false</param>
         /// <returns>The number of methods the JIT has compiled.</returns>
+        // SAFETY: Reads JIT statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern long GetCompiledMethodCount(bool currentThread = false);
+        public static extern safe long GetCompiledMethodCount(bool currentThread = false);
 
         // Normalized to 100ns ticks on vm side
+        // SAFETY: Reads JIT statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long GetCompilationTimeInTicks(bool currentThread = false);
+        private static extern safe long GetCompilationTimeInTicks(bool currentThread = false);
     }
 }

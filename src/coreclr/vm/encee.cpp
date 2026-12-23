@@ -10,6 +10,7 @@
 
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "dbginterface.h"
 #include "dllimport.h"
 #include "eeconfig.h"
@@ -43,7 +44,6 @@ EditAndContinueModule::EditAndContinueModule(Assembly *pAssembly, PEAssembly *pP
     {
         NOTHROW;
         GC_TRIGGERS;
-        FORBID_FAULT;
     }
     CONTRACTL_END
 
@@ -65,7 +65,6 @@ void EditAndContinueModule::Initialize(AllocMemTracker *pamTracker, LPCWSTR szNa
     {
         THROWS;
         GC_TRIGGERS;
-        INJECT_FAULT(COMPlusThrowOM(););
     }
     CONTRACTL_END
 
@@ -82,6 +81,31 @@ void EditAndContinueModule::Destruct()
     // Call the superclass's Destruct method...
     Module::Destruct();
 }
+
+// This holder trait is slightly different from ReleaseHolderTraits
+// to account for the narrow contract.
+template <typename TYPE>
+struct EncReleaseHolderTraits final
+{
+    using Type = TYPE*;
+    static constexpr Type Default() { return NULL; }
+    static void Free(Type value)
+    {
+        CONTRACTL
+        {
+            NOTHROW;
+            GC_NOTRIGGER;
+            MODE_PREEMPTIVE;
+        }
+        CONTRACTL_END;
+
+        if (value != NULL)
+            value->Release();
+    }
+};
+
+template<typename _TYPE>
+using EncReleaseHolder = LifetimeHolder<EncReleaseHolderTraits<_TYPE>>;
 
 //---------------------------------------------------------------------------------------
 //
@@ -152,10 +176,6 @@ HRESULT EditAndContinueModule::ApplyEditAndContinue(
 
     HRESULT hr = S_OK;
 
-    CONTRACT_VIOLATION(GCViolation);    // ComHolderAnyMode goes to preemptive mode, which will trigger a GC
-    ComHolderAnyMode<IMDInternalImportENC> pIMDInternalImportENC;
-    ComHolderAnyMode<IMetaDataEmit> pEmitter;
-
     // Apply the changes. Note that ApplyEditAndContinue() requires read/write metadata. If the metadata is
     // not already RW, then ApplyEditAndContinue() will perform the conversion, invalidate the current
     // metadata importer, and return us a new one.  We can't let that happen. Other parts of the system are
@@ -191,9 +211,11 @@ HRESULT EditAndContinueModule::ApplyEditAndContinue(
     }
 
     // get the delta interface
+    EncReleaseHolder<IMDInternalImportENC> pIMDInternalImportENC;
     IfFailRet(pMDImport->QueryInterface(IID_IMDInternalImportENC, (void **)&pIMDInternalImportENC));
 
     // get an emitter interface
+    EncReleaseHolder<IMetaDataEmit> pEmitter;
     IfFailRet(GetMDPublicInterfaceFromInternal(pMDImport, IID_IMetaDataEmit, (void **)&pEmitter));
 
     // Copy the delta IL into our RVA-able IL memory
@@ -253,14 +275,13 @@ HRESULT EditAndContinueModule::ApplyEditAndContinue(
                     ilCodeVersion.SetIL((COR_ILMETHOD*)&pLocalILMemory[dwMethodRVA]);
                     ilCodeVersion.SetRejitState(RejitFlags::kStateActive);
                 }
+
+                if (FAILED(hr = pCodeVersionManager->SetActiveILCodeVersions(&ilCodeVersion, 1, NULL)))
                 {
-                    GCX_PREEMP();
-                    if (FAILED(hr = pCodeVersionManager->SetActiveILCodeVersions(&ilCodeVersion, 1, NULL)))
-                    {
-                        LOG((LF_ENC, LL_INFO100, "EACM::AEAC: Error SetActiveILCodeVersions returned hr 0x%x\n", hr));
-                        return hr;
-                    }
+                    LOG((LF_ENC, LL_INFO100, "EACM::AEAC: Error SetActiveILCodeVersions returned hr 0x%x\n", hr));
+                    return hr;
                 }
+
                 // use module to resolve to method
                 pMethod = LookupMethodDef(token);
                 if (pMethod)
@@ -536,6 +557,7 @@ HRESULT EditAndContinueModule::AddField(mdFieldDef token)
     return hr;
 }
 
+#ifdef FEATURE_REMAP_FUNCTION
 //---------------------------------------------------------------------------------------
 //
 // JitUpdatedFunction - Jit the new version of a function for EnC.
@@ -628,7 +650,7 @@ PCODE EditAndContinueModule::JitUpdatedFunction( MethodDesc *pMD,
                                 "EACM::JITUpdatedFunction JIT failed with the following exception:\n\n");
             errorMessage.Append(exceptionMessage);
             DbgAssertDialog(__FILE__, __LINE__, errorMessage.GetUTF8());
-            LOG((LF_ENC, LL_INFO100, errorMessage.GetUTF8()));
+            LOG((LF_ENC, LL_INFO100, "%s", errorMessage.GetUTF8()));
         }
 #endif
     } EX_END_CATCH
@@ -640,6 +662,7 @@ PCODE EditAndContinueModule::JitUpdatedFunction( MethodDesc *pMD,
 
     return jittedCode;
 }
+#endif // FEATURE_REMAP_FUNCTION
 
 
 //-----------------------------------------------------------------------------
@@ -648,7 +671,6 @@ PCODE EditAndContinueModule::JitUpdatedFunction( MethodDesc *pMD,
 // 1) jit the new function
 // 2) set the IP to newILOffset within that new function
 // 3) adjust local variables (particularly enregistered vars) to the new func.
-// It will not return.
 //
 // Params:
 //  pMD - method desc for method being updated. This is not enc-version aware.
@@ -658,8 +680,8 @@ PCODE EditAndContinueModule::JitUpdatedFunction( MethodDesc *pMD,
 //  pOrigContext - context of thread pointing into original version of the function.
 //
 // This function must be called on the thread that's executing the old function.
-// This function does not return. Instead, it will remap this thread directly
-// to be executing the new function.
+// Successful remapping transfers execution to the new function and does not return.
+// Returns E_NOTIMPL if frame remapping is unsupported.
 //-----------------------------------------------------------------------------
 HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     MethodDesc *pMD,
@@ -667,7 +689,7 @@ HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     SIZE_T newILOffset,
     CONTEXT *pOrigContext)
 {
-#if defined(TARGET_ARM) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+#ifndef FEATURE_REMAP_FUNCTION
     return E_NOTIMPL;
 #else
     LOG((LF_ENC, LL_INFO100, "EACM::ResumeInUpdatedFunction for %s::%s at IL offset 0x%zx\n",
@@ -742,9 +764,10 @@ HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     if( newFrameSize > oldFrameSize)
     {
         DWORD frameIncrement = newFrameSize - oldFrameSize;
-        // alloca() has __attribute__((warn_unused_result)) in glibc, for which gcc 11+ issue `-Wunused-result` even with `(void)alloca(..)`,
-        // so we use additional NOT(!) operator to force unused-result suppression.
-        (void)!alloca(frameIncrement);
+        // Keep the stack reservation live so initializing the expanded method frame
+        // does not overwrite FixContextAndResume's locals.
+        volatile BYTE* pStackReserve = (BYTE*)alloca(frameIncrement);
+        *pStackReserve = 0;
     }
 
     // Ask the EECodeManager to actually fill in the context and stack for the new frame so that
@@ -767,7 +790,7 @@ HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     // Win32 handlers on the stack so cannot ever return from this function.
     EEPOLICY_HANDLE_FATAL_ERROR(CORDBG_E_ENC_INTERNAL_ERROR);
     return E_FAIL;
-#endif // #if defined(TARGET_ARM) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+#endif // !FEATURE_REMAP_FUNCTION
 
 }
 
@@ -873,7 +896,7 @@ NOINLINE void EditAndContinueModule::FixContextAndResume(
     // Set the new IP
     // Note that all we're really doing here is setting the IP register.  We unfortunately don't
     // share any code with the implementation of debugger SetIP, despite the similarities.
-    LOG((LF_ENC, LL_INFO100, "EACM::ResumeInUpdatedFunction: Resume at EIP=%p\n", pNewCodeInfo->GetCodeAddress()));
+    LOG((LF_ENC, LL_INFO100, "EACM::ResumeInUpdatedFunction: Resume at EIP=%p\n", (void*)pNewCodeInfo->GetCodeAddress()));
 
     Thread *pCurThread = GetThread();
     pCurThread->SetFilterContext(pContext);
@@ -1002,8 +1025,9 @@ PTR_CBYTE EditAndContinueModule::ResolveOrAllocateField(OBJECTREF      thisPoint
 {
     CONTRACTL
     {
-        GC_TRIGGERS;
         THROWS;
+        GC_TRIGGERS;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
 
@@ -1112,10 +1136,13 @@ PTR_EnCEEClassData EditAndContinueModule::GetEnCEEClassData(MethodTable * pMT, B
 void *EnCFieldDesc::GetAddress( void *o)
 {
 #ifndef DACCESS_COMPILE
-    CONTRACTL {
+    CONTRACTL
+    {
         THROWS;
         GC_TRIGGERS;
-    } CONTRACTL_END;
+        MODE_COOPERATIVE;
+    }
+    CONTRACTL_END;
 
     // can't throw through FieldDesc::GetInstanceField if FORBIDGC_LOADER_USE_ENABLED
     _ASSERTE(! FORBIDGC_LOADER_USE_ENABLED());
@@ -1181,7 +1208,7 @@ EnCAddedField *EnCAddedField::Allocate(OBJECTREF thisPointer, EnCFieldDesc *pFD)
     }
     CONTRACTL_END;
 
-    LOG((LF_ENC, LL_INFO1000, "\tEnCAF:Allocate for this %p, FD %p\n",  OBJECTREFToObject(thisPointer), pFD->GetMemberDef()));
+    LOG((LF_ENC, LL_INFO1000, "\tEnCAF:Allocate for this %p, FD 0x%x\n",  OBJECTREFToObject(thisPointer), pFD->GetMemberDef()));
 
     // Create a new EnCAddedField instance
     EnCAddedField *pEntry = new EnCAddedField;
@@ -1465,7 +1492,7 @@ void EnCSyncBlockInfo::Cleanup()
     {
         NOTHROW;
         GC_NOTRIGGER;
-        MODE_ANY;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
     // Walk our linked list of all the fields that were added
@@ -1492,6 +1519,7 @@ EnCAddedStaticField *EnCAddedStaticField::Allocate(EnCFieldDesc *pFD)
     {
         THROWS;
         GC_TRIGGERS;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
 
@@ -1584,8 +1612,9 @@ EnCAddedStaticField * EnCFieldDesc::GetOrAllocateStaticFieldData()
 {
     CONTRACTL
     {
-        GC_TRIGGERS;
         THROWS;
+        GC_TRIGGERS;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
 
@@ -1692,7 +1721,8 @@ EncApproxFieldDescIterator::EncApproxFieldDescIterator(MethodTable *pMT, int ite
 
 #ifndef DACCESS_COMPILE
     // can't fixup for EnC on the debugger thread
-    _ASSERTE((g_pDebugInterface->GetRCThreadId() != GetCurrentThreadId()) || !(m_flags & FixUpEncFields));
+    _ASSERTE(g_pDebugInterface == nullptr ||
+             (g_pDebugInterface->GetRCThreadId() != (DWORD)minipal_get_current_thread_id()) || !(m_flags & FixUpEncFields));
 #endif
 
     m_pCurrListElem = NULL;
@@ -1713,7 +1743,6 @@ PTR_FieldDesc EncApproxFieldDescIterator::Next()
     {
         NOTHROW;
         if (m_flags & FixUpEncFields) {GC_TRIGGERS;} else {GC_NOTRIGGER;}
-        FORBID_FAULT;
         SUPPORTS_DAC;
     }
     CONTRACTL_END
@@ -1741,7 +1770,6 @@ PTR_FieldDesc EncApproxFieldDescIterator::Next()
         // if we get an OOM during fixup, the field will just not get fixed up
         EX_TRY
         {
-            FAULT_NOT_FATAL();
             pFD->Fixup(pFD->GetMemberDef());
         }
         EX_CATCH
@@ -1756,7 +1784,7 @@ PTR_FieldDesc EncApproxFieldDescIterator::Next()
     // this list. Can't simply fixup the field always because loading triggers GC and many
     // code paths can't tolerate that.
     _ASSERTE( !(pFD->NeedsFixup()) ||
-              ( g_pDebugInterface->GetRCThreadId() == GetCurrentThreadId() ) );
+              (g_pDebugInterface != nullptr && g_pDebugInterface->GetRCThreadId() == (DWORD)minipal_get_current_thread_id()) );
 #endif
 
     return dac_cast<PTR_FieldDesc>(pFD);
@@ -1769,7 +1797,6 @@ int EncApproxFieldDescIterator::Count()
     {
         NOTHROW;
         GC_NOTRIGGER;
-        FORBID_FAULT;
         SUPPORTS_DAC;
     }
     CONTRACTL_END
@@ -1803,7 +1830,6 @@ PTR_EnCFieldDesc EncApproxFieldDescIterator::NextEnC()
     {
         NOTHROW;
         GC_NOTRIGGER;
-        FORBID_FAULT;
         SUPPORTS_DAC;
     }
     CONTRACTL_END

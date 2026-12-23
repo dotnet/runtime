@@ -136,7 +136,12 @@ namespace System.Diagnostics
                 if (!IsOpenForRead)
                     OpenForRead(this.machineName);
                 int count;
-                bool success = Interop.Advapi32.GetNumberOfEventLogRecords(readHandle, out count);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.GetNumberOfEventLogRecords(readHandle, out count);
+                }
                 if (!success)
                     throw new Win32Exception();
                 return count;
@@ -332,7 +337,7 @@ namespace System.Diagnostics
             {
                 string currentMachineName = this.machineName;
 
-                if (parent!.ComponentDesignMode)
+                if (parent?.ComponentDesignMode == true)
                     this.boolFlags[Flag_monitoring] = value;
                 else
                 {
@@ -352,7 +357,12 @@ namespace System.Diagnostics
                 if (!IsOpenForRead)
                     OpenForRead(this.machineName);
                 int num;
-                bool success = Interop.Advapi32.GetOldestEventLogRecord(readHandle, out num);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.GetOldestEventLogRecord(readHandle, out num);
+                }
                 if (!success)
                     throw new Win32Exception();
 
@@ -377,7 +387,7 @@ namespace System.Diagnostics
         {
             get
             {
-                if (this.synchronizingObject == null && parent!.ComponentDesignMode)
+                if (this.synchronizingObject == null && parent?.ComponentDesignMode == true)
                 {
                     IDesignerHost? host = (IDesignerHost?)parent.ComponentGetService(typeof(IDesignerHost));
                     if (host != null)
@@ -423,7 +433,12 @@ namespace System.Diagnostics
                 info.listeningComponents.Add(component);
 
                 // tell the event log system about it
-                bool success = Interop.Advapi32.NotifyChangeEventLog(info.handleOwner.ReadHandle, info.waitHandle.SafeWaitHandle);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.NotifyChangeEventLog(info.handleOwner.ReadHandle, info.waitHandle.SafeWaitHandle);
+                }
                 if (!success)
                     throw new InvalidOperationException(SR.CantMonitorEventLog, new Win32Exception());
 
@@ -461,7 +476,12 @@ namespace System.Diagnostics
 
             if (!IsOpenForRead)
                 OpenForRead(currentMachineName);
-            bool success = Interop.Advapi32.ClearEventLog(readHandle, null);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Advapi32.ClearEventLog(readHandle, null);
+            }
             if (!success)
             {
                 // Ignore file not found errors.  ClearEventLog seems to try to delete the file where the event log is
@@ -559,15 +579,17 @@ namespace System.Diagnostics
                     while (i < count)
                     {
                         EventLogEntry entry = GetEntryWithOldest(i);
-                        if (onEntryWrittenHandler != null)
+                        EntryWrittenEventHandler? handler = onEntryWrittenHandler;
+                        if (handler is not null)
                         {
-                            if (this.SynchronizingObject != null && this.SynchronizingObject.InvokeRequired)
+                            ISynchronizeInvoke? synchronizingObject = SynchronizingObject;
+                            if (synchronizingObject is not null && synchronizingObject.InvokeRequired)
                             {
-                                this.SynchronizingObject.BeginInvoke(this.onEntryWrittenHandler, new object[] { this, new EntryWrittenEventArgs(entry) });
+                                synchronizingObject.BeginInvoke(handler, new object[] { this, new EntryWrittenEventArgs(entry) });
                             }
                             else
                             {
-                                onEntryWrittenHandler(this, new EntryWrittenEventArgs(entry));
+                                handler(this, new EntryWrittenEventArgs(entry));
                             }
                         }
 
@@ -671,13 +693,21 @@ namespace System.Diagnostics
 
                     if (hModule == null || hModule.IsInvalid)
                     {
-                        hModule = Interop.Kernel32.LoadLibraryExW(dllName, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            hModule = Interop.Kernel32.LoadLibraryExW(dllName, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                        }
                         MessageLibraries[dllName] = hModule;
                     }
                 }
                 else
                 {
-                    hModule = Interop.Kernel32.LoadLibraryExW(dllName, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hModule = Interop.Kernel32.LoadLibraryExW(dllName, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                    }
                 }
 
                 if (hModule.IsInvalid)
@@ -724,8 +754,13 @@ namespace System.Diagnostics
             while (idx < entries.Length)
             {
                 byte[] buf = new byte[BUF_SIZE];
-                bool success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ,
-                                                      oldestEntry + idx, buf, buf.Length, out bytesRead, out minBytesNeeded);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ,
+                                                          oldestEntry + idx, buf, buf.Length, out bytesRead, out minBytesNeeded);
+                }
                 if (!success)
                 {
                     error = Marshal.GetLastWin32Error();
@@ -741,8 +776,12 @@ namespace System.Diagnostics
                         {
                             buf = new byte[minBytesNeeded];
                         }
-                        success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ,
-                                                         oldestEntry + idx, buf, buf.Length, out bytesRead, out _);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ,
+                                                             oldestEntry + idx, buf, buf.Length, out bytesRead, out _);
+                        }
                         if (!success)
                             break;
                     }
@@ -900,8 +939,13 @@ namespace System.Diagnostics
             cache = new byte[BUF_SIZE];
             int bytesRead;
             int minBytesNeeded;
-            bool success = Interop.Advapi32.ReadEventLog(readHandle, flags, index,
-                                                  cache, cache.Length, out bytesRead, out minBytesNeeded);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Advapi32.ReadEventLog(readHandle, flags, index,
+                                                      cache, cache.Length, out bytesRead, out minBytesNeeded);
+            }
             if (!success)
             {
                 int error = Marshal.GetLastWin32Error();
@@ -921,8 +965,12 @@ namespace System.Diagnostics
                             cache = new byte[minBytesNeeded];
                         }
                     }
-                    success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ, index,
-                                                     cache, cache.Length, out bytesRead, out _);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Advapi32.ReadEventLog(readHandle, Interop.Advapi32.FORWARDS_READ | Interop.Advapi32.SEEK_READ, index,
+                                                         cache, cache.Length, out bytesRead, out _);
+                    }
                 }
 
                 if (!success)
@@ -1071,7 +1119,12 @@ namespace System.Diagnostics
             bytesCached = 0;
             firstCachedEntry = -1;
 
-            SafeEventLogReadHandle handle = Interop.Advapi32.OpenEventLog(currentMachineName, logname);
+            SafeEventLogReadHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Advapi32.OpenEventLog(currentMachineName, logname);
+            }
             if (handle.IsInvalid)
             {
                 Win32Exception? e = null;
@@ -1096,7 +1149,12 @@ namespace System.Diagnostics
             if (string.IsNullOrEmpty(sourceName))
                 throw new ArgumentException(SR.NeedSourceToOpen);
 
-            SafeEventLogWriteHandle handle = Interop.Advapi32.RegisterEventSource(currentMachineName, sourceName);
+            SafeEventLogWriteHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Advapi32.RegisterEventSource(currentMachineName, sourceName);
+            }
             if (handle.IsInvalid)
             {
                 Win32Exception? e = null;
@@ -1173,7 +1231,7 @@ namespace System.Diagnostics
 
         private void StartRaisingEvents(string currentMachineName, string currentLogName)
         {
-            if (!boolFlags[Flag_initializing] && !boolFlags[Flag_monitoring] && !parent!.ComponentDesignMode)
+            if (!boolFlags[Flag_initializing] && !boolFlags[Flag_monitoring] && parent?.ComponentDesignMode != true)
             {
                 StartListening(currentMachineName, currentLogName);
             }
@@ -1216,7 +1274,7 @@ namespace System.Diagnostics
 
         private void StopRaisingEvents(/*string currentMachineName,*/ string currentLogName)
         {
-            if (!boolFlags[Flag_initializing] && boolFlags[Flag_monitoring] && !parent!.ComponentDesignMode)
+            if (!boolFlags[Flag_initializing] && boolFlags[Flag_monitoring] && parent?.ComponentDesignMode != true)
             {
                 StopListening(currentLogName);
             }
@@ -1360,11 +1418,11 @@ namespace System.Diagnostics
 
             for (int i = 0; i < strings.Length; i++)
             {
-                strings[i] ??= string.Empty;
+                string s = strings[i] ??= string.Empty;
 
                 // make sure the strings aren't too long.  MSDN says each string has a limit of 32k (32768) characters, but
                 // experimentation shows that it doesn't like anything larger than 32766
-                if (strings[i]!.Length > 32766)
+                if (s.Length > 32766)
                     throw new ArgumentException(SR.LogEntryTooLong);
             }
             rawData ??= Array.Empty<byte>();
@@ -1389,8 +1447,13 @@ namespace System.Diagnostics
 
                 byte[]? sid = null;
                 // actually report the event
-                bool success = Interop.Advapi32.ReportEvent(writeHandle, (short)type, category, eventID,
-                                                     sid, (short)strings.Length, rawData.Length, stringsRootHandle.AddrOfPinnedObject(), rawData);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.ReportEvent(writeHandle, (short)type, category, eventID,
+                                                         sid, (short)strings.Length, rawData.Length, stringsRootHandle.AddrOfPinnedObject(), rawData);
+                }
                 if (!success)
                 {
                     throw new Win32Exception();
@@ -1402,9 +1465,19 @@ namespace System.Diagnostics
                 for (int i = 0; i < strings.Length; i++)
                 {
                     if (stringHandles[i].IsAllocated)
-                        stringHandles[i].Free();
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            stringHandles[i].Free();
+                        }
+                    }
                 }
-                stringsRootHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    stringsRootHandle.Free();
+                }
             }
         }
 

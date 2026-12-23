@@ -67,11 +67,9 @@ namespace System
          * src/vm/ecall.cpp for instructions on how to add new overloads.
          */
 
+        // SAFETY: Implemented by the Ctor method below.
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.Char[])")]
-#endif
-        public extern String(char[]? value);
+        public extern safe String(char[]? value);
 
         private static string Ctor(char[]? value)
         {
@@ -88,11 +86,9 @@ namespace System
             return result;
         }
 
+        // SAFETY: Implemented by the Ctor method below.
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.Char[],System.Int32,System.Int32)")]
-#endif
-        public extern String(char[] value, int startIndex, int length);
+        public extern safe String(char[] value, int startIndex, int length);
 
         private static string Ctor(char[] value, int startIndex, int length)
         {
@@ -116,9 +112,6 @@ namespace System
 
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.Char*)")]
-#endif
         public extern unsafe String(char* value);
 
         private static unsafe string Ctor(char* ptr)
@@ -142,9 +135,6 @@ namespace System
 
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.Char*,System.Int32,System.Int32)")]
-#endif
         public extern unsafe String(char* value, int startIndex, int length);
 
         private static unsafe string Ctor(char* ptr, int startIndex, int length)
@@ -176,9 +166,6 @@ namespace System
 
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.SByte*)")]
-#endif
         public extern unsafe String(sbyte* value);
 
         private static unsafe string Ctor(sbyte* value)
@@ -194,9 +181,6 @@ namespace System
 
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.SByte*,System.Int32,System.Int32)")]
-#endif
         public extern unsafe String(sbyte* value, int startIndex, int length);
 
         private static unsafe string Ctor(sbyte* value, int startIndex, int length)
@@ -250,9 +234,6 @@ namespace System
 
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.SByte*,System.Int32,System.Int32,System.Text.Encoding)")]
-#endif
         public extern unsafe String(sbyte* value, int startIndex, int length, Encoding enc);
 
         private static unsafe string Ctor(sbyte* value, int startIndex, int length, Encoding? enc)
@@ -280,11 +261,9 @@ namespace System
             return enc.GetString(new ReadOnlySpan<byte>(pStart, length));
         }
 
+        // SAFETY: Implemented by the Ctor method below.
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.Char,System.Int32)")]
-#endif
-        public extern String(char c, int count);
+        public extern safe String(char c, int count);
 
         private static string Ctor(char c, int count)
         {
@@ -302,11 +281,9 @@ namespace System
             return result;
         }
 
+        // SAFETY: Implemented by the Ctor method below.
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if MONO
-        [DynamicDependency("Ctor(System.ReadOnlySpan{System.Char})")]
-#endif
-        public extern String(ReadOnlySpan<char> value);
+        public extern safe String(ReadOnlySpan<char> value);
 
         private static string Ctor(ReadOnlySpan<char> value)
         {
@@ -368,20 +345,11 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool TryGetSpan(int startIndex, int count, out ReadOnlySpan<char> slice)
         {
-#if TARGET_64BIT
-            // See comment in Span<T>.Slice for how this works.
-            if ((ulong)(uint)startIndex + (ulong)(uint)count > (ulong)(uint)Length)
-            {
-                slice = default;
-                return false;
-            }
-#else
             if ((uint)startIndex > (uint)Length || (uint)count > (uint)(Length - startIndex))
             {
                 slice = default;
                 return false;
             }
-#endif
 
             slice = new ReadOnlySpan<char>(ref Unsafe.Add(ref _firstChar, (nint)(uint)startIndex /* force zero-extension */), count);
             return true;

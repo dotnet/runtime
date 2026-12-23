@@ -60,68 +60,28 @@ CrstStatic g_CreateWrapperTemplateCrst;
 // This is the prestub that is used for Com calls entering CLR
 extern "C" VOID ComCallPreStub();
 
-class NewCCWHolderBase : public HolderBase<ComCallWrapper *>
+// Frees a newly created CCW and its linked wrappers, but not its SimpleComCallWrapper
+// or object handle.
+struct NewCCWHolderTraits final
 {
-
-protected:
-    NewCCWHolderBase(ComCallWrapper *pValue)
-        : HolderBase<ComCallWrapper *>(pValue)
+    struct Type final
     {
-    }
+        ComCallWrapper* Wrapper;
+        ComCallWrapperCache* Cache;
+    };
 
-    // BaseHolder only initialize BASE with one parameter, so I had to
-    // use a separate function to set the cache which will be used in the release
-    void SetCache(ComCallWrapperCache *pCache)
+    static constexpr Type Default() { return {nullptr, nullptr}; }
+
+    static void Free(Type value) noexcept
     {
-        m_pCache = pCache;
+        WRAPPER_NO_CONTRACT;
+
+        if (value.Wrapper != nullptr)
+            value.Wrapper->FreeWrapper(value.Cache);
     }
-
-    void DoAcquire()
-    {
-        // Do nothing
-    }
-
-    void DoRelease()
-    {
-        this->m_value->FreeWrapper(m_pCache);
-    }
-
-
-private :
-    ComCallWrapperCache *m_pCache;
 };
 
-typedef ComCallWrapper *ComCallWrapperPtr;
-
-// This is used to hold a newly created CCW. It will release the CCW (and linked wrappers)
-// upon exit, if SuppressRelease() is not called. It doesn't try to release the SimpleComCallWrapper
-// or destroy the handle
-// I need to use BaseHolder instead of BaseWrapper because BaseHolder allows me to use a class as BASE
-//
-class NewCCWHolder : public BaseHolder<ComCallWrapperPtr, NewCCWHolderBase>
-{
-public :
-    NewCCWHolder(ComCallWrapperCache *pCache)
-    {
-        SetCache(pCache);
-    }
-
-    ComCallWrapperPtr& operator=(ComCallWrapperPtr p)
-    {
-        Assign(p);
-        return m_value;
-    }
-
-    FORCEINLINE const ComCallWrapperPtr &operator->()
-    {
-        return this->m_value;
-    }
-
-    operator ComCallWrapperPtr()
-    {
-        return m_value;
-    }
-};
+using NewCCWHolder = LifetimeHolder<NewCCWHolderTraits>;
 
 // Forward declarations
 static bool GetComIPFromCCW_HandleCustomQI(ComCallWrapper *pWrap, REFIID riid, MethodTable * pIntfMT, IUnknown **ppUnkOut);
@@ -710,7 +670,7 @@ BOOL SimpleComCallWrapper::CustomQIRespondsToIMarshal()
     {
         DWORD newFlags = enum_CustomQIRespondsToIMarshal_Inited;
 
-        ComHolderAnyMode<IUnknown> pUnk;
+        ReleaseHolderAnyMode<IUnknown> pUnk;
         if (GetComIPFromCCW_HandleCustomQI(GetMainWrapper(), IID_IMarshal, NULL, &pUnk))
         {
             newFlags |= enum_CustomQIRespondsToIMarshal;
@@ -740,7 +700,6 @@ void SimpleComCallWrapper::InitDispatchExInfo()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
 
         // Make sure the class supports at least IReflect..
         PRECONDITION(SupportsIReflect(m_pMT));
@@ -752,14 +711,14 @@ void SimpleComCallWrapper::InitDispatchExInfo()
         return;
 
     // Create the DispatchExInfo object.
-    NewHolder<DispatchExInfo> pDispExInfo = new DispatchExInfo(this, m_pMT);
+    NewHolder<DispatchExInfo> pDispExInfo{ new DispatchExInfo(this, m_pMT) };
 
     // Synchronize the DispatchExInfo with the actual object.
     pDispExInfo->SynchWithManagedView();
 
     // Swap the lock into the class member in a thread safe manner.
-    if (NULL == InterlockedCompareExchangeT(&pAuxData->m_pDispatchExInfo, pDispExInfo.GetValue(), NULL))
-        pDispExInfo.SuppressRelease();
+    if (NULL == InterlockedCompareExchangeT(&pAuxData->m_pDispatchExInfo, static_cast<DispatchExInfo*>(pDispExInfo), NULL))
+        pDispExInfo.Detach();
 
     // Set the vtable entry to ensure that the next QI call will return immediately.
     m_rgpVtable[enum_IDispatchEx] = g_rgStdVtables[enum_IDispatchEx];
@@ -860,7 +819,6 @@ ConnectionPoint *SimpleComCallWrapper::CreateConnectionPoint(ComCallWrapper *pWr
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pWrap));
         PRECONDITION(CheckPointer(pEventMT));
     }
@@ -876,7 +834,6 @@ CQuickArray<ConnectionPoint*> *SimpleComCallWrapper::CreateCPArray()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -1266,7 +1223,6 @@ void SimpleComCallWrapper::EnumConnectionPoints(IEnumConnectionPoints **ppEnumCP
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(ppEnumCP));
     }
     CONTRACTL_END;
@@ -1277,13 +1233,13 @@ void SimpleComCallWrapper::EnumConnectionPoints(IEnumConnectionPoints **ppEnumCP
 
     // Create a new connection point enum.
     ComCallWrapper *pWrap = GetMainWrapper();
-    NewHolder<ConnectionPointEnum>pCPEnum = new ConnectionPointEnum(pWrap, m_pCPList);
+    NewHolder<ConnectionPointEnum> pCPEnum{ new ConnectionPointEnum(pWrap, m_pCPList) };
 
     // Retrieve the IEnumConnectionPoints interface. This cannot fail.
     HRESULT hr = SafeQueryInterface((IUnknown*)pCPEnum, IID_IEnumConnectionPoints, (IUnknown**)ppEnumCP);
     _ASSERTE(hr == S_OK);
 
-    pCPEnum.SuppressRelease();
+    pCPEnum.Detach();
 }
 
 //--------------------------------------------------------------------------
@@ -1526,7 +1482,6 @@ ComCallWrapper* ComCallWrapper::CopyFromTemplate(ComCallWrapperTemplate* pTempla
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pTemplate));
         PRECONDITION(CheckPointer(pWrapperCache));
         PRECONDITION(oh != NULL);
@@ -1538,8 +1493,7 @@ ComCallWrapper* ComCallWrapper::CopyFromTemplate(ComCallWrapperTemplate* pTempla
 
     // we have a template, create a wrapper and initialize from the template
     // alloc wrapper, aligned to cache line
-    NewCCWHolder pStartWrapper(pWrapperCache);
-    pStartWrapper = (ComCallWrapper*)pWrapperCache->GetCacheLineAllocator()->
+    ComCallWrapper* pStartWrapper = (ComCallWrapper*)pWrapperCache->GetCacheLineAllocator()->
 #ifdef HOST_64BIT
                                     GetCacheLine64();
     _ASSERTE(sizeof(ComCallWrapper) <= 64);
@@ -1548,10 +1502,12 @@ ComCallWrapper* ComCallWrapper::CopyFromTemplate(ComCallWrapperTemplate* pTempla
     _ASSERTE(sizeof(ComCallWrapper) <= 32);
 #endif
 
+    NewCCWHolder startWrapperHolder({pStartWrapper, pWrapperCache});
+
     if (pStartWrapper == NULL)
         COMPlusThrowOM();
 
-    LOG((LF_INTEROP, LL_INFO100, "ComCallWrapper::CopyFromTemplate on Object %8.8x, Wrapper %8.8x\n", oh, static_cast<ComCallWrapperPtr>(pStartWrapper)));
+    LOG((LF_INTEROP, LL_INFO100, "ComCallWrapper::CopyFromTemplate on Object %p, Wrapper %p\n", oh, pStartWrapper));
 
     // addref commgr
     pWrapperCache->AddRef();
@@ -1613,7 +1569,7 @@ ComCallWrapper* ComCallWrapper::CopyFromTemplate(ComCallWrapperTemplate* pTempla
     if (pWrapper != pStartWrapper)
         SetNext(pWrapper, LinkedWrapperTerminator);
 
-    pStartWrapper.SuppressRelease();
+    startWrapperHolder.Detach();
 
     return pStartWrapper;
 }
@@ -1878,11 +1834,6 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
     // grab the sync block from the server
     SyncBlock* pSyncBlock = pServer->GetSyncBlock();
 
-    pSyncBlock->SetPrecious();
-
-    // if the object belongs to a domain neutral class, need to allocate the wrapper in the default domain.
-    // The object is potentially agile so if allocate out of the current domain and then hand out to
-    // multiple domains we might never release the wrapper for that object and hence never unload the CCWC.
     ComCallWrapperCache *pWrapperCache = NULL;
     TypeHandle thClass = pServer->GetTypeHandle();
 
@@ -1900,7 +1851,7 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
             // Make sure the CCW will be destroyed when exception happens
             // Also keep pWrapperCache alive within this scope
             // It needs to be destroyed after ComCallWrapperCache::LockHolder otherwise there would be a lock violation
-            NewCCWHolder pNewCCW(pWrapperCache);
+            NewCCWHolder newCCW;
 
             // Now we'll take the lock in a place where we won't be calling managed code and check again.
             {
@@ -1909,7 +1860,8 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
                 pStartWrapper = GetWrapperForObject(pServer, pTemplate);
                 if (pStartWrapper == NULL)
                 {
-                    Wrapper<OBJECTHANDLE, DoNothing, DestroyRefcountedHandle> oh;
+                    RefcountedHandleHolder ownedHandle;
+                    OBJECTHANDLE oh = NULL;
 
                     ComCallWrapper *pRootWrapper = GetWrapperForObject(pServer, NULL);
                     if (pRootWrapper == NULL)
@@ -1919,19 +1871,20 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
                         // attempt to hand this out to another domain then we will assume that the object is truly
                         // agile and will convert the handle to a global handle.
                         oh = GetAppDomain()->CreateRefcountedHandle(NULL);
+                        ownedHandle = oh;
                         _ASSERTE(oh);
                     }
                     else
                     {
                         // if the object already has a CCW, we reuse the handle
                         oh = pRootWrapper->GetObjectHandle();
-                        oh.SuppressRelease();
                     }
 
                     // copy from template
-                    pNewCCW = CopyFromTemplate(pTemplate, pWrapperCache, oh);
+                    ComCallWrapper* pNewCCW = CopyFromTemplate(pTemplate, pWrapperCache, oh);
+                    newCCW = {pNewCCW, pWrapperCache};
 
-                    NewHolder<SimpleComCallWrapper> pSimpleWrap = new SimpleComCallWrapper();
+                    NewHolder<SimpleComCallWrapper> pSimpleWrap{ new SimpleComCallWrapper() };
 
                     pSimpleWrap->InitNew(pServer, pWrapperCache, pNewCCW, pSyncBlock, pTemplate);
 
@@ -1956,9 +1909,9 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
                         ComCallWrapper::SetNext(pRootWrapper, pNewCCW);
                     }
 
-                    oh.SuppressRelease();
-                    pNewCCW.SuppressRelease();
-                    pSimpleWrap.SuppressRelease();
+                    ownedHandle.Detach();
+                    newCCW.Detach();
+                    pSimpleWrap.Detach();
 
                     pStartWrapper = pNewCCW;
                 }
@@ -2048,48 +2001,8 @@ IUnknown* ComCallWrapper::GetBasicIP(bool inspectionOnly)
     }
     CONTRACTL_END;
 
-    // If the legacy switch is set, we'll always return the IClassX IP
-    //  when QIing for IUnknown or IDispatch.
-    // Whidbey Tactics has decided to make this opt-in rather than
-    // opt-out for now.  Remove the check for the legacy switch.
-    if (GetComCallWrapperTemplate()->SupportsIClassX())
-        return GetIClassXIP(inspectionOnly);
-
-    ComCallWrapper *pWrap = this;
-    IUnknown *pIntf = NULL;
-
-    // The IClassX VTable pointer is in the start wrapper.
-    if (pWrap->IsLinked())
-        pWrap = ComCallWrapper::GetStartWrapper(pWrap);
-
-    ComMethodTable* pIBasicComMT = (ComMethodTable*)pWrap->m_rgpIPtr[Slot_Basic] - 1;
-    _ASSERTE(pIBasicComMT);
-
-    // Lay out the basic COM method table if it has not yet been laid out.
-    if (!pIBasicComMT->IsLayoutComplete())
-    {
-        if (inspectionOnly)
-            return NULL;
-        else
-            pIBasicComMT->LayOutBasicMethodTable();
-    }
-
-    // Return the basic vtable pointer.
-    pIntf = (IUnknown*)&pWrap->m_rgpIPtr[Slot_Basic];
-
-    // If we are not addref'ing the IUnknown (for passive inspection like ETW), return it now.
-    if (inspectionOnly)
-        {
-            return pIntf;
-        }
-
-    // AddRef the wrapper.
-    // Note that we don't do SafeAddRef(pIntf) because it's overkill to
-    // go via IUnknown when we already have the wrapper in-hand.
-    ULONG cbRef = pWrap->AddRefWithAggregationCheck();
-
-    // 0xbadF00d implies the AddRef didn't go through
-    return (cbRef != 0xbadf00d) ? pIntf : NULL;
+    // We always return the IClassX IP when QIing for IUnknown or IDispatch.
+    return GetIClassXIP(inspectionOnly);
 }
 
 //--------------------------------------------------------------------------
@@ -2198,7 +2111,7 @@ static IUnknown * GetComIPFromCCW_HandleExtendsCOMObject(
         SyncBlock* pBlock = pWrap->GetSyncBlock();
         _ASSERTE(pBlock);
 
-        ComHolderAnyMode<IUnknown> pUnk;
+        ReleaseHolderAnyMode<IUnknown> pUnk;
 
         RCWHolder pRCW(GetThread());
         RCWPROTECT_BEGIN(pRCW, pBlock);
@@ -2280,23 +2193,20 @@ static IUnknown *GetComIPFromCCW_ForIntfMT_Worker(ComCallWrapper *pWrap, MethodT
 
         // Retrieve the COM method table for the requested interface.
         ComCallWrapperTemplate *pIntfCCWTemplate = ComCallWrapperTemplate::GetTemplate(TypeHandle(pIntfMT));
-        if (pIntfCCWTemplate->SupportsIClassX())
+        ComMethodTable * pIntfComMT = pIntfCCWTemplate->GetClassComMT();
+
+        // If the class that this IClassX's was generated for is marked
+        // as ClassInterfaceType.AutoDual or AutoDisp,
+        // then give out the IClassX IP.
+        if (pIntfComMT->GetClassInterfaceType() == clsIfAutoDual || pIntfComMT->GetClassInterfaceType() == clsIfAutoDisp)
         {
-            ComMethodTable * pIntfComMT = pIntfCCWTemplate->GetClassComMT();
+            // Make sure the all the base classes of the class this IClassX corresponds to
+            // are visible to COM.
+            pIntfComMT->CheckParentComVisibility();
 
-            // If the class that this IClassX's was generated for is marked
-            // as ClassInterfaceType.AutoDual or AutoDisp,
-            // then give out the IClassX IP.
-            if (pIntfComMT->GetClassInterfaceType() == clsIfAutoDual || pIntfComMT->GetClassInterfaceType() == clsIfAutoDisp)
-            {
-                // Make sure the all the base classes of the class this IClassX corresponds to
-                // are visible to COM.
-                pIntfComMT->CheckParentComVisibility();
-
-                // Giveout IClassX
-                IUnknown * pIntf = pWrap->GetIClassXIP();
-                return GetComIPFromCCW_VisibilityCheck(pIntf, pIntfMT, pIntfComMT, flags);
-            }
+            // Giveout IClassX
+            IUnknown * pIntf = pWrap->GetIClassXIP();
+            return GetComIPFromCCW_VisibilityCheck(pIntf, pIntfMT, pIntfComMT, flags);
         }
     }
     return NULL;
@@ -2583,7 +2493,7 @@ IDispatch* ComCallWrapper::GetIDispatchIP()
     if ((DefItfType == DefaultInterfaceType_AutoDual) || (DefItfType == DefaultInterfaceType_AutoDispatch))
     {
         // Make sure we release the BasicIP we're about to get.
-        ComHolderAnyMode<IUnknown> pBasic{ GetBasicIP() };
+        ReleaseHolderAnyMode<IUnknown> pBasic{ GetBasicIP() };
         ComMethodTable* pCMT = ComMethodTable::ComMethodTableFromIP(pBasic);
         pCMT->CheckParentComVisibility();
     }
@@ -2631,7 +2541,7 @@ IDispatch* ComCallWrapper::GetIDispatchIP()
             SyncBlock* pBlock = GetSyncBlock();
             _ASSERTE(pBlock);
 
-            ComHolderAnyMode<IDispatch> pDisp;
+            ReleaseHolderAnyMode<IDispatch> pDisp;
 
             RCWHolder pRCW(GetThread());
             RCWPROTECT_BEGIN(pRCW, pBlock);
@@ -2707,26 +2617,23 @@ ComCallWrapperCache *ComCallWrapperCache::Create(LoaderAllocator *pLoaderAllocat
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pLoaderAllocator));
     }
     CONTRACTL_END;
 
-    NewHolder<ComCallWrapperCache> pWrapperCache = new ComCallWrapperCache();
+    NewHolder<ComCallWrapperCache> pWrapperCache{ new ComCallWrapperCache() };
 
     LOG((LF_INTEROP, LL_INFO100, "ComCallWrapperCache::Create %8.8x in loader allocator [%d] %8.8x\n",
         (ComCallWrapperCache *)pWrapperCache, pLoaderAllocator ? pLoaderAllocator->GetCreationNumber() : 0, pLoaderAllocator));
 
-    NewHolder<CCacheLineAllocator> line = new CCacheLineAllocator;
+    NewHolder<CCacheLineAllocator> line{ new CCacheLineAllocator };
 
     pWrapperCache->m_pLoaderAllocator = pLoaderAllocator;
-    pWrapperCache->m_pCacheLineAllocator = line;
+    pWrapperCache->m_pCacheLineAllocator = line.Detach();
 
     pWrapperCache->AddRef();
 
-    line.SuppressRelease();
-    pWrapperCache.SuppressRelease();
-    return pWrapperCache;
+    return pWrapperCache.Detach();
 }
 
 //-------------------------------------------------------------------
@@ -2777,7 +2684,7 @@ LONG ComCallWrapperCache::Release()
 
 //--------------------------------------------------------------------------
 // void ComMethodTable::Cleanup()
-// free the stubs and the vtable
+// Release the cached dispatch and type information.
 //--------------------------------------------------------------------------
 void ComMethodTable::Cleanup()
 {
@@ -2789,37 +2696,12 @@ void ComMethodTable::Cleanup()
     }
     CONTRACTL_END;
 
-    unsigned cbExtraSlots = GetNumExtraSlots(GetInterfaceType());
-    unsigned cbSlots = m_cbSlots;
-
-    SLOT* pComVtable = (SLOT *)(this + 1);
-
-    // If we have created and laid out the method desc then we need to delete them.
-    if (IsLayoutComplete())
-    {
-#ifdef PROFILING_SUPPORTED
-        // We used to issue the COMClassicVTableDestroyed callback from here.
-        // However, that causes an AV.  At this point the MethodTable is gone
-        // (as the AppDomain containing it has been unloaded), but the ComMethodTable
-        // still points to it.  The code here used to wrap a TypeHandle around the
-        // MethodTable pointer, cast to a ClassID, and then call COMClassicVTableDestroyed.
-        // But the act of casting to a TypeHandle invokes debug-code to verify the
-        // MethodTable, which causes an AV.
-        //
-        // For now, we're not issuing the COMClassicVTableDestroyed callback anymore.
-        // <REVISIT_TODO>Reexamine the profiling API around
-        // CCWs and move the callback elsewhere and / or rethink the current
-        // set of CCW callbacks to mirror reality more accurately.</REVISIT_TODO>
-#endif // PROFILING_SUPPORTED
-    }
-
     if (m_pDispatchInfo)
         delete m_pDispatchInfo;
     if (m_pITypeInfo && !IsAtProcessExit())
         SafeRelease(m_pITypeInfo);
 
-    // The m_pMDescr and the current instance is allocated from the related LoaderAllocator
-    // so no cleanup is needed here.
+    // The method descriptors, entry thunks, and this instance belong to the LoaderAllocator.
 }
 
 namespace
@@ -2831,7 +2713,6 @@ namespace
             THROWS;
             GC_NOTRIGGER;
             MODE_PREEMPTIVE;
-            INJECT_FAULT(COMPlusThrowOM());
         }
         CONTRACTL_END;
 
@@ -2859,7 +2740,6 @@ void ComMethodTable::LayOutClassMethodTable()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -2869,8 +2749,6 @@ void ComMethodTable::LayOutClassMethodTable()
     IDispatchVtable* pDispVtable;
     SLOT *pComVtable;
     unsigned cbPrevSlots = 0;
-    unsigned cbAlloc = 0;
-    BYTE* pMDMemoryPtr = nullptr;
     AllocMemTracker amTracker;
     LoaderAllocator* pLoaderAllocator = m_pMT->GetLoaderAllocator();
     ComCallMethodDesc* pMethodDescMemory = NULL;
@@ -2909,8 +2787,8 @@ void ComMethodTable::LayOutClassMethodTable()
     if (cbTempVtable.IsOverflow())
         ThrowHR(COR_E_OVERFLOW);
 
-    NewArrayHolder<BYTE> pTempVtable = new BYTE[cbTempVtable.Value()];
-    pDispVtable = (IDispatchVtable *)pTempVtable.GetValue();
+    NewArrayHolder<BYTE> pTempVtable{ new BYTE[cbTempVtable.Value()] };
+    pDispVtable = reinterpret_cast<IDispatchVtable*>(static_cast<BYTE*>(pTempVtable));
 
     //
     // Set up the IUnknown and IDispatch methods.
@@ -2970,18 +2848,12 @@ void ComMethodTable::LayOutClassMethodTable()
         // Allocate method desc's for the rest of the slots.
         //
         unsigned cbMethodDescs = sizeof(ComCallMethodDesc) * (m_cbSlots - cbParentComMTSlots);
-        cbAlloc = cbMethodDescs;
-        if (cbAlloc > 0)
+        if (cbMethodDescs > 0)
         {
-            pMDMemoryPtr = (BYTE*)amTracker.Track(m_pMT->GetLoaderAllocator()->GetLowFrequencyHeap()->AllocMem(S_SIZE_T(cbAlloc + sizeof(UINT_PTR))));
+            pMethodDescMemory = (ComCallMethodDesc*)amTracker.Track(pLoaderAllocator->GetLowFrequencyHeap()->AllocMem(S_SIZE_T(cbMethodDescs)));
 
             // initialize the method desc memory to zero
-            FillMemory(pMDMemoryPtr, cbAlloc + sizeof(UINT_PTR), 0x0);
-
-            *(UINT_PTR *)(pMDMemoryPtr) = cbMethodDescs; // fill in the size of the method desc's
-
-            // move past the size
-            pMethodDescMemory = (ComCallMethodDesc*)(pMDMemoryPtr + sizeof(UINT_PTR));
+            FillMemory(pMethodDescMemory, cbMethodDescs, 0x0);
         }
 
         _ASSERTE(0 == (((DWORD_PTR)pMethodDescMemory) & (sizeof(void*)-1)));
@@ -3155,16 +3027,11 @@ void ComMethodTable::LayOutClassMethodTable()
         // IDispatch vtable follows the header
         CopyMemory(this + 1, pDispVtable, cbTempVtable.Value());
 
-        // Set the layout complete flag and release the lock.
-        m_Flags |= enum_LayoutComplete;
+        amTracker.SuppressRelease();
 
-        // We've successfully laid out the class method table so we need to suppress the release of the
-        // memory for the ComCallMethodDescs and store it inside the ComMethodTable so we can
-        // release it when we clean up the ComMethodTable.
-        m_pMDescr = (BYTE*)pMDMemoryPtr;
+        // Publish only after the descriptors and allocation ownership are committed.
+        SetFlags(enum_LayoutComplete);
     }
-
-    amTracker.SuppressRelease();
 
     LOG((LF_INTEROP, LL_INFO1000, "LayOutClassMethodTable: %s, parent: %s, this: %p  [DONE]\n", m_pMT->GetDebugClassName(), pParentClass ? pParentClass->GetDebugClassName() : 0, this));
 }
@@ -3207,9 +3074,9 @@ BOOL ComMethodTable::LayOutInterfaceMethodTable(MethodTable* pClsMT)
     if (cbTempVtable.IsOverflow())
         ThrowHR(COR_E_OVERFLOW);
 
-    NewArrayHolder<BYTE> pTempVtable = new BYTE[cbTempVtable.Value()];
+    NewArrayHolder<BYTE> pTempVtable{ new BYTE[cbTempVtable.Value()] };
 
-    pUnkVtable = (IUnkVtable *)pTempVtable.GetValue();
+    pUnkVtable = reinterpret_cast<IUnkVtable*>(static_cast<BYTE*>(pTempVtable));
     pComVtable = ((SLOT*)pUnkVtable) + cbExtraSlots;
 
     // Set all vtable slots to -1 for sparse vtables. That way we catch attempts
@@ -3346,7 +3213,7 @@ BOOL ComMethodTable::LayOutInterfaceMethodTable(MethodTable* pClsMT)
         _ASSERTE(numVtableSlots == cbEmittedSlots);
 
         // Set the layout complete flag and release the lock.
-        m_Flags |= enum_LayoutComplete;
+        SetFlags(enum_LayoutComplete);
     }
 
 #ifdef PROFILING_SUPPORTED
@@ -3383,7 +3250,6 @@ void ComMethodTable::LayOutBasicMethodTable()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -3394,7 +3260,7 @@ void ComMethodTable::LayOutBasicMethodTable()
 
     //
     // Set up the IUnknown and IDispatch methods. Each thread will write exactly the same values to the
-    // slots so we let it run concurrently and execute a memory barrier by doing InterlockOr at the end.
+    // slots so we let it run concurrently and publish them with an atomic flag update at the end.
     //
 
     // IDispatch vtable follows the header
@@ -3430,9 +3296,30 @@ void ComMethodTable::LayOutBasicMethodTable()
     //
     // Set the layout complete flag.
     //
-    InterlockedOr((LONG*)&m_Flags, enum_LayoutComplete);
+    SetFlags(enum_LayoutComplete);
 
     LOG((LF_INTEROP, LL_INFO1000, "LayOutClassMethodTable: %s, this: %p  [DONE]\n", m_pMT->GetDebugClassName(), this));
+}
+
+void ComMethodTable::GenerateIID()
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_TRIGGERS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    // Metadata generation can throw and trigger GC, so do it outside the commit lock.
+    IID iid = GenerateClassItfGuid(TypeHandle(m_pMT));
+
+    CrstHolder ch(&g_CreateWrapperTemplateCrst);
+    if (!(VolatileLoad(&m_Flags) & enum_GuidGenerated))
+    {
+        m_IID = iid;
+        SetFlags(enum_GuidGenerated);
+    }
 }
 
 //--------------------------------------------------------------------------
@@ -3446,21 +3333,20 @@ DispatchInfo *ComMethodTable::GetDispatchInfo()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
     if (!m_pDispatchInfo)
     {
         // Create the DispatchInfo object.
-        NewHolder<DispatchInfo> pDispInfo = new DispatchInfo(m_pMT);
+        NewHolder<DispatchInfo> pDispInfo{ new DispatchInfo(m_pMT) };
 
         // Synchronize the DispatchInfo with the actual object.
         pDispInfo->SynchWithManagedView();
 
         // Swap the lock into the class member in a thread safe manner.
-        if (NULL == InterlockedCompareExchangeT(&m_pDispatchInfo, pDispInfo.GetValue(), NULL))
-            pDispInfo.SuppressRelease();
+        if (NULL == InterlockedCompareExchangeT(&m_pDispatchInfo, static_cast<DispatchInfo*>(pDispInfo), NULL))
+            pDispInfo.Detach();
 
     }
 
@@ -3648,7 +3534,6 @@ ComMethodTable* ComCallWrapperTemplate::GetClassComMT()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        PRECONDITION(SupportsIClassX());
     }
     CONTRACTL_END;
 
@@ -3847,11 +3732,9 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForClass(MethodTable
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pClassMT));
         PRECONDITION(!pClassMT->IsInterface());
         PRECONDITION(!pClassMT->GetComPlusParentMethodTable() || pClassMT->GetComPlusParentMethodTable()->GetComCallWrapperTemplate());
-        PRECONDITION(SupportsIClassX());
     }
     CONTRACTL_END;
 
@@ -4025,7 +3908,6 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForClass(MethodTable
     pComMT->m_ptReserved = (SLOT)(size_t)0xDEADC0FF;          // reserved
     pComMT->m_pMT  = pClassMT; // pointer to the class method table
     pComMT->m_cbRefCount = 0;
-    pComMT->m_pMDescr = NULL;
     pComMT->m_pITypeInfo = NULL;
     pComMT->m_pDispatchInfo = NULL;
     pComMT->m_cbSlots = cbTotalSlots.Value(); // number of slots not counting IDisp methods.
@@ -4064,7 +3946,6 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForInterface(MethodT
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pInterfaceMT));
         PRECONDITION(pInterfaceMT->IsInterface());
     }
@@ -4100,7 +3981,6 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForInterface(MethodT
     pComMT->m_pMT  = pInterfaceMT; // pointer to the interface's method table
     pComMT->m_cbSlots = cbComSlots; // number of slots not counting IUnk
     pComMT->m_cbRefCount = 0;
-    pComMT->m_pMDescr = NULL;
     pComMT->m_pITypeInfo = NULL;
     pComMT->m_pDispatchInfo = NULL;
 
@@ -4141,7 +4021,6 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForBasic(MethodTable
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -4160,7 +4039,6 @@ ComMethodTable* ComCallWrapperTemplate::CreateComMethodTableForBasic(MethodTable
     pComMT->m_pMT  = pMT;
     pComMT->m_cbSlots = 0;  // number of slots not counting IUnk
     pComMT->m_cbRefCount = 0;
-    pComMT->m_pMDescr = NULL;
     pComMT->m_pITypeInfo = NULL;
     pComMT->m_pDispatchInfo = NULL;
 
@@ -4318,7 +4196,6 @@ ComCallWrapperTemplate* ComCallWrapperTemplate::CreateTemplate(TypeHandle thClas
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(!thClass.IsNull());
     }
     CONTRACTL_END;
@@ -4353,14 +4230,13 @@ ComCallWrapperTemplate* ComCallWrapperTemplate::CreateTemplate(TypeHandle thClas
     // Check to see if another thread has already set up the template.
     {
         // Move this inside the scope so it is destroyed before its memory is.
-        ComCallWrapperTemplateHolder pTemplate = NULL;
+        ComCallWrapperTemplateHolder pTemplate;
 
         pTemplate = thClass.GetComCallWrapperTemplate();
 
         if (pTemplate)
         {
-            pTemplate.SuppressRelease();
-            return pTemplate;
+            return pTemplate.Detach();
         }
 
         // Allocate the template.
@@ -4386,12 +4262,6 @@ ComCallWrapperTemplate* ComCallWrapperTemplate::CreateTemplate(TypeHandle thClas
         pTemplate->m_pBasicComMT = pTemplate->CreateComMethodTableForBasic(pMT);
         pTemplate->m_pBasicComMT->AddRef();
 
-        if (ClassSupportsIClassX(pMT))
-        {
-            // we will allow building IClassX for the class
-            pTemplate->m_flags |= enum_SupportsIClassX;
-        }
-
         // Eagerly create the interface CMTs.
         // when iterate the interfaces implemented by the methodtable, we can check whether
         // the interface supports ICustomQueryInterface.
@@ -4411,45 +4281,42 @@ ComCallWrapperTemplate* ComCallWrapperTemplate::CreateTemplate(TypeHandle thClas
             pTemplate = thClass.GetComCallWrapperTemplate();
             _ASSERTE(pTemplate != NULL);
 
-            pTemplate.SuppressRelease();
-            return pTemplate;
+            return pTemplate.Detach();
         }
-        pTemplate.SuppressRelease();
+        // The class now owns the template refcount; take a non-owning pointer for the return path.
+        ComCallWrapperTemplate* pRetTemplate = pTemplate.Detach();
 
 #ifdef PROFILING_SUPPORTED
         // Notify profiler of the CCW, so it can avoid double-counting.
-        if (pTemplate->SupportsIClassX())
-        {
-            BEGIN_PROFILER_CALLBACK(CORProfilerTrackCCW());
-            // When under the profiler, we'll eagerly generate the IClassX CMT.
-            pTemplate->GetClassComMT();
+        BEGIN_PROFILER_CALLBACK(CORProfilerTrackCCW());
+        // When under the profiler, we'll eagerly generate the IClassX CMT.
+        pRetTemplate->GetClassComMT();
 
-            IID IClassXIID = GUID_NULL;
-            SLOT *pComVtable = (SLOT *)(pTemplate->m_pClassComMT + 1);
+        IID IClassXIID = GUID_NULL;
+        SLOT *pComVtable = (SLOT *)(pRetTemplate->m_pClassComMT + 1);
 
-            // If the class is visible from COM, then give out the IClassX IID.
-            if (pTemplate->m_pClassComMT->IsComVisible())
-                GenerateClassItfGuid(thClass, &IClassXIID);
+        // If the class is visible from COM, then give out the IClassX IID.
+        if (pRetTemplate->m_pClassComMT->IsComVisible())
+            IClassXIID = GenerateClassItfGuid(thClass);
 
 #if defined(_DEBUG)
-            CHAR rIID[MINIPAL_GUID_BUFFER_LEN];
-            minipal_guid_as_string(IClassXIID, rIID, MINIPAL_GUID_BUFFER_LEN);
-            SString ssName;
-            thClass.GetName(ssName);
-            LOG((LF_CORPROF, LL_INFO100, "COMClassicVTableCreated Class:%s, IID:%s, vTbl:%#08x\n",
-                 ssName.GetUTF8(), rIID, pComVtable));
+        CHAR rIID[MINIPAL_GUID_BUFFER_LEN];
+        minipal_guid_as_string(IClassXIID, rIID, MINIPAL_GUID_BUFFER_LEN);
+        SString ssName;
+        thClass.GetName(ssName);
+        LOG((LF_CORPROF, LL_INFO100, "COMClassicVTableCreated Class:%s, IID:%s, vTbl:%#08x\n",
+             ssName.GetUTF8(), rIID, pComVtable));
 #else
-            LOG((LF_CORPROF, LL_INFO100, "COMClassicVTableCreated TypeHandle:%#x, IID:{%08x-...}, vTbl:%#08x\n",
-                 thClass.AsPtr(), IClassXIID.Data1, pComVtable));
+        LOG((LF_CORPROF, LL_INFO100, "COMClassicVTableCreated TypeHandle:%#x, IID:{%08x-...}, vTbl:%#08x\n",
+             thClass.AsPtr(), IClassXIID.Data1, pComVtable));
 #endif
-            (&g_profControlBlock)->COMClassicVTableCreated(
-                (ClassID) thClass.AsPtr(), IClassXIID, pComVtable,
-                pTemplate->m_pClassComMT->m_cbSlots +
-                    ComMethodTable::GetNumExtraSlots(pTemplate->m_pClassComMT->GetInterfaceType()));
-            END_PROFILER_CALLBACK();
-        }
+        (&g_profControlBlock)->COMClassicVTableCreated(
+            (ClassID) thClass.AsPtr(), IClassXIID, pComVtable,
+            pRetTemplate->m_pClassComMT->m_cbSlots +
+                ComMethodTable::GetNumExtraSlots(pRetTemplate->m_pClassComMT->GetInterfaceType()));
+        END_PROFILER_CALLBACK();
 #endif // PROFILING_SUPPORTED
-        return pTemplate;
+        return pRetTemplate;
     }
 }
 
@@ -4463,7 +4330,6 @@ ComCallWrapperTemplate *ComCallWrapperTemplate::CreateTemplateForInterface(Metho
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pItfMT));
         PRECONDITION(pItfMT->IsInterface());
     }
@@ -4475,11 +4341,10 @@ ComCallWrapperTemplate *ComCallWrapperTemplate::CreateTemplateForInterface(Metho
     unsigned numInterfaces = 1;
 
     // Allocate the template.
-    ComCallWrapperTemplateHolder pTemplate = pItfMT->GetComCallWrapperTemplate();
+    ComCallWrapperTemplateHolder pTemplate{ pItfMT->GetComCallWrapperTemplate() };
     if (pTemplate)
     {
-        pTemplate.SuppressRelease();
-        return pTemplate;
+        return pTemplate.Detach();
     }
 
     pTemplate = (ComCallWrapperTemplate *)new BYTE[sizeof(ComCallWrapperTemplate) + numInterfaces * sizeof(SLOT)];
@@ -4510,8 +4375,7 @@ ComCallWrapperTemplate *ComCallWrapperTemplate::CreateTemplateForInterface(Metho
         _ASSERTE(pTemplate != NULL);
     }
 
-    pTemplate.SuppressRelease();
-    return pTemplate;
+    return pTemplate.Detach();
 }
 
 void ComCallWrapperTemplate::DetermineComVisibility()

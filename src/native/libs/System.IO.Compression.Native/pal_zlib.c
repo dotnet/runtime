@@ -16,6 +16,10 @@
 #endif
 #include <zlib.h>
 
+#ifdef AUTOLINK_SYSTEM_ZLIB
+PAL_AUTOLINK_LIBRARY("z");
+#endif
+
 c_static_assert(PAL_Z_NOFLUSH == Z_NO_FLUSH);
 c_static_assert(PAL_Z_FINISH == Z_FINISH);
 
@@ -148,6 +152,17 @@ int32_t CompressionNative_DeflateEnd(PAL_ZStream* stream)
     z_stream* zStream = GetCurrentZStream(stream);
     int32_t result = deflateEnd(zStream);
     End(stream);
+
+    return result;
+}
+
+int32_t CompressionNative_DeflateReset(PAL_ZStream* stream)
+{
+    assert(stream != NULL);
+
+    z_stream* zStream = GetCurrentZStream(stream);
+    int32_t result = deflateReset(zStream);
+    TransferStateToPalZStream(zStream, stream);
 
     return result;
 }

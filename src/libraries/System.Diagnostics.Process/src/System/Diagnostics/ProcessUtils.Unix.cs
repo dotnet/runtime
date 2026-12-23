@@ -21,10 +21,80 @@ namespace System.Diagnostics
 
         internal static bool SupportsAtomicNonInheritablePipeCreation => Interop.Sys.IsAtomicNonInheritablePipeCreationSupported;
 
-        private static bool IsExecutable(string fullPath)
-            => Interop.Sys.Access(fullPath, Interop.Sys.AccessMode.X_OK) == 0 && !Directory.Exists(fullPath);
+        private static bool IsExecutable(ReadOnlySpan<char> fullPath)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.Access(fullPath, Interop.Sys.AccessMode.X_OK) == 0 &&
+                   Interop.Sys.Stat(fullPath, out Interop.Sys.FileStatus fileStatus) == 0 &&
+                   (fileStatus.Mode & Interop.Sys.FileTypes.S_IFMT) != Interop.Sys.FileTypes.S_IFDIR;
+            }
+        }
 
-        internal static unsafe void EnsureInitialized()
+        private static bool IsExecutable(ReadOnlySpan<char> directory, ReadOnlySpan<char> fileName, ref ValueStringBuilder pathBuilder)
+        {
+            if (directory.IsEmpty || fileName.IsEmpty)
+            {
+                return false;
+            }
+
+            pathBuilder.Length = 0;
+
+            pathBuilder.Append(directory);
+            if (!directory.EndsWith(Path.DirectorySeparatorChar))
+            {
+                pathBuilder.Append(Path.DirectorySeparatorChar);
+            }
+            pathBuilder.Append(fileName);
+
+            return IsExecutable(pathBuilder.AsSpan());
+        }
+
+        internal static string? FindProgramInPath(string program)
+        {
+            ValueStringBuilder pathBuilder = new(stackalloc char[256]);
+            try
+            {
+                return FindProgramInPath(program, ref pathBuilder);
+            }
+            finally
+            {
+                pathBuilder.Dispose();
+            }
+        }
+
+        private static string? FindProgramInPath(string program, ref ValueStringBuilder pathBuilder)
+        {
+            string? pathEnvVar = Environment.GetEnvironmentVariable("PATH");
+            if (pathEnvVar is null)
+            {
+                return null;
+            }
+
+            ReadOnlySpan<char> pathEnvVarSpan = pathEnvVar;
+            int segmentStart = 0;
+            while (segmentStart < pathEnvVarSpan.Length)
+            {
+                int segmentLength = pathEnvVarSpan[segmentStart..].IndexOf(Path.PathSeparator);
+                if (segmentLength < 0)
+                {
+                    segmentLength = pathEnvVarSpan.Length - segmentStart;
+                }
+
+                ReadOnlySpan<char> segment = pathEnvVarSpan.Slice(segmentStart, segmentLength);
+                segmentStart += segmentLength + 1;
+
+                if (IsExecutable(segment, program, ref pathBuilder))
+                {
+                    return pathBuilder.ToString();
+                }
+            }
+
+            return null;
+        }
+
+        internal static void EnsureInitialized()
         {
             if (s_initialized)
             {
@@ -35,13 +105,17 @@ namespace System.Diagnostics
             {
                 if (!s_initialized)
                 {
-                    if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new Win32Exception();
-                    }
+                        if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+                        {
+                            throw new Win32Exception();
+                        }
 
-                    // Register our callback.
-                    Interop.Sys.RegisterForSigChld(&OnSigChild);
+                        // Register our callback.
+                        Interop.Sys.RegisterForSigChld(&OnSigChild);
+                    }
                     SetDelayedSigChildConsoleConfigurationHandler();
 
                     s_initialized = true;
@@ -70,7 +144,7 @@ namespace System.Diagnostics
             return (userId.Value, groupId.Value, groups);
         }
 
-        private static unsafe (uint? userId, uint? groupId) GetUserAndGroupIds(string userName)
+        private static (uint? userId, uint? groupId) GetUserAndGroupIds(string userName)
         {
             Interop.Sys.Passwd? passwd;
             // First try with a buffer that should suffice for 99% of cases.
@@ -78,13 +152,17 @@ namespace System.Diagnostics
             // see https://bugs.centos.org/view.php?id=7324
             const int BufLen = Interop.Sys.Passwd.InitialBufferSize;
             byte* stackBuf = stackalloc byte[BufLen];
-            if (TryGetPasswd(userName, stackBuf, BufLen, out passwd))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (passwd == null)
+                if (TryGetPasswd(userName, stackBuf, BufLen, out passwd))
                 {
-                    return (null, null);
+                    if (passwd == null)
+                    {
+                        return (null, null);
+                    }
+                    return (passwd.Value.UserId, passwd.Value.GroupId);
                 }
-                return (passwd.Value.UserId, passwd.Value.GroupId);
             }
 
             // Fallback to heap allocations if necessary, growing the buffer until
@@ -96,13 +174,17 @@ namespace System.Diagnostics
                 byte[] heapBuf = new byte[lastBufLen];
                 fixed (byte* buf = &heapBuf[0])
                 {
-                    if (TryGetPasswd(userName, buf, heapBuf.Length, out passwd))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        if (passwd == null)
+                        if (TryGetPasswd(userName, buf, heapBuf.Length, out passwd))
                         {
-                            return (null, null);
+                            if (passwd == null)
+                            {
+                                return (null, null);
+                            }
+                            return (passwd.Value.UserId, passwd.Value.GroupId);
                         }
-                        return (passwd.Value.UserId, passwd.Value.GroupId);
                     }
                 }
             }
@@ -112,7 +194,12 @@ namespace System.Diagnostics
         {
             // Call getpwnam_r to get the passwd struct
             Interop.Sys.Passwd tempPasswd;
-            int error = Interop.Sys.GetPwNamR(name, out tempPasswd, buf, bufLen);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.GetPwNamR(name, out tempPasswd, buf, bufLen);
+            }
 
             // If the call succeeds, give back the passwd retrieved
             if (error == 0)
@@ -305,28 +392,32 @@ namespace System.Diagnostics
 
             // Then check the executable's directory
             string? path = Environment.ProcessPath;
-            if (path != null)
+            ValueStringBuilder pathBuilder = new(stackalloc char[256]);
+            try
             {
-                try
+                if (!string.IsNullOrEmpty(path))
                 {
-                    path = Path.Combine(Path.GetDirectoryName(path)!, filename);
-                    if (IsExecutable(path))
+                    ReadOnlySpan<char> executableDirectory = Path.GetDirectoryName(path.AsSpan());
+                    if (IsExecutable(executableDirectory, filename, ref pathBuilder))
                     {
-                        return path;
+                        return pathBuilder.ToString();
                     }
                 }
-                catch (ArgumentException) { } // ignore any errors in data that may come from the exe path
-            }
 
-            // Then check the current directory
-            path = Path.Combine(Directory.GetCurrentDirectory(), filename);
-            if (IsExecutable(path))
+                // Then check the current directory
+                string currentDirectory = Directory.GetCurrentDirectory();
+                if (IsExecutable(currentDirectory, filename, ref pathBuilder))
+                {
+                    return pathBuilder.ToString();
+                }
+
+                // Then check each directory listed in the PATH environment variables
+                return FindProgramInPath(filename, ref pathBuilder);
+            }
+            finally
             {
-                return path;
+                pathBuilder.Dispose();
             }
-
-            // Then check each directory listed in the PATH environment variables
-            return FindProgramInPath(filename);
         }
 
         /// <summary>Parses a command-line argument string into a list of arguments.</summary>

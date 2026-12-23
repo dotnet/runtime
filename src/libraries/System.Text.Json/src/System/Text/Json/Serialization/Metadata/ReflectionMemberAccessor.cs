@@ -34,33 +34,77 @@ namespace System.Text.Json.Serialization.Metadata
                     : null;
             }
 
+#if NET
+            ConstructorInvoker invoker = ConstructorInvoker.Create(ctorInfo);
+            return invoker.Invoke;
+#else
             return () => ctorInfo.InvokeNoWrapExceptions(null);
+#endif
         }
 
-        public override Func<object[], T> CreateParameterizedConstructor<T>(ConstructorInfo constructor)
+        public override Func<object?[], T> CreateParameterizedConstructor<T>(ConstructorInfo constructor)
         {
             Type type = typeof(T);
 
             Debug.Assert(!type.IsAbstract);
             Debug.Assert(constructor.DeclaringType == type && !constructor.IsStatic);
 
-            int parameterCount = constructor.GetParameters().Length;
+            ParameterInfo[] parameters = constructor.GetParameters();
+            int parameterCount = parameters.Length;
+            bool hasOutParameter = false;
 
-            return (arguments) =>
+            foreach (ParameterInfo parameter in parameters)
             {
-                // The input array was rented from the shared ArrayPool, so its size is likely to be larger than the param count.
-                // The emit equivalent of this method does not (need to) allocate here + transfer the objects.
-                object[] argsToPass = new object[parameterCount];
-
-                for (int i = 0; i < parameterCount; i++)
+                if (parameter.IsOut)
                 {
-                    argsToPass[i] = arguments[i];
+                    hasOutParameter = true;
+                    break;
+                }
+            }
+
+#if NET
+            ConstructorInvoker invoker = ConstructorInvoker.Create(constructor);
+            if (!hasOutParameter)
+            {
+                return arguments => (T)invoker.Invoke(arguments.AsSpan(0, parameterCount));
+            }
+#else
+            if (!hasOutParameter)
+            {
+                return (arguments) =>
+                {
+                    // The input array was rented from the shared ArrayPool, so its size is likely to be larger than the param count.
+                    // The emit equivalent of this method does not (need to) allocate here + transfer the objects.
+                    object[] argsToPass = new object[parameterCount];
+
+                    Array.Copy(arguments, 0, argsToPass, 0, parameterCount);
+
+                    // Not wrapping in TargetInvocationException also plumbs ArgumentException through for
+                    // tuples with more than 7 generic parameters, e.g.
+                    // System.ArgumentException : The last element of an eight element tuple must be a Tuple.
+                    return (T)constructor.InvokeNoWrapExceptions(argsToPass);
+                };
+            }
+#endif
+
+            return arguments =>
+            {
+                object?[] argsToPass = new object?[parameterCount];
+                int argumentIndex = 0;
+
+                for (int parameterIndex = 0; parameterIndex < parameterCount; parameterIndex++)
+                {
+                    if (!parameters[parameterIndex].IsOut)
+                    {
+                        argsToPass[parameterIndex] = arguments[argumentIndex++];
+                    }
                 }
 
-                // Not wrapping in TargetInvocationException also plumbs ArgumentException through for
-                // tuples with more than 7 generic parameters, e.g.
-                // System.ArgumentException : The last element of an eight element tuple must be a Tuple.
+#if NET
+                return (T)invoker.Invoke(argsToPass.AsSpan());
+#else
                 return (T)constructor.InvokeNoWrapExceptions(argsToPass);
+#endif
             };
         }
 
@@ -73,36 +117,55 @@ namespace System.Text.Json.Serialization.Metadata
             Debug.Assert(constructor.DeclaringType == type && !constructor.IsStatic);
 
             int parameterCount = constructor.GetParameters().Length;
+#if NET
+            ConstructorInvoker invoker = ConstructorInvoker.Create(constructor);
+#endif
 
             Debug.Assert(parameterCount <= JsonConstants.UnboxedParameterCountThreshold);
 
             return (arg0, arg1, arg2, arg3) =>
             {
-                object[] arguments = new object[parameterCount];
-
-                for (int i = 0; i < parameterCount; i++)
+#if NET
+                switch (parameterCount)
                 {
-                    switch (i)
-                    {
-                        case 0:
-                            arguments[0] = arg0!;
-                            break;
-                        case 1:
-                            arguments[1] = arg1!;
-                            break;
-                        case 2:
-                            arguments[2] = arg2!;
-                            break;
-                        case 3:
-                            arguments[3] = arg3!;
-                            break;
-                        default:
-                            Debug.Fail("We shouldn't be here if there are more than 4 parameters.");
-                            throw new InvalidOperationException();
-                    }
+                    case 0:
+                        return (T)invoker.Invoke();
+                    case 1:
+                        return (T)invoker.Invoke(arg0);
+                    case 2:
+                        return (T)invoker.Invoke(arg0, arg1);
+                    case 3:
+                        return (T)invoker.Invoke(arg0, arg1, arg2);
+                    case 4:
+                        return (T)invoker.Invoke(arg0, arg1, arg2, arg3);
+                    default:
+                        Debug.Fail("We shouldn't be here if there are more than 4 parameters.");
+                        throw new InvalidOperationException();
+                }
+#else
+                object?[] arguments = new object?[parameterCount];
+
+                switch (parameterCount)
+                {
+                    case > 4:
+                        Debug.Fail("We shouldn't be here if there are more than 4 parameters.");
+                        throw new InvalidOperationException();
+                    case 4:
+                        arguments[3] = arg3;
+                        goto case 3;
+                    case 3:
+                        arguments[2] = arg2;
+                        goto case 2;
+                    case 2:
+                        arguments[1] = arg1;
+                        goto case 1;
+                    case 1:
+                        arguments[0] = arg0;
+                        break;
                 }
 
                 return (T)constructor.InvokeNoWrapExceptions(arguments);
+#endif
             };
         }
 
@@ -114,24 +177,27 @@ namespace System.Text.Json.Serialization.Metadata
             Debug.Assert(constructor.DeclaringType == type && !constructor.IsStatic);
             Debug.Assert(constructor.GetParameters().Length == 1);
 
-            return value =>
-            {
-                return (T)constructor.InvokeNoWrapExceptions(new object?[] { value });
-            };
+#if NET
+            ConstructorInvoker invoker = ConstructorInvoker.Create(constructor);
+            return value => (T)invoker.Invoke(value);
+#else
+            return value => (T)constructor.InvokeNoWrapExceptions(new object?[] { value });
+#endif
         }
 
         public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>()
         {
             Type collectionType = typeof(TCollection);
-            Type elementType = JsonTypeInfo.ObjectType;
+            Type elementType = typeof(object);
 
             // We verified this won't be null when we created the converter for the collection type.
             MethodInfo addMethod = (collectionType.GetMethod("Push") ?? collectionType.GetMethod("Enqueue"))!;
-
-            return delegate (TCollection collection, object? element)
-            {
-                addMethod.InvokeNoWrapExceptions(collection, new object[] { element! });
-            };
+#if NET
+            MethodInvoker invoker = MethodInvoker.Create(addMethod);
+            return (collection, element) => invoker.Invoke(collection, element);
+#else
+            return (collection, element) => addMethod.InvokeNoWrapExceptions(collection, new object[] { element });
+#endif
         }
 
         public override Func<IEnumerable<TElement>, TCollection> CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>()
@@ -151,31 +217,41 @@ namespace System.Text.Json.Serialization.Metadata
         public override Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo)
         {
             MethodInfo getMethodInfo = propertyInfo.GetMethod!;
-
-            return delegate (object obj)
-            {
-                return (TProperty)getMethodInfo.InvokeNoWrapExceptions(obj, null)!;
-            };
+#if NET
+            MethodInvoker invoker = MethodInvoker.Create(getMethodInfo);
+            return obj => (TProperty)invoker.Invoke(obj)!;
+#else
+            return obj => (TProperty)getMethodInfo.InvokeNoWrapExceptions(obj, null)!;
+#endif
         }
+
+        private delegate TProperty ValueTypePropertyGetter<TProperty, TDeclaringType>(ref TDeclaringType obj);
 
         public override Func<TDeclaringType, TProperty> CreatePropertyGetter<TDeclaringType, TProperty>(PropertyInfo propertyInfo)
         {
             MethodInfo getMethodInfo = propertyInfo.GetMethod!;
 
-            return delegate (TDeclaringType obj)
+            // If TDeclaringType is a value type, the instance is passed by reference,
+            // so we need to create a wrapper delegate to account for this.
+            if (typeof(TDeclaringType).IsValueType)
             {
-                return (TProperty)getMethodInfo.InvokeNoWrapExceptions(obj, null)!;
-            };
+                ValueTypePropertyGetter<TProperty, TDeclaringType> f = getMethodInfo.CreateDelegate<ValueTypePropertyGetter<TProperty, TDeclaringType>>();
+                return obj => f(ref obj);
+            }
+
+            return getMethodInfo.CreateDelegate<Func<TDeclaringType, TProperty>>();
         }
 
         public override Action<object, TProperty> CreatePropertySetter<TProperty>(PropertyInfo propertyInfo)
         {
             MethodInfo setMethodInfo = propertyInfo.SetMethod!;
 
-            return delegate (object obj, TProperty value)
-            {
-                setMethodInfo.InvokeNoWrapExceptions(obj, new object[] { value! });
-            };
+#if NET
+            MethodInvoker invoker = MethodInvoker.Create(setMethodInfo);
+            return (obj, value) => invoker.Invoke(obj, value);
+#else
+            return (obj, value) => setMethodInfo.InvokeNoWrapExceptions(obj, new object[] { value });
+#endif
         }
 
         public override Func<object, TProperty> CreateFieldGetter<TProperty>(FieldInfo fieldInfo) =>

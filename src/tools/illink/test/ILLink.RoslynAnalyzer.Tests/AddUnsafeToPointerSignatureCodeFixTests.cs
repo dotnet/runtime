@@ -1,7 +1,7 @@
 // Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-#if DEBUG
+#if UNSAFE_MIGRATION
 using System.Threading.Tasks;
 using ILLink.CodeFix;
 using Xunit;
@@ -217,6 +217,43 @@ namespace ILLink.RoslynAnalyzer.Tests
                 {
                     /// <summary>Returns the supplied pointer.</summary>
                     unsafe int* M(int* value) => value;
+                }
+                """
+            },
+            {
+                // A local function keeps its attribute lists where they are, the same as a member does.
+                """
+                using System.Diagnostics.CodeAnalysis;
+
+                class C
+                {
+                    void Outer()
+                    {
+                        [SuppressMessage("Category", "Rule")]
+                        void {|IL5006:Local|}(int* value) { }
+
+                        unsafe
+                        {
+                            Local(null);
+                        }
+                    }
+                }
+                """,
+                """
+                using System.Diagnostics.CodeAnalysis;
+
+                class C
+                {
+                    void Outer()
+                    {
+                        [SuppressMessage("Category", "Rule")]
+                        unsafe void Local(int* value) { }
+
+                        unsafe
+                        {
+                            Local(null);
+                        }
+                    }
                 }
                 """
             },

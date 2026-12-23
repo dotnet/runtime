@@ -84,20 +84,25 @@ namespace System.Threading
         [StructLayout(LayoutKind.Explicit, Size = Internal.PaddingHelpers.CACHE_LINE_SIZE * 6)]
         private struct CacheLineSeparated
         {
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 1)]
-            public ThreadCounts counts; // SOS's ThreadPool command depends on this name
+            public safe ThreadCounts counts; // SOS's ThreadPool command depends on this name
 
             // Periodically updated heartbeat timestamp to indicate that we are making progress.
             // Used in starvation detection.
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 2)]
-            public int lastDispatchTime;
+            public safe int lastDispatchTime;
 
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 3)]
-            public int priorCompletionCount;
+            public safe int priorCompletionCount;
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 3 + sizeof(int))]
-            public int priorCompletedWorkRequestsTime;
+            public safe int priorCompletedWorkRequestsTime;
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 3 + sizeof(int) * 2)]
-            public int nextCompletedWorkRequestsTime;
+            public safe int nextCompletedWorkRequestsTime;
 
             // This flag is used for communication between item enqueuing and workers that process the items.
             // There are two states of this flag:
@@ -110,11 +115,13 @@ namespace System.Threading
             //       and resetting the flag, when the flag is in a wrong state.
             //       A new work item may be added right before the flag is reset
             //       without asking for a worker, while the last worker is quitting.
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 4)]
-            public int _hasOutstandingThreadRequest;
+            public safe int _hasOutstandingThreadRequest;
 
+            // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 4 + sizeof(int))]
-            public int gateThreadRunningState;
+            public safe int gateThreadRunningState;
         }
 
         private long _currentSampleStartTime;

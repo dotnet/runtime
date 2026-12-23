@@ -111,9 +111,8 @@ public sealed class FieldAttribute : Attribute
 
     /// <summary>
     /// One or more candidate descriptor field names tried in priority order.
-    /// The cdac LayoutSet cascade tries each name against the native cdac
-    /// descriptor first; if none match (or the native descriptor isn't
-    /// available), it then tries each name against the managed type metadata.
+    /// The cdac source generator tries each name against the type's selected
+    /// native or managed layout.
     /// </summary>
     public FieldAttribute(params string[] names)
     {
@@ -121,9 +120,8 @@ public sealed class FieldAttribute : Attribute
     }
 
     /// <summary>
-    /// Candidate field names tried in priority order against the native
-    /// descriptor first, then the managed descriptor. The C# property name
-    /// is appended as a lowest-priority candidate when
+    /// Candidate field names tried in priority order against the selected
+    /// type layout. The C# property name is appended as a lowest-priority candidate when
     /// <see cref="UsePropertyName"/> is <c>true</c> (the default).
     /// </summary>
     public string[]? Names { get; set; }
@@ -131,7 +129,7 @@ public sealed class FieldAttribute : Attribute
     /// <summary>
     /// When <c>true</c> (the default), the C# property name is appended to
     /// the candidate name list as the lowest-priority entry. Set to
-    /// <c>false</c> to suppress the fallback -- the cascade will then only
+    /// <c>false</c> to suppress the fallback -- the lookup will then only
     /// try the names explicitly listed in <see cref="Names"/>.
     /// </summary>
     public bool UsePropertyName { get; set; } = true;
@@ -236,6 +234,33 @@ public sealed class FieldAddressAttribute : Attribute
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public sealed class InstanceDataStartAttribute : Attribute
 {
+}
+
+/// <summary>
+/// Marks a property whose value is computed by an author-provided initializer
+/// rather than a declarative descriptor read. The generator emits a lazy getter
+/// (computed once on first access, then memoized) that calls the named partial
+/// method, which the author must implement with the signature
+/// <c>T MethodName(Target target, TargetPointer address)</c>. Use for reads the
+/// declarative attributes can't express: conditional reads, bitmask cleanup,
+/// cross-descriptor reads, variable-count loops, etc. The property must be
+/// declared <c>partial</c> and get-only; the computation stays lazy (deferred to
+/// first access).
+/// </summary>
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+public sealed class CustomInitAttribute : Attribute
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CustomInitAttribute"/> class.
+    /// </summary>
+    /// <param name="methodName">The name of the initializer method.</param>
+    public CustomInitAttribute(string methodName)
+    {
+        MethodName = methodName;
+    }
+
+    /// <summary>Gets the name of the initializer method.</summary>
+    public string MethodName { get; }
 }
 
 /// <summary>

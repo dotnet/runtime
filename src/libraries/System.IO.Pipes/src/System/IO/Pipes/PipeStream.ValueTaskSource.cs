@@ -10,15 +10,15 @@ namespace System.IO.Pipes
 {
     public abstract partial class PipeStream : Stream
     {
-        internal abstract unsafe class PipeValueTaskSource : IValueTaskSource<int>, IValueTaskSource
+        internal abstract class PipeValueTaskSource : IValueTaskSource<int>, IValueTaskSource
         {
-            internal static readonly IOCompletionCallback s_ioCallback = IOCallback;
+            internal static readonly IOCompletionCallback s_ioCallback = /* SAFETY: To be audited */ unsafe((IOCompletionCallback)IOCallback);
 
             internal readonly PreAllocatedOverlapped _preallocatedOverlapped;
-            internal readonly PipeStream _pipeStream;
+            internal PipeStream? _pipeStream; // null while the instance is cached for reuse
             internal MemoryHandle _memoryHandle;
             internal ManualResetValueTaskSourceCore<int> _source; // mutable struct; do not make this readonly
-            internal NativeOverlapped* _overlapped;
+            internal unsafe NativeOverlapped* _overlapped;
             internal CancellationTokenRegistration _cancellationRegistration;
             /// <summary>
             /// 0 when the operation hasn't been scheduled, non-zero when either the operation has completed,
@@ -31,7 +31,7 @@ namespace System.IO.Pipes
             {
                 _pipeStream = pipeStream;
                 _source.RunContinuationsAsynchronously = true;
-                _preallocatedOverlapped = new PreAllocatedOverlapped(s_ioCallback, this, null);
+                _preallocatedOverlapped = PreAllocatedOverlapped.UnsafeCreate(s_ioCallback, this, null);
             }
 
             internal void Dispose()
@@ -44,7 +44,12 @@ namespace System.IO.Pipes
             {
                 _result = 0;
                 _memoryHandle = memory.Pin();
-                _overlapped = _pipeStream._threadPoolBinding!.AllocateNativeOverlapped(_preallocatedOverlapped);
+                Debug.Assert(_pipeStream is not null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _overlapped = _pipeStream._threadPoolBinding!.AllocateNativeOverlapped(_preallocatedOverlapped);
+                }
             }
 
             public ValueTaskSourceStatus GetStatus(short token) => _source.GetStatus(token);
@@ -58,8 +63,20 @@ namespace System.IO.Pipes
                 }
                 finally
                 {
-                    // The instance is ready to be reused
-                    _pipeStream.TryToReuse(this);
+                    // Return the instance for reuse only when this call consumed the result of a completed operation.
+                    // Getting a stale result (the instance may already be used by another operation) or the result
+                    // of an operation that is still in progress must not affect the instance.
+                    if (token == _source.Version && _source.GetStatus(token) != ValueTaskSourceStatus.Pending)
+                    {
+                        // The cached instance is rooted by its PreAllocatedOverlapped, so it must not reference the stream
+                        // or the cancellation token source the operation was registered with.
+                        // Otherwise, the stream and its handle could never be collected.
+                        _cancellationRegistration = default;
+                        PipeStream? pipeStream = _pipeStream;
+                        Debug.Assert(pipeStream is not null);
+                        _pipeStream = null;
+                        pipeStream.TryToReuse(this);
+                    }
                 }
             }
 
@@ -67,7 +84,11 @@ namespace System.IO.Pipes
 
             internal void RegisterForCancellation(CancellationToken cancellationToken)
             {
-                Debug.Assert(_overlapped != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_overlapped != null);
+                }
                 if (cancellationToken.CanBeCanceled)
                 {
                     try
@@ -75,11 +96,16 @@ namespace System.IO.Pipes
                         _cancellationRegistration = cancellationToken.UnsafeRegister(static (s, token) =>
                         {
                             PipeValueTaskSource vts = (PipeValueTaskSource)s!;
+                            Debug.Assert(vts._pipeStream is not null);
                             if (vts._pipeStream.InternalHandle is { IsClosed: false } handle)
                             {
                                 try
                                 {
-                                    Interop.Kernel32.CancelIoEx(handle, vts._overlapped);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Interop.Kernel32.CancelIoEx(handle, vts._overlapped);
+                                    }
                                     // Ignore all failures: no matter whether it succeeds or fails, completion is handled via the IOCallback.
                                 }
                                 catch (ObjectDisposedException) { } // in case the SafeHandle is (erroneously) closed concurrently
@@ -105,10 +131,15 @@ namespace System.IO.Pipes
                 _memoryHandle.Dispose();
 
                 // Free the overlapped.
-                if (_overlapped != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _pipeStream._threadPoolBinding!.FreeNativeOverlapped(_overlapped);
-                    _overlapped = null;
+                    if (_overlapped != null)
+                    {
+                        Debug.Assert(_pipeStream is not null);
+                        _pipeStream._threadPoolBinding!.FreeNativeOverlapped(_overlapped);
+                        _overlapped = null;
+                    }
                 }
             }
 
@@ -131,11 +162,16 @@ namespace System.IO.Pipes
             }
 
             /// <summary>Invoked when the asynchronous operation has completed asynchronously.</summary>
-            private static void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
+            private static unsafe void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
             {
-                PipeValueTaskSource? vts = (PipeValueTaskSource?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped);
-                Debug.Assert(vts is not null);
-                Debug.Assert(vts._overlapped == pOverlapped, "Overlaps don't match");
+                PipeValueTaskSource? vts;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vts = (PipeValueTaskSource?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped);
+                    Debug.Assert(vts is not null);
+                    Debug.Assert(vts._overlapped == pOverlapped, "Overlaps don't match");
+                }
 
                 // Set the value to a packed combination of the error code and number of bytes (plus a high-bit 1
                 // to ensure the value we're setting is non-zero).  If it was already non-0 (the common case), then
@@ -164,6 +200,8 @@ namespace System.IO.Pipes
 
             private protected override void CompleteCore(uint errorCode, uint numBytes)
             {
+                Debug.Assert(_pipeStream is not null);
+
                 if (!_isWrite)
                 {
                     bool messageCompletion = true;
@@ -212,6 +250,8 @@ namespace System.IO.Pipes
 
             private protected override void CompleteCore(uint errorCode, uint numBytes)
             {
+                Debug.Assert(_pipeStream is not null);
+
                 switch (errorCode)
                 {
                     case 0:

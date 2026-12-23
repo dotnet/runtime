@@ -125,6 +125,11 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 //
 void lsraAssignRegToTree(GenTree* tree, regNumber reg, unsigned regIdx)
 {
+    if (tree->OperIs(GT_STORE_LCL_VARS))
+    {
+        tree->AsStoreLclVars()->GetDestination(regIdx).RegNum = static_cast<regNumberSmall>(reg);
+        return;
+    }
     if (regIdx == 0)
     {
         tree->SetRegNum(reg);
@@ -151,10 +156,6 @@ void lsraAssignRegToTree(GenTree* tree, regNumber reg, unsigned regIdx)
         tree->AsHWIntrinsic()->SetRegNumByIdx(reg, regIdx);
     }
 #endif // FEATURE_HW_INTRINSICS
-    else if (tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR))
-    {
-        tree->AsLclVar()->SetRegNumByIdx(reg, regIdx);
-    }
     else
     {
         assert(tree->IsMultiRegCall());
@@ -1419,10 +1420,6 @@ PhaseStatus LinearScan::doRegisterAllocation()
 
     DBEXEC(VERBOSE, TupleStyleDump(LSRA_DUMP_POST));
 
-#ifdef DEBUG
-    m_compiler->fgDebugCheckLinks();
-#endif
-
     m_compiler->compRegAllocDone = true;
 
     // If edge resolution didn't create new blocks,
@@ -1762,37 +1759,6 @@ void LinearScan::identifyCandidates()
             if (varDsc->lvTracked)
             {
                 localVarIntervals[varDsc->lvVarIndex] = nullptr;
-            }
-            // The current implementation of multi-reg structs that are referenced collectively
-            // (i.e. by referring to the parent lclVar rather than each field separately) relies
-            // on all or none of the fields being candidates.
-            if (varDsc->lvIsStructField)
-            {
-                LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(varDsc->lvParentLcl);
-                if (parentVarDsc->lvIsMultiRegDest && !parentVarDsc->lvDoNotEnregister)
-                {
-                    JITDUMP("Setting multi-reg-dest struct V%02u as not enregisterable:", varDsc->lvParentLcl);
-                    m_compiler->lvaSetVarDoNotEnregister(varDsc->lvParentLcl DEBUGARG(DoNotEnregisterReason::BlockOp));
-                    for (unsigned int i = 0; i < parentVarDsc->lvFieldCnt; i++)
-                    {
-                        LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(parentVarDsc->lvFieldLclStart + i);
-                        JITDUMP(" V%02u", parentVarDsc->lvFieldLclStart + i);
-                        if (fieldVarDsc->lvTracked)
-                        {
-                            fieldVarDsc->lvLRACandidate                = 0;
-                            localVarIntervals[fieldVarDsc->lvVarIndex] = nullptr;
-                            VarSetOps::RemoveElemD(m_compiler, registerCandidateVars, fieldVarDsc->lvVarIndex);
-#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
-                            VarSetOps::RemoveElemD(m_compiler, largeVectorVars, fieldVarDsc->lvVarIndex);
-#endif
-                            JITDUMP("*");
-                        }
-                        // This is not accurate, but we need a non-zero refCnt for the parent so that it will
-                        // be allocated to the stack.
-                        parentVarDsc->setLvRefCnt(parentVarDsc->lvRefCnt() + fieldVarDsc->lvRefCnt());
-                    }
-                    JITDUMP("\n");
-                }
             }
             continue;
         }
@@ -2220,7 +2186,7 @@ void LinearScan::checkLastUses(BasicBlock* block)
                     // Checked or Debug builds, for which this method will be executed.
                     if (tree != nullptr)
                     {
-                        tree->AsLclVar()->SetLastUse(currentRefPosition->multiRegIdx);
+                        tree->SetLastUse(currentRefPosition->multiRegIdx);
                     }
                 }
                 else if (!currentRefPosition->lastUse)
@@ -2239,7 +2205,7 @@ void LinearScan::checkLastUses(BasicBlock* block)
             else if (extendLifetimes() && tree != nullptr)
             {
                 // NOTE: see the comment above re: the extendLifetimes hack.
-                tree->AsLclVar()->ClearLastUse(currentRefPosition->multiRegIdx);
+                tree->ClearLastUse(currentRefPosition->multiRegIdx);
             }
 
             if (currentRefPosition->refType == RefTypeDef || currentRefPosition->refType == RefTypeDummyDef)
@@ -2944,10 +2910,11 @@ bool LinearScan::canSpillReg(RegRecord* physRegRecord, LsraLocation refLocation)
 
     if (recentAssignedRef != nullptr)
     {
-        // We can't spill a register that's active at the current location.
-        // We should already have determined this with isRegBusy before calling this method.
-        assert(!isRefPositionActive(recentAssignedRef, refLocation));
-        return true;
+        bool isActive = isRefPositionActive(recentAssignedRef, refLocation);
+        bool isHome   = isHomeReg(physRegRecord);
+        // An active interval can only be displaced from a stale copy register.
+        assert(!(isActive && isHome));
+        return !(isActive && isHome);
     }
     // recentAssignedRef can only be null if this is a parameter that has not yet been
     // moved to a register (or stack), in which case we can't spill it yet.
@@ -3733,7 +3700,7 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
         // of LSRA.
         if (extendLifetimes() && assignedInterval->isLocalVar && RefTypeIsUse(spillRefPosition->refType) &&
             spillRefPosition->treeNode != nullptr &&
-            spillRefPosition->treeNode->AsLclVar()->IsLastUse(spillRefPosition->multiRegIdx))
+            spillRefPosition->treeNode->IsLastUse(spillRefPosition->multiRegIdx))
         {
             dumpLsraAllocationEvent(LSRA_EVENT_SPILL_EXTENDED_LIFETIME, assignedInterval);
             assignedInterval->isActive = false;
@@ -4170,6 +4137,14 @@ bool LinearScan::isAssignedToInterval(Interval* interval, RegRecord* regRec)
     isAssigned |= isSecondHalfReg(regRec, interval);
 #endif
     return isAssigned;
+}
+
+// Returns whether regRec is the recorded home of its assigned interval.
+// The interval need not be active.
+bool LinearScan::isHomeReg(RegRecord* regRec)
+{
+    Interval* interval = regRec->assignedInterval;
+    return (interval != nullptr) && isAssignedToInterval(interval, regRec);
 }
 
 void LinearScan::unassignIntervalBlockStart(RegRecord* regRecord, VarToRegMap inVarToRegMap)
@@ -6901,9 +6876,10 @@ void LinearScan::updatePreviousInterval(RegRecord* reg, Interval* interval ARM_A
 // writeLocalReg: Write the register assignment for a GT_LCL_VAR node.
 //
 // Arguments:
-//    lclNode  - The GT_LCL_VAR node
+//    node     - The local reference or multiple-definition owner
 //    varNum   - The variable number for the register
 //    reg      - The assigned register
+//    index    - The destination index for STORE_LCL_VARS
 //
 // Return Value:
 //    None
@@ -6911,22 +6887,17 @@ void LinearScan::updatePreviousInterval(RegRecord* reg, Interval* interval ARM_A
 // Note:
 //    For a multireg node, 'varNum' will be the field local for the given register.
 //
-void LinearScan::writeLocalReg(GenTreeLclVar* lclNode, unsigned varNum, regNumber reg)
+void LinearScan::writeLocalReg(GenTree* node, unsigned varNum, regNumber reg, unsigned index)
 {
-    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiReg());
-    if (lclNode->GetLclNum() == varNum)
+    if (node->OperIs(GT_STORE_LCL_VARS))
     {
-        lclNode->SetRegNum(reg);
+        GenTreeStoreLclVars::Destination& def = node->AsStoreLclVars()->GetDestination(index);
+        assert(def.LclNum == varNum);
+        def.RegNum = static_cast<regNumberSmall>(reg);
+        return;
     }
-    else
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(lclNode);
-        assert(parentVarDsc->lvPromoted);
-        unsigned regIndex = varNum - parentVarDsc->lvFieldLclStart;
-        assert(regIndex < MAX_MULTIREG_COUNT);
-        lclNode->SetRegNumByIdx(reg, regIndex);
-    }
+    assert(node->AsLclVar()->GetLclNum() == varNum);
+    node->SetRegNum(reg);
 }
 
 //-----------------------------------------------------------------------------
@@ -6967,7 +6938,7 @@ void LinearScan::writeLocalReg(GenTreeLclVar* lclNode, unsigned varNum, regNumbe
 // NICE: Consider tracking whether an Interval is always in the same location (register/stack)
 // in which case it will require no resolution.
 //
-void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, RefPosition* currentRefPosition)
+void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPosition* currentRefPosition)
 {
     assert((block == nullptr) == (treeNode == nullptr));
     assert(enregisterLocalVars);
@@ -6978,7 +6949,13 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
     assert(interval->isLocalVar);
 
     interval->recentRefPosition = currentRefPosition;
-    LclVarDsc* varDsc           = interval->getLocalVar(m_compiler);
+    LclVarDsc*    varDsc        = interval->getLocalVar(m_compiler);
+    GenTreeFlags  unusedFlags   = GTF_EMPTY;
+    GenTreeFlags& nodeFlags =
+        treeNode == nullptr ? unusedFlags
+        : treeNode->OperIs(GT_STORE_LCL_VARS)
+            ? treeNode->AsStoreLclVars()->GetDestination(currentRefPosition->getMultiRegIdx()).Flags
+            : treeNode->gtFlags;
 
     // NOTE: we set the LastUse flag here unless we are extending lifetimes, in which case we write
     // this bit in checkLastUses. This is a bit of a hack, but is necessary because codegen requires
@@ -7003,7 +6980,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             // during resolution. In this case we're better off making it contained.
             assert(inVarToRegMaps[curBBNum][varDsc->lvVarIndex] == REG_STK);
             currentRefPosition->registerAssignment = RBM_NONE;
-            writeLocalReg(treeNode->AsLclVar(), interval->varNum, REG_NA);
+            writeLocalReg(treeNode, interval->varNum, REG_NA, currentRefPosition->getMultiRegIdx());
         }
     }
 
@@ -7021,9 +6998,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         interval->physReg     = REG_NA;
         interval->isActive    = false;
 
-        // Set this as contained if it is not a multi-reg (we could potentially mark it s contained
-        // if all uses are from spill, but that adds complexity.
-        if ((currentRefPosition->refType == RefTypeUse) && !treeNode->IsMultiReg())
+        if (currentRefPosition->refType == RefTypeUse)
         {
             assert(treeNode != nullptr);
             treeNode->SetContained();
@@ -7084,11 +7059,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         // which case we did the reload already
         if (treeNode != nullptr)
         {
-            treeNode->gtFlags |= GTF_SPILLED;
-            if (treeNode->IsMultiReg())
-            {
-                treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-            }
+            nodeFlags |= GTF_SPILLED;
             if (spillAfter)
             {
                 if (currentRefPosition->RegOptional())
@@ -7102,19 +7073,13 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
                     //
                     // Note that varDsc->GetRegNum() is already to REG_STK above.
                     interval->physReg = REG_NA;
-                    writeLocalReg(treeNode->AsLclVar(), interval->varNum, REG_NA);
-                    treeNode->gtFlags &= ~GTF_SPILLED;
+                    writeLocalReg(treeNode, interval->varNum, REG_NA, currentRefPosition->getMultiRegIdx());
+                    nodeFlags &= ~GTF_SPILLED;
                     treeNode->SetContained();
-                    // We don't support RegOptional for multi-reg localvars.
-                    assert(!treeNode->IsMultiReg());
                 }
                 else
                 {
-                    treeNode->gtFlags |= GTF_SPILL;
-                    if (treeNode->IsMultiReg())
-                    {
-                        treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
-                    }
+                    nodeFlags |= GTF_SPILL;
                 }
             }
         }
@@ -7123,18 +7088,15 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             assert(currentRefPosition->refType == RefTypeExpUse);
         }
     }
-    else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr) &&
-             (!treeNode->IsMultiReg() || treeNode->gtGetOp1()->IsMultiRegNode()))
+    else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr))
     {
         // In the case of a pure def, don't bother spilling - just assign it to the
         // stack.  However, we need to remember that it was spilled.
-        // We can't do this in the case of a multi-reg node with a non-multireg source as
-        // we need the register to extract into.
 
         assert(interval->isSpilled);
         varDsc->SetRegNum(REG_STK);
         interval->physReg = REG_NA;
-        writeLocalReg(treeNode->AsLclVar(), interval->varNum, REG_NA);
+        writeLocalReg(treeNode, interval->varNum, REG_NA, currentRefPosition->getMultiRegIdx());
 
         if (currentRefPosition->singleDefSpill)
         {
@@ -7157,7 +7119,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             // But for copyReg, the homeReg remains unchanged.
 
             assert(treeNode != nullptr);
-            writeLocalReg(treeNode->AsLclVar(), interval->varNum, interval->physReg);
+            writeLocalReg(treeNode, interval->varNum, interval->physReg, currentRefPosition->getMultiRegIdx());
 
             if (currentRefPosition->copyReg)
             {
@@ -7200,11 +7162,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         {
             if (treeNode != nullptr)
             {
-                treeNode->gtFlags |= GTF_SPILL;
-                if (treeNode->IsMultiReg())
-                {
-                    treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
-                }
+                nodeFlags |= GTF_SPILL;
             }
             assert(interval->isSpilled);
             interval->physReg = REG_NA;
@@ -7213,7 +7171,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         if (writeThru && (treeNode != nullptr))
         {
             // This is a def of a write-thru EH var (only defs are marked 'writeThru').
-            treeNode->gtFlags |= GTF_SPILL;
+            nodeFlags |= GTF_SPILL;
             // We also mark writeThru defs that are not last-use with GTF_SPILLED to indicate that they are conceptually
             // spilled and immediately "reloaded", i.e. the register remains live.
             // Note that we can have a "last use" write that has no exposed uses in the standard
@@ -7221,11 +7179,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             // to retain these defs, and to ensure that they write.
             if (!currentRefPosition->lastUse)
             {
-                treeNode->gtFlags |= GTF_SPILLED;
-                if (treeNode->IsMultiReg())
-                {
-                    treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-                }
+                nodeFlags |= GTF_SPILLED;
             }
         }
 
@@ -7239,13 +7193,8 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             // `lvSpillAtSingleDef` to decide whether to generate spill or not. In future, see if there is some
             // better way to avoid resolution moves, perhaps by updating the varDsc->SetRegNum(REG_STK) in this
             // method?
-            treeNode->gtFlags |= GTF_SPILL;
-            treeNode->gtFlags |= GTF_SPILLED;
-
-            if (treeNode->IsMultiReg())
-            {
-                treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-            }
+            nodeFlags |= GTF_SPILL;
+            nodeFlags |= GTF_SPILLED;
 
             varDsc->lvSpillAtSingleDef = true;
         }
@@ -7395,7 +7344,7 @@ void LinearScan::insertCopyOrReload(BasicBlock* block, GenTree* tree, unsigned m
         if (refPosition->copyReg)
         {
             // This is a TEMPORARY copy
-            assert(isCandidateLocalRef(tree) || tree->IsMultiRegLclVar());
+            assert(isCandidateLocalRef(tree));
             newNode->SetLastUse(multiRegIdx);
         }
 
@@ -8120,10 +8069,10 @@ void LinearScan::resolveRegisters()
             {
                 writeRegisters(currentRefPosition, treeNode);
 
-                if (localVarsEnregistered && treeNode->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR) &&
+                if (localVarsEnregistered && treeNode->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR, GT_STORE_LCL_VARS) &&
                     currentRefPosition->getInterval()->isLocalVar)
                 {
-                    resolveLocalRef(block, treeNode->AsLclVar(), currentRefPosition);
+                    resolveLocalRef(block, treeNode, currentRefPosition);
                 }
 
                 // Mark spill locations on temps
@@ -8135,6 +8084,15 @@ void LinearScan::resolveRegisters()
                 {
                     if (treeNode != nullptr)
                     {
+#ifdef TARGET_XARCH
+                        // A narrow producer can still need a full-width reload or register copy.
+                        // Record it before codegen decides where calls need vzeroupper.
+                        if (varTypeIsSIMD(treeNode))
+                        {
+                            SetContainsAVXFlags(genTypeSize(treeNode->TypeGet()));
+                        }
+#endif // TARGET_XARCH
+
                         if (currentRefPosition->spillAfter)
                         {
                             treeNode->gtFlags |= GTF_SPILL;
@@ -8211,6 +8169,19 @@ void LinearScan::resolveRegisters()
                         unreached();
                     }
                 }
+
+#ifdef TARGET_XARCH
+                // A local store only dirties upper state when it copies to a different register.
+                // Its final destination is not known until local reference resolution above.
+                if (varTypeIsSIMD(treeNode) && treeNode->OperIsLocalStore() && (treeNode->GetRegNum() != REG_NA))
+                {
+                    GenTree* source = treeNode->AsLclVarCommon()->Data();
+                    if (!source->isContained() && (source->GetRegNum() != treeNode->GetRegNum()))
+                    {
+                        SetContainsAVXFlags(genTypeSize(treeNode->TypeGet()));
+                    }
+                }
+#endif // TARGET_XARCH
             }
         }
 
@@ -8509,25 +8480,7 @@ void LinearScan::insertMove(
     }
     else
     {
-        // Put the copy at the bottom
-        GenTree* lastNode = blockRange.LastNode();
-        if (block->KindIs(BBJ_COND, BBJ_SWITCH))
-        {
-            noway_assert(!blockRange.IsEmpty());
-
-            GenTree* branch = lastNode;
-            assert(branch->OperIsConditionalJump() || branch->OperIs(GT_SWITCH_TABLE, GT_SWITCH));
-
-            blockRange.InsertBefore(branch, std::move(treeRange));
-        }
-        else
-        {
-            // These block kinds don't have a branch at the end.
-            assert((lastNode == nullptr) ||
-                   (!lastNode->OperIsConditionalJump() &&
-                    !lastNode->OperIs(GT_SWITCH_TABLE, GT_SWITCH, GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET)));
-            blockRange.InsertAtEnd(std::move(treeRange));
-        }
+        LIR::InsertBeforeTerminator(block, std::move(treeRange));
     }
 }
 
@@ -9760,6 +9713,18 @@ void LinearScan::resolveEdge(BasicBlock*      fromBlock,
             sourceIntervals[sourceReg] = nullptr;
             location[sourceReg]        = REG_NA;
 
+#ifdef TARGET_ARM
+            if ((fromReg == sourceReg) && (source[fromReg] == REG_NA) && (interval->registerType == TYP_DOUBLE))
+            {
+                assert(genIsValidDoubleReg(fromReg));
+                if (!targetRegsFromStack.IsRegNumInMask(fromReg) ||
+                    (stackToRegIntervals[fromReg]->registerType != TYP_DOUBLE))
+                {
+                    addOtherHalfRegToReady(REG_NEXT(fromReg));
+                }
+            }
+#endif // TARGET_ARM
+
             // Do we have a free targetReg?
             if (fromReg == sourceReg)
             {
@@ -10033,7 +9998,7 @@ LsraStat LinearScan::getLsraStatFromScore(RegisterScore registerScore)
 #define BUSY_REG_SEL_DEF(stat, value, shortname, orderSeqId) REG_SEL_DEF(stat, value, shortname, orderSeqId)
 #include "lsra_score.h"
         default:
-            return LsraStat::STAT_FREE;
+            return LsraStat::STAT_FREE_OR_CHEAPER_SPILL;
     }
 }
 
@@ -10257,11 +10222,11 @@ void LinearScan::dumpLsraStatsCsv(FILE* file)
 //
 void LinearScan::dumpLsraStatsSummary(FILE* file)
 {
-    unsigned sumStats[LsraStat::STAT_FREE] = {0};
-    weight_t wtdStats[LsraStat::STAT_FREE] = {0.0};
+    unsigned sumStats[LsraStat::STAT_FREE_OR_CHEAPER_SPILL] = {0};
+    weight_t wtdStats[LsraStat::STAT_FREE_OR_CHEAPER_SPILL] = {0.0};
 
     // Iterate for block 0
-    for (int statIndex = 0; statIndex < LsraStat::STAT_FREE; statIndex++)
+    for (int statIndex = 0; statIndex < LsraStat::STAT_FREE_OR_CHEAPER_SPILL; statIndex++)
     {
         unsigned lsraStat = blockInfo[0].stats[statIndex];
         sumStats[statIndex] += lsraStat;
@@ -10276,7 +10241,7 @@ void LinearScan::dumpLsraStatsSummary(FILE* file)
             continue;
         }
 
-        for (int statIndex = 0; statIndex < LsraStat::STAT_FREE; statIndex++)
+        for (int statIndex = 0; statIndex < LsraStat::STAT_FREE_OR_CHEAPER_SPILL; statIndex++)
         {
             unsigned lsraStat = blockInfo[block->bbNum].stats[statIndex];
             sumStats[statIndex] += lsraStat;
@@ -10284,7 +10249,7 @@ void LinearScan::dumpLsraStatsSummary(FILE* file)
         }
     }
 
-    for (int regSelectI = 0; regSelectI < LsraStat::STAT_FREE; regSelectI++)
+    for (int regSelectI = 0; regSelectI < LsraStat::STAT_FREE_OR_CHEAPER_SPILL; regSelectI++)
     {
         fprintf(file, ", %s %u %sWt %f", getStatName(regSelectI), sumStats[regSelectI], getStatName(regSelectI),
                 wtdStats[regSelectI]);
@@ -10633,7 +10598,7 @@ void LinearScan::lsraGetOperandString(GenTree*          tree,
         {
             Compiler* compiler = JitTls::GetCompiler();
 
-            if (!tree->gtHasReg(m_compiler))
+            if (!tree->gtHasReg())
             {
                 _snprintf_s(operandString, operandStringLength, operandStringLength, "STK%s", lastUseChar);
             }
@@ -10646,7 +10611,7 @@ void LinearScan::lsraGetOperandString(GenTree*          tree,
 
                 if (tree->IsMultiRegNode())
                 {
-                    unsigned regCount = tree->GetMultiRegCount(m_compiler);
+                    unsigned regCount = tree->GetMultiRegCount();
                     for (unsigned regIndex = 1; regIndex < regCount; regIndex++)
                     {
                         charCount = _snprintf_s(operandString, operandStringLength, operandStringLength, ",%s%s",
@@ -10677,7 +10642,7 @@ void LinearScan::lsraDispNode(GenTree* tree, LsraTupleDumpMode mode, bool hasDes
         {
             spillChar = 'S';
         }
-        if (!hasDest && tree->gtHasReg(m_compiler))
+        if (!hasDest && tree->gtHasReg())
         {
             // A node can define a register, but not produce a value for a parent to consume,
             // i.e. in the "localDefUse" case.
@@ -10713,7 +10678,7 @@ void LinearScan::lsraDispNode(GenTree* tree, LsraTupleDumpMode mode, bool hasDes
     {
         if (mode == LinearScan::LSRA_DUMP_POST && tree->gtFlags & GTF_SPILLED)
         {
-            assert(tree->gtHasReg(m_compiler));
+            assert(tree->gtHasReg());
         }
         lsraGetOperandString(tree, mode, operandString, operandStringLength);
         printf("%-15s =", operandString);
@@ -10867,7 +10832,7 @@ void LinearScan::TupleStyleDump(LsraTupleDumpMode mode)
                 assert(reg == assignedReg || varDsc->lvRegister == false);
                 if (reg != argReg)
                 {
-                    printf(getRegName(argReg));
+                    printf("%s", getRegName(argReg));
                     printf("=>");
                 }
                 printf("%s)", getRegName(reg));
@@ -11298,7 +11263,6 @@ void LinearScan::dumpLsraAllocationEvent(LsraDumpEvent event,
         case LSRA_EVENT_SPILL_EXTENDED_LIFETIME:
         case LSRA_EVENT_END_BB:
         case LSRA_EVENT_FREE_REGS:
-        case LSRA_EVENT_INCREMENT_RANGE_END:
         case LSRA_EVENT_LAST_USE:
         case LSRA_EVENT_LAST_USE_DELAYED:
             break;
@@ -12634,23 +12598,64 @@ bool LinearScan::RegisterSelection::applySingleRegSelection(int selectionScore, 
 }
 
 // ----------------------------------------------------------
-//  try_FREE: Apply the FREE heuristic.
+//  try_FREE_OR_CHEAPER_SPILL: Apply the FREE_OR_CHEAPER_SPILL heuristic.
 //
-void LinearScan::RegisterSelection::try_FREE()
+//  Release dispatch skips free-register heuristics when no free candidates remain.
+//  DEBUG allows JitLsraOrdering to reorder them, so each must check for itself.
+//
+void LinearScan::RegisterSelection::try_FREE_OR_CHEAPER_SPILL()
 {
     assert(!found);
-#ifdef DEBUG
-    // We try the "free" heuristics only if we have free candidates and this is
-    // guarded by a check in Release mode.
-    // In Debug mode, JitLsraOrdering can reorder the heuristics and we can come
-    // here in any order, hence we should check if it is RBM_NONE or not.
+    // JitLsraOrdering can invoke this after other heuristics have narrowed the candidates.
+    freeCandidates &= candidates;
     if (freeCandidates == RBM_NONE)
     {
         return;
     }
-#endif
 
-    found = applySelection(FREE, freeCandidates);
+    // When no free register covers the range, consider evicting a cheaper
+    // callee-saved occupant. Let the normal spill-selection heuristics choose
+    // the register.
+    if (preferCalleeSave && refPosition->IsActualRef()
+#ifdef TARGET_ARM64
+        && !refPosition->needsConsecutive
+#endif
+    )
+    {
+        SingleTypeRegSet calleeSaves = linearScan->calleeSaveRegs(currentInterval->registerType) & candidates;
+        if (((freeCandidates & calleeSaves) == RBM_NONE) && (calleeSaves != RBM_NONE))
+        {
+            bool anyFreeCovers = false;
+            for (SingleTypeRegSet freeRegs = freeCandidates; freeRegs != RBM_NONE;)
+            {
+                regNumber freeReg = genFirstRegNumFromMaskAndToggle(freeRegs, regType);
+                if (getRegisterCoverageEnd(freeReg) > lastLocation)
+                {
+                    anyFreeCovers = true;
+                    break;
+                }
+            }
+            if (!anyFreeCovers)
+            {
+                weight_t thisWeight = linearScan->getWeight(refPosition);
+                for (SingleTypeRegSet busyCallees = calleeSaves; busyCallees != RBM_NONE;)
+                {
+                    regNumber busyReg = genFirstRegNumFromMaskAndToggle(busyCallees, regType);
+
+                    // One cheaper legal spill is enough; try_SPILL_COST chooses the best one.
+                    weight_t evictionCost;
+                    if (spillCandidateCost(busyReg, &evictionCost) && (evictionCost < thisWeight))
+                    {
+                        candidates     = calleeSaves;
+                        freeCandidates = RBM_NONE;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    found = applySelection(FREE_OR_CHEAPER_SPILL, freeCandidates);
 }
 
 // ----------------------------------------------------------
@@ -12662,7 +12667,7 @@ void LinearScan::RegisterSelection::try_CONST_AVAILABLE()
 {
     assert(!found);
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12688,7 +12693,7 @@ void LinearScan::RegisterSelection::try_THIS_ASSIGNED()
 {
     assert(!found);
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12709,7 +12714,7 @@ void LinearScan::RegisterSelection::try_COVERS()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12731,7 +12736,7 @@ void LinearScan::RegisterSelection::try_OWN_PREFERENCE()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12750,7 +12755,7 @@ void LinearScan::RegisterSelection::try_COVERS_RELATED()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12769,7 +12774,7 @@ void LinearScan::RegisterSelection::try_RELATED_PREFERENCE()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12787,7 +12792,7 @@ void LinearScan::RegisterSelection::try_CALLER_CALLEE()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12805,7 +12810,7 @@ void LinearScan::RegisterSelection::try_UNASSIGNED()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12824,7 +12829,7 @@ void LinearScan::RegisterSelection::try_COVERS_FULL()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12849,7 +12854,7 @@ void LinearScan::RegisterSelection::try_BEST_FIT()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12867,22 +12872,9 @@ void LinearScan::RegisterSelection::try_BEST_FIT()
         SingleTypeRegSet bestFitCandidateBit    = genSingleTypeRegMask(bestFitCandidateRegNum);
         bestFitCandidates ^= bestFitCandidateBit;
 
-        // Find the next RefPosition of the register.
-        LsraLocation nextIntervalLocation = linearScan->getNextIntervalRef(bestFitCandidateRegNum, regType);
-        LsraLocation nextPhysRefLocation  = linearScan->getNextFixedRef(bestFitCandidateRegNum, regType);
-        nextPhysRefLocation               = Min(nextPhysRefLocation, nextIntervalLocation);
-        // If the nextPhysRefLocation is a fixedRef for the rangeEndRefPosition, increment it so that
-        // we don't think it isn't covering the live range.
-        // This doesn't handle the case where earlier RefPositions for this Interval are also
-        // FixedRefs of this regNum, but at least those are only interesting in the case where those
-        // are "local last uses" of the Interval - otherwise the liveRange would interfere with the reg.
-        // TODO: This duplicates code in an earlier loop, and is basically here to duplicate previous
-        // behavior; see if we can avoid this.
-        if (nextPhysRefLocation == rangeEndLocation && rangeEndRefPosition->isFixedRefOfReg(bestFitCandidateRegNum))
-        {
-            INDEBUG(linearScan->dumpLsraAllocationEvent(LSRA_EVENT_INCREMENT_RANGE_END, currentInterval));
-            nextPhysRefLocation++;
-        }
+        // TODO-CQ: Can we reuse the earlier coverage results here? The fixed-use adjustment also affects
+        // ties, and JitLsraOrdering can run BEST_FIT before COVERS_FULL.
+        LsraLocation nextPhysRefLocation = getRegisterCoverageEnd(bestFitCandidateRegNum);
 
         if (nextPhysRefLocation == bestFitLocation)
         {
@@ -12927,7 +12919,7 @@ void LinearScan::RegisterSelection::try_BEST_FIT()
 void LinearScan::RegisterSelection::try_IS_PREV_REG()
 {
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12948,7 +12940,7 @@ void LinearScan::RegisterSelection::try_REG_ORDER()
     assert(!found);
 
 #ifdef DEBUG
-    // See comments in try_FREE
+    // See comments in try_FREE_OR_CHEAPER_SPILL
     if (freeCandidates == RBM_NONE)
     {
         return;
@@ -12958,8 +12950,69 @@ void LinearScan::RegisterSelection::try_REG_ORDER()
     // This will always result in a single candidate. That is, it is the tie-breaker
     // for free candidates, and doesn't make sense as anything other than the last
     // heuristic for free registers.
-    unsigned         lowestRegOrder    = UINT_MAX;
-    SingleTypeRegSet lowestRegOrderBit = RBM_NONE;
+#ifdef TARGET_ARM64
+    // These groups preserve REG_VAR_ORDER and REG_VAR_ORDER_FLT in targetarm64.h. Select from
+    // the first nonempty group instead of visiting every candidate's rank.
+    SingleTypeRegSet preferred;
+    SingleTypeRegSet lowestRegOrderBit;
+    if (varTypeUsesFloatReg(regType))
+    {
+        // Mask off V0-V15 to select the V16-V31 group.
+        preferred = candidates & (RBM_ALLFLOAT.GetFloatRegSet() & ~((1ULL << REG_V16) - 1));
+        if (preferred != RBM_NONE)
+        {
+            lowestRegOrderBit = genFindLowestBit(preferred);
+        }
+        else
+        {
+            preferred = candidates & (RBM_V4 | RBM_V5 | RBM_V6 | RBM_V7).GetFloatRegSet();
+            if (preferred != RBM_NONE)
+            {
+                // V7..V4 are preferred in descending register-number order.
+                lowestRegOrderBit = 1ULL << BitOperations::BitScanReverse(preferred);
+            }
+            else
+            {
+                preferred =
+                    candidates &
+                    (RBM_V8 | RBM_V9 | RBM_V10 | RBM_V11 | RBM_V12 | RBM_V13 | RBM_V14 | RBM_V15).GetFloatRegSet();
+                if (preferred != RBM_NONE)
+                {
+                    lowestRegOrderBit = genFindLowestBit(preferred);
+                }
+                else
+                {
+                    // The remaining floating-point registers are V3..V0.
+                    lowestRegOrderBit = 1ULL << BitOperations::BitScanReverse(candidates);
+                }
+            }
+        }
+    }
+    else if (varTypeIsMask(regType))
+    {
+        // ARM64 predicate registers have equal regOrder ranks.
+        lowestRegOrderBit = genFindLowestBit(candidates);
+    }
+    else
+    {
+        preferred = candidates & (((1ULL << REG_R12) - 1) | (RBM_R13 | RBM_R14).GetIntRegSet());
+        if (preferred == RBM_NONE)
+        {
+            // After R13/R14, the remaining ranked registers are in ascending order.
+            preferred = candidates & RBM_ALLINT.GetIntRegSet();
+            if (preferred == RBM_NONE)
+            {
+                // Registers absent from REG_VAR_ORDER retain the same last rank.
+                preferred = candidates;
+            }
+        }
+        lowestRegOrderBit = genFindLowestBit(preferred);
+    }
+#endif // TARGET_ARM64
+
+#if !defined(TARGET_ARM64) || defined(DEBUG)
+    unsigned  lowestRegOrder = UINT_MAX;
+    regNumber lowestReg      = REG_NA;
     for (SingleTypeRegSet regOrderCandidates = candidates; regOrderCandidates != RBM_NONE;)
     {
         regNumber        regOrderCandidateRegNum = genFirstRegNumFromMask(regOrderCandidates, regType);
@@ -12969,12 +13022,132 @@ void LinearScan::RegisterSelection::try_REG_ORDER()
         unsigned thisRegOrder = linearScan->getRegisterRecord(regOrderCandidateRegNum)->regOrder;
         if (thisRegOrder < lowestRegOrder)
         {
-            lowestRegOrder    = thisRegOrder;
-            lowestRegOrderBit = regOrderCandidateBit;
+            lowestRegOrder = thisRegOrder;
+            lowestReg      = regOrderCandidateRegNum;
         }
     }
+    assert(lowestReg != REG_NA);
+    SingleTypeRegSet scannedRegOrderBit = genSingleTypeRegMask(lowestReg);
+#ifdef TARGET_ARM64
+    // Check the grouped selection against the rank scan, including stress modes.
+    assert(lowestRegOrderBit == scannedRegOrderBit);
+#else
+    SingleTypeRegSet lowestRegOrderBit = scannedRegOrderBit;
+#endif
+#endif // !TARGET_ARM64 || DEBUG
     assert(lowestRegOrderBit != RBM_NONE);
     found = applySingleRegSelection(REG_ORDER, lowestRegOrderBit);
+}
+
+//------------------------------------------------------------------------
+// spillCandidateCost: whether the given busy register may be spilled for
+// the current RefPosition, and the effective weight of doing so. This is
+// the single computation behind try_SPILL_COST and the earlier check that
+// lets eviction compete with a non-covering free register, so the two can
+// not disagree about a candidate's eligibility or price.
+//
+// Arguments:
+//    spillCandidateRegNum - the register to consider
+//    pSpillWeight         - [out] the effective spill weight when eligible
+//
+// Return Value:
+//    true when the register is a legal spill candidate for this ref.
+//
+bool LinearScan::RegisterSelection::spillCandidateCost(regNumber spillCandidateRegNum, weight_t* pSpillWeight)
+{
+    LsraLocation thisLocation            = refPosition->nodeLocation;
+    RegRecord*   spillCandidateRegRecord = &linearScan->physRegs[spillCandidateRegNum];
+    Interval*    assignedInterval        = spillCandidateRegRecord->assignedInterval;
+    RefPosition* recentRefPosition       = assignedInterval != nullptr ? assignedInterval->recentRefPosition : nullptr;
+
+    // Can and should the interval in this register be spilled for this one,
+    // if we don't find a better alternative?
+
+    weight_t currentSpillWeight = 0;
+#ifdef TARGET_ARM64
+    // Reject active consecutive uses before inspecting their next reference, which may not exist.
+    if ((recentRefPosition != nullptr) && linearScan->isRefPositionActive(recentRefPosition, thisLocation) &&
+        (recentRefPosition->needsConsecutive))
+    {
+        return false;
+    }
+    else if (assignedInterval != nullptr)
+#endif
+    {
+        auto hasRequiredRef = [&](regNumber regNum) {
+            Interval* interval = linearScan->physRegs[regNum].assignedInterval;
+            return (interval != nullptr) && (linearScan->nextIntervalRef[regNum] == thisLocation) &&
+                   !interval->getNextRefPosition()->RegOptional();
+        };
+        if (hasRequiredRef(spillCandidateRegNum)
+#ifdef TARGET_ARM
+            || ((currentInterval->registerType == TYP_DOUBLE) && hasRequiredRef(REG_NEXT(spillCandidateRegNum)))
+#endif
+        )
+        {
+            return false;
+        }
+
+        if (!linearScan->isSpillCandidate(currentInterval, refPosition, spillCandidateRegRecord))
+        {
+            return false;
+        }
+
+        if (recentRefPosition != nullptr)
+        {
+            RefPosition* reloadRefPosition = assignedInterval->getNextRefPosition();
+
+            if (reloadRefPosition != nullptr)
+            {
+                if ((recentRefPosition->RegOptional() &&
+                     !(assignedInterval->isLocalVar && recentRefPosition->IsActualRef())))
+                {
+                    // We do not "spillAfter" if previous (recent) refPosition was regOptional or if it
+                    // is not an actual ref. In those cases, we will reload in future (next) refPosition.
+                    // For such cases, consider the spill cost of next refposition.
+                    // See notes in "spillInterval()".
+                    currentSpillWeight = linearScan->getWeight(reloadRefPosition);
+                }
+#ifdef TARGET_ARM64
+                else if (reloadRefPosition->needsConsecutive)
+                {
+                    // If next refposition is part of consecutive registers and there is already a register
+                    // assigned to it then try not to reassign for currentRefPosition, because with that,
+                    // other registers for the next consecutive register assignment would have to be copied
+                    // to different consecutive registers since this register is busy from this point onwards.
+                    //
+                    // Have it as a candidate, but make its spill cost higher than others.
+                    currentSpillWeight = linearScan->getWeight(reloadRefPosition) * 10;
+                }
+#endif
+            }
+        }
+    }
+#ifdef TARGET_ARM64
+    else
+    {
+        // Ideally we should not be seeing this candidate because it is not assigned to
+        // any interval. But it is possible for certain scenarios. One of them is that
+        // `refPosition` needs consecutive registers and we decided to pick a mix of free+busy
+        // registers. This candidate is part of that set and is free and hence is not assigned
+        // to any interval.
+    }
+#endif // TARGET_ARM64
+
+    // Only consider spillCost if we were not able to calculate weight of reloadRefPosition.
+    if (currentSpillWeight == 0)
+    {
+        currentSpillWeight = linearScan->spillCost[spillCandidateRegNum];
+#ifdef TARGET_ARM
+        if (currentInterval->registerType == TYP_DOUBLE)
+        {
+            currentSpillWeight = max(currentSpillWeight, linearScan->spillCost[REG_NEXT(spillCandidateRegNum)]);
+        }
+#endif
+    }
+
+    *pSpillWeight = currentSpillWeight;
+    return true;
 }
 
 // ----------------------------------------------------------
@@ -12993,93 +13166,17 @@ void LinearScan::RegisterSelection::try_SPILL_COST()
     // The  spill weight for the best candidate we've found so far.
     weight_t bestSpillWeight = FloatingPointUtils::infinite_double();
     // True if we found registers with lower spill weight than this refPosition.
-    bool         foundLowerSpillWeight = false;
-    LsraLocation thisLocation          = refPosition->nodeLocation;
+    bool foundLowerSpillWeight = false;
 
     for (SingleTypeRegSet spillCandidates = candidates; spillCandidates != RBM_NONE;)
     {
-        regNumber        spillCandidateRegNum = genFirstRegNumFromMask(spillCandidates, regType);
+        regNumber        spillCandidateRegNum = genFirstRegNumFromMaskAndToggle(spillCandidates, regType);
         SingleTypeRegSet spillCandidateBit    = genSingleTypeRegMask(spillCandidateRegNum);
-        spillCandidates ^= spillCandidateBit;
 
-        RegRecord*   spillCandidateRegRecord = &linearScan->physRegs[spillCandidateRegNum];
-        Interval*    assignedInterval        = spillCandidateRegRecord->assignedInterval;
-        RefPosition* recentRefPosition = assignedInterval != nullptr ? assignedInterval->recentRefPosition : nullptr;
-
-        // Can and should the interval in this register be spilled for this one,
-        // if we don't find a better alternative?
-
-        weight_t currentSpillWeight = 0;
-#ifdef TARGET_ARM64
-        if ((recentRefPosition != nullptr) && linearScan->isRefPositionActive(recentRefPosition, thisLocation) &&
-            (recentRefPosition->needsConsecutive))
+        weight_t currentSpillWeight;
+        if (!spillCandidateCost(spillCandidateRegNum, &currentSpillWeight))
         {
             continue;
-        }
-        else if (assignedInterval != nullptr)
-#endif
-        {
-            if ((linearScan->getNextIntervalRef(spillCandidateRegNum, regType) == thisLocation) &&
-                !assignedInterval->getNextRefPosition()->RegOptional())
-            {
-                continue;
-            }
-            if (!linearScan->isSpillCandidate(currentInterval, refPosition, spillCandidateRegRecord))
-            {
-                continue;
-            }
-
-            if (recentRefPosition != nullptr)
-            {
-                RefPosition* reloadRefPosition = assignedInterval->getNextRefPosition();
-
-                if (reloadRefPosition != nullptr)
-                {
-                    if ((recentRefPosition->RegOptional() &&
-                         !(assignedInterval->isLocalVar && recentRefPosition->IsActualRef())))
-                    {
-                        // We do not "spillAfter" if previous (recent) refPosition was regOptional or if it
-                        // is not an actual ref. In those cases, we will reload in future (next) refPosition.
-                        // For such cases, consider the spill cost of next refposition.
-                        // See notes in "spillInterval()".
-                        currentSpillWeight = linearScan->getWeight(reloadRefPosition);
-                    }
-#ifdef TARGET_ARM64
-                    else if (reloadRefPosition->needsConsecutive)
-                    {
-                        // If next refposition is part of consecutive registers and there is already a register
-                        // assigned to it then try not to reassign for currentRefPosition, because with that,
-                        // other registers for the next consecutive register assignment would have to be copied
-                        // to different consecutive registers since this register is busy from this point onwards.
-                        //
-                        // Have it as a candidate, but make its spill cost higher than others.
-                        currentSpillWeight = linearScan->getWeight(reloadRefPosition) * 10;
-                    }
-#endif
-                }
-            }
-        }
-#ifdef TARGET_ARM64
-        else
-        {
-            // Ideally we should not be seeing this candidate because it is not assigned to
-            // any interval. But it is possible for certain scenarios. One of them is that
-            // `refPosition` needs consecutive registers and we decided to pick a mix of free+busy
-            // registers. This candidate is part of that set and is free and hence is not assigned
-            // to any interval.
-        }
-#endif // TARGET_ARM64
-
-        // Only consider spillCost if we were not able to calculate weight of reloadRefPosition.
-        if (currentSpillWeight == 0)
-        {
-            currentSpillWeight = linearScan->spillCost[spillCandidateRegNum];
-#ifdef TARGET_ARM
-            if (currentInterval->registerType == TYP_DOUBLE)
-            {
-                currentSpillWeight = max(currentSpillWeight, linearScan->spillCost[REG_NEXT(spillCandidateRegNum)]);
-            }
-#endif
         }
 
         if (currentSpillWeight < bestSpillWeight)
@@ -13272,6 +13369,21 @@ void LinearScan::RegisterSelection::calculateUnassignedSets() // TODO: Seperate 
     }
 }
 
+//------------------------------------------------------------------------
+// getRegisterCoverageEnd: Find the next interference, allowing a fixed use
+// at the range endpoint to use its own register.
+//
+LsraLocation LinearScan::RegisterSelection::getRegisterCoverageEnd(regNumber regNum)
+{
+    LsraLocation location =
+        Min(linearScan->getNextFixedRef(regNum, regType), linearScan->getNextIntervalRef(regNum, regType));
+    if ((location == rangeEndLocation) && rangeEndRefPosition->isFixedRefOfReg(regNum))
+    {
+        location++;
+    }
+    return location;
+}
+
 // ----------------------------------------------------------
 //  calculateCoversSets: Calculate the necessary covers set registers to be used
 //      for heuristics lke COVERS, COVERS_RELATED, COVERS_FULL.
@@ -13295,22 +13407,7 @@ void LinearScan::RegisterSelection::calculateCoversSets()
         // do need to compute the unassignedSet.
         if (!found)
         {
-            // Find the next RefPosition of the register.
-            LsraLocation nextIntervalLocation    = linearScan->getNextIntervalRef(coversCandidateRegNum, regType);
-            LsraLocation nextPhysRefLocation     = linearScan->getNextFixedRef(coversCandidateRegNum, regType);
-            LsraLocation coversCandidateLocation = Min(nextPhysRefLocation, nextIntervalLocation);
-
-            // If the nextPhysRefLocation is a fixedRef for the rangeEndRefPosition, increment it so that
-            // we don't think it isn't covering the live range.
-            // This doesn't handle the case where earlier RefPositions for this Interval are also
-            // FixedRefs of this regNum, but at least those are only interesting in the case where those
-            // are "local last uses" of the Interval - otherwise the liveRange would interfere with the reg.
-            if (coversCandidateLocation == rangeEndLocation &&
-                rangeEndRefPosition->isFixedRefOfReg(coversCandidateRegNum))
-            {
-                INDEBUG(linearScan->dumpLsraAllocationEvent(LSRA_EVENT_INCREMENT_RANGE_END, currentInterval));
-                coversCandidateLocation++;
-            }
+            LsraLocation coversCandidateLocation = getRegisterCoverageEnd(coversCandidateRegNum);
             if (coversCandidateLocation > rangeEndLocation)
             {
                 coversSet |= coversCandidateBit;
@@ -13788,12 +13885,22 @@ SingleTypeRegSet LinearScan::RegisterSelection::select(Interval*                
     }
 #else // RELEASE
 
-    // In release, just invoke the default order
+    // FREE_OR_CHEAPER_SPILL may choose eviction instead. Dispatch the remaining heuristics using that decision.
+    IF_FOUND_GOTO_DONE
+    if (freeCandidates != RBM_NONE)
+    {
+        try_FREE_OR_CHEAPER_SPILL();
+        IF_FOUND_GOTO_DONE
+    }
+
     if (freeCandidates != RBM_NONE)
     {
 #define REG_SEL_DEF(stat, value, shortname, orderSeqId)                                                                \
-    try_##stat();                                                                                                      \
-    IF_FOUND_GOTO_DONE
+    if constexpr (stat != FREE_OR_CHEAPER_SPILL)                                                                       \
+    {                                                                                                                  \
+        try_##stat();                                                                                                  \
+        IF_FOUND_GOTO_DONE                                                                                             \
+    }
 
 #define BUSY_REG_SEL_DEF(stat, value, shortname, orderSeqId)
 #include "lsra_score.h"

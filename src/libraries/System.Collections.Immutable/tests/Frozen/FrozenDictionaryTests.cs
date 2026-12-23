@@ -158,7 +158,11 @@ namespace System.Collections.Frozen.Tests
             Assert.False(empty.ContainsKey(key));
             Assert.False(empty.TryGetValue(key, out TValue value));
             Assert.Equal(default, value);
-            Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in empty.GetValueRefOrNullRef(key))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in empty.GetValueRefOrNullRef(key))));
+            }
             Assert.Throws<KeyNotFoundException>(() => empty[key]);
 
             empty.CopyTo(Span<KeyValuePair<TKey, TValue>>.Empty);
@@ -276,7 +280,11 @@ namespace System.Collections.Frozen.Tests
                     Assert.Throws<KeyNotFoundException>(() => frozen[key]);
                     Assert.False(frozen.TryGetValue(key, out TValue value));
                     Assert.Equal(default, value);
-                    Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(key))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(key))));
+                    }
                 }
             }
         }
@@ -422,7 +430,7 @@ namespace System.Collections.Frozen.Tests
 
         [Fact]
         [OuterLoop]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/129973", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/129973", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm), nameof(PlatformDetection.IsCoreCLR))]
         public void ToFrozenDictionary_WithExtremelyLargeStrings()
         {
             // Test case with extremely large strings that exceed length bucket boundaries.

@@ -8,6 +8,8 @@
 // completes synchronously (returns an already-completed task).
 
 .assembly extern System.Runtime { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A) .ver 4:0:0:0 }
+.assembly extern Microsoft.DotNet.XUnitExtensions { .publickeytoken = (31 BF 38 56 AD 36 4E 35) }
+.assembly extern TestLibrary { .ver 0:0:0:0 }
 .assembly extern xunit.core {}
 
 .assembly 'async-versions'
@@ -157,7 +159,10 @@
 
     .method public hidebysig static void JmpToSuspendingTest() cil managed
     {
-        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = ( 01 00 00 00 )
+        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
+            type([TestLibrary]TestLibrary.PlatformDetection)
+            string[2] ('IsMultithreadingSupported' 'IsJmpInstructionSupported')
+        }
         .maxstack 2
 
         call class [System.Runtime]System.Threading.Tasks.Task`1<int32> AsyncVersions::AwaitJmpToSuspending()
@@ -175,7 +180,10 @@
 
     .method public hidebysig static void JmpToCompletedTest() cil managed
     {
-        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = ( 01 00 00 00 )
+        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
+            type([TestLibrary]TestLibrary.PlatformDetection)
+            string[1] ('IsJmpInstructionSupported')
+        }
         .maxstack 1
 
         call class [System.Runtime]System.Threading.Tasks.Task AsyncVersions::AwaitJmpToCompleted()
@@ -185,7 +193,10 @@
 
     .method public hidebysig static void TailToSuspendingTest() cil managed
     {
-        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = ( 01 00 00 00 )
+        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
+            type([TestLibrary]TestLibrary.PlatformDetection)
+            string[1] ('IsMultithreadingSupported')
+        }
         .maxstack 2
 
         call class [System.Runtime]System.Threading.Tasks.Task`1<int32> AsyncVersions::AwaitTailToSuspending()
@@ -209,5 +220,32 @@
         call class [System.Runtime]System.Threading.Tasks.Task AsyncVersions::AwaitTailToCompleted()
         callvirt instance void [System.Runtime]System.Threading.Tasks.Task::Wait()
         ret
+    }
+
+    // --- Entry point for standalone executable ---------------------------
+
+    .method public hidebysig static int32 Main() cil managed
+    {
+        .entrypoint
+        .maxstack 1
+
+        .try
+        {
+            call bool [TestLibrary]TestLibrary.PlatformDetection::get_IsJmpInstructionSupported()
+            brfalse.s SkipJmp
+            call void AsyncVersions::JmpToSuspendingTest()
+            call void AsyncVersions::JmpToCompletedTest()
+        SkipJmp:
+            call void AsyncVersions::TailToSuspendingTest()
+            call void AsyncVersions::TailToCompletedTest()
+            ldc.i4.s 100
+            ret
+        }
+        catch [System.Runtime]System.Exception
+        {
+            pop
+            ldc.i4.s 101
+            ret
+        }
     }
 }

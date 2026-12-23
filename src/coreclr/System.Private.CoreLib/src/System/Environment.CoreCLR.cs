@@ -19,14 +19,17 @@ namespace System
         }
 
         // Terminates this process with the given exit code.
+        // SAFETY: Terminates the process.
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_Exit")]
         [DoesNotReturn]
-        private static partial void _Exit(int exitCode);
+        private static safe partial void ExitInternal(int exitCode);
 
         [DoesNotReturn]
-        public static void Exit(int exitCode) => _Exit(exitCode);
+        public static void Exit(int exitCode) => ExitInternal(exitCode);
 
-        public static extern int ExitCode
+        // SAFETY: Reads/writes global variable; any value is valid.
+        public static extern safe int ExitCode
         {
             [MethodImpl(MethodImplOptions.InternalCall)]
             get;
@@ -83,6 +86,7 @@ namespace System
             FailFast(new StackCrawlMarkHandle(ref mark), message, ObjectHandleOnStack.Create(ref exception), errorMessage);
         }
 
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_FailFast", StringMarshalling = StringMarshalling.Utf16)]
         [DoesNotReturn]
         private static partial void FailFast(StackCrawlMarkHandle mark, string? message, ObjectHandleOnStack exception, string? errorMessage);
@@ -116,8 +120,10 @@ namespace System
             }
         }
 
+        // SAFETY: Reads configuration set during runtime initialization.
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_GetProcessorCount")]
-        internal static partial int GetProcessorCount();
+        internal static safe partial int GetProcessorCount();
 
         [UnmanagedCallersOnly]
         private static unsafe void GetResourceString(char* pKey, string* pResult, Exception* pException)

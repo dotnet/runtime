@@ -59,14 +59,6 @@ extern "C" DLLEXPORT void jitStartup(ICorJitHost* jitHost)
         return;
     }
 
-#ifdef HOST_UNIX
-    int err = PAL_InitializeDLL();
-    if (err != 0)
-    {
-        return;
-    }
-#endif
-
     g_jitHost = jitHost;
 
     assert(!JitConfig.isInitialized());
@@ -164,7 +156,7 @@ int jitprintf(const char* fmt, ...)
     return status;
 }
 
-void jitShutdown(bool processIsTerminating)
+static void jitShutdown()
 {
     if (!g_jitInitialized)
     {
@@ -176,13 +168,7 @@ void jitShutdown(bool processIsTerminating)
     FILE* file = s_jitstdout;
     if ((file != nullptr) && (file != procstdout()))
     {
-        // When the process is terminating, the fclose call is unnecessary and is also prone to
-        // crashing since the UCRT itself often frees the backing memory earlier on in the
-        // termination sequence.
-        if (!processIsTerminating)
-        {
-            fclose(file);
-        }
+        fclose(file);
     }
 
     g_jitInitialized = false;
@@ -312,7 +298,7 @@ CorJitResult CILJit::compileMethod(ICorJitInfo*         compHnd,
 
 void CILJit::ProcessShutdownWork(ICorStaticInfo* statInfo)
 {
-    jitShutdown(false);
+    jitShutdown();
 
     Compiler::ProcessShutdownWork(statInfo);
 }
@@ -502,34 +488,6 @@ unsigned Compiler::eeGetArgSizeAlignment(var_types type, bool isFloatHfa)
     {
         return TARGET_POINTER_SIZE;
     }
-}
-
-//------------------------------------------------------------------------
-// eeConvertToLookup: Convert a tuple of "{ value, pValue }" to "CORINFO_CONST_LOOKUP".
-//
-// Arguments:
-//    value  - The direct value (IAT_VALUE)
-//    pValue - The indirect value (IAT_PVALUE)
-//
-// Return Value:
-//    The lookup.
-//
-CORINFO_CONST_LOOKUP Compiler::eeConvertToLookup(void* value, void* pValue)
-{
-    CORINFO_CONST_LOOKUP lookup;
-    if (value != nullptr)
-    {
-        assert(pValue == nullptr);
-        lookup.accessType = IAT_VALUE;
-        lookup.addr       = value;
-    }
-    else
-    {
-        assert(pValue != nullptr);
-        lookup.accessType = IAT_PVALUE;
-        lookup.addr       = pValue;
-    }
-    return lookup;
 }
 
 //------------------------------------------------------------------------
@@ -894,7 +852,11 @@ void Compiler::eeDispVar(ICorDebugInfo::NativeVarInfo* var)
     {
         case CodeGenInterface::VLT_REG:
         case CodeGenInterface::VLT_REG_BYREF:
+#if defined(TARGET_WASMARCH)
+            printf("$%u", (unsigned)var->loc.vlReg.vlrReg - ICorDebugInfo::WASM_LOCAL_REGNUM_BASE);
+#else
             printf("%s", getRegName(var->loc.vlReg.vlrReg));
+#endif
             if (var->loc.vlType == (ICorDebugInfo::VarLocType)CodeGenInterface::VLT_REG_BYREF)
             {
                 printf(" byref");
@@ -1538,7 +1500,7 @@ void Compiler::eeGetSystemVAmd64PassStructInRegisterDescriptor(
 #ifdef DEBUG
     if (verbose)
     {
-        printf("**** getSystemVAmd64PassStructInRegisterDescriptor(0x%x (%s), ...) =>\n", dspPtr(structHnd),
+        printf("**** getSystemVAmd64PassStructInRegisterDescriptor(%p (%s), ...) =>\n", dspPtr(structHnd),
                eeGetClassName(structHnd));
         printf("        passedInRegisters = %s\n", dspBool(structPassInRegDescPtr->passedInRegisters));
         if (structPassInRegDescPtr->passedInRegisters)

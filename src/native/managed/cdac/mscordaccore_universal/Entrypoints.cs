@@ -4,12 +4,28 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using System.Threading;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
 
 namespace Microsoft.Diagnostics.DataContractReader;
 
-internal static class Entrypoints
+/// <summary>
+/// Provides native entrypoints and debugger target construction for the universal cDAC.
+/// </summary>
+public static class Entrypoints
 {
+    private sealed class CdacHandle
+    {
+        internal Target Target { get; }
+        internal Lock ApiLock { get; }
+
+        internal CdacHandle(Target target, Lock apiLock)
+        {
+            Target = target;
+            ApiLock = apiLock;
+        }
+    }
+
     private const string CDAC = "cdac_reader_";
 
     // Native CONTEXT and DT_CONTEXT declarations require 16-byte alignment.
@@ -85,8 +101,7 @@ internal static class Entrypoints
                 };
             }
 
-            // TODO: [cdac] Better error code/details
-            if (!ContractDescriptorTarget.TryCreate(
+            ContractDescriptorTarget target = ContractDescriptorTarget.Create(
                 descriptor,
                 (address, buffer) =>
                 {
@@ -130,11 +145,9 @@ internal static class Entrypoints
                 },
                 setThreadContextDelegate,
                 allocDelegate,
-                [Contracts.CoreCLRContracts.Register],
-                out ContractDescriptorTarget? target))
-                return -1;
+                [Contracts.CoreCLRContracts.Register]);
 
-            GCHandle gcHandle = GCHandle.Alloc(target);
+            GCHandle gcHandle = GCHandle.Alloc(new CdacHandle(target, new Lock()));
             *handle = GCHandle.ToIntPtr(gcHandle);
             return 0;
         }
@@ -177,14 +190,17 @@ internal static class Entrypoints
                 return HResults.E_INVALIDARG;
             *obj = IntPtr.Zero;
 
-            Target? target = GCHandle.FromIntPtr(handle).Target as Target;
-            if (target == null)
+            CdacHandle? cdacHandle = GCHandle.FromIntPtr(handle).Target as CdacHandle;
+            if (cdacHandle is null)
                 return HResults.E_INVALIDARG;
+
+            Contracts.CoreCLRContracts.ValidateForDataAccess(cdacHandle.Target, cdacHandle.ApiLock);
 
             object? legacyImpl = legacyImplPtr != IntPtr.Zero
                 ? ComInterfaceMarshaller<ISOSDacInterface>.ConvertToManaged((void*)legacyImplPtr)
                 : null;
-            Legacy.SOSDacImpl impl = new(target, legacyImpl);
+
+            Legacy.SOSDacImpl impl = new(cdacHandle.Target, legacyImpl, cdacHandle.ApiLock);
             nint ptr = (nint)ComInterfaceMarshaller<ISOSDacInterface>.ConvertToUnmanaged(impl);
             *obj = ptr;
             return 0;
@@ -207,6 +223,7 @@ internal static class Entrypoints
     [UnmanagedCallersOnly(EntryPoint = $"{CDAC}create_dacdbi_interface")]
     private static unsafe int CreateDacDbiInterface(IntPtr handle, IntPtr legacyImplPtr, nint* obj)
     {
+        object? legacyObj = null;
         try
         {
             if (obj == null)
@@ -217,26 +234,21 @@ internal static class Entrypoints
                 return HResults.E_NOTIMPL;
             }
 
-            Target? target = GCHandle.FromIntPtr(handle).Target as Target;
-            if (target is null)
+            CdacHandle? cdacHandle = GCHandle.FromIntPtr(handle).Target as CdacHandle;
+            if (cdacHandle is null)
             {
                 *obj = IntPtr.Zero;
                 return HResults.E_INVALIDARG;
             }
 
-            object? legacyObj = null;
             if (legacyImplPtr != IntPtr.Zero)
             {
-                legacyObj = ComInterfaceMarshaller<IDacDbiInterface>.ConvertToManaged((void*)legacyImplPtr);
-                if (legacyObj is not Legacy.IDacDbiInterface)
-                {
-                    *obj = IntPtr.Zero;
-                    return HResults.COR_E_INVALIDCAST; // E_NOINTERFACE
-                }
+                legacyObj = UniqueComInterfaceMarshaller<IDacDbiInterface>.ConvertToManaged((void*)legacyImplPtr);
             }
 
-            Legacy.DacDbiImpl impl = new(target, legacyObj);
+            Legacy.DacDbiImpl impl = new(cdacHandle.Target, legacyObj, cdacHandle.ApiLock);
             *obj = (nint)ComInterfaceMarshaller<IDacDbiInterface>.ConvertToUnmanaged(impl);
+            legacyObj = null;
             return HResults.S_OK;
         }
         catch (Exception ex)
@@ -246,12 +258,16 @@ internal static class Entrypoints
             int hr = ex.HResult;
             return hr < 0 ? hr : HResults.E_FAIL;
         }
+        finally
+        {
+            (legacyObj as ComObject)?.FinalRelease();
+        }
     }
 
     [UnmanagedCallersOnly(EntryPoint = "CLRDataCreateInstanceWithFallback")]
     private static unsafe int CLRDataCreateInstanceWithFallback(Guid* pIID, IntPtr /*ICLRDataTarget*/ pLegacyTarget, IntPtr pLegacyImpl, void** iface)
     {
-        return CLRDataCreateInstanceImpl(pIID, pLegacyTarget, pLegacyImpl, iface);
+        return CreateInstance(pIID, pLegacyTarget, pLegacyImpl, iface);
     }
 
     [UnmanagedCallersOnly(EntryPoint = "DacDbiInterfaceInstance")]
@@ -261,34 +277,51 @@ internal static class Entrypoints
         ulong contractDescriptorAddress,
         IntPtr /*IDacDbiInterface::IAllocator*/ pAllocator,
         IntPtr /*IDacDbiInterface::IMetaDataLookup*/ pMetaDataLookup,
-        void** iface)
+        void** iface,
+        void** legacyDac)
     {
         // The allocator and metadata lookup pointers are not used by the managed implementation,
         // so, unlike the native DAC export, they are not required.
         if (pTarget == IntPtr.Zero
             || runtimeBase == 0
-            || contractDescriptorAddress == 0
-            || iface == null)
+            || iface == null
+            || legacyDac == null)
         {
             return HResults.E_INVALIDARG;
         }
 
         *iface = null;
+        *legacyDac = null;
 
+        // The DBI passes 0 when it could not resolve the runtime's contract descriptor.
+        if (contractDescriptorAddress == 0)
+            return CdacHResults.CDAC_E_DESCRIPTOR_NOT_FOUND;
+
+        ComObject? dataTargetComObject = null;
         try
         {
-            object dataTarget = ComInterfaceMarshaller<ICorDebugDataTarget>.ConvertToManaged((void*)pTarget)!;
-            ContractDescriptorTarget target = CreateTargetFromCorDebugDataTarget(dataTarget, contractDescriptorAddress);
-            Legacy.DacDbiImpl impl = new(target, legacyObj: null);
+            ICorDebugDataTarget dataTarget =
+                UniqueComInterfaceMarshaller<ICorDebugDataTarget>.ConvertToManaged((void*)pTarget)!;
+            dataTargetComObject = (ComObject)(object)dataTarget;
+            ContractDescriptorTarget target = CreateTargetFromCorDebugDataTarget(dataTarget, contractDescriptorAddress, runtimeBase);
+            Contracts.CoreCLRContracts.ValidateForDataAccess(target);
+            Legacy.DacDbiImpl impl = new(target, legacyObj: null, apiLock: new Lock(), dataTargetComObject: dataTargetComObject);
             *iface = ComInterfaceMarshaller<IDacDbiInterface>.ConvertToUnmanaged(impl);
+            dataTargetComObject = null;
             return HResults.S_OK;
         }
         catch (Exception ex)
         {
             if (iface != null)
                 *iface = null;
+            if (legacyDac != null)
+                *legacyDac = null;
             int hr = ex.HResult;
             return hr < 0 ? hr : HResults.E_FAIL;
+        }
+        finally
+        {
+            dataTargetComObject?.FinalRelease();
         }
     }
 
@@ -296,7 +329,37 @@ internal static class Entrypoints
     [UnmanagedCallersOnly(EntryPoint = "CLRDataCreateInstance")]
     private static unsafe int CLRDataCreateInstance(Guid* pIID, IntPtr /*ICLRDataTarget*/ pLegacyTarget, void** iface)
     {
-        return CLRDataCreateInstanceImpl(pIID, pLegacyTarget, IntPtr.Zero, iface);
+        return CreateInstance(pIID, pLegacyTarget, IntPtr.Zero, iface);
+    }
+
+    private static unsafe int CreateInstance(Guid* pIID, IntPtr pDataTarget, IntPtr legacyImplPtr, void** iface, TargetPointer contractAddress = default)
+    {
+        if (iface == null)
+            return HResults.E_INVALIDARG;
+
+        *iface = null;
+        if (pIID == null || pDataTarget == IntPtr.Zero)
+            return HResults.E_INVALIDARG;
+
+        try
+        {
+            ICLRDataTarget dataTarget = ComInterfaceMarshaller<ICLRDataTarget>.ConvertToManaged((void*)pDataTarget)!;
+            if (contractAddress == TargetPointer.Null && !EntrypointHelpers.TryGetContractDescriptorAddress(dataTarget, out contractAddress))
+            {
+                return CdacHResults.CDAC_E_DESCRIPTOR_NOT_FOUND;
+            }
+
+            ulong runtimeImageBase = 0;
+            if (dataTarget is ICLRRuntimeLocator runtimeLocator && runtimeLocator.GetRuntimeBase(&runtimeImageBase) != HResults.S_OK)
+                runtimeImageBase = 0;
+
+            return EntrypointHelpers.CreateInstance(pIID, pDataTarget, legacyImplPtr, iface, contractAddress, runtimeImageBase);
+        }
+        catch (Exception ex)
+        {
+            int hr = ex.HResult;
+            return hr < 0 ? hr : HResults.E_FAIL;
+        }
     }
 
     // Creates a cDAC data-access instance from an explicit contract descriptor address,
@@ -304,163 +367,29 @@ internal static class Entrypoints
     [UnmanagedCallersOnly(EntryPoint = "DbgShimCreateInstanceFromContractDescriptor")]
     private static unsafe int DbgShimCreateInstanceFromContractDescriptor(Guid* pIID, IntPtr /*ICLRDataTarget*/ pLegacyTarget, ulong contractDescriptorAddr, void** iface)
     {
-        if (pLegacyTarget == IntPtr.Zero || contractDescriptorAddr == 0 || iface == null)
+        if (iface != null)
+            *iface = null;
+        if (contractDescriptorAddr == 0)
             return HResults.E_INVALIDARG;
-        *iface = null;
 
-        try
-        {
-            object legacyTarget = ComInterfaceMarshaller<ICLRDataTarget>.ConvertToManaged((void*)pLegacyTarget)!;
-            return CreateInstanceFromContractDescriptorCore(pIID, legacyTarget, contractDescriptorAddr, legacyImpl: null, iface);
-        }
-        catch (Exception ex)
-        {
-            int hr = ex.HResult;
-            return hr < 0 ? hr : HResults.E_FAIL;
-        }
+        return CreateInstance(pIID, pLegacyTarget, IntPtr.Zero, iface, contractDescriptorAddr);
     }
 
-    private static unsafe int CLRDataCreateInstanceImpl(Guid* pIID, IntPtr /*ICLRDataTarget*/ pLegacyTarget, IntPtr pLegacyImpl, void** iface)
-    {
-        if (pLegacyTarget == IntPtr.Zero || iface == null)
-            return HResults.E_INVALIDARG;
-        *iface = null;
-
-        try
-        {
-            return CLRDataCreateInstanceCore(pIID, pLegacyTarget, pLegacyImpl, iface);
-        }
-        catch (Exception ex)
-        {
-            int hr = ex.HResult;
-            return hr < 0 ? hr : HResults.E_FAIL;
-        }
-    }
-
-    private static unsafe int CLRDataCreateInstanceCore(Guid* pIID, IntPtr /*ICLRDataTarget*/ pLegacyTarget, IntPtr pLegacyImpl, void** iface)
-    {
-        object legacyTarget = ComInterfaceMarshaller<ICLRDataTarget>.ConvertToManaged((void*)pLegacyTarget)!;
-        object? legacyImpl = pLegacyImpl != IntPtr.Zero ?
-            ComInterfaceMarshaller<ISOSDacInterface>.ConvertToManaged((void*)pLegacyImpl) : null;
-
-        ICLRContractLocator contractLocator = legacyTarget as ICLRContractLocator ?? throw new ArgumentException(
-            $"{nameof(pLegacyTarget)} does not implement {nameof(ICLRContractLocator)}", nameof(pLegacyTarget));
-
-        ulong contractAddress;
-        int hr = contractLocator.GetContractDescriptor(&contractAddress);
-        if (hr != 0)
-        {
-            throw new InvalidOperationException(
-                $"{nameof(ICLRContractLocator)} failed to fetch the contract descriptor with HRESULT: 0x{hr:x}.");
-        }
-
-        return CreateInstanceFromContractDescriptorCore(pIID, legacyTarget, contractAddress, legacyImpl, iface);
-    }
-
-    private static unsafe int CreateInstanceFromContractDescriptorCore(Guid* pIID, object legacyTarget, ulong contractAddress, object? legacyImpl, void** iface)
-    {
-        ICLRDataTarget dataTarget = legacyTarget as ICLRDataTarget ?? throw new ArgumentException(
-            $"Data target does not implement {nameof(ICLRDataTarget)}", nameof(legacyTarget));
-
-        // Try to get ICLRDataTarget2 for memory allocation support (optional)
-        ICLRDataTarget2? dataTarget2 = legacyTarget as ICLRDataTarget2;
-
-        // Build the allocVirtual delegate if the target supports ICLRDataTarget2
-        ContractDescriptorTarget.AllocVirtualDelegate allocVirtual = (ulong size, out ulong allocatedAddress) =>
-        {
-            allocatedAddress = 0;
-            return HResults.E_NOTIMPL;
-        };
-
-        if (dataTarget2 is not null)
-        {
-            // Windows virtual memory allocation flags used by ICLRDataTarget2::AllocVirtual.
-            const uint MEM_COMMIT = 0x1000;
-            const uint PAGE_READWRITE = 0x04;
-
-            allocVirtual = (ulong size, out ulong allocatedAddress) =>
-            {
-                ClrDataAddress addr;
-                int result = dataTarget2.AllocVirtual(0, (uint)size, MEM_COMMIT, PAGE_READWRITE, &addr);
-                allocatedAddress = (ulong)addr;
-                return result;
-            };
-        }
-
-        if (!ContractDescriptorTarget.TryCreate(
-            contractAddress,
-            (address, buffer) =>
-            {
-                fixed (byte* bufferPtr = buffer)
-                {
-                    uint bytesRead;
-                    return dataTarget.ReadVirtual(address, bufferPtr, (uint)buffer.Length, &bytesRead);
-                }
-            },
-            (address, buffer) =>
-            {
-                fixed (byte* bufferPtr = buffer)
-                {
-                    uint bytesWritten;
-                    return dataTarget.WriteVirtual(address, bufferPtr, (uint)buffer.Length, &bytesWritten);
-                }
-            },
-            (threadId, contextFlags, bufferToFill) =>
-            {
-                fixed (byte* bufferPtr = bufferToFill)
-                {
-                    return dataTarget.GetThreadContext(threadId, contextFlags, (uint)bufferToFill.Length, bufferPtr);
-                }
-            },
-            (threadId, context) =>
-            {
-                fixed (byte* contextPtr = context)
-                {
-                    if (((nuint)contextPtr & (ContextAlignment - 1)) == 0)
-                    {
-                        return dataTarget.SetThreadContext(threadId, (uint)context.Length, contextPtr);
-                    }
-
-                    byte* alignedBuffer = (byte*)NativeMemory.AlignedAlloc((nuint)context.Length, ContextAlignment);
-                    try
-                    {
-                        context.CopyTo(new Span<byte>(alignedBuffer, context.Length));
-                        return dataTarget.SetThreadContext(threadId, (uint)context.Length, alignedBuffer);
-                    }
-                    finally
-                    {
-                        NativeMemory.AlignedFree(alignedBuffer);
-                    }
-                }
-            },
-            allocVirtual,
-            [Contracts.CoreCLRContracts.Register],
-            out ContractDescriptorTarget? target))
-        {
-            return -1;
-        }
-
-        Legacy.SOSDacImpl impl = new(target, legacyImpl);
-        void* ccw = ComInterfaceMarshaller<IXCLRDataProcess>.ConvertToUnmanaged(impl);
-        int hrQI = Marshal.QueryInterface((nint)ccw, *pIID, out nint ptrToIface);
-
-        // Decrement reference count on ccw because QI incremented it
-        ComInterfaceMarshaller<IXCLRDataProcess>.Free(ccw);
-
-        if (hrQI < 0)
-            return hrQI;
-
-        *iface = (void*)ptrToIface;
-        return 0;
-    }
-
-    private static unsafe ContractDescriptorTarget CreateTargetFromCorDebugDataTarget(object targetObject, ulong contractAddress)
+    /// <summary>
+    /// Creates a contract descriptor target backed by a debugger data target.
+    /// </summary>
+    /// <param name="targetObject">The object implementing <see cref="ICorDebugDataTarget"/>.</param>
+    /// <param name="contractAddress">The target contract descriptor address.</param>
+    /// <param name="runtimeBase">The runtime image base address, or zero when unavailable.</param>
+    /// <returns>A target registered with the CoreCLR contracts.</returns>
+    /// <exception cref="ArgumentException"><paramref name="targetObject"/> does not implement <see cref="ICorDebugDataTarget"/>.</exception>
+    public static unsafe ContractDescriptorTarget CreateTargetFromCorDebugDataTarget(object targetObject, ulong contractAddress, ulong runtimeBase)
     {
         ICorDebugDataTarget dataTarget = targetObject as ICorDebugDataTarget ?? throw new ArgumentException(
             $"Data target does not implement {nameof(ICorDebugDataTarget)}", nameof(targetObject));
         ICorDebugMutableDataTarget? mutableDataTarget = targetObject as ICorDebugMutableDataTarget;
 
-        if (!ContractDescriptorTarget.TryCreate(
+        return ContractDescriptorTarget.Create(
             contractAddress,
             (address, buffer) =>
             {
@@ -543,12 +472,6 @@ internal static class Entrypoints
                 return HResults.E_NOTIMPL;
             },
             [Contracts.CoreCLRContracts.Register],
-            out ContractDescriptorTarget? target))
-        {
-            throw new InvalidOperationException(
-                $"Failed to create a {nameof(ContractDescriptorTarget)} from the contract descriptor at 0x{contractAddress:x}.");
-        }
-
-        return target!;
+            runtimeBase);
     }
 }

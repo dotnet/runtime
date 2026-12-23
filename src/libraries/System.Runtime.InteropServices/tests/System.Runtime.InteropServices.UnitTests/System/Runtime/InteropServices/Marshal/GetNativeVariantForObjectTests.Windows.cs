@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.InteropServices.Tests.Common;
 using Xunit;
 
@@ -106,19 +107,68 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariantForObject_InvalidArrayType_TestData))]
-        public void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
+        public unsafe void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
         {
-            Variant v = new Variant();
-            IntPtr pNative = Marshal.AllocHGlobal(Marshal.SizeOf(v));
-            try
-            {
-                Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject(obj, pNative));
-                Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject<object>(obj, pNative));
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(pNative);
-            }
+            ComVariant variant = default;
+            nint pNative = (nint)(&variant);
+
+            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject(obj, pNative));
+            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject<object>(obj, pNative));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
+        [InlineData(true, (short)-1)]
+        [InlineData(false, (short)0)]
+        public unsafe void GetNativeVariantForObject_Boolean_ReturnsVariantBool(bool value, short expectedRawValue)
+        {
+            // VT_BOOL owns no native resources.
+            ComVariant variant = default;
+            Marshal.GetNativeVariantForObject(value, (nint)(&variant));
+            Assert.Equal(VarEnum.VT_BOOL, variant.VarType);
+            Assert.Equal(expectedRawValue, variant.GetRawDataRef<short>());
+
+            ComVariant genericVariant = default;
+            Marshal.GetNativeVariantForObject<bool>(value, (nint)(&genericVariant));
+            Assert.Equal(VarEnum.VT_BOOL, genericVariant.VarType);
+            Assert.Equal(expectedRawValue, genericVariant.GetRawDataRef<short>());
+        }
+
+        public static IEnumerable<object[]> GetNativeVariantForObject_Char_TestData()
+        {
+            yield return new object[] { 'q' };
+            yield return new object[] { new CharConvertible('q') };
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
+        [MemberData(nameof(GetNativeVariantForObject_Char_TestData))]
+        public unsafe void GetNativeVariantForObject_Char_ReturnsVariantUI2(object value)
+        {
+            ComVariant variant = default;
+            Marshal.GetNativeVariantForObject(value, (nint)(&variant));
+            Assert.Equal(VarEnum.VT_UI2, variant.VarType);
+            Assert.Equal((ushort)'q', variant.GetRawDataRef<ushort>());
+        }
+
+        private sealed class CharConvertible(char value) : IConvertible
+        {
+            public TypeCode GetTypeCode() => TypeCode.Char;
+            public char ToChar(IFormatProvider provider) => value;
+
+            public bool ToBoolean(IFormatProvider provider) => throw new InvalidCastException();
+            public byte ToByte(IFormatProvider provider) => throw new InvalidCastException();
+            public DateTime ToDateTime(IFormatProvider provider) => throw new InvalidCastException();
+            public decimal ToDecimal(IFormatProvider provider) => throw new InvalidCastException();
+            public double ToDouble(IFormatProvider provider) => throw new InvalidCastException();
+            public short ToInt16(IFormatProvider provider) => throw new InvalidCastException();
+            public int ToInt32(IFormatProvider provider) => throw new InvalidCastException();
+            public long ToInt64(IFormatProvider provider) => throw new InvalidCastException();
+            public sbyte ToSByte(IFormatProvider provider) => throw new InvalidCastException();
+            public float ToSingle(IFormatProvider provider) => throw new InvalidCastException();
+            public string ToString(IFormatProvider provider) => value.ToString();
+            public object ToType(Type conversionType, IFormatProvider provider) => throw new InvalidCastException();
+            public ushort ToUInt16(IFormatProvider provider) => throw new InvalidCastException();
+            public uint ToUInt32(IFormatProvider provider) => throw new InvalidCastException();
+            public ulong ToUInt64(IFormatProvider provider) => throw new InvalidCastException();
         }
     }
 }

@@ -221,7 +221,7 @@ void gc_heap::get_card_table_element_layout (uint8_t* start, uint8_t* end, size_
     for (int element = brick_table_element; element <= total_bookkeeping_elements; element++)
     {
         layout[element] = layout[element - 1] + sizes[element - 1];
-        if ((element != total_bookkeeping_elements) && (sizes[element] != 0))
+        if (element != total_bookkeeping_elements)
         {
             layout[element] = ALIGN_UP(layout[element], alignment[element]);
         }
@@ -283,9 +283,9 @@ bool gc_heap::on_used_changed (uint8_t* new_used)
                 assert ((UINT64_MAX - new_committed_size) > (uint64_t)g_gc_lowest_address);
                 uint8_t* double_commit = g_gc_lowest_address + new_committed_size;
                 new_bookkeeping_covered_committed = max(double_commit, new_used);
-                dprintf (REGIONS_LOG, ("committed_size                           = %zd", committed_size));
-                dprintf (REGIONS_LOG, ("total_size                               = %zd", total_size));
-                dprintf (REGIONS_LOG, ("new_committed_size                       = %zd", new_committed_size));
+                dprintf (REGIONS_LOG, ("committed_size                           = %" PRIu64, committed_size));
+                dprintf (REGIONS_LOG, ("total_size                               = %" PRIu64, total_size));
+                dprintf (REGIONS_LOG, ("new_committed_size                       = %" PRIu64, new_committed_size));
                 dprintf (REGIONS_LOG, ("double_commit                            = %p", double_commit));
             }
             dprintf (REGIONS_LOG, ("bookkeeping_covered_committed     = %p", bookkeeping_covered_committed));
@@ -1631,8 +1631,8 @@ BOOL gc_heap::find_card_dword (size_t& cardw, size_t cardw_end)
             while (cardb < end_cardb)
             {
                 uint32_t cbw = card_bundle_table[card_bundle_word(cardb)] >> card_bundle_bit (cardb);
-                DWORD bit_index;
-                if (BitScanForward (&bit_index, cbw))
+                uint32_t bit_index;
+                if (minipal_bit_scan_forward (&bit_index, cbw))
                 {
                     cardb += bit_index;
                     break;
@@ -1777,8 +1777,8 @@ BOOL gc_heap::find_card(uint32_t* card_table,
     // Look for the lowest bit set
     if (card_word_value)
     {
-        DWORD bit_index;
-        uint8_t res = BitScanForward (&bit_index, card_word_value);
+        uint32_t bit_index;
+        uint8_t res = minipal_bit_scan_forward (&bit_index, card_word_value);
         assert (res != 0);
         card_word_value >>= bit_index;
         bit_position += bit_index;

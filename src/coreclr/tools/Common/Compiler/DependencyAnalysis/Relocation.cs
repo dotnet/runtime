@@ -63,6 +63,14 @@ namespace ILCompiler.DependencyAnalysis
                                                        // e.g. in R2R scenarios as an offset from $imageBase
         WASM_TABLE_INDEX_REL_I32   = 0x20A,  // Wasm: a table index encoded as a 4-byte uint32 relative to the tableBase of the R2R image
         WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB = 0x20B, // Wasm: an exception tag index encoded as a 5-byte varuint32. Used to refer to the CoreCLR restore context exception tag.
+        WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 = 0x20C, // Wasm: a method virtual IP relative to the image virtual IP base, stored as a 4-byte uint32.
+        WASM_ASYNC_RESUME_INFO_DELTA_ULEB = 0x20D, // Wasm: an image-relative delta to an async resume info fixup chunk, encoded as ULEB128.
+        WASM_METHOD_FRAME_IDENTITY_SLEB = 0x20E, // Wasm: the current method's runtime-specific shadow-frame identity, encoded as a 5-byte varint32.
+        WASM_MEMORY_ADDR_SLEB64    = 0x20F,  // Wasm: a linear memory address encoded as a 10-byte varint64. Used for the immediate argument of an i64.const instruction
+                                                       //  on wasm64, e.g. taking the address of a C++ global.
+        WASM_TABLE_INDEX_SLEB64    = 0x210,  // Wasm: a function table index encoded as a 10-byte varint64. Used for the immediate argument of an i64.const instruction
+                                                       //  on wasm64, e.g. taking the address of a function.
+        WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 = 0x211, // Wasm: a method virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
 
         //
         // Relocation operators related to TLS access
@@ -109,6 +117,7 @@ namespace ILCompiler.DependencyAnalysis
     {
         // NOTE: Keep in sync with emitwasm.cpp
         public const int WASM_PADDED_RELOC_SIZE_32 = 5;
+        public const int WASM_PADDED_RELOC_SIZE_64 = 10;
 
         public readonly RelocType RelocType;
         public readonly int Offset;
@@ -408,7 +417,7 @@ namespace ILCompiler.DependencyAnalysis
             return imm28;
         }
 
-        private static bool FitsInArm64Rel28(long imm28)
+        public static bool FitsInArm64Rel28(long imm28)
         {
             return (imm28 >= -0x08000000L) && (imm28 < 0x08000000L);
         }
@@ -484,8 +493,8 @@ namespace ILCompiler.DependencyAnalysis
         {
             uint pcInstr = *pCode;
 
-            // first get the high 20 bits,
-            long imm = ((long)((pcInstr >> 5) & 0xFFFFF) << 18);
+            // first get and sign-extend the high 20 bits,
+            long imm = ((int)(pcInstr << 7) >> 12) * 0x40000L;
 
             // then get the low 18 bits
             pcInstr = *(pCode + 1);
@@ -648,12 +657,14 @@ namespace ILCompiler.DependencyAnalysis
                     PutArm64TlsRel12((uint*)location, (int)value);
                     break;
                 case RelocType.IMAGE_REL_BASED_ARM64_PAGEOFFSET_12A:
+                    PutArm64Rel12((uint*)location, (int)(value & 0xfff));
+                    break;
                 case RelocType.IMAGE_REL_AARCH64_TLSDESC_ADD_LO12:
                 case RelocType.IMAGE_REL_ARM64_TLS_SECREL_LOW12A:
                     PutArm64Rel12((uint*)location, (int)value);
                     break;
                 case RelocType.IMAGE_REL_BASED_ARM64_PAGEOFFSET_12L:
-                    PutArm64Rel12Ldr((uint*)location, (int)value);
+                    PutArm64Rel12Ldr((uint*)location, (int)(value & 0xfff));
                     break;
                 case RelocType.IMAGE_REL_BASED_LOONGARCH64_PC:
                     PutLoongArch64PC12((uint*)location, value);
@@ -674,19 +685,27 @@ namespace ILCompiler.DependencyAnalysis
                 case RelocType.WASM_MEMORY_ADDR_LEB:
                 case RelocType.WASM_MEMORY_ADDR_REL_LEB:
                 case RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB:
+                case RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB:
                     DwarfHelper.WritePaddedULEB128(new Span<byte>((byte*)location, WASM_PADDED_RELOC_SIZE_32), checked((ulong)value));
                     return;
 
                 case RelocType.WASM_TABLE_INDEX_SLEB:
+                case RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_REL_SLEB:
                     DwarfHelper.WritePaddedSLEB128(new Span<byte>((byte*)location, WASM_PADDED_RELOC_SIZE_32), value);
                     return;
+                case RelocType.WASM_MEMORY_ADDR_SLEB64:
+                case RelocType.WASM_TABLE_INDEX_SLEB64:
+                    DwarfHelper.WritePaddedSLEB128(new Span<byte>((byte*)location, WASM_PADDED_RELOC_SIZE_64), value);
+                    return;
                 case RelocType.WASM_TABLE_INDEX_I32:
                 case RelocType.WASM_TABLE_INDEX_REL_I32:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32:
                     *(uint*)location = checked((uint)value);
                     return;
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     *(ulong*)location = checked((ulong)value);
                     return;
 
@@ -696,7 +715,34 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
-        public static readonly int MaxSize = 8;
+        public static unsafe int WriteVariableLengthValue(RelocType relocType, byte* location, long value)
+        {
+            Debug.Assert(IsVariableLength(relocType));
+            switch (relocType)
+            {
+                case RelocType.WASM_TYPE_INDEX_LEB:
+                case RelocType.WASM_GLOBAL_INDEX_LEB:
+                case RelocType.WASM_FUNCTION_INDEX_LEB:
+                case RelocType.WASM_MEMORY_ADDR_LEB:
+                case RelocType.WASM_MEMORY_ADDR_REL_LEB:
+                case RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB:
+                case RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB:
+                    DwarfHelper.WriteULEB128(new Span<byte>((byte*)location, WASM_PADDED_RELOC_SIZE_32), checked((ulong)value));
+                    return (int)DwarfHelper.SizeOfULEB128((ulong)value);
+
+                case RelocType.WASM_TABLE_INDEX_SLEB:
+                case RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB:
+                case RelocType.WASM_MEMORY_ADDR_SLEB:
+                case RelocType.WASM_MEMORY_ADDR_REL_SLEB:
+                    DwarfHelper.WriteSLEB128(new Span<byte>((byte*)location, WASM_PADDED_RELOC_SIZE_32), value);
+                    return (int)DwarfHelper.SizeOfSLEB128(value);
+                default:
+                    Debug.Fail("Invalid variable-length RelocType: " + relocType);
+                    return 0;
+            }
+        }
+
+        public static readonly int MaxSize = WASM_PADDED_RELOC_SIZE_64;
         // Note: Please update the above field if the max size
         // changes when adding a new case to this method.
         public static int GetSize(RelocType relocType)
@@ -727,6 +773,7 @@ namespace ILCompiler.DependencyAnalysis
 
                 RelocType.WASM_FUNCTION_INDEX_LEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_TABLE_INDEX_SLEB => WASM_PADDED_RELOC_SIZE_32,
+                RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_TYPE_INDEX_LEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_GLOBAL_INDEX_LEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_MEMORY_ADDR_LEB => WASM_PADDED_RELOC_SIZE_32,
@@ -734,12 +781,60 @@ namespace ILCompiler.DependencyAnalysis
                 RelocType.WASM_MEMORY_ADDR_REL_LEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_MEMORY_ADDR_REL_SLEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => WASM_PADDED_RELOC_SIZE_32,
+                RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB => WASM_PADDED_RELOC_SIZE_32,
                 RelocType.WASM_TABLE_INDEX_I32 => 4,
                 RelocType.WASM_TABLE_INDEX_REL_I32 => 4,
+                RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 => 4,
                 RelocType.WASM_TABLE_INDEX_I64 => 8,
+                RelocType.WASM_MEMORY_ADDR_SLEB64 => WASM_PADDED_RELOC_SIZE_64,
+                RelocType.WASM_TABLE_INDEX_SLEB64 => WASM_PADDED_RELOC_SIZE_64,
+                RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 => 8,
 
                 _ => throw new NotSupportedException(),
             };
+        }
+
+        public static bool IsVariableLength(RelocType relocType)
+        {
+            return relocType switch
+            {
+                RelocType.WASM_FUNCTION_INDEX_LEB or
+                RelocType.WASM_TABLE_INDEX_SLEB or
+                RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB or
+                RelocType.WASM_TYPE_INDEX_LEB or
+                RelocType.WASM_GLOBAL_INDEX_LEB or
+                RelocType.WASM_MEMORY_ADDR_LEB or
+                RelocType.WASM_MEMORY_ADDR_SLEB or
+                RelocType.WASM_MEMORY_ADDR_REL_LEB or
+                RelocType.WASM_MEMORY_ADDR_REL_SLEB or
+                RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB or
+                RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB => true,
+                _ => false,
+            };
+        }
+
+        public static int ActualSize(RelocType relocType, long resolvedValue)
+        {
+            Debug.Assert(IsVariableLength(relocType));
+            switch (relocType)
+            {
+                case RelocType.WASM_FUNCTION_INDEX_LEB:
+                case RelocType.WASM_TYPE_INDEX_LEB:
+                case RelocType.WASM_GLOBAL_INDEX_LEB:
+                case RelocType.WASM_MEMORY_ADDR_LEB:
+                case RelocType.WASM_MEMORY_ADDR_REL_LEB:
+                case RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB:
+                case RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB:
+                    return (int)DwarfHelper.SizeOfULEB128((ulong)resolvedValue);
+                case RelocType.WASM_TABLE_INDEX_SLEB:
+                case RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB:
+                case RelocType.WASM_MEMORY_ADDR_SLEB:
+                case RelocType.WASM_MEMORY_ADDR_REL_SLEB:
+                    return (int)DwarfHelper.SizeOfSLEB128(resolvedValue);
+                default:
+                    Debug.Fail("Invalid reloc type");
+                    return 0;
+            }
         }
 
         public static unsafe long ReadValue(RelocType relocType, void* location)
@@ -759,6 +854,7 @@ namespace ILCompiler.DependencyAnalysis
                     return *(int*)location;
                 case RelocType.IMAGE_REL_BASED_DIR64:
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     return *(long*)location;
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32:
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32_PCREL:
@@ -806,13 +902,19 @@ namespace ILCompiler.DependencyAnalysis
                 case RelocType.WASM_MEMORY_ADDR_LEB:
                 case RelocType.WASM_MEMORY_ADDR_REL_LEB:
                 case RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB:
+                case RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB:
                     return checked((long)DwarfHelper.ReadULEB128(new ReadOnlySpan<byte>(location, WASM_PADDED_RELOC_SIZE_32)));
                 case RelocType.WASM_TABLE_INDEX_SLEB:
+                case RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_REL_SLEB:
                     return DwarfHelper.ReadSLEB128(new ReadOnlySpan<byte>(location, WASM_PADDED_RELOC_SIZE_32));
+                case RelocType.WASM_MEMORY_ADDR_SLEB64:
+                case RelocType.WASM_TABLE_INDEX_SLEB64:
+                    return DwarfHelper.ReadSLEB128(new ReadOnlySpan<byte>(location, WASM_PADDED_RELOC_SIZE_64));
                 case RelocType.WASM_TABLE_INDEX_I32:
                 case RelocType.WASM_TABLE_INDEX_REL_I32:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32:
                     return *(uint*)location;
 
                 default:

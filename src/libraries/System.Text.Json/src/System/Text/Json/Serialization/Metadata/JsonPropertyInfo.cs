@@ -534,15 +534,7 @@ namespace System.Text.Json.Serialization.Metadata
                 return;
             }
 
-            if ((EffectiveConverter.ConverterStrategy & (ConverterStrategy.Enumerable | ConverterStrategy.Dictionary)) != 0)
-            {
-                // Properties of collections types that only have setters are not supported.
-                if (Get is null && Set is not null && !_isUserSpecifiedSetter)
-                {
-                    CanDeserialize = false;
-                }
-            }
-            else
+            if ((EffectiveConverter.ConverterStrategy & (ConverterStrategy.Enumerable | ConverterStrategy.Dictionary)) == 0)
             {
                 // For read-only properties of non-collection types, apply IgnoreReadOnlyProperties/Fields policy,
                 // unless a `ShouldSerialize` predicate has been explicitly applied by the user (null or non-null).
@@ -725,7 +717,13 @@ namespace System.Text.Json.Serialization.Metadata
                 potentialNumberType == typeof(Int128) ||
                 potentialNumberType == typeof(UInt128) ||
 #endif
-                potentialNumberType == JsonTypeInfo.ObjectType;
+#if NET11_0_OR_GREATER
+                potentialNumberType == typeof(System.Numerics.BFloat16) ||
+                potentialNumberType == typeof(System.Numerics.Decimal32) ||
+                potentialNumberType == typeof(System.Numerics.Decimal64) ||
+                potentialNumberType == typeof(System.Numerics.Decimal128) ||
+#endif
+                potentialNumberType == typeof(object);
         }
 
         /// <summary>
@@ -852,7 +850,7 @@ namespace System.Text.Json.Serialization.Metadata
                 else
                 {
                     JsonConverter<object> converter = GetDictionaryValueConverter<object>();
-                    object value = converter.Read(ref reader, JsonTypeInfo.ObjectType, Options)!;
+                    object value = converter.Read(ref reader, typeof(object), Options)!;
                     AddProperty(in state.Current, dictionaryObjectValue, value);
                 }
             }
@@ -909,7 +907,7 @@ namespace System.Text.Json.Serialization.Metadata
         {
             Debug.Assert(this == state.Current.JsonTypeInfo.ExtensionDataProperty);
 
-            if (JsonTypeInfo.ElementType == JsonTypeInfo.ObjectType && reader.TokenType == JsonTokenType.Null)
+            if (JsonTypeInfo.ElementType == typeof(object) && reader.TokenType == JsonTokenType.Null)
             {
                 value = null;
                 return true;

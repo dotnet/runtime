@@ -266,7 +266,11 @@ namespace System.DirectoryServices.Protocols
 
                 if (flattenptr != IntPtr.Zero)
                 {
-                    Marshal.PtrToStructure(flattenptr, binaryValue);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(flattenptr, binaryValue);
+                    }
                 }
 
                 if (binaryValue == null || binaryValue.bv_len.Value == 0)
@@ -277,7 +281,11 @@ namespace System.DirectoryServices.Protocols
                 {
                     encodingResult = new byte[binaryValue.bv_len.Value];
 
-                    Marshal.Copy(binaryValue.bv_val, encodingResult, 0, (int)binaryValue.bv_len.Value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(binaryValue.bv_val, encodingResult, 0, (int)binaryValue.bv_len.Value);
+                    }
                 }
             }
             finally
@@ -322,7 +330,11 @@ namespace System.DirectoryServices.Protocols
             {
                 berValue.bv_len = new CLong(value.Length);
                 berValue.bv_val = Marshal.AllocHGlobal(value.Length);
-                Marshal.Copy(value, 0, berValue.bv_val, value.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(value, 0, berValue.bv_val, value.Length);
+                }
             }
 
             try
@@ -445,7 +457,13 @@ namespace System.DirectoryServices.Protocols
             finally
             {
                 if (berValue.bv_val != IntPtr.Zero)
-                    Marshal.FreeHGlobal(berValue.bv_val);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(berValue.bv_val);
+                    }
+                }
                 berElement?.Dispose();
             }
 
@@ -467,7 +485,11 @@ namespace System.DirectoryServices.Protocols
             if (tempValue != null)
             {
                 IntPtr tmp = Marshal.AllocHGlobal(tempValue.Length);
-                Marshal.Copy(tempValue, 0, tmp, tempValue.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(tempValue, 0, tmp, tempValue.Length);
+                }
                 using HGlobalMemHandle memHandle = new HGlobalMemHandle(tmp);
                 error = BerPal.PrintByteArray(berElement, new string(fmt, 1), memHandle, (uint)tempValue.Length, tag);
             }
@@ -496,10 +518,14 @@ namespace System.DirectoryServices.Protocols
                 {
                     if (result != IntPtr.Zero)
                     {
-                        Marshal.PtrToStructure(result, binaryValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(result, binaryValue);
 
-                        byteArray = new byte[binaryValue.bv_len.Value];
-                        Marshal.Copy(binaryValue.bv_val, byteArray, 0, (int)binaryValue.bv_len.Value);
+                            byteArray = new byte[binaryValue.bv_len.Value];
+                            Marshal.Copy(binaryValue.bv_val, byteArray, 0, (int)binaryValue.bv_len.Value);
+                        }
                     }
                 }
                 else
@@ -514,7 +540,7 @@ namespace System.DirectoryServices.Protocols
             return byteArray;
         }
 
-        private static unsafe int EncodingMultiByteArrayHelper(SafeBerHandle berElement, byte[][] tempValue, char fmt, nuint tag)
+        private static int EncodingMultiByteArrayHelper(SafeBerHandle berElement, byte[][] tempValue, char fmt, nuint tag)
         {
             IntPtr berValArray = IntPtr.Zero;
             BerVal[] managedBervalArray = null;
@@ -541,17 +567,29 @@ namespace System.DirectoryServices.Protocols
                         {
                             managedBervalArray[i].bv_len = new CLong(byteArray.Length);
                             managedBervalArray[i].bv_val = Marshal.AllocHGlobal(byteArray.Length);
-                            Marshal.Copy(byteArray, 0, managedBervalArray[i].bv_val, byteArray.Length);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(byteArray, 0, managedBervalArray[i].bv_val, byteArray.Length);
+                            }
                         }
 
                         // allocate memory for the unmanaged structure
                         IntPtr valPtr = Marshal.AllocHGlobal(structSize);
-                        Marshal.StructureToPtr(managedBervalArray[i], valPtr, false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(managedBervalArray[i], valPtr, false);
 
-                        pBerValArray[i] = (void*)valPtr;
+                            pBerValArray[i] = (void*)valPtr;
+                        }
                     }
 
-                    pBerValArray[i] = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pBerValArray[i] = null;
+                    }
                 }
 
                 error = BerPal.PrintBerArray(berElement, new string(fmt, 1), berValArray, tag);
@@ -562,11 +600,26 @@ namespace System.DirectoryServices.Protocols
                 {
                     for (int i = 0; i < tempValue.Length; i++)
                     {
-                        IntPtr ptr = Marshal.ReadIntPtr(berValArray, IntPtr.Size * i);
+                        IntPtr ptr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ptr = Marshal.ReadIntPtr(berValArray, IntPtr.Size * i);
+                        }
                         if (ptr != IntPtr.Zero)
-                            Marshal.FreeHGlobal(ptr);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(ptr);
+                            }
+                        }
                     }
-                    Marshal.FreeHGlobal(berValArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(berValArray);
+                    }
                 }
                 if (managedBervalArray != null)
                 {
@@ -574,7 +627,11 @@ namespace System.DirectoryServices.Protocols
                     {
                         if (managedBerval.bv_val != IntPtr.Zero)
                         {
-                            Marshal.FreeHGlobal(managedBerval.bv_val);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(managedBerval.bv_val);
+                            }
                         }
                     }
                 }
@@ -594,25 +651,37 @@ namespace System.DirectoryServices.Protocols
 
             try
             {
-                error = BerPal.ScanNextPtr(berElement, new string(fmt, 1), ref ptrResult);
+                error = BerPal.ScanNextMultiByteArray(berElement, new string(fmt, 1), ref ptrResult);
 
                 if (!BerPal.IsBerDecodeError(error))
                 {
                     if (ptrResult != IntPtr.Zero)
                     {
-                        tempPtr = Marshal.ReadIntPtr(ptrResult);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempPtr = Marshal.ReadIntPtr(ptrResult);
+                        }
                         while (tempPtr != IntPtr.Zero)
                         {
                             BerVal ber = new BerVal();
-                            Marshal.PtrToStructure(tempPtr, ber);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(tempPtr, ber);
+                            }
 
                             byte[] berArray = new byte[ber.bv_len.Value];
-                            Marshal.Copy(ber.bv_val, berArray, 0, (int)ber.bv_len.Value);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(ber.bv_val, berArray, 0, (int)ber.bv_len.Value);
 
-                            binaryList.Add(berArray);
+                                binaryList.Add(berArray);
 
-                            i++;
-                            tempPtr = Marshal.ReadIntPtr(ptrResult, i * IntPtr.Size);
+                                i++;
+                                tempPtr = Marshal.ReadIntPtr(ptrResult, i * IntPtr.Size);
+                            }
                         }
 
                         result = new byte[binaryList.Count][];

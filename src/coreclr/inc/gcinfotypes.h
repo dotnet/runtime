@@ -618,6 +618,7 @@ struct AMD64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_ARM)
@@ -676,6 +677,7 @@ struct ARM32GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_ARM64)
@@ -737,6 +739,7 @@ struct ARM64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_LOONGARCH64)
@@ -796,6 +799,7 @@ struct LoongArch64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_RISCV64)
@@ -856,6 +860,7 @@ struct RISCV64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_X86)
@@ -911,19 +916,24 @@ struct X86GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
-#elif defined(TARGET_WASM) && !defined(TARGET_64BIT)
+#elif defined(TARGET_WASMARCH)
 
 #ifndef TARGET_POINTER_SIZE
-#define TARGET_POINTER_SIZE 4   // equal to sizeof(void*) and the managed pointer size in bytes for this target
+#ifdef TARGET_64BIT
+#define TARGET_POINTER_SIZE 8
+#else
+#define TARGET_POINTER_SIZE 4
+#endif
 #endif
 
-#define TargetGcInfoEncoding Wasm32GcInfoEncoding
+#define TargetGcInfoEncoding WasmGcInfoEncoding
 
 // TODO-WASM: Investigate normalizing stack slots to save space based on wasm stack alignment
 
-struct Wasm32GcInfoEncoding {
+struct WasmGcInfoEncoding {
     static const uint32_t NUM_NORM_CODE_OFFSETS_PER_CHUNK = (64);
     static const uint32_t NUM_NORM_CODE_OFFSETS_PER_CHUNK_LOG2 = (6);
     static inline constexpr int32_t NORMALIZE_STACK_SLOT (int32_t x) { return (x); }
@@ -968,6 +978,7 @@ struct Wasm32GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = false;
+    static const bool HAS_INTERRUPTIBLE_RANGES = false;
 };
 
 #else // No target defined
@@ -1031,6 +1042,7 @@ struct InterpreterGcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = false;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #endif // FEATURE_INTERPRETER

@@ -11,14 +11,14 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        internal static partial SocketError ioctlsocket(
+        internal static unsafe partial SocketError ioctlsocket(
             IntPtr handle,
             int cmd,
             ref int argp);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        internal static partial SocketError ioctlsocket(
+        internal static unsafe partial SocketError ioctlsocket(
             SafeSocketHandle socketHandle,
             int cmd,
             ref int argp);

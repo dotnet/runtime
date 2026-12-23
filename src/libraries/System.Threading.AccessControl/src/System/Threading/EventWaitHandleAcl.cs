@@ -26,7 +26,7 @@ namespace System.Threading
         /// -or-
         /// An <see cref="EventWaitHandle" /> with system-wide name <paramref name="name" /> cannot be created. An <see cref="EventWaitHandle" /> of a different type might have the same name.</exception>
         /// <remarks>If a `name` is passed and the system event already exists, the existing event is returned. If `name` is `null` or <see cref="string.Empty" />, a new local event is always created.</remarks>
-        public static unsafe EventWaitHandle Create(bool initialState, EventResetMode mode, string? name, out bool createdNew, EventWaitHandleSecurity? eventSecurity)
+        public static EventWaitHandle Create(bool initialState, EventResetMode mode, string? name, out bool createdNew, EventWaitHandleSecurity? eventSecurity)
         {
             if (eventSecurity == null)
             {
@@ -46,13 +46,18 @@ namespace System.Threading
 
             fixed (byte* pSecurityDescriptor = eventSecurity.GetSecurityDescriptorBinaryForm())
             {
-                Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
 
-                SafeWaitHandle handle = Interop.Kernel32.CreateEventEx(
-                    (IntPtr)(&secAttrs),
-                    name,
-                    eventFlags,
-                    (uint)EventWaitHandleRights.FullControl);
+                SafeWaitHandle handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                    handle = Interop.Kernel32.CreateEventEx(
+                        (IntPtr)(&secAttrs),
+                        name,
+                        eventFlags,
+                        (uint)EventWaitHandleRights.FullControl);
+                }
 
                 int errorCode = Marshal.GetLastPInvokeError();
 
@@ -130,7 +135,12 @@ namespace System.Threading
             }
 
             result = null;
-            SafeWaitHandle existingHandle = Interop.Kernel32.OpenEvent((uint)rights, false, name);
+            SafeWaitHandle existingHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                existingHandle = Interop.Kernel32.OpenEvent((uint)rights, false, name);
+            }
 
             int errorCode = Marshal.GetLastPInvokeError();
             if (existingHandle.IsInvalid)

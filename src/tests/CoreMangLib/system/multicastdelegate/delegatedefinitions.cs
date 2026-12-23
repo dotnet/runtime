@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 using System;
 using System.Runtime.InteropServices; // for DllImportAttribute
+using System.Runtime.Versioning;
 
 #region Delegates Definitions
 public delegate void ValueParameterVoidDelegate(int val);
@@ -230,9 +231,11 @@ public class DelegateDefinitions
     #region Public Static Methods
     // Need P/Invoke be tested?
     [DllImport("kernel32.dll")]
+    [SupportedOSPlatform("windows")]
     public static extern int GetCurrentProcessId();
 
     [DllImport("kernel32.dll")]
+    [SupportedOSPlatform("windows")]
     public static extern int GetCurrentThreadId();
 
     public static void TestValueParameterVoidStaticCallback(int val)

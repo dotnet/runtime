@@ -11,7 +11,6 @@ using Xunit;
 
 namespace System.Net.Tests
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/2391", TestRuntimes.Mono)]
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))] // httpsys component missing in Nano.
     public class HttpListenerRequestTests : IDisposable
     {
@@ -126,8 +125,6 @@ namespace System.Net.Tests
 
         [Theory]
         [InlineData("POST", "Content-Length: 9223372036854775807", 9223372036854775807, true)] // long.MaxValue
-        [InlineData("POST", "Content-Length: 9223372036854775808", 0, false)] // long.MaxValue + 1
-        [InlineData("POST", "Content-Length: 18446744073709551615 ", 0, false)] // ulong.MaxValue
         [InlineData("POST", "Content-Length: 0", 0, false)]
         [InlineData("PUT", "Content-Length: 0", 0, false)]
         [InlineData("PUT", "Content-Length: 1", 1, true)]

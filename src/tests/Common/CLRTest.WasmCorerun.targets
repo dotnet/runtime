@@ -1,0 +1,281 @@
+<!--
+***********************************************************************************************
+CLRTest.WasmCorerun.targets
+
+Builds a test-specific 'corerun' host for browser-wasm and wasi-wasm runtime tests whose managed
+code calls into native code supplied by the test itself through NativeProjectReference or
+NativeFileReference.
+
+WebAssembly has no dynamic library loading, so a test's native library cannot be resolved at run
+time the way a .so/.dylib/.dll is elsewhere. It has to be linked into the host up front, together
+with generated tables mapping [DllImport] and CoreLib QCall/FCall entrypoints to their targets.
+That is what this file does, once per test or merged runner that has native code:
+
+  1. crossgen2, in its portable call-helpers generation mode, scans the test's managed assemblies
+     plus the whole framework closure and emits the call-helper tables, together with the
+     WasmImportLinkage imports, as a single wasm object (callhelpers.o).
+  2. src/coreclr/hosts/corerun/wasm/corerun.proj, the project that links CORE_ROOT/corerun(.js),
+     compiles the test's native sources and links them and the generated object, together with the
+     test's own static libraries, against the same runtime and libraries archives.
+
+The result is <test output dir>/corerun.js (+ .wasm) on browser and <test output dir>/corerun.wasm
+on WASI, which the generated run script prefers over the shared host in CORE_ROOT.
+
+Runtime tests are not apps: they run against CORE_ROOT, so the test only supplies the generated
+tables and its native code, and corerun.proj performs the same relink as the product corerun.
+***********************************************************************************************
+-->
+<Project>
+
+  <!-- The framework P/Invoke modules, shared with the build that generates the checked-in product
+       call tables so that the two cannot be edited apart. -->
+  <Import Project="$(WasmPInvokeModulesPropsPath)" />
+
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.FilterManagedAssemblies"
+             AssemblyFile="$([MSBuild]::NormalizePath('$(WasmAppBuilderDir)', 'WasmAppBuilder.dll'))"
+             TaskFactory="TaskHostFactory" />
+
+  <!--
+    Hook: CopyAllNativeProjectReferenceBinaries runs *before* 'Build', so the managed assembly this
+    target has to scan does not exist yet at that point. Hook after 'Build' instead, once the
+    managed outputs and copied native binaries are both on disk. The condition carries the same
+    guards CreateExecuteScript uses so that projects which are not actually being built are
+    skipped.
+  -->
+  <Target Name="_WasmBuildTestCorerunAfterBuild"
+          AfterTargets="Build"
+          Condition="('@(_NativeTestProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
+                     '$(_WillCLRTestProjectBuild)' == 'true'"
+          DependsOnTargets="WasmBuildTestCorerun" />
+
+  <Target Name="WasmBuildTestCorerun"
+          DependsOnTargets="_WasmResolveTestCorerunInputs;_WasmLinkTestCorerun" />
+
+  <!-- ======================== Resolve inputs ======================== -->
+
+  <Target Name="_WasmResolveTestCorerunInputs"
+          DependsOnTargets="_WasmResolveNativeTestLibraries">
+    <PropertyGroup>
+      <_WasmCorerunDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm-corerun'))</_WasmCorerunDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <!-- em++ emits the loader and the module as a pair. Both are outputs of the link: tracking
+           only the loader would leave the target up to date after corerun.wasm alone is lost. -->
+      <_WasmCorerunOutput Include="$(OutDir)corerun.js" Condition="'$(TargetOS)' == 'browser'" />
+      <_WasmCorerunOutput Include="$(OutDir)corerun.wasm" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_WasmCorerunTestLib Include="@(_WasmNativeTestLib)" />
+
+      <!-- Match the app build's support for source NativeFileReference items. -->
+      <_WasmCorerunNativeSource Include="@(NativeFileReference)"
+                                Condition="'%(Extension)' == '.c' or '%(Extension)' == '.cpp'" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <!-- The corerun has to sit in the directory the test actually runs from, which is the
+           project's own output directory only for out-of-process tests, standalone builds, and
+           merged runner assemblies (those are the wrapper). A test merged into a wrapper runs from
+           the wrapper's directory instead, and the wrapper links that test's native code into its
+           own corerun. -->
+      <_WasmCorerunRunsFromOutDir>$(_WasmNativeTestRunsFromOutDir)</_WasmCorerunRunsFromOutDir>
+
+      <_WasmCorerunSkip Condition="'@(_WasmCorerunTestLib)' == '' and '@(_WasmCorerunNativeSource)' == ''">true</_WasmCorerunSkip>
+      <_WasmCorerunSkip Condition="'$(CLRTestKind)' == 'BuildOnly' or '$(CLRTestKind)' == 'SharedLibrary'">true</_WasmCorerunSkip>
+      <_WasmCorerunSkip Condition="'$(_WasmCorerunRunsFromOutDir)' != 'true' and '$(InMergedTestDirectory)' == 'true'">true</_WasmCorerunSkip>
+
+      <_WasmCorerunSkipReason Condition="'@(_WasmCorerunTestLib)' == '' and '@(_WasmCorerunNativeSource)' == ''">there is no native test code to link into it</_WasmCorerunSkipReason>
+      <_WasmCorerunSkipReason Condition="'$(CLRTestKind)' == 'BuildOnly' or '$(CLRTestKind)' == 'SharedLibrary'">it does not launch a host of its own</_WasmCorerunSkipReason>
+      <_WasmCorerunSkipReason Condition="'$(_WasmCorerunSkipReason)' == '' and '$(_WasmCorerunSkip)' == 'true'">it runs from a merged wrapper's directory, and the wrapper's corerun links its native code</_WasmCorerunSkipReason>
+    </PropertyGroup>
+
+    <!-- Leave the test on the shared host in CORE_ROOT. -->
+    <Message Condition="'$(_WasmCorerunSkip)' == 'true'"
+             Importance="Normal"
+             Text="$(MSBuildProjectName): skipping the test-specific corerun because $(_WasmCorerunSkipReason)." />
+
+    <!-- A corerun left over from an earlier build would still be picked up by the run script, which
+         only checks that the file exists, so the test would silently keep running against a stale
+         host with the previous build's native code linked in. Only a project that owns the
+         directory it runs from may clean it: a test merged into a wrapper shares the wrapper's
+         output directory, and the corerun there belongs to the wrapper. -->
+    <Delete Condition="'$(_WasmCorerunSkip)' == 'true' and '$(_WasmCorerunRunsFromOutDir)' == 'true'"
+            Files="@(_WasmCorerunOutput)" />
+    <Delete Condition="'$(TargetOS)' == 'browser' and '$(_WasmCorerunRunsFromOutDir)' == 'true'"
+            Files="$(OutDir)corerun.js.symbols" />
+
+    <!-- Anything else that produced a static library but does not run from its own output directory
+         would have its corerun dropped and silently fall back to CORE_ROOT. -->
+    <Error Condition="'$(_WasmCorerunSkip)' != 'true' and '$(_WasmCorerunRunsFromOutDir)' != 'true'"
+           Text="$(MSBuildProjectName) links native test code into a test-specific corerun on $(TargetOS)-wasm, so it must set &lt;RequiresProcessIsolation&gt;true&lt;/RequiresProcessIsolation&gt;; otherwise its output directory is not sent to Helix." />
+
+    <!-- '%24' below is an escaped '$': these messages name the property literally and then show its
+         value, so they read as e.g. "$(TasksConfiguration)='Checked'". Writing a bare '$' would
+         expand the property and lose the name. -->
+    <Error Condition="'$(_WasmCorerunSkip)' != 'true' and !Exists('$(WasmAppBuilderDir)WasmAppBuilder.dll')"
+           Text="WasmAppBuilder.dll was not found at '$(WasmAppBuilderDir)'. It is built by the 'tasks' subset into %24(TasksConfiguration)='$(TasksConfiguration)'; build the repo in that configuration, or pass /p:TasksConfiguration=&lt;config&gt; to the test build." />
+
+    <PropertyGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
+      <_Crossgen2GeneratorInputs>$(_WasmCorerunDir)callhelpers-inputs.txt</_Crossgen2GeneratorInputs>
+      <_Crossgen2GeneratorRsp>$(_WasmCorerunDir)callhelpers-generator.rsp</_Crossgen2GeneratorRsp>
+      <_Crossgen2GeneratorStamp>$(_WasmCorerunDir)callhelpers.stamp</_Crossgen2GeneratorStamp>
+      <_Crossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_Crossgen2ExeSuffix>
+      <Crossgen2Path Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' != ''">$([MSBuild]::NormalizePath('$(Crossgen2InBuildDir)', 'crossgen2$(_Crossgen2ExeSuffix)'))</Crossgen2Path>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers.o" />
+      <_WasmCorerunGeneratorInput Include="$(Crossgen2Path);$([System.IO.Path]::GetDirectoryName('$(Crossgen2Path)'))\*.dll"
+                                  Condition="'$(Crossgen2Path)' != ''" />
+
+      <_WasmCorerunCommonLib Include="@(_WasmNativeCommonLib)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- ======================== Generate managed-to-native tables ======================== -->
+
+  <Target Name="_WasmResolveTestCorerunAssemblies"
+          DependsOnTargets="_WasmResolveTestCorerunInputs"
+          Condition="'$(_WasmCorerunSkip)' != 'true'">
+    <ItemGroup>
+      <!-- The generator needs the whole managed closure, not just the test's assemblies:
+           System.Private.CoreLib alone accounts for most of the framework P/Invokes, and the
+           reverse and interp-to-native tables are built from signatures found across the BCL. -->
+      <_WasmCorerunFrameworkAssembly Include="$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)*.dll" />
+      <!-- CoreCLR ships CoreLib in the native directory rather than alongside the other assemblies. -->
+      <_WasmCorerunFrameworkAssembly Include="$(MicrosoftNetCoreAppRuntimePackNativeDir)System.Private.CoreLib.dll"
+                                     Condition="!Exists('$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)System.Private.CoreLib.dll')" />
+
+      <!-- Everything the test build staged next to the test: its own assembly, its project
+           references, and any assembly it launches as a child process. -->
+      <_WasmCorerunTestAssembly Include="$(OutDir)*.dll" />
+      <!-- Drop test outputs that merely shadow a framework assembly. Scanning both copies makes
+           the generator see every [UnmanagedCallersOnly] method twice, which it rejects outright
+           with "Two callbacks with the same symbol", so this is a build break rather than a
+           cosmetic duplicate. The Distinct() already applied to the generator's input cannot
+           express this, because it compares whole item identities and the two copies of an
+           assembly differ by directory. -->
+      <_WasmCorerunTestAssembly Remove="@(_WasmCorerunFrameworkAssembly->'$(OutDir)%(FileName)%(Extension)')" />
+
+      <_WasmCorerunAssembly Include="@(_WasmCorerunFrameworkAssembly)" />
+      <_WasmCorerunAssembly Include="@(_WasmCorerunTestAssembly)" />
+    </ItemGroup>
+
+    <Error Condition="'@(_WasmCorerunFrameworkAssembly)' == ''"
+           Text="No framework assemblies found in '$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)'. The 'libs' subset must be built for $(TargetOS)-wasm before building tests that need a test-specific corerun." />
+  </Target>
+
+  <!-- Changes to native module names invalidate generation, but changes to their contents only relink. -->
+  <Target Name="_WasmWriteTestCallHelpersInputs"
+          DependsOnTargets="_WasmResolveTestCorerunAssemblies"
+          Condition="'$(_WasmCorerunSkip)' != 'true'">
+    <MakeDir Directories="$(_WasmCorerunDir)" />
+
+    <ItemGroup>
+      <!-- The framework modules that CORE_ROOT/corerun.js already resolves. The list has to name
+           every module the product's own tables cover: one missing becomes a DllNotFoundException
+           at run time, in the test rather than in the build. -->
+      <_WasmCorerunPInvokeModule Include="@(WasmCoreClrFrameworkPInvokeModule->WithMetadataValue('Browser', 'true'))"
+                                  Condition="'$(TargetOS)' == 'browser'" />
+      <_WasmCorerunPInvokeModule Include="@(WasmCoreClrFrameworkPInvokeModule->WithMetadataValue('Wasi', 'true'))"
+                                  Condition="'$(TargetOS)' == 'wasi'" />
+
+      <!-- The test's own modules: its native sources and the archives it links. -->
+      <_WasmCorerunPInvokeModule Include="@(_WasmCorerunNativeSource->'%(FileName)')" />
+      <_WasmCorerunPInvokeModule Include="@(_WasmNativeTestArchive->WithMetadataValue('IsNativeFileReference', 'false')->'%(ModuleName)')" />
+
+      <!-- Crossgen2 preserves timestamps on unchanged sources. Use the completion stamp for
+           freshness, but still regenerate if any source is missing. -->
+      <_WasmCorerunMissingGeneratedObject Include="@(_WasmCorerunGeneratedObject)"
+                                         Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')" />
+      <_Crossgen2GeneratorArg Include="--targetos:$(TargetOS)" />
+      <_Crossgen2GeneratorArg Include="--targetarch:$(TargetArchitecture)" />
+      <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasmCorerunDir)" />
+      <_Crossgen2GeneratorArg Include="@(_WasmCorerunPInvokeModule->Distinct()->'--directpinvoke:%(Identity)')" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(_Crossgen2GeneratorInputs)"
+                      Lines="Executable=$(Crossgen2Path);@(_Crossgen2GeneratorArg);@(_WasmCorerunAssembly->'%(FullPath)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_Crossgen2GeneratorInputs)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmGenerateTestCallHelpers"
+          DependsOnTargets="_WasmWriteTestCallHelpersInputs"
+          Condition="'$(_WasmCorerunSkip)' != 'true'"
+          Inputs="@(_WasmCorerunAssembly);$(_Crossgen2GeneratorInputs);@(_WasmCorerunGeneratorInput)"
+          Outputs="$(_Crossgen2GeneratorStamp);@(_WasmCorerunMissingGeneratedObject)">
+    <!--
+      Tests may P/Invoke into a module that is deliberately absent (JIT/interpreter checks that
+      DllNotFoundException is thrown), and the framework assemblies reference modules no wasm build
+      links. The generator skips those rather than failing, which is what makes that safe.
+    -->
+    <FilterManagedAssemblies Assemblies="@(_WasmCorerunAssembly->Distinct())">
+      <Output TaskParameter="ManagedAssemblies" ItemName="_WasmCorerunManagedAssembly" />
+    </FilterManagedAssemblies>
+
+    <Error Condition="'$(Crossgen2Path)' == ''"
+           Text="crossgen2 was not found. Build the 'clr' subset or set %24(Crossgen2Path) to a crossgen2 executable." />
+    <Error Condition="!Exists('$(Crossgen2Path)')"
+           Text="crossgen2 executable not found: '$(Crossgen2Path)'. Build the 'clr' subset or correct %24(Crossgen2Path)." />
+    <Error Condition="'$([System.IO.Path]::GetExtension(`$(Crossgen2Path)`))' == '.dll'"
+           Text="Set %24(Crossgen2Path) to a crossgen2 executable, not the DLL '$(Crossgen2Path)'." />
+
+    <WriteLinesToFile File="$(_Crossgen2GeneratorRsp)"
+                      Lines="@(_Crossgen2GeneratorArg);@(_WasmCorerunManagedAssembly->'%(FullPath)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+
+    <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
+    <Error Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')"
+           Text="Crossgen2 did not generate '%(_WasmCorerunGeneratedObject.Identity)'." />
+    <Touch Files="$(_Crossgen2GeneratorStamp)" AlwaysCreate="true" />
+
+    <ItemGroup>
+      <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_Crossgen2GeneratorStamp)" />
+      <FileWrites Include="@(_WasmCorerunGeneratedObject)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- ======================== Link ======================== -->
+
+  <!-- Only corerun.proj knows the effective compiler and linker arguments. Let it check freshness
+       so a property-only change can relink without regenerating the call helpers. -->
+  <Target Name="_WasmLinkTestCorerun"
+          DependsOnTargets="_WasmGenerateTestCallHelpers"
+          Condition="'$(_WasmCorerunSkip)' != 'true'">
+    <ItemGroup>
+      <_WasmCorerunNativeLib Include="@(_WasmCorerunTestLib->'%(FullPath)')" />
+      <_WasmCorerunNativeLib Include="@(_WasmCorerunCommonLib->'%(FullPath)')" />
+    </ItemGroup>
+
+    <!-- Escape the separators so that each list reaches corerun.proj as a single global property. -->
+    <PropertyGroup>
+      <_WasmCorerunGeneratedObjectPath>@(_WasmCorerunGeneratedObject->'%(FullPath)')</_WasmCorerunGeneratedObjectPath>
+      <_WasmCorerunNativeSources>@(_WasmCorerunNativeSource->'%(FullPath)', '%3B')</_WasmCorerunNativeSources>
+      <_WasmCorerunNativeLibs>@(_WasmCorerunNativeLib, '%3B')</_WasmCorerunNativeLibs>
+    </PropertyGroup>
+
+    <MSBuild Projects="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj"
+             Targets="BuildCoreRun"
+             Properties="TargetOS=$(TargetOS);
+                         TargetArchitecture=$(TargetArchitecture);
+                         Configuration=$(CoreCLRConfiguration);
+                         RuntimeConfiguration=$(CoreCLRConfiguration);
+                         CoreRunSkipStaging=true;
+                         CoreRunOutputDir=$(OutDir);
+                         CoreRunIntermediateDir=$(_WasmCorerunDir)link/;
+                         CoreRunGeneratedObject=$(_WasmCorerunGeneratedObjectPath);
+                         CoreRunNativeSources=$(_WasmCorerunNativeSources);
+                         CoreRunNativeLibs=$(_WasmCorerunNativeLibs)" />
+
+    <ItemGroup>
+      <FileWrites Include="@(_WasmCorerunOutput)" />
+    </ItemGroup>
+  </Target>
+</Project>

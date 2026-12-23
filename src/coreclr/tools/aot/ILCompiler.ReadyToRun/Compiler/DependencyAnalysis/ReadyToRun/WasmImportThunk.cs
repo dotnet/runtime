@@ -5,7 +5,6 @@ using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.ObjectWriter;
 using ILCompiler.ObjectWriter.WasmInstructions;
 using Internal.JitInterface;
-using Internal.CallingConvention;
 using Internal.Text;
 using Internal.TypeSystem;
 using Internal.ReadyToRunConstants;
@@ -24,31 +23,22 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         private readonly ImportThunkKind _thunkKind;
 
-        private readonly ImportSectionNode _containingImportSection;
-
         public override bool StaticDependenciesAreComputed => true;
 
         public override bool IsShareable => false;
 
         public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.TextSection;
         /// <summary>
-        /// Import thunks are used to call a runtime-provided helper which fixes up an indirection cell in a particular
-        /// import section. Optionally they may also contain a relocation for a specific indirection cell to fix up.
+        /// Import thunks call a runtime-provided helper that fixes up the indirection cell identified by the portable entrypoint.
         /// </summary>
-        public WasmImportThunk(NodeFactory factory, WasmSignature wasmSignature, ReadyToRunHelper helperId, ImportSectionNode containingImportSection, bool useVirtualCall, bool useJumpableStub)
+        public WasmImportThunk(NodeFactory factory, WasmSignature wasmSignature, ReadyToRunHelper helperId, bool useJumpableStub)
         {
             _context = factory.TypeSystemContext;
             _wasmSignature = wasmSignature;
             _typeNode = factory.WasmTypeNode(wasmSignature);
             _helperCell = factory.GetReadyToRunHelperCell(helperId);
-            _containingImportSection = containingImportSection;
 
-            if (useVirtualCall)
-            {
-                // In wasm we should always be using a helper to get the function pointer target, and then dispatching on that instead of using a thunk
-                throw new System.NotSupportedException(nameof(useVirtualCall));
-            }
-            else if (useJumpableStub)
+            if (useJumpableStub)
             {
                 _thunkKind = ImportThunkKind.DelayLoadHelperWithExistingIndirectionCell;
             }
@@ -67,7 +57,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             else
             {
                 // Unknown helper kind, we should not be trying to produce a thunk for it
-                throw new System.ArgumentException(nameof(helperId));
+                throw new System.ArgumentException("Unknown helper kind", nameof(helperId));
             }
         }
 
@@ -75,7 +65,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             sb.Append("WasmDelayLoadHelper->"u8);
             _helperCell.AppendMangledName(nameMangler, sb);
-            sb.Append($"(ImportSection:{_containingImportSection.Name},Kind:{_thunkKind},Sig:{_wasmSignature.SignatureString})");
+            sb.Append($"(Kind:{_thunkKind},Sig:{_wasmSignature.SignatureString})");
         }
 
         protected override string GetName(NodeFactory factory)
@@ -90,7 +80,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         MethodSignature INodeWithTypeSignature.Signature => WasmLowering.RaiseSignature(_wasmSignature, _context);
 
         bool INodeWithTypeSignature.IsUnmanagedCallersOnly => false;
-        bool INodeWithTypeSignature.IsAsyncCall => false;
+        bool INodeWithTypeSignature.IsAsyncCall => _wasmSignature.SignatureString.Contains('a');
         bool INodeWithTypeSignature.HasGenericContextArg => false;
 
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
@@ -104,168 +94,86 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             if (result != 0)
                 return result;
 
-            result = ((ImportSectionNode)_containingImportSection).CompareToImpl((ImportSectionNode)otherNode._containingImportSection, comparer);
-            if (result != 0)
-                return result;
-
             return comparer.Compare(_helperCell, otherNode._helperCell);
         }
-
-        static CorInfoWasmType[] _helperTypeParams = new CorInfoWasmType[] { CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32 };
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
         {
             Debug.Assert(_thunkKind == ImportThunkKind.DelayLoadHelper);
-            Debug.Assert(!instructionEncoder.Is64Bit); // We currently only support 32-bit, and the thunk logic is currently tied to that assumption
+            WasmTargetPtr ptr = instructionEncoder.Ptr;
+            CorInfoWasmType ptrType = ptr.CorInfoType;
 
             // WASM-TODO! This is NOT an efficient way to implement this thunk. Currently it writes all the arguments to the stack, not just the ones which need to be saved for GC purposes.
             // At some point we'll want to only write the arguments which need GC tracking, and skip the save/restore for other arguments. This might require changes to code
             // which is currently architecture neutral on the VM side, so we should wait to do this until we have a better picture of how the VM and compiler sides will interact for this thunk.
 
-            ISymbolNode helperTypeIndex = factory.WasmTypeNode(_helperTypeParams);
+            ISymbolNode helperTypeIndex = factory.WasmTypeNode([ptrType, ptrType, ptrType, ptrType, CorInfoWasmType.CORINFO_WASM_TYPE_I32]);
 
-            MethodSignature methodSignature = WasmLowering.RaiseSignature(_wasmSignature, _context);
-            (ArgIterator<TypeHandle> argit, TransitionBlock transitionBlock) = GCRefMapBuilder.BuildArgIterator(methodSignature, _context);
-
-            int[] offsets = new int[methodSignature.Length];
-            bool[] isIndirectStructArg = new bool[methodSignature.Length];
-            bool hasRetBuffArg = _wasmSignature.SignatureString[0] == 'S';
-
-            int argIndex = 0;
-            int argOffset;
-            while ((argOffset = argit.GetNextOffset()) != TransitionBlock.InvalidOffset)
-            {
-                offsets[argIndex] = argOffset;
-                isIndirectStructArg[argIndex] = WasmLowering.CurrentArgLowersValueTypeToPassAsByref(argit);
-                argIndex++;
-            }
-
-            argit.Reset();
+            WasmThunkArgLayout layout = new WasmThunkArgLayout(_wasmSignature, _context);
 
             // The arguments are $sp, ARG0-ARGN, PortableEntrypointThunk.
             // Compute stack offset needed.
 
             // Align total allocation (args + transition block) to 16 byte boundaries
-            int sizeOfStoredLocals = AlignmentHelper.AlignUp(argit.SizeOfFrameArgumentArray() + transitionBlock.SizeOfTransitionBlock, 16);
+            int sizeOfStoredLocals = AlignmentHelper.AlignUp(layout.SizeOfFrameArgumentArray + layout.TransitionBlock.SizeOfTransitionBlock, 16);
 
             List<WasmExpr> expressions = new List<WasmExpr>();
-            // local.get 0
+            // sp -= {sizeOfStoredLocals}
             expressions.Add(Local.Get(0));
-            // i32.const {sizeOfStoredLocals}
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            // i32.sub
-            expressions.Add(I32.Sub);
+            ptr.SubConst(expressions, sizeOfStoredLocals);
             // local.set 0
             expressions.Add(Local.Set(0));
 
             // Initialize m_ReturnAddress to 0 at offset 0 of the transition block
-            // The 0 is a marker that the actual return address is to be computed from the m_StackPointer at offset 4.
+            // The 0 indicates that the return address is computed from m_StackPointer.
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(0));
-            expressions.Add(I32.Store(0));
+            expressions.Add(ptr.Const(0));
+            expressions.Add(ptr.Store(0));
 
-            // Store the original caller's frame pointer (SP before allocation) at offset 4
+            // Store the original caller's frame pointer (SP before allocation).
             expressions.Add(Local.Get(0));
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            expressions.Add(I32.Add);
-            expressions.Add(I32.Store(4));
+            ptr.AddConst(expressions, sizeOfStoredLocals);
+            expressions.Add(ptr.Store((ulong)ptr.Size));
 
-            //
-            // ; Stash all the locals away
-            // for (int i = 0; i < N; i++)
-            // {
-            //   local.get 0
-            //   local.get (i+1)
-            //   i32(or i64/fp32/fp64).store (offset from base)
-            // }
-
-            // In the calling convention, the first arg is the sp arg, and the last is the portable entrypoint arg. Each of those are treated specially
-            // Iterate over the raised MethodSignature params rather than wasm-level types.
-            // This allows us to:
-            //   - Skip empty struct params (no wasm local exists)
-            //   - Zero-fill indirect struct params instead of copying the byref pointer
-            bool hasThis = !methodSignature.IsStatic;
-            int wasmLocalIndex = 1; // local 0 is $sp
-
-            // Store 'this' pointer if present — it occupies a wasm local but is not in the raised MethodSignature params
-            if (hasThis)
+            // Stash the arguments in the transition block
+            foreach (WasmThunkArg arg in layout.Args)
             {
-                expressions.Add(Local.Get(0));
-                expressions.Add(Local.Get(wasmLocalIndex));
-                expressions.Add(I32.Store((ulong)transitionBlock.ThisOffset));
-                wasmLocalIndex++;
-            }
-
-            if (hasRetBuffArg)
-            {
-                wasmLocalIndex++;
-            }
-
-            for (int i = 0; i < methodSignature.Length; i++)
-            {
-                TypeDesc paramType = methodSignature[i];
-
-                if (WasmLowering.IsEmptyStruct(paramType))
+                if (arg.Kind == WasmThunkArgKind.RetBuf)
                 {
-                    // Empty struct — no wasm local, nothing to store
                     continue;
                 }
 
-                int currentOffset = offsets[i];
-
-                if (isIndirectStructArg[i])
+                if (arg.IsIndirectStruct)
                 {
-                    // Indirect struct — zero-fill the transition block slot instead of copying the byref pointer.
-                    int structSize = paramType.GetElementSize().AsInt;
-                    int fillSize = AlignmentHelper.AlignUp(structSize, 8);
+                    // Zero-fill the slot instead of copying the byref pointer.
+                    int fillSize = AlignmentHelper.AlignUp(arg.IndirectStructSize, 8);
 
                     // memory.fill: (dst, val, len) -> ()
                     expressions.Add(Local.Get(0));
-                    expressions.Add(I32.Const(currentOffset));
-                    expressions.Add(I32.Add);
+                    ptr.AddConst(expressions, arg.Offset);
                     expressions.Add(I32.Const(0));
-                    expressions.Add(I32.Const(fillSize));
+                    expressions.Add(ptr.Const(fillSize));
                     expressions.Add(Memory.Fill());
-                    wasmLocalIndex++;
+                    continue;
                 }
-                else
+
+                int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
+                for (int slot = 0; slot < arg.WasmParamCount; slot++)
                 {
                     expressions.Add(Local.Get(0));
-                    expressions.Add(Local.Get(wasmLocalIndex));
-                    WasmValueType type = _typeNode.Type.Params.Types[wasmLocalIndex];
-                    switch (type)
-                    {
-                        case WasmValueType.I32:
-                            expressions.Add(I32.Store((ulong)currentOffset));
-                            break;
-                        case WasmValueType.F32:
-                            expressions.Add(F32.Store((ulong)currentOffset));
-                            break;
-                        case WasmValueType.I64:
-                            expressions.Add(I64.Store((ulong)currentOffset));
-                            break;
-                        case WasmValueType.F64:
-                            expressions.Add(F64.Store((ulong)currentOffset));
-                            break;
-                        case WasmValueType.V128:
-                            expressions.Add(V128.Store((ulong)currentOffset));
-                            break;
-
-                        default:
-                            throw new System.Exception("Unexpected wasm type arg");
-                    }
-                    wasmLocalIndex++;
+                    expressions.Add(Local.Get(arg.WasmParamIndex + slot));
+                    expressions.Add(Memory.Store(arg.WasmType, (ulong)(arg.Offset + (slot * slotSize))));
                 }
             }
             //
             // ; Call the right helper to fill in the table
             // local.get (PortableEntrypointThunk)
-            int portableEntrypointLocalIndex = _typeNode.Type.Params.Types.Length - 1;
+            int portableEntrypointLocalIndex = layout.PortableEntrypointParamIndex;
 
             expressions.Add(Local.Get(0)); // The address of the args is passed as the first argument
             expressions.Add(Local.Get(portableEntrypointLocalIndex)); // The address of the portable entrypoint is passed as the second
-            expressions.Add(Global.Get(WasmObjectWriter.ImageBaseGlobalIndex)); // The module base address is passed as the third argument
+            expressions.Add(Global.Get(WebCilObjectWriter.ImageBaseGlobalIndex)); // The module base address is passed as the third argument
 
             // Pass the RVA of the Module fixup as the fourth argument
             // i32.const (RVA of Module fixup)
@@ -273,92 +181,33 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Load the helper function address and dispatch
             // global.get {module base}
-            expressions.Add(Global.Get(WasmObjectWriter.ImageBaseGlobalIndex)); // Module base used to load the helper function address
-            expressions.Add(I32.LoadWithRVAOffset(_helperCell)); // Load the helper call function pointer from the helper cell, using a load with an RVA offset so that the helper cell can be left as a zero in the R2R image and fixed up at runtime. This avoids the need to emit a runtime relocation for the helper cell.
-            // call_indirect (i32, i32, i32, i32) -> (i32)
+            expressions.Add(Global.Get(WebCilObjectWriter.ImageBaseGlobalIndex)); // Module base used to load the helper function address
+            expressions.Add(ptr.LoadWithRVAOffset(_helperCell));
             expressions.Add(ControlFlow.CallIndirect(helperTypeIndex, 0));
 
             // local.set (PortableEntrypointThunk)  / At this point we can overwrite with the incoming portable entrypoint local, since the old value will no longer be used
             expressions.Add(Local.Set(portableEntrypointLocalIndex));
             //
             // ;Setup sp arg for the final call, with the call address now coming from the portable entrypoint
-            // local.get 0
+            // sp + {sizeofstoredlocals}
             expressions.Add(Local.Get(0));
-            // i32.const {sizeofstoredlocals}
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            // i32.add
-            expressions.Add(I32.Add);
+            ptr.AddConst(expressions, sizeOfStoredLocals);
 
-            //
-            // ; Setup normal args
-            // for (int i = 0; i < N; i++)
-            // {
-            //   local.get 0
-            //   i32(or i64/fp32/fp64).load (offset from base)
-            //   local.set (i+1)
-            // }
-            // In the calling convention, the first arg is the sp arg, and the last is the portable entrypoint arg. Each of those are treated specially
-            // Iterate over the raised MethodSignature params to handle indirect/empty structs correctly
-            wasmLocalIndex = 1;
-
-            // Restore 'this' pointer if present
-            if (hasThis)
+            // Reload the arguments for the final call
+            foreach (WasmThunkArg arg in layout.Args)
             {
-                expressions.Add(Local.Get(0));
-                expressions.Add(I32.Load((ulong)transitionBlock.ThisOffset));
-                wasmLocalIndex++;
-            }
-
-            // Pass return buffer argument if needed
-            if (hasRetBuffArg)
-            {
-                expressions.Add(Local.Get(wasmLocalIndex));
-                wasmLocalIndex++;
-            }
-
-            for (int i = 0; i < methodSignature.Length; i++)
-            {
-                TypeDesc paramType = methodSignature[i];
-
-                if (WasmLowering.IsEmptyStruct(paramType))
+                if ((arg.Kind == WasmThunkArgKind.RetBuf) || arg.IsIndirectStruct)
                 {
-                    // Empty struct — no wasm local, nothing to restore
+                    // Forward the caller's pointer.
+                    expressions.Add(Local.Get(arg.WasmParamIndex));
                     continue;
                 }
 
-                if (isIndirectStructArg[i])
-                {
-                    // Indirect struct — pass the original byref pointer from the caller
-                    expressions.Add(Local.Get(wasmLocalIndex));
-                    wasmLocalIndex++;
-                }
-                else
+                int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
+                for (int slot = 0; slot < arg.WasmParamCount; slot++)
                 {
                     expressions.Add(Local.Get(0));
-                    WasmValueType type = _typeNode.Type.Params.Types[wasmLocalIndex];
-                    int currentOffset = offsets[i];
-                    switch (type)
-                    {
-                        case WasmValueType.I32:
-                            expressions.Add(I32.Load((ulong)currentOffset));
-                            break;
-                        case WasmValueType.F32:
-                            expressions.Add(F32.Load((ulong)currentOffset));
-                            break;
-                        case WasmValueType.I64:
-                            expressions.Add(I64.Load((ulong)currentOffset));
-                            break;
-                        case WasmValueType.F64:
-                            expressions.Add(F64.Load((ulong)currentOffset));
-                            break;
-                        case WasmValueType.V128:
-                            expressions.Add(V128.Load((ulong)currentOffset));
-                            break;
-
-                        default:
-                            throw new System.Exception("Unexpected wasm type arg");
-                    }
-                    wasmLocalIndex++;
+                    expressions.Add(Memory.Load(arg.WasmType, (ulong)(arg.Offset + (slot * slotSize))));
                 }
             }
             // ; Add the portable entrypoint arg
@@ -368,8 +217,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // ; Load the actual target to jump to
             // local.get (PortableEntrypointThunk)
             expressions.Add(Local.Get(portableEntrypointLocalIndex));
-            // i32.load 0
-            expressions.Add(I32.Load(0));
+            expressions.Add(ptr.Load(0));
             // return_call_indirect (actual type index)  ; We can use return_call_index here, or call_index. Semantically they are identical
             expressions.Add(ControlFlow.CallIndirect(_typeNode, 0));
 

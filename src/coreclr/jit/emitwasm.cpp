@@ -6,6 +6,7 @@
 #pragma hdrstop
 #endif
 
+#include <inttypes.h>
 #include "codegen.h"
 
 // clang-format off
@@ -57,6 +58,60 @@ bool emitter::isValidVectorIndex(uint8_t elemSize, uint8_t index)
 
 void emitter::emitIns(instruction ins)
 {
+    // "x + c" or "x - c" encodes shorter as "x - (-c)" or "x + (-c)" when -c needs fewer SLEB128 bytes than c
+    // (e.g. c == 64). That only happens for some positive constants, so negating cannot overflow.
+    //
+    const bool isI32AddSub = (ins == INS_i32_add) || (ins == INS_i32_sub);
+    const bool isI64AddSub = (ins == INS_i64_add) || (ins == INS_i64_sub);
+    if ((isI32AddSub || isI64AddSub) && m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
+        (emitLastIns->idIns() == (isI32AddSub ? INS_i32_const : INS_i64_const)) && !emitLastIns->idIsCnsReloc())
+    {
+        const cnsval_ssize_t cns = emitGetInsSC(emitLastIns);
+        if ((cns > 0) && (SizeOfSLEB128(-cns) < SizeOfSLEB128(cns)))
+        {
+            JITDUMP("\n -- rewriting '%s %lld' as '%s %lld'.\n",
+                    (ins == INS_i32_add || ins == INS_i64_add) ? "add" : "sub", (long long)cns,
+                    (ins == INS_i32_add || ins == INS_i64_add) ? "sub" : "add", (long long)-cns);
+
+            const unsigned oldSize = emitLastIns->idCodeSize();
+            if (emitLastIns->idIsLargeCns())
+            {
+                ((instrDescCns*)emitLastIns)->idcCnsVal = -cns;
+            }
+            else
+            {
+                emitLastIns->idSmallCns(-cns);
+            }
+
+            const unsigned savedSize = oldSize - emitLastIns->idCodeSize();
+            if (emitLastInsIG == emitCurIG)
+            {
+                emitCurIGsize -= savedSize;
+            }
+            else
+            {
+                emitLastInsIG->igSize -= static_cast<unsigned short>(savedSize);
+            }
+            emitLastInsIG->igFlags |= IGF_UPD_ISZ;
+
+            switch (ins)
+            {
+                case INS_i32_add:
+                    ins = INS_i32_sub;
+                    break;
+                case INS_i32_sub:
+                    ins = INS_i32_add;
+                    break;
+                case INS_i64_add:
+                    ins = INS_i64_sub;
+                    break;
+                default:
+                    ins = INS_i64_add;
+                    break;
+            }
+        }
+    }
+
     instrDesc* id  = emitNewInstrSmall(EA_8BYTE);
     insFormat  fmt = emitInsFormat(ins);
     id->idIns(ins);
@@ -86,14 +141,57 @@ void emitter::emitIns_BlockTy(instruction ins, WasmValueType valType)
 //   ins      - instruction to emit
 //   attr     - emit attributes
 //   imm      - immediate value
+//   isLastUse - whether this local.get is the last use of the stored value
+//   lclNum   - local variable number for register-local disassembly annotations
 //
-void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t imm)
+void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t imm, bool isLastUse, unsigned lclNum)
 {
+    assert(!isLastUse || (ins == INS_local_get));
+    assert((lclNum == BAD_VAR_NUM) || (ins == INS_local_get) || (ins == INS_local_set) || (ins == INS_local_tee));
+
+    if (((ins == INS_local_get) || (ins == INS_local_set)) && m_compiler->opts.OptimizationEnabled() &&
+        emitCanPeepholeLastIns())
+    {
+        const instruction prevIns  = emitLastIns->idIns();
+        const bool        selfCopy = (prevIns == INS_local_get) && (ins == INS_local_set);
+        const bool        setGet   = (prevIns == INS_local_set) && (ins == INS_local_get);
+
+        if ((selfCopy || setGet) && (emitGetInsSC(emitLastIns) == imm))
+        {
+            if ((selfCopy || isLastUse) && (emitLastInsIG == emitCurIG))
+            {
+                JITDUMP("\n -- eliding '%s %d; %s %d'.\n", codeGen->genInsName(prevIns), static_cast<int>(imm),
+                        codeGen->genInsName(ins), static_cast<int>(imm));
+                unsigned size = emitLastIns->idCodeSize();
+                // Preserve instruction positions already captured for debug and GC information.
+                emitLastIns->idIns(INS_nop);
+                emitLastIns->idInsFmt(IF_NONE);
+                emitCurIGsize -= size;
+                emitCurIG->igFlags |= IGF_UPD_ISZ;
+                return;
+            }
+
+            if (setGet)
+            {
+                JITDUMP(
+                    "\n -- rewriting 'local.set %d' as 'local.tee %d' since it is followed by a get of the same local.\n",
+                    static_cast<int>(imm), static_cast<int>(imm));
+                emitLastIns->idIns(INS_local_tee);
+                return;
+            }
+        }
+    }
+
     instrDesc* id  = emitNewInstrSC(attr, imm);
     insFormat  fmt = emitInsFormat(ins);
 
     id->idIns(ins);
     id->idInsFmt(fmt);
+
+    if (m_debugInfoSize > 0)
+    {
+        id->idDebugOnlyInfo()->idLclNum = lclNum;
+    }
 
     dispIns(id);
     appendToCurIG(id);
@@ -110,6 +208,37 @@ void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t imm)
 //
 void emitter::emitIns_J(instruction ins, emitAttr attr, cnsval_ssize_t imm, BasicBlock* targetBlock)
 {
+    // Double eqz normalizes an i32 to 0/1, which br_if does not need.
+    if ((ins == INS_br_if) && m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
+        (emitLastIns->idIns() == INS_i32_eqz))
+    {
+        insGroup*  prevIG = emitLastInsIG;
+        instrDesc* prev   = emitLastIns;
+        if (emitPrevID(prevIG, prev) && isInsIGSafeForPeepholeOptimization(prevIG, emitLastInsIG) &&
+            (prev->idIns() == INS_i32_eqz))
+        {
+            // Keep descriptors so captured instruction positions remain valid.
+            auto elide = [this](insGroup* ig, instrDesc* id) {
+                unsigned short size = static_cast<unsigned short>(id->idCodeSize());
+                if (ig == emitCurIG)
+                {
+                    emitCurIGsize -= size;
+                }
+                else
+                {
+                    ig->igSize -= size;
+                }
+                ig->igFlags |= IGF_UPD_ISZ;
+                id->idIns(INS_nop);
+                id->idInsFmt(IF_NONE);
+            };
+
+            JITDUMP("\n -- eliding 'i32.eqz; i32.eqz' before 'br_if'.\n");
+            elide(prevIG, prev);
+            elide(emitLastInsIG, emitLastIns);
+        }
+    }
+
     instrDesc* id  = emitNewInstrSC(attr, imm);
     insFormat  fmt = emitInsFormat(ins);
 
@@ -153,74 +282,59 @@ void emitter::emitIns_S(instruction ins, emitAttr attr, int varx, int offs)
 
 void emitter::emitIns_R(instruction ins, emitAttr attr, regNumber reg)
 {
-    NYI_WASM("emitIns_R");
+    unreached();
 }
 
 void emitter::emitIns_R_I(instruction ins, emitAttr attr, regNumber reg, cnsval_ssize_t imm)
 {
-    NYI_WASM("emitIns_R_I");
+    unreached();
 }
 
 void emitter::emitIns_Mov(instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip)
 {
-    NYI_WASM("emitIns_Mov");
+    unreached();
 }
 
 void emitter::emitIns_R_R(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2)
 {
-    NYI_WASM("emitIns_R_R");
+    unreached();
 }
 
 void emitter::emitIns_S_R(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs)
 {
-    NYI_WASM("emitIns_S_R");
+    unreached();
 }
 
 bool emitter::emitInsIsStore(instruction ins)
 {
-    NYI_WASM("emitInsIsStore");
-    return false;
-}
-
-//------------------------------------------------------------------------
-// emitImageBaseGlobal: Emit the module base onto the stack, reading the imageBase global.
-//
-void emitter::emitImageBaseGlobal()
-{
-    emitIns_I(INS_global_get, EA_HANDLE_CNS_RELOC,
-              (cnsval_ssize_t)(size_t)m_compiler->eeGetWasmWellKnownGlobals()->imageBase);
+    unreached();
 }
 
 //------------------------------------------------------------------------
 // emitImageBase: Emit the module base (imageBase global) onto the stack.
 //
-// Notes:
-//   When this function caches the image base in a wasm local, read it from there instead. The
-//   local is initialized in the prolog, which dominates every use.
-//
 void emitter::emitImageBase()
 {
-    FuncInfoDsc* const func = m_compiler->funCurrentFunc();
-
-    if (func->funWasmImageBaseLocalIndex != UINT_MAX)
-    {
-        emitIns_I(INS_local_get, EA_PTRSIZE, func->funWasmImageBaseLocalIndex);
-    }
-    else
-    {
-        emitImageBaseGlobal();
-    }
+    assert(!m_compiler->IsNativeAot());
+    emitIns_I(INS_global_get, EA_HANDLE_CNS_RELOC,
+              (cnsval_ssize_t)(size_t)m_compiler->eeGetWasmWellKnownGlobals()->imageBase);
 }
 
 //------------------------------------------------------------------------
 // emitAddressConstant: Emit a memory address constant, like an indirection cell.
-// This will automatically make use of relocations and the module base (imageBase).
+// NativeAOT uses linker-relocated absolute addresses; R2R adds the module base.
 void emitter::emitAddressConstant(void* address)
 {
-    // Load our module base from the image base global, then load our address constant, then sum them.
-    emitImageBase();
-    emitIns_I(INS_i32_const_address, EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), (cnsval_ssize_t)address);
-    emitIns(INS_i32_add);
+    if (!m_compiler->IsNativeAot())
+    {
+        emitImageBase();
+    }
+    emitIns_I((TARGET_POINTER_SIZE == 8) ? INS_i64_const_address : INS_i32_const_address,
+              EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), (cnsval_ssize_t)address);
+    if (!m_compiler->IsNativeAot())
+    {
+        emitIns((TARGET_POINTER_SIZE == 8) ? INS_i64_add : INS_i32_add);
+    }
 }
 
 //------------------------------------------------------------------------
@@ -229,12 +343,13 @@ void emitter::emitAddressConstant(void* address)
 // Arguments:
 //   ins     - the load or store instruction
 //   attr    - emit attributes
-//   address - the address constant, relocated relative to the module base
+//   address - the relocatable address constant
 //
 // Notes:
-//   The module base must already be on the stack; see emitImageBase. This folds the addition that
-//   emitAddressConstant would otherwise emit into the memarg offset. The memarg offset is always a
-//   relocation, never a raw address, so the caller must only reach here when relocating.
+//   The memory-address base (zero for NativeAOT, image base for R2R) must already be on the stack.
+//   This folds the addition that emitAddressConstant would otherwise emit into the memarg offset.
+//   The memarg offset is always a relocation, never a raw address, so the caller must only reach here
+//   when relocating.
 //
 void emitter::emitIns_MemargAddress(instruction ins, emitAttr attr, void* address)
 {
@@ -245,11 +360,48 @@ void emitter::emitIns_MemargAddress(instruction ins, emitAttr attr, void* addres
 
 void emitter::emitFuncletAddressConstant(cnsval_ssize_t funcletId)
 {
-    // Load our table base, then load our funclet pointer offset, then sum them.
-    emitIns_I(INS_global_get, EA_HANDLE_CNS_RELOC,
-              (cnsval_ssize_t)(size_t)m_compiler->eeGetWasmWellKnownGlobals()->tableBase);
-    emitIns_I(INS_i32_const_funcletptr, EA_PTRSIZE, (cnsval_ssize_t)funcletId);
-    emitIns(INS_i32_add);
+    // NativeAOT uses absolute table indices; R2R adds the module's table base.
+    if (!m_compiler->IsNativeAot())
+    {
+        emitIns_I(INS_global_get, EA_HANDLE_CNS_RELOC,
+                  (cnsval_ssize_t)(size_t)m_compiler->eeGetWasmWellKnownGlobals()->tableBase);
+    }
+    emitIns_I((TARGET_POINTER_SIZE == 8) ? INS_i64_const_funcletptr : INS_i32_const_funcletptr, EA_PTRSIZE, funcletId);
+    if (!m_compiler->IsNativeAot())
+    {
+        emitIns((TARGET_POINTER_SIZE == 8) ? INS_i64_add : INS_i32_add);
+    }
+}
+
+//------------------------------------------------------------------------
+// emitDataOffsetConstant: Emit a constant whose value is the linear-memory
+// address of an entry in this method's JIT-emitted data (constants) section.
+//
+// The encoding mirrors emitAddressConstant. At output time the reloc target is resolved to the host
+// pointer of the data section entry, which crossgen2 maps to the per-method
+// read-only data symbol + offset.
+//
+// Arguments:
+//    dataOffs - JIT data section offset of the entry (from
+//               Compiler::eeGetJitDataOffs / emitter::emitDataGenBeg).
+//
+void emitter::emitDataOffsetConstant(UNATIVE_OFFSET dataOffs)
+{
+    if (!m_compiler->IsNativeAot())
+    {
+        emitImageBase();
+    }
+
+    instrDesc* id = emitNewInstrSC(EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), (cnsval_ssize_t)dataOffs);
+    id->idIns((TARGET_POINTER_SIZE == 8) ? INS_i64_const_dataoffs : INS_i32_const_dataoffs);
+    id->idInsFmt(IF_DATAOFFS);
+    dispIns(id);
+    appendToCurIG(id);
+
+    if (!m_compiler->IsNativeAot())
+    {
+        emitIns((TARGET_POINTER_SIZE == 8) ? INS_i64_add : INS_i32_add);
+    }
 }
 
 /*****************************************************************************
@@ -281,8 +433,17 @@ void emitter::emitIns_Call(const EmitCallParams& params)
     switch (params.callType)
     {
         case EC_FUNC_TOKEN:
+            if (m_compiler->eeGetRelocTypeHint(params.addr) == CorInfoReloc::WASM_DEFERRED_CALL)
+            {
+                ins = params.isJump ? INS_deferred_return_call : INS_deferred_call;
+                id  = emitNewInstrCns(EA_HANDLE_CNS_RELOC, reinterpret_cast<cnsval_ssize_t>(params.addr));
+                id->idIns(ins);
+                id->idInsFmt(IF_DEFERRED_CALL);
+                id->idAddr()->iiaWasmSignature = params.wasmSignature;
+                break;
+            }
             ins = params.isJump ? INS_return_call : INS_call;
-            id  = emitNewInstrSC(EA_HANDLE_CNS_RELOC, 0 /* FIXME-WASM: function index reloc */);
+            id  = emitNewInstrSC(EA_HANDLE_CNS_RELOC, (cnsval_ssize_t)params.addr);
             id->idIns(ins);
             id->idInsFmt(IF_FUNCIDX);
             break;
@@ -684,20 +845,25 @@ uint8_t emitter::GetWasmValueTypeCode(WasmValueType type)
     return typecode_mapping[static_cast<unsigned>(type)];
 }
 
-#ifdef TARGET_WASM32
-// NOTE: Keep in sync with Relocation.cs
+// R2R relocations encode image-relative offsets and indices, not native pointers.
+// Keep their reserved width in sync with Relocation.cs.
 static const unsigned PADDED_RELOC_SIZE = 5;
-#else
-#error WASM64
-#endif
 
 unsigned emitter::instrDesc::idCodeSize() const
 {
+    if (idInsFmt() == IF_NONE)
+    {
+        return 0;
+    }
+
     unsigned int opcode = GetInsOpcode(idIns());
 
     unsigned size = HasOpcodePrefix(idIns()) ? 1 + SizeOfULEB128(opcode) : 1;
     switch (idInsFmt())
     {
+        case IF_DEFERRED_CALL:
+            size += 1 + 2 * PADDED_RELOC_SIZE;
+            break;
         case IF_OPCODE:
             break;
         case IF_BLOCK:
@@ -730,7 +896,11 @@ unsigned emitter::instrDesc::idCodeSize() const
             break;
         case IF_FUNCLETPTR:
         case IF_FUNCLETIDX:
-            size += PADDED_RELOC_SIZE; // funclet indices and pointers are always emitted as relocations
+        case IF_FRAMEIDENTITY:
+            size += PADDED_RELOC_SIZE; // These operands are always emitted as relocations.
+            break;
+        case IF_DATAOFFS:
+            size += PADDED_RELOC_SIZE; // data-section offsets are always emitted as relocations
             break;
         case IF_CALL_INDIRECT:
         {
@@ -796,7 +966,7 @@ unsigned emitter::instrDesc::idCodeSize() const
 
 void emitter::emitSetShortJump(instrDescJmp* id)
 {
-    NYI_WASM("emitSetShortJump");
+    unreached();
 }
 
 size_t emitter::emitOutputULEB128(uint8_t* destination, uint64_t value)
@@ -903,9 +1073,10 @@ size_t emitter::emitOutputPaddedReloc(uint8_t* destination)
 
 size_t emitter::emitOutputConstantFunclet(uint8_t* destination, const instrDesc* id, CorInfoReloc relocType)
 {
+    assert((emitGetInsSC(id) >= 0) && FitsIn<int32_t>(emitGetInsSC(id)));
+    // Keep a valid funclet index even when the EE only records relocations.
+    emitOutputULEB128Padded(destination, static_cast<uint32_t>(emitGetInsSC(id)));
     emitRecordRelocationWithAddlDelta(destination, emitCodeBlock, relocType, (int32_t)emitGetInsSC(id));
-    // emitRecordRelocationWithAddlDelta writes the relocation addend and padding,
-    // so we don't need to write anything else here.
     return PADDED_RELOC_SIZE;
 }
 
@@ -951,6 +1122,33 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
 
     switch (insFmt)
     {
+        case IF_NONE:
+            break;
+
+        case IF_DEFERRED_CALL:
+        {
+            // #DeferredWasmCallRelocationProtocol
+            // Lowering omits the final frame-identity/PEP argument from the call IR. Codegen
+            // includes it in the exact Wasm signature, and this fixed-width bundle supplies it.
+            // The managed CorInfoImpl consumes relocation callbacks in emission order: first
+            // the frame identity, then metadata-only WASM_DEFERRED_CALL with the signature,
+            // immediately followed by WASM_FUNCTION_INDEX_LEB for the target at the same offset.
+            // The metadata callback writes no bytes and produces no object relocation. Its
+            // signature occupies one pending slot until the function-index callback consumes it,
+            // so another deferred call must not interleave these callbacks.
+            // See #DeferredWasmCallRewriting for direct-call selection and indirect expansion.
+            // The identity occupies the pointer-sized PEP parameter; on wasm64 its padded SLEB
+            // is sign-extended by i64.const, as for the method's own frame identity.
+            dst += emitOutputOpcode(dst, TARGET_POINTER_SIZE == 8 ? INS_i64_const : INS_i32_const);
+            emitRecordRelocation(dst, reinterpret_cast<void*>(emitGetInsSC(id)),
+                                 CorInfoReloc::WASM_METHOD_FRAME_IDENTITY_SLEB);
+            dst += emitOutputPaddedReloc(dst);
+            dst += emitOutputOpcode(dst, ins);
+            emitRecordRelocation(dst, reinterpret_cast<void*>(id->idAddr()->iiaWasmSignature),
+                                 CorInfoReloc::WASM_DEFERRED_CALL);
+            dst += emitOutputConstant(dst, id, UNSIGNED, CorInfoReloc::WASM_FUNCTION_INDEX_LEB);
+            break;
+        }
         case IF_OPCODE:
         {
             dst += emitOutputOpcode(dst, ins);
@@ -979,9 +1177,9 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case IF_MEMADDR:
         {
             dst += emitOutputOpcode(dst, ins);
-            // TODO-WASM: The below reloc we're emitting here is specific to R2R and assumes the address we want
-            // is an offset from __image_base
-            dst += emitOutputConstant(dst, id, SIGNED, CorInfoReloc::WASM_MEMORY_ADDR_REL_SLEB);
+            CorInfoReloc reloc = m_compiler->IsNativeAot() ? CorInfoReloc::WASM_MEMORY_ADDR_SLEB
+                                                           : CorInfoReloc::WASM_MEMORY_ADDR_REL_SLEB;
+            dst += emitOutputConstant(dst, id, SIGNED, reloc);
             break;
         }
         case IF_FUNCLETIDX:
@@ -994,6 +1192,29 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         {
             dst += emitOutputOpcode(dst, ins);
             dst += emitOutputConstantFunclet(dst, id, CorInfoReloc::WASM_TABLE_INDEX_SLEB);
+            break;
+        }
+        case IF_FRAMEIDENTITY:
+        {
+            assert(m_compiler->IsNativeAot() || id->idIsCnsReloc());
+            dst += emitOutputOpcode(dst, ins);
+            void* target = m_compiler->IsNativeAot() ? static_cast<void*>(emitCodeBlock)
+                                                     : reinterpret_cast<void*>(emitGetInsSC(id));
+            emitRecordRelocation(dst, target, CorInfoReloc::WASM_METHOD_FRAME_IDENTITY_SLEB);
+            dst += emitOutputPaddedReloc(dst);
+            break;
+        }
+        case IF_DATAOFFS:
+        {
+            // Resolve the JIT data-section offset to a host pointer and record a
+            // memory-address reloc (same shape as IF_MEMADDR).
+            dst += emitOutputOpcode(dst, ins);
+            UNATIVE_OFFSET dataOffs = (UNATIVE_OFFSET)emitGetInsSC(id);
+            BYTE*          target   = emitDataOffsetToPtr(dataOffs);
+            CorInfoReloc   reloc    = m_compiler->IsNativeAot() ? CorInfoReloc::WASM_MEMORY_ADDR_SLEB
+                                                                : CorInfoReloc::WASM_MEMORY_ADDR_REL_SLEB;
+            emitRecordRelocation(dst, target, reloc);
+            dst += emitOutputPaddedReloc(dst);
             break;
         }
         case IF_FUNCPTR:
@@ -1056,9 +1277,9 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             assert(align <= UINT32_MAX); // spec says memarg alignment is u32
             assert(align < 64);          // spec says align > 2^6 produces a memidx for multiple memories.
             dst += emitOutputULEB128(dst, align);
-            // TODO-WASM: as with IF_MEMADDR, this reloc is specific to R2R and assumes the address we want is an
-            // offset from __image_base.
-            dst += emitOutputConstant(dst, id, UNSIGNED, CorInfoReloc::WASM_MEMORY_ADDR_REL_LEB);
+            CorInfoReloc reloc =
+                m_compiler->IsNativeAot() ? CorInfoReloc::WASM_MEMORY_ADDR_LEB : CorInfoReloc::WASM_MEMORY_ADDR_REL_LEB;
+            dst += emitOutputConstant(dst, id, UNSIGNED, reloc);
             break;
         }
         case IF_LOCAL_DECL:
@@ -1150,8 +1371,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             break;
         }
         default:
-            NYI_WASM("emitOutputInstr");
-            break;
+            unreached();
     }
 
 #ifdef DEBUG
@@ -1283,6 +1503,10 @@ void emitter::emitDispIns(
     //
     switch (fmt)
     {
+        case IF_NONE:
+            printf(" (elided)");
+            break;
+
         case IF_OPCODE:
             break;
 
@@ -1299,10 +1523,11 @@ void emitter::emitDispIns(
         case IF_RAW_ULEB128:
         case IF_ULEB128:
         case IF_FUNCIDX:
+        case IF_DEFERRED_CALL:
         case IF_GLOBALIDX:
         {
             cnsval_ssize_t imm = emitGetInsSC(id);
-            printf(" %llu", (uint64_t)imm);
+            printf(" %" PRIu64, (uint64_t)imm);
             dispJumpTargetIfAny();
             dispHandleIfAny();
             dispLclVarInfoIfAny();
@@ -1312,14 +1537,14 @@ void emitter::emitDispIns(
         case IF_CALL_INDIRECT:
         {
             cnsval_ssize_t imm = emitGetInsSC(id);
-            printf(" %llu 0", (uint64_t)imm);
+            printf(" %" PRIu64 " 0", (uint64_t)imm);
             dispHandleIfAny();
         }
         break;
         case IF_MEMIDX_MEMIDX:
         {
             cnsval_ssize_t imm = emitGetInsSC(id);
-            printf(" %llu %llu", (uint64_t)imm, (uint64_t)imm);
+            printf(" %" PRIu64 " %" PRIu64, (uint64_t)imm, (uint64_t)imm);
         }
         break;
         case IF_LOCAL_DECL:
@@ -1354,16 +1579,25 @@ void emitter::emitDispIns(
         case IF_SLEB128:
         {
             cnsval_ssize_t imm = emitGetInsSC(id);
-            printf(" %lli", (int64_t)imm);
+            printf(" %" PRId64, (int64_t)imm);
             dispLclVarInfoIfAny();
         }
         break;
 
         case IF_FUNCLETPTR:
         case IF_FUNCLETIDX:
+        case IF_FRAMEIDENTITY:
         {
             cnsval_ssize_t imm = emitGetInsSC(id);
-            printf("funclet %lli", (int64_t)imm);
+            printf("funclet %lli", static_cast<long long>(imm));
+            dispLclVarInfoIfAny();
+        }
+        break;
+
+        case IF_DATAOFFS:
+        {
+            cnsval_ssize_t imm = emitGetInsSC(id);
+            printf("data 0x%llx", static_cast<unsigned long long>(imm));
             dispLclVarInfoIfAny();
         }
         break;
@@ -1384,11 +1618,11 @@ void emitter::emitDispIns(
             cnsval_ssize_t offset    = emitGetInsSC(id);
             if (id->idIsCnsReloc())
             {
-                printf(" %u reloc 0x%llx", log2align, (uint64_t)offset);
+                printf(" %u reloc 0x%" PRIx64, log2align, (uint64_t)offset);
             }
             else
             {
-                printf(" %u %llu", log2align, (uint64_t)offset);
+                printf(" %u %" PRIu64, log2align, (uint64_t)offset);
             }
             dispLclVarInfoIfAny();
         }
@@ -1463,7 +1697,7 @@ void emitter::emitDispIns(
         {
             unsigned       log2align = emitGetAlignHintLog2(id);
             cnsval_ssize_t offset    = emitGetInsSC(id);
-            printf(" %u %llu", log2align, (uint64_t)offset);
+            printf(" %u %llu", log2align, static_cast<unsigned long long>(offset));
             dispLclVarInfoIfAny();
 
             uint8_t lane = emitGetLaneImmValue(id);

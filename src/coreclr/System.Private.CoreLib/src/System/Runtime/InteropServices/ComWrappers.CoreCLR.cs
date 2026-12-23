@@ -76,7 +76,7 @@ namespace System.Runtime.InteropServices
             catch (Exception ex)
             {
                 *pException = ex;
-                return default;
+                return -1; // See TryInvokeICustomQueryInterfaceResult.FailedToInvoke
             }
         }
 
@@ -162,16 +162,9 @@ namespace System.Runtime.InteropServices
 
         internal sealed partial class ManagedObjectWrapperHolder
         {
+            [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_RegisterIsRootedCallback")]
             private static partial void RegisterIsRootedCallback();
-
-            private static IntPtr AllocateRefCountedHandle(ManagedObjectWrapperHolder holder)
-            {
-                return AllocateRefCountedHandle(ObjectHandleOnStack.Create(ref holder));
-            }
-
-            [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_AllocateRefCountedHandle")]
-            private static partial IntPtr AllocateRefCountedHandle(ObjectHandleOnStack obj);
         }
     }
 }

@@ -4,6 +4,7 @@
 
 #ifndef __DBG_TRANSPORT_SESSION_INCLUDED
 #define __DBG_TRANSPORT_SESSION_INCLUDED
+#include <minipal/thread.h>
 
 #ifndef RIGHT_SIDE_COMPILE
 #include <utilcode.h>
@@ -11,7 +12,9 @@
 #endif // !RIGHT_SIDE_COMPILE
 
 #include <minipal/mutex.h>
+#include <minipal/conditionvariable.h>
 #include <minipal/guid.h>
+#include "debugwait.h"
 
 #if defined(FEATURE_DBGIPC_TRANSPORT_VM) || defined(FEATURE_DBGIPC_TRANSPORT_DI)
 
@@ -161,12 +164,8 @@ inline void DbgTransportLog(DbgTransportLogClass eClass, const char *szFormat, .
         vsprintf_s(szOutput, sizeof(szOutput), szFormat, args);
         va_end(args);
 
-        printf("%s  %04x: %s\n", DBG_TRANSPORT_LOG_PREFIX, GetCurrentThreadId(), szOutput);
+        printf("%s  %04zx: %s\n", DBG_TRANSPORT_LOG_PREFIX, minipal_get_current_thread_id(), szOutput);
         fflush(stdout);
-
-        char szDebugOutput[512];
-        sprintf_s(szDebugOutput, sizeof(szDebugOutput), "%s: %s\n", DBG_TRANSPORT_LOG_PREFIX, szOutput);
-        OutputDebugStringA(szDebugOutput);
     }
 #endif // _DEBUG
 }
@@ -279,6 +278,13 @@ public:
     void Enter();
     void Leave();
 
+#ifdef RIGHT_SIDE_COMPILE
+    minipal_mutex& GetMutex()
+    {
+        return m_sLock;
+    }
+#endif // RIGHT_SIDE_COMPILE
+
 private:
 #ifdef RIGHT_SIDE_COMPILE
     minipal_mutex       m_sLock;
@@ -330,6 +336,19 @@ public:
 
     virtual HRESULT STDMETHODCALLTYPE CloseConnection() = 0;
 
+#ifdef HOST_UNIX
+    // Used by the LS to discard a connection without closing its descriptors, so the peer never observes EOF.
+    virtual HRESULT STDMETHODCALLTYPE LeaveConnectionOpen() = 0;
+#endif // HOST_UNIX
+
+    // Used by the RS to remove the resources the target created for the channel once the target
+    // process has exited.
+#ifdef HOST_UNIX
+    virtual HRESULT STDMETHODCALLTYPE CleanupTarget(bool onlyIfSynchronized) = 0;
+#else
+    virtual HRESULT STDMETHODCALLTYPE CleanupTarget() = 0;
+#endif // HOST_UNIX
+
     virtual HRESULT STDMETHODCALLTYPE Read(
         /* [out] */ BYTE *buffer,
         /* [in] */ DWORD size) = 0;
@@ -358,7 +377,7 @@ public:
     // requires the addresses of a couple of runtime data structures to service certain debugger requests that
     // may be delivered once the session is established.
 #ifdef RIGHT_SIDE_COMPILE
-    HRESULT Init(const ProcessDescriptor& pd, HANDLE hProcessExited);
+    HRESULT Init(const ProcessDescriptor& pd, const WaitHandle& processExited);
 #else
     HRESULT Init(DebuggerIPCControlBlock * pDCB);
 #endif // RIGHT_SIDE_COMPILE
@@ -374,7 +393,11 @@ public:
 #ifdef RIGHT_SIDE_COMPILE
     // Used by debugger side (RS) to cleanup the target (LS) named pipes
     // and semaphores when the debugger detects the debuggee process  exited.
+#ifdef HOST_UNIX
+    void CleanupTargetProcess(bool onlyIfSynchronized = false, unsigned retries = 0);
+#else
     void CleanupTargetProcess();
+#endif // HOST_UNIX
 #endif // RIGHT_SIDE_COMPILE
 
     LONG AddRef()
@@ -424,8 +447,8 @@ public:
 
     // Retrieves the auto-reset handle which is signalled by the session each time a new event is received
     // from the other side.
-    HANDLE GetIPCEventReadyEvent();
-    HANDLE GetDebugEventReadyEvent();
+    WaitEvent *GetIPCEventReadyEvent();
+    WaitEvent *GetDebugEventReadyEvent();
 
     // Copies the last event received from the other side into the provided buffer. This should only be called
     // (once) after the event returned from GetIPCEventReadyEvent()/GetDebugEventReadyEvent() has been signalled.
@@ -447,8 +470,13 @@ private:
     // Highest protocol version supported by this side of the session. See the
     // m_dwMajorVersion/m_dwMinorVersion fields for a detailed explanation and the actual version being used
     // by the session (if it is formed).
+    //
+    // Minor version 1: the LS closes its end of the connection when the RS closes a session. Earlier RS
+    // versions remove the target's pipe names when they observe that EOF, so the LS leaves the connection
+    // open for them.
     static const DWORD kCurrentMajorVersion = 2;
-    static const DWORD kCurrentMinorVersion = 0;
+    static const DWORD kCurrentMinorVersion = 1;
+    static const DWORD kMinorVersionLeftSideClosesConnection = 1;
 
     // Session states. These determine which action is taken on a SendMessage (message is sent, queued or an
     // error is raised) and which incoming messages are valid.
@@ -560,7 +588,7 @@ private:
         MessageHeader   m_sHeader;       // Inline message header
         PBYTE           m_pbDataBlock;   // Pointer to optional message data block (or NULL)
         DWORD           m_cbDataBlock;   // Count of bytes in above block if it's non-NULL
-        HANDLE          m_hReplyEvent;   // Optional event to signal if this message is replied to (or NULL)
+        WaitEvent   *m_hReplyEvent; // Optional event to signal if this message is replied to (or NULL)
         PBYTE           m_pbReplyBlock;  // Optional buffer to place data block from reply into (or NULL)
         DWORD           m_cbReplyBlock;  // Size in bytes of the above buffer if it is non-NULL
         Message        *m_pOrigMessage;  // Used when we need to find the original message from a copy
@@ -587,7 +615,7 @@ private:
     LONG m_ref;
 
     // Some flags used to record how far we got in Init() (used for cleanup in Shutdown()).
-    bool m_fInitStateLock;
+    bool m_fInitStateLock = false;
 
     // Protocol version. This consists of two parts. The major version is incremented on incompatible protocol
     // updates. That is, a session between left and right sides that cannot use a protocol with the exact same
@@ -640,23 +668,34 @@ private:
     SessionState    m_eState;
 
 #ifdef RIGHT_SIDE_COMPILE
-    // Manual reset event that is signalled whenever the session state is SS_Open or SS_Closed (after waiting
-    // on this event the caller should check to see which state it was).
-    HANDLE          m_hSessionOpenEvent;
+    // Notified whenever the session reaches a state that resolves WaitForSessionToOpen().
+    minipal_condition_variable m_sessionStateCondition;
+    bool m_fInitSessionStateCondition = false;
 #endif // RIGHT_SIDE_COMPILE
 
     // Thread responsible for initial Connect()/Accept() on a low level transport connection and
     // subsequently for all message reception on that connection. Any error will cause the thread to reset
     // back into the Connect()/Accept() phase (along with the resulting session state change).
-    HANDLE          m_hTransportThread;
+    HANDLE          m_hTransportThread = NULL;
 
-    IDebugChannel* m_channel;
+    IDebugChannel* m_channel = NULL;
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Set when an RS older than kMinorVersionLeftSideClosesConnection closes its session. Only accessed by
+    // the transport thread.
+    bool m_fLeaveConnectionOpen = false;
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
 
 #ifdef RIGHT_SIDE_COMPILE
     // On the RS the transport thread needs to know the IP address and port number to Connect() to.
     ProcessDescriptor m_pd;                  // Descriptor of a process we're talking to.
 
-    HANDLE            m_hProcessExited;       // event which will be signaled when the debuggee is terminated
+    WaitHandle *m_hProcessExited = NULL;     // wait which will be signaled when the debuggee is terminated
+
+#ifdef HOST_UNIX
+    // Retains the target's pipe names independently of m_channel, which is replaced on each connect attempt.
+    IDebugChannel* m_cleanupChannel = NULL;
+#endif // HOST_UNIX
 
     bool              m_fDebuggerAttached;
 #endif
@@ -676,12 +715,12 @@ private:
     // at any one time). The buffer is a circular array: clients read from the buffer at head index which is
     // followed by some number of valid buffers (wrapping around to the start of the array if necessary). New
     // events are added after these (and grow the array if the tail would touch the head otherwise).
-    DbgEventBufferEntry * m_pEventBuffers;                  // Pointer to array of incoming debugger events
+    DbgEventBufferEntry * m_pEventBuffers = NULL;           // Pointer to array of incoming debugger events
     DWORD           m_cEventBuffers;                        // Size of the array above (in events)
     DWORD           m_cValidEventBuffers;                   // Number of events that actually contain data
     DWORD           m_idxEventBufferHead;                   // Index of the first valid event
     DWORD           m_idxEventBufferTail;                   // Index of the first invalid event
-    HANDLE          m_rghEventReadyEvent[IPCET_Max];        // The event signalled when a new event arrives
+    WaitEvent *m_rghEventReadyEvent[IPCET_Max] = {};        // The event signalled when a new event arrives
 
 #ifndef RIGHT_SIDE_COMPILE
     // The LS requires the addresses of a couple of runtime data structures in order to service MT_GetDCB etc.
@@ -811,6 +850,8 @@ private:
     // Initialize all session state to correct starting values. Used during Init() and on the LS when we
     // gracefully close one session and prepare for another.
     void InitSessionState();
+    void SetSessionState(SessionState state);
+    void SetSessionStateUnderLock(SessionState state);
 
     // The entry point of the transport worker thread. This one's static, so we immediately dispatch to an
     // instance method version defined below for convenience in the implementation.

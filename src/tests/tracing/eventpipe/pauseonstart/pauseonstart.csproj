@@ -2,6 +2,10 @@
   <PropertyGroup>
     <!-- Requires explicit Main as it supports command-line arguments for local testing. -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <!-- TODO: Re-enable when browser CoreCLR supports diagnostic IPC sockets.
+         Tracked by https://github.com/dotnet/runtime/issues/131321. -->
+    <!-- WASI only supports in-process EventPipe. -->
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true'">true</CLRTestTargetUnsupported>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
 
     <TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>

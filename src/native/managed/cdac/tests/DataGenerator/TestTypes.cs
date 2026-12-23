@@ -25,7 +25,7 @@ internal sealed partial class TestManagedRef : IData<TestManagedRef>
 }
 
 // 3. Cross-source -- same field names used in both native and managed
-//    descriptors. Tests source priority (native first, managed fallback).
+//    descriptors. Tests whole-layout selection (native first, managed fallback).
 [CdacType("TestCross", "Test.Cross")]
 internal sealed partial class TestCross : IData<TestCross>
 {
@@ -50,7 +50,7 @@ internal sealed partial class TestManagedAlias : IData<TestManagedAlias>
 }
 
 // 6. Cross-source with multiple candidate names spanning both sides.
-//    Tests both name fallback AND source priority together.
+//    Tests field-name aliases within the selected layout.
 [CdacType("TestCrossAlias", "Test.CrossAlias")]
 internal sealed partial class TestCrossAlias : IData<TestCrossAlias>
 {
@@ -71,7 +71,7 @@ internal sealed partial class TestWriteManaged : IData<TestWriteManaged>
     [Field("_flags", Writable = true)] public partial uint Flags { get; private set; }
 }
 
-// 9. Writable, cross-source (write must hit whichever side resolved).
+// 9. Writable, cross-source (writes use the selected layout).
 [CdacType("TestWriteCross", "Test.WriteCross")]
 internal sealed partial class TestWriteCross : IData<TestWriteCross>
 {
@@ -86,7 +86,7 @@ internal sealed partial class TestOptional : IData<TestOptional>
     [Field] public partial uint? Optional { get; }
 }
 
-// 11. FieldAddress under cross-source fallback.
+// 11. FieldAddress under whole-layout fallback.
 [CdacType("TestFieldAddr", "Test.FieldAddr")]
 internal sealed partial class TestFieldAddr : IData<TestFieldAddr>
 {
@@ -172,4 +172,24 @@ internal sealed partial class TestRawOffset : IData<TestRawOffset>
 {
     [RawOffset(4)]
     public partial uint Value { get; }
+}
+
+// 19. CustomInit -- author-provided lazy initializer. The generator emits a
+//     lazy getter that calls the partial InitXxx method on first access.
+[CdacType("TestCustomInit")]
+internal sealed partial class TestCustomInit : IData<TestCustomInit>
+{
+    [Field] public partial uint Raw { get; }
+
+    // Computed lazily from Raw (declarative field) + custom descriptor data.
+    [CustomInit(nameof(InitDoubled))] public partial uint Doubled { get; }
+
+    public static int InitDoubledCallCount;
+    [DataDescriptorDependency("CustomValue", "uint32", "CustomDescriptor")]
+    [UsesDataDescriptorTypeSize("CustomDescriptor")]
+    private partial uint InitDoubled(Target target, TargetPointer address)
+    {
+        InitDoubledCallCount++;
+        return Raw * 2;
+    }
 }

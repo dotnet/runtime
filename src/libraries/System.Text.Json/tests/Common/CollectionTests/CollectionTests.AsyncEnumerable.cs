@@ -91,7 +91,7 @@ namespace System.Text.Json.Serialization.Tests
         public async Task WriteAsyncEnumerable_CancellationToken_IsPassedToAsyncEnumerator()
         {
             // Regression test for https://github.com/dotnet/runtime/issues/79556
-            using var utf8Stream = new Utf8MemoryStream(ignoreCancellationTokenOnWriteAsync: true);
+            using var utf8Stream = new Utf8MemoryStream(ignoreCancellationTokenOnIO: true);
             using var cts = new CancellationTokenSource();
 
             IAsyncEnumerable<int> value = CreateEnumerable();
@@ -114,7 +114,6 @@ namespace System.Text.Json.Serialization.Tests
         [InlineData(5000, 1000, false)]
         [InlineData(1000, 10_000, true)]
         [InlineData(1000, 10_000, false)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/80020", TestRuntimes.Mono)]
         public async Task WriteAsyncEnumerable_LongRunningEnumeration_Cancellation(
             int cancellationTokenSourceDelayMilliseconds,
             int enumeratorDelayMilliseconds,

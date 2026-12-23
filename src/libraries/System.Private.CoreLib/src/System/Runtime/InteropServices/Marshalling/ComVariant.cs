@@ -145,7 +145,11 @@ namespace System.Runtime.InteropServices.Marshalling
             }
 #else
             // Re-implement the same clearing semantics as PropVariantClear manually for non-Windows platforms.
-            if (VarType == VarEnum.VT_BSTR)
+            if (VarType.HasFlag(VarEnum.VT_BYREF))
+            {
+                // BYREF variants don't own their data.
+            }
+            else if (VarType == VarEnum.VT_BSTR)
             {
                 Marshal.FreeBSTR(_typeUnion._unionTypes._bstr);
             }
@@ -422,13 +426,13 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <summary>
         /// A <see cref="ComVariant"/> instance that represents a null value with <see cref="VarEnum.VT_NULL"/> type.
         /// </summary>
-        public static ComVariant Null { get; } = new() { VarType = VarEnum.VT_NULL };
+        public static ComVariant Null => new() { VarType = VarEnum.VT_NULL };
 
-        private readonly void ThrowIfNotVarType(params VarEnum[] requiredType)
+        private readonly void ThrowIfNotVarType(params ReadOnlySpan<VarEnum> requiredType)
         {
-            if (Array.IndexOf(requiredType, VarType) < 0)
+            if (!requiredType.Contains(VarType))
             {
-                throw new InvalidOperationException(SR.Format(SR.ComVariant_TypeIsNotSupportedType, VarType, string.Join(", ", requiredType)));
+                throw new InvalidOperationException(SR.Format(SR.ComVariant_TypeIsNotSupportedType, VarType, string.Join(", ", requiredType.ToArray())));
             }
         }
 

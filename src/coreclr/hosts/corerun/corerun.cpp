@@ -9,15 +9,19 @@
 #include "corerun.hpp"
 #include "dotenv.hpp"
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include <pinvoke_override.hpp>
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_BROWSER
 #include <emscripten/emscripten.h>
+extern "C" char* BrowserHost_GetWebcilBundleAssemblyPaths(const char* directory);
 #endif // TARGET_BROWSER
 
+#include <cerrno>
 #include <fstream>
+#include <unordered_map>
+#include <unordered_set>
 
 #if defined(TARGET_UNIX)
 #include <dlfcn.h>
@@ -88,9 +92,10 @@ namespace envvar
     const char_t* mockHostPolicy = W("MOCK_HOSTPOLICY");
 
     // Variable used to indicate how app assemblies should be provided to the runtime
-    // - PROPERTY: corerun will pass the paths vias the TRUSTED_PLATFORM_ASSEMBLIES property
+    // - CALLBACK: corerun will pass assembly names and paths via the host runtime contract
+    // - PROPERTY: corerun will pass the paths via the TRUSTED_PLATFORM_ASSEMBLIES property
     // - EXTERNAL: corerun will pass an external assembly probe to the runtime for app assemblies
-    // - Not set: same as PROPERTY
+    // - Not set: same as CALLBACK
     // - The TPA list as a platform delimited list of paths. The same format as the system's PATH env var.
     const char_t* appAssemblies = W("APP_ASSEMBLIES");
 
@@ -127,9 +132,33 @@ static void wait_for_debugger()
 
 // N.B. It seems that CoreCLR doesn't always use the first instance of an assembly on the TPA list
 // (for example, ni's may be preferred over il, even if they appear later). Therefore, when building
-// the TPA only include the first instance of a simple assembly name to allow users the opportunity to
+// the TPA only includes the first instance of a simple assembly name to allow users the opportunity to
 // override Framework assemblies by placing dlls in %CORE_LIBRARIES%.
-static string_t build_tpa(const string_t& core_root, const string_t& core_libraries)
+#ifdef TARGET_BROWSER
+static void add_bundled_assemblies(std::unordered_map<string_t, string_t>& tpa, const string_t& directory)
+{
+    if (directory.empty())
+        return;
+
+    char* paths = BrowserHost_GetWebcilBundleAssemblyPaths(directory.c_str());
+    std::string list(paths);
+    ::free(paths);
+    size_t start = 0;
+    while (start < list.length())
+    {
+        size_t end = list.find('\n', start);
+        if (end == std::string::npos)
+            end = list.length();
+        string_t path = list.substr(start, end - start);
+        size_t name_start = path.find_last_of('/') + 1;
+        string_t name = path.substr(name_start, path.length() - name_start - 4);
+        tpa.emplace(std::move(name), std::move(path));
+        start = end + 1;
+    }
+}
+#endif
+
+static std::unordered_map<string_t, string_t> build_tpa(const string_t& core_root, const string_t& core_libraries)
 {
     static const char_t* const tpa_extensions[] =
     {
@@ -138,8 +167,7 @@ static string_t build_tpa(const string_t& core_root, const string_t& core_librar
         nullptr
     };
 
-    std::set<string_t> name_set;
-    pal::stringstream_t tpa_list;
+    std::unordered_map<string_t, string_t> tpa;
 
     // Iterate over all extensions.
     for (const char_t* const* curr_ext = tpa_extensions; *curr_ext != nullptr; ++curr_ext)
@@ -154,7 +182,7 @@ static string_t build_tpa(const string_t& core_root, const string_t& core_librar
                 continue;
 
             assert(dir.back() == pal::dir_delim);
-            string_t tmp = pal::build_file_list(dir, ext, [&](const char_t* file)
+            pal::build_file_list(dir, ext, [&](const char_t* file)
                 {
                     string_t file_local{ file };
 
@@ -162,26 +190,26 @@ static string_t build_tpa(const string_t& core_root, const string_t& core_librar
                     if (pal::string_ends_with(file_local, ext_len, ext))
                         file_local = file_local.substr(0, file_local.length() - ext_len);
 
-                    // Return true if the file is new.
-                    return name_set.insert(file_local).second;
+                    return tpa.emplace(std::move(file_local), dir + file).second;
                 });
-
-            // Add to the TPA.
-            tpa_list << tmp;
+#ifdef TARGET_BROWSER
+            if (ext_len == 4 && pal::strcmp(ext, W(".dll")) == 0)
+                add_bundled_assemblies(tpa, dir);
+#endif
         }
     }
 
-    return tpa_list.str();
+    return tpa;
 }
 
 static bool try_get_export(pal::mod_t mod, const char* symbol, void** fptr)
 {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     assert(mod != nullptr && symbol != nullptr && fptr != nullptr);
     *fptr = pal::get_module_symbol(mod, symbol);
     if (*fptr != nullptr)
         return true;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
     if (!strcmp(symbol, "coreclr_initialize")){
         *fptr = (void*)coreclr_initialize;
         return true;
@@ -195,7 +223,7 @@ static bool try_get_export(pal::mod_t mod, const char* symbol, void** fptr)
         *fptr = (void*)coreclr_set_error_writer;
         return true;
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     pal::fprintf(stderr, W("Export '%s' not found.\n"), symbol);
     return false;
@@ -253,20 +281,36 @@ static void log_error_info(const char* line)
     std::fprintf(stderr, "%s\n", line);
 }
 
+struct host_runtime_contract_assembly_path
+{
+    const char* directory;
+    std::string file_name;
+};
+
+struct host_runtime_contract_context
+{
+    string_t entry_assembly_fullpath;
+    std::vector<string_t> user_defined_keys;
+    std::vector<string_t> user_defined_values;
+    std::vector<const char*> assembly_names;
+    std::unordered_set<std::string> assembly_directories;
+    std::unordered_map<std::string, host_runtime_contract_assembly_path> assembly_paths;
+};
+
 size_t HOST_CONTRACT_CALLTYPE get_runtime_property(
     const char* key,
     char* value_buffer,
     size_t value_buffer_size,
     void* contract_context)
 {
-    configuration* config = static_cast<configuration *>(contract_context);
+    const host_runtime_contract_context* context = static_cast<host_runtime_contract_context*>(contract_context);
 
     if (::strcmp(key, HOST_PROPERTY_ENTRY_ASSEMBLY_NAME) == 0)
     {
         // Compute the entry assembly name based on the entry assembly full path
         pal::string_t dir;
         pal::string_t file;
-        pal::split_path_to_dir_filename(config->entry_assembly_fullpath, dir, file);
+        pal::split_path_to_dir_filename(context->entry_assembly_fullpath, dir, file);
         file = file.substr(0, file.rfind(W('.')));
 
         pal::string_utf8_t file_utf8 = pal::convert_to_utf8(file.c_str());
@@ -280,13 +324,13 @@ size_t HOST_CONTRACT_CALLTYPE get_runtime_property(
     }
 
     // Look up user-defined properties passed to corerun via -p/--property.
-    assert(config->user_defined_keys.size() == config->user_defined_values.size());
+    assert(context->user_defined_keys.size() == context->user_defined_values.size());
     pal::string_t key_native = pal::convert_from_utf8(key);
-    for (size_t i = 0; i < config->user_defined_keys.size(); ++i)
+    for (size_t i = 0; i < context->user_defined_keys.size(); ++i)
     {
-        if (config->user_defined_keys[i] == key_native)
+        if (context->user_defined_keys[i] == key_native)
         {
-            pal::string_utf8_t value_utf8 = pal::convert_to_utf8(config->user_defined_values[i].c_str());
+            pal::string_utf8_t value_utf8 = pal::convert_to_utf8(context->user_defined_values[i].c_str());
             size_t len = value_utf8.size() + 1;
             if (value_buffer_size < len)
                 return len;
@@ -300,13 +344,55 @@ size_t HOST_CONTRACT_CALLTYPE get_runtime_property(
     return -1;
 }
 
+static bool HOST_CONTRACT_CALLTYPE get_assembly_names(
+    const char* const** names,
+    size_t* count,
+    void* contract_context)
+{
+    if (names == nullptr || count == nullptr)
+        return false;
+
+    host_runtime_contract_context* context = static_cast<host_runtime_contract_context*>(contract_context);
+    if (context->assembly_names.empty())
+        return false;
+
+    *names = context->assembly_names.data();
+    *count = context->assembly_names.size();
+    return true;
+}
+
+static bool HOST_CONTRACT_CALLTYPE resolve_assembly_to_path(
+    const char* simple_name,
+    const char** directory,
+    const char** file_name,
+    void* contract_context)
+{
+    if (directory == nullptr || file_name == nullptr)
+        return false;
+
+    host_runtime_contract_context* context = static_cast<host_runtime_contract_context*>(contract_context);
+    std::unordered_map<std::string, host_runtime_contract_assembly_path>::const_iterator entry =
+        context->assembly_paths.find(simple_name);
+    if (entry == context->assembly_paths.end())
+        return false;
+
+    *directory = entry->second.directory;
+    *file_name = entry->second.file_name.c_str();
+    return true;
+}
+
 // Paths for external assembly probe
 static char* s_core_libs_path = nullptr;
 static char* s_core_root_path = nullptr;
+#ifdef TARGET_BROWSER
+static pal::string_utf8_t s_app_path;
+#endif // TARGET_BROWSER
 
 #ifdef TARGET_BROWSER
 extern "C" bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
 #endif // TARGET_BROWSER
+
+#include "wasi_r2r_probe.hpp"
 
 static bool HOST_CONTRACT_CALLTYPE get_native_code_data(
     const host_runtime_contract_native_code_context* context,
@@ -376,15 +462,32 @@ static bool HOST_CONTRACT_CALLTYPE external_assembly_probe(
     if (pos != NULL)
         name = pos + 1;
 
+#ifdef TARGET_WASI
+    const char* const r2r_dirs[] = { s_core_libs_path, s_core_root_path };
+    if (wasi_r2r::WasiStaticR2RProbe(name, r2r_dirs, 2, data_start, size))
+        return true;
+#endif // TARGET_WASI
+
     // Try to map the file from our known app assembly paths
-    for (const char* dir : { s_core_libs_path, s_core_root_path })
+    const char* const probe_dirs[] = {
+        s_core_libs_path,
+        s_core_root_path,
+#ifdef TARGET_BROWSER
+        s_app_path.c_str(),
+#endif // TARGET_BROWSER
+    };
+    for (const char* dir : probe_dirs)
     {
-        if (dir == nullptr)
+        if (dir == nullptr || *dir == '\0')
             continue;
 
         std::string full_path = dir;
         assert(full_path.back() == pal::dir_delim);
         full_path.append(name);
+#ifdef TARGET_BROWSER
+        if (BrowserHost_ExternalAssemblyProbe(full_path.c_str(), data_start, size))
+            return true;
+#endif // TARGET_BROWSER
         if (pal::try_map_file_readonly(full_path.c_str(), data_start, size))
             return true;
     }
@@ -448,29 +551,53 @@ static int run(const configuration& config)
         native_search_dirs << core_root << pal::env_path_delim;
     }
 
-    string_t tpa_list;
+    std::unordered_map<string_t, string_t> tpa;
+    string_t tpa_property;
     string_t app_assemblies_env = pal::getenv(envvar::appAssemblies);
+    bool use_tpa_callbacks = app_assemblies_env.empty() || app_assemblies_env == W("CALLBACK");
     bool use_external_assembly_probe = false;
 #ifdef TARGET_BROWSER
     use_external_assembly_probe = true;
+    use_tpa_callbacks = false;
+    // Install bundles even when the caller provides its own TPA list.
+    std::unordered_map<string_t, string_t> bundled_app_assemblies;
+    add_bundled_assemblies(bundled_app_assemblies, app_path);
+    add_bundled_assemblies(bundled_app_assemblies, core_libs);
+    add_bundled_assemblies(bundled_app_assemblies, core_root);
 #endif // TARGET_BROWSER
-    if (app_assemblies_env.empty() || app_assemblies_env == W("PROPERTY"))
+    if (use_tpa_callbacks)
+    {
+        tpa = build_tpa(core_root, core_libs);
+    }
+    else if (app_assemblies_env.empty() || app_assemblies_env == W("PROPERTY"))
     {
         // Use the TRUSTED_PLATFORM_ASSEMBLIES property to pass the app assemblies to the runtime.
-        tpa_list = build_tpa(core_root, core_libs);
+        pal::stringstream_t tpa_list;
+        auto tpa_entries = build_tpa(core_root, core_libs);
+#ifdef TARGET_BROWSER
+        add_bundled_assemblies(tpa_entries, app_path);
+#endif
+        for (const std::pair<const string_t, string_t>& entry : tpa_entries)
+            tpa_list << entry.second << pal::env_path_delim;
+
+        tpa_property = tpa_list.str();
     }
     else if (app_assemblies_env == W("EXTERNAL"))
     {
         // Use the external assembly probe to load assemblies from the app assembly paths.
         use_external_assembly_probe = true;
     }
-    else
+    else if (!app_assemblies_env.empty())
     {
-        tpa_list = std::move(app_assemblies_env);
+        tpa_property = std::move(app_assemblies_env);
     }
 
     if (use_external_assembly_probe)
     {
+#ifdef TARGET_BROWSER
+        s_app_path = pal::convert_to_utf8(app_path.c_str());
+#endif // TARGET_BROWSER
+
         if (!core_libs.empty())
         {
             pal::string_utf8_t core_libs_utf8 = pal::convert_to_utf8(core_libs.c_str());
@@ -520,7 +647,7 @@ static int run(const configuration& config)
     (void)try_get_export(coreclr_mod, "coreclr_set_error_writer", (void**)&coreclr_set_error_writer_func);
 
     // Construct CoreCLR properties.
-    pal::string_utf8_t tpa_list_utf8 = pal::convert_to_utf8(tpa_list.c_str());
+    pal::string_utf8_t tpa_property_utf8 = pal::convert_to_utf8(tpa_property.c_str());
     pal::string_utf8_t app_path_utf8 = pal::convert_to_utf8(app_path.c_str());
     pal::string_utf8_t native_search_dirs_utf8 = pal::convert_to_utf8(native_search_dirs.str().c_str());
 
@@ -535,10 +662,13 @@ static int run(const configuration& config)
     std::vector<const char*> propertyKeys;
     std::vector<const char*> propertyValues;
 
-    // TRUSTED_PLATFORM_ASSEMBLIES
-    // - The list of complete paths to each of the fully trusted assemblies
-    propertyKeys.push_back("TRUSTED_PLATFORM_ASSEMBLIES");
-    propertyValues.push_back(tpa_list_utf8.c_str());
+    if (!use_tpa_callbacks)
+    {
+        // TRUSTED_PLATFORM_ASSEMBLIES
+        // - The list of complete paths to each of the fully trusted assemblies
+        propertyKeys.push_back(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES);
+        propertyValues.push_back(tpa_property_utf8.c_str());
+    }
 
     // APP_PATHS
     // - The list of paths which will be probed by the assembly loader
@@ -559,14 +689,50 @@ static int run(const configuration& config)
     for (const pal::string_utf8_t& str : user_defined_values_utf8)
         propertyValues.push_back(str.c_str());
 
+    // The runtime can call back into the contract from any thread until the process exits, including
+    // after this function returns, so the contract state is intentionally never freed.
+    host_runtime_contract_context& contract_context = *new host_runtime_contract_context{
+        config.entry_assembly_fullpath, config.user_defined_keys, config.user_defined_values };
+    if (use_tpa_callbacks)
+    {
+        contract_context.assembly_names.reserve(tpa.size());
+        contract_context.assembly_directories.reserve(tpa.size());
+        contract_context.assembly_paths.reserve(tpa.size());
+        for (const std::pair<const string_t, string_t>& entry : tpa)
+        {
+            string_t directory;
+            string_t file_name;
+            pal::split_path_to_dir_filename(entry.second, directory, file_name);
+            pal::ensure_trailing_delimiter(directory);
+
+            pal::string_utf8_t name = pal::convert_to_utf8(entry.first.c_str());
+            pal::string_utf8_t directory_utf8 = pal::convert_to_utf8(directory.c_str());
+            pal::string_utf8_t file_name_utf8 = pal::convert_to_utf8(file_name.c_str());
+            std::pair<std::unordered_set<std::string>::iterator, bool> directory_result =
+                contract_context.assembly_directories.emplace(directory_utf8.c_str());
+            host_runtime_contract_assembly_path path{
+                directory_result.first->c_str(),
+                file_name_utf8.c_str()
+            };
+            std::pair<std::unordered_map<std::string, host_runtime_contract_assembly_path>::iterator, bool> result =
+                contract_context.assembly_paths.emplace(name.c_str(), std::move(path));
+            if (result.second)
+                contract_context.assembly_names.push_back(result.first->first.c_str());
+        }
+
+        tpa = {};
+    }
+
     host_runtime_contract host_contract = {
         sizeof(host_runtime_contract),
-        (void*)&config,
+        &contract_context,
         &get_runtime_property,
         nullptr,
         nullptr,
         use_external_assembly_probe ? &external_assembly_probe : nullptr,
-        pal::getenv(envvar::platformNativeR2R) == W("1") ? &get_native_code_data : nullptr };
+        pal::getenv(envvar::platformNativeR2R) == W("1") ? &get_native_code_data : nullptr,
+        &get_assembly_names,
+        &resolve_assembly_to_path };
     propertyKeys.push_back(HOST_PROPERTY_RUNTIME_CONTRACT);
     std::stringstream ss;
     ss << "0x" << std::hex << (size_t)(&host_contract);
@@ -592,10 +758,10 @@ static int run(const configuration& config)
         coreclr_set_error_writer_func(log_error_info);
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // install the pinvoke override callback to resolve p/invokes to statically linked libraries
     add_pinvoke_override();
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     int result;
     result = coreclr_init_func(
@@ -650,22 +816,6 @@ static int run(const configuration& config)
     return exit_code;
 #else // TARGET_BROWSER
     int final_exit_code = corerun_shutdown(exit_code);
-#ifdef TARGET_WASI
-    // wasi:cli/exit's stable exit() only signals ok/err, so wasmtime
-    // collapses any non-zero Main return to host exit 1. When
-    // DOTNET_WASI_PRINT_EXIT_CODE=1, emit a "WASM EXIT <n>" marker on
-    // stderr matching Mono (src/mono/wasi/runtime/main.c); the WASI
-    // launcher in src/tests/Common/CLRTest.Execute.Bash.targets recovers
-    // the value from that. wasi:cli/exit already defines
-    // exit-with-code(status-code: u8), but it is gated
-    // @unstable(feature = cli-exit-with-code) in wasi-cli 0.2.x. Once that
-    // feature stabilizes and wasi-libc/wasi-sdk/wasmtime expose it, this
-    // marker (and the parser in CLRTest.Execute.Bash.targets) can be removed.
-    if (pal::getenv(W("DOTNET_WASI_PRINT_EXIT_CODE")) == W("1"))
-    {
-        pal::fprintf(stderr, W("WASM EXIT %d\n"), final_exit_code);
-    }
-#endif // TARGET_WASI
     return final_exit_code;
 #endif // TARGET_BROWSER
 }
@@ -723,6 +873,36 @@ static void display_usage()
         );
 }
 
+#ifdef TARGET_BROWSER
+static bool try_get_entry_assembly_path(const string_t& input, string_t& path)
+{
+    char_t resolved[PATH_MAX];
+    if (::realpath(input.c_str(), resolved) != nullptr)
+    {
+        path.assign(resolved);
+        return true;
+    }
+
+    // A bundle-only entry assembly has no file to resolve, but its parent directory exists.
+    if (errno == ENOENT && !input.empty() && input.back() != pal::dir_delim)
+    {
+        size_t separator = input.find_last_of(pal::dir_delim);
+        size_t filename_start = separator == string_t::npos ? 0 : separator + 1;
+        string_t parent = filename_start == 0 ? W(".") : input.substr(0, filename_start);
+        if (::realpath(parent.c_str(), resolved) != nullptr)
+        {
+            path.assign(resolved);
+            pal::ensure_trailing_delimiter(path);
+            path.append(input, filename_start, string_t::npos);
+            return true;
+        }
+    }
+
+    pal::fprintf(stderr, W("Could not resolve entry assembly path '%s': %s\n"), input.c_str(), ::strerror(errno));
+    return false;
+}
+#endif // TARGET_BROWSER
+
 // Parse the command line arguments
 static bool parse_args(
     const int argc,
@@ -743,7 +923,12 @@ static bool parse_args(
         // First argument that is not an option is the managed assembly to execute.
         if (!is_option)
         {
+#ifdef TARGET_BROWSER
+            if (!try_get_entry_assembly_path(argv[i], config.entry_assembly_fullpath))
+                return false;
+#else
             config.entry_assembly_fullpath = pal::get_absolute_path(argv[i]);
+#endif // TARGET_BROWSER
             i++; // Move to next argument.
 
             config.entry_assembly_argc = argc - i;
@@ -875,7 +1060,13 @@ int MAIN(const int argc, const char_t* argv[])
         return self_test();
 
     int exit_code = run(config);
+#ifdef TARGET_WASI
+    // Returning from main only reports success/failure through wasi:cli/run.
+    // exit() reports the actual code through wasi:cli/exit's exit-with-code.
+    exit(exit_code);
+#else
     return exit_code;
+#endif
 }
 
 extern "C" DLL_EXPORT HRESULT CDECL GetCurrentClrDetails(void** clrInstance, unsigned int* appDomainId)
@@ -922,6 +1113,24 @@ static int self_test()
             THROW_IF_FALSE(!config.entry_assembly_fullpath.empty());
             THROW_IF_FALSE(config.entry_assembly_argc == 1);
         }
+#ifdef TARGET_BROWSER
+        {
+            char_t working_directory[PATH_MAX];
+            THROW_IF_FALSE(::realpath(W("."), working_directory) != nullptr);
+            string_t expected(working_directory);
+            pal::ensure_trailing_delimiter(expected);
+            expected.append(W("corerun-self-test-bundle-only.dll"));
+            THROW_IF_FALSE(::access(expected.c_str(), F_OK) == -1 && errno == ENOENT);
+
+            for (const char_t* entry : { W("corerun-self-test-bundle-only.dll"), W("./corerun-self-test-bundle-only.dll") })
+            {
+                configuration config{};
+                const char_t* args[] = { W(""), entry };
+                THROW_IF_FALSE(parse_args(2, args, config));
+                THROW_IF_FALSE(config.entry_assembly_fullpath == expected);
+            }
+        }
+#endif // TARGET_BROWSER
         {
             configuration config{};
             const char_t* args[] = { W(""), W("-p"), W("invalid"), W("foo") };

@@ -7,12 +7,12 @@ import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, dotnetLogger, VoidP
 
 import type { BindingClosureJS, BoundMarshalerToJs, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, VoidPtr, WrappedJSFunction } from "./types";
 
-import { MarshalerType, MeasuredBlock } from "./types";
-import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getSignatureType, getSignatureVersion, isReceiverShouldFree, jsInteropState } from "./marshal";
+import { MarshalerKind, MeasuredBlock } from "./types";
+import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getTypeKind, getSignatureVersion, isReceiverShouldFree, jsInteropState } from "./marshal";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, fixupPointer, startMeasure } from "./utils";
 import { bindArgMarshalToJs } from "./marshal-to-js";
 import { boundJsFunctionSymbol, getJSObjectFromJSHandle, importedJsFunctionSymbol, jsImportWrapperByFnHandle } from "./gc-handles";
-import { bindArgMarshalToCs, marshalExceptionToCs } from "./marshal-to-cs";
+import { bindArgMarshalToCs, marshalThrownToCs } from "./marshal-to-cs";
 import { wrapAsCancelablePromise } from "./cancelable-promise";
 
 export const importedModulesPromises: Map<string, Promise<any>> = new Map();
@@ -46,7 +46,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     const mark = startMeasure();
 
     const version = getSignatureVersion(signature);
-    dotnetAssert.fastCheck(version === 2, () => `Signature version ${version} mismatch.`);
+    dotnetAssert.fastCheck(version === 3, () => `Signature version ${version} mismatch.`);
 
     const jsFunctionName = getSignatureFunctionName(signature)!;
     const jsModuleName = getSignatureModuleName(signature)!;
@@ -62,11 +62,11 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     let hasCleanup = false;
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
-        const marshalerType = getSignatureType(sig);
-        const argMarshaler = bindArgMarshalToJs(sig, marshalerType, index + 2);
+        const marshalerKind = getTypeKind(sig);
+        const argMarshaler = bindArgMarshalToJs(signature, sig, marshalerKind, index + 2);
         dotnetAssert.check(argMarshaler, "ERR42: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
-        if (marshalerType === MarshalerType.Span) {
+        if (marshalerKind === MarshalerKind.Span) {
             argCleanup[index] = (jsArg: any) => {
                 if (jsArg) {
                     jsArg.dispose();
@@ -76,11 +76,11 @@ function bindJsImport(signature: JSFunctionSignature): Function {
         }
     }
     const resSig = getSig(signature, 1);
-    const resmarshalerType = getSignatureType(resSig);
-    const resConverter = bindArgMarshalToCs(resSig, resmarshalerType, 1);
+    const resMarshalerKind = getTypeKind(resSig);
+    const resConverter = bindArgMarshalToCs(signature, resSig, resMarshalerKind, 1);
 
-    const isDiscardNoWait = resmarshalerType == MarshalerType.DiscardNoWait;
-    const isAsync = resmarshalerType == MarshalerType.Task || resmarshalerType == MarshalerType.TaskPreCreated;
+    const isDiscardNoWait = resMarshalerKind == MarshalerKind.DiscardNoWait;
+    const isAsync = resMarshalerKind == MarshalerKind.Task || resMarshalerKind == MarshalerKind.TaskPreCreated;
 
     const closure: BindingClosureJS = {
         fn,
@@ -123,7 +123,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
             const url = `//# sourceURL=https://dotnet/JSImport/${fname}`;
             const body = `return (function JSImport_${fname}(){ return fn.apply(this, arguments)});`;
             wrappedFn = new Function("fn", url + "\r\n" + body)(wrappedFn);
-        } catch (ex) {
+        } catch {
             jsInteropState.cspPolicy = true;
         }
     }
@@ -147,7 +147,7 @@ function bind_fn_0V(closure: BindingClosureJS) {
             // call user function
             fn();
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -166,7 +166,7 @@ function bind_fn_1V(closure: BindingClosureJS) {
             // call user function
             fn(arg1);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -187,7 +187,7 @@ function bind_fn_1R(closure: BindingClosureJS) {
             const jsResult = fn(arg1);
             resConverter(args, jsResult);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -210,7 +210,7 @@ function bind_fn_2R(closure: BindingClosureJS) {
             const jsResult = fn(arg1, arg2);
             resConverter(args, jsResult);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -227,6 +227,7 @@ function bindFn(closure: BindingClosureJS) {
     const fqn = closure.fqn;
     (<any>closure) = null;
     return function boundFn(args: JSMarshalerArguments) {
+        // TODO-MT: always false until threads are enabled, nothing sets ReceiverShouldFree yet
         const receiverShouldFree = isReceiverShouldFree(args);
         const mark = startMeasure();
         try {
@@ -253,7 +254,10 @@ function bindFn(closure: BindingClosureJS) {
                 }
             }
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
+            // caller awaiting the pre-created Task and it never reads this slot, so the failure has
+            // to be delivered through the Task instead.
+            marshalThrownToCs(<any>args, ex);
         } finally {
             if (receiverShouldFree) {
                 Module._free(args as any);

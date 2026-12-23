@@ -125,6 +125,21 @@ public:
         Try
     };
 
+    // Structured form a Block-kind interval is emitted as.
+    //
+    // If:       `if ... end`, opened by the conditional branch in the start block.
+    // IfElse:   `if ... else ... end`, opened by the conditional branch in the
+    //           chain start block; `else` is emitted at ElseIndex().
+    // IfInner:  the Block interval subsumed by an IfElse; not emitted.
+    //
+    enum class IfForm
+    {
+        None,
+        If,
+        IfElse,
+        IfInner
+    };
+
 private:
 
     // m_chain refers to the conflict set member with the lowest m_start.
@@ -146,6 +161,12 @@ private:
     // True if this is an ExnRef-result wrapper paired with a TRY (Block-kind).
     bool m_isExnRefWrapper;
 
+    // If/else form, if any
+    IfForm m_ifForm;
+
+    // For IfElse, index of the first block of the else part
+    unsigned m_elseIndex;
+
 public:
 
     WasmInterval(unsigned start, unsigned end, Kind kind)
@@ -155,6 +176,8 @@ public:
         , m_chainEnd(end)
         , m_kind(kind)
         , m_isExnRefWrapper(false)
+        , m_ifForm(IfForm::None)
+        , m_elseIndex(0)
     {
         m_chain = this;
     }
@@ -216,6 +239,70 @@ public:
         return m_isExnRefWrapper;
     }
 
+    // True if this interval is emitted as an `if` opened by a conditional branch.
+    //
+    bool IsIf() const
+    {
+        return (m_ifForm == IfForm::If) || (m_ifForm == IfForm::IfElse);
+    }
+
+    bool IsIfElse() const
+    {
+        return m_ifForm == IfForm::IfElse;
+    }
+
+    bool IsIfInner() const
+    {
+        return m_ifForm == IfForm::IfInner;
+    }
+
+    unsigned ElseIndex() const
+    {
+        assert(IsIfElse());
+        return m_elseIndex;
+    }
+
+    static bool CanFallThroughElse(ArrayStack<WasmInterval*>& activeIntervals, unsigned nextIndex, unsigned targetIndex)
+    {
+        int const height = activeIntervals.Height();
+        for (int i = 0; i < height; i++)
+        {
+            const WasmInterval* const interval = activeIntervals.Top(i);
+            if (interval->End() == nextIndex)
+            {
+                // Try and exnref wrapper ends emit code that fall-through would hit before `else`.
+                if (interval->IsTry() || interval->IsExnRefWrapper())
+                {
+                    return false;
+                }
+                continue;
+            }
+
+            return interval->IsIfElse() && (interval->ElseIndex() == nextIndex) && (interval->End() == targetIndex);
+        }
+
+        return false;
+    }
+
+    void SetIf()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm = IfForm::If;
+    }
+
+    void SetIfElse(unsigned elseIndex)
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm    = IfForm::IfElse;
+        m_elseIndex = elseIndex;
+    }
+
+    void SetIfInner()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm = IfForm::IfInner;
+    }
+
     void SetChain(WasmInterval* c)
     {
         m_chain       = c;
@@ -271,6 +358,18 @@ public:
             {
                 printf("X");
             }
+            else if (m_ifForm == IfForm::If)
+            {
+                printf("I");
+            }
+            else if (m_ifForm == IfForm::IfElse)
+            {
+                printf("IE(else %03u)", m_elseIndex);
+            }
+            else if (m_ifForm == IfForm::IfInner)
+            {
+                printf("II");
+            }
         }
 
         if (m_chain != this)
@@ -289,7 +388,21 @@ public:
         switch (m_kind)
         {
             case Kind::Block:
-                return m_isExnRefWrapper ? "ExnRefWrapper" : "Block";
+                if (m_isExnRefWrapper)
+                {
+                    return "ExnRefWrapper";
+                }
+                switch (m_ifForm)
+                {
+                    case IfForm::If:
+                        return "If";
+                    case IfForm::IfElse:
+                        return "IfElse";
+                    case IfForm::IfInner:
+                        return "IfInner";
+                    default:
+                        return "Block";
+                }
             case Kind::Loop:
                 return "Loop";
             case Kind::Try:
@@ -566,59 +679,9 @@ BasicBlockVisit FgWasm::VisitWasmSuccs(Compiler* comp, BasicBlock* block, TFunc 
             unreached();
     }
 
-    // If the compiler has a multi-entry try region object, add edges from any
-    // catch resumption or async resumption target to the header of each enclosing
-    // try/catch.
+    // Try regions are single-entry by the time the wasm DFS runs (see
+    // Compiler::fgWasmRepairTryEntries), so no pseudo-successors are needed here.
     //
-    // This makes multi-entry try/catch regions look like multi-entry loops and the SCC
-    // algorithm will transform them into single-entry try/catch regions.
-    //
-    // Note we disregard try/finally/fault here as those do not need to be expressed
-    // as single-entry regions for Wasm codegen. And we consider all mutual-protect
-    // try/catch as a single region.
-    //
-    FlowGraphTryRegions* const tryRegions = comp->fgTryRegions;
-
-    if ((tryRegions == nullptr) || !tryRegions->HasMultipleEntryTryRegions())
-    {
-        return BasicBlockVisit::Continue;
-    }
-
-    EHblkDsc* const dsc = comp->ehGetBlockTryDsc(block);
-
-    if (dsc == nullptr)
-    {
-        return BasicBlockVisit::Continue;
-    }
-
-    FlowGraphTryRegion* region = tryRegions->GetTryRegionByHeader(dsc->ebdTryBeg);
-
-    // TODO: possibly flag blocks that are targets of resumption switches so
-    // we can quickly screen out blocks that are not try region side entries.
-    //
-    while (region != nullptr)
-    {
-        if (region->HasCatchHandler())
-        {
-            if (!region->HasSideEntry())
-            {
-                break;
-            }
-
-            BasicBlock* const header = region->GetHeaderBlock();
-            for (FlowEdge* const edge : region->EntryEdges())
-            {
-                if ((block != header) && (block == edge->getDestinationBlock()))
-                {
-                    assert(edge->getSourceBlock()->HasAnyFlag(BBF_ASYNC_RESUMPTION | BBF_CATCH_RESUMPTION));
-                    RETURN_ON_ABORT(func(header));
-                    break;
-                }
-            }
-        }
-        region = region->EnclosingRegion();
-    }
-
     return BasicBlockVisit::Continue;
 }
 

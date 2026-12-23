@@ -87,20 +87,59 @@ public class DataGeneratorTests
     }
 
     [Fact]
-    public void EnsureAllFieldsReadDeclaresGeneratedPropertyDependencies()
+    public void ReadAllFieldsDeclaresGeneratedPropertyDependencies()
     {
-        InterfaceMapping map = typeof(TestNative).GetInterfaceMap(typeof(IReadableData));
-        int index = Array.IndexOf(map.InterfaceMethods, typeof(IReadableData).GetMethod(nameof(IReadableData.EnsureAllFieldsRead))!);
-        MethodInfo ensureAllFieldsRead = map.TargetMethods[index];
+        MethodInfo readAllFields = typeof(TestNative).GetMethod(
+            "ReadAllFields",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         Assert.Equal(
             [
                 (FieldName: "A", NativeType: "uint32"),
                 (FieldName: "B", NativeType: "pointer"),
             ],
-            Dependencies(ensureAllFieldsRead)
+            Dependencies(readAllFields)
                 .Select(attribute => (attribute.FieldName, attribute.NativeType)));
-        Assert.False(UsesTypeSize(ensureAllFieldsRead));
+        Assert.False(UsesTypeSize(readAllFields));
+    }
+
+    [Fact]
+    public void ReadAllFieldsWithCustomInitHasNoShortCircuitingDependencies()
+    {
+        MethodInfo readAllFields = typeof(TestCustomInit).GetMethod(
+            "ReadAllFields",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        Assert.Empty(Dependencies(readAllFields));
+        Assert.False(UsesTypeSize(readAllFields));
+    }
+
+    [Fact]
+    public void ReadAllFields_UnmappedMemoryThrowsVirtualReadException()
+    {
+        TestTarget target = new TestTarget()
+            .AddNativeType("TestNative", size: 16, ("A", 0), ("B", 8))
+            .Allocate(InstanceAddr, 4, (0, U32(1u))); // B at offset 8 is unmapped
+
+        TestNative t = Materialize<TestNative>(target, InstanceAddr);
+        Assert.Throws<VirtualReadException>(() => t.ReadAllFields());
+    }
+
+    [Fact]
+    public void CustomInitNamesInitializerWithDependencyMetadata()
+    {
+        PropertyInfo property = typeof(TestCustomInit).GetProperty(nameof(TestCustomInit.Doubled))!;
+        CustomInitAttribute customInit = property.GetCustomAttribute<CustomInitAttribute>()!;
+        Assert.Equal("InitDoubled", customInit.MethodName);
+
+        MethodInfo initializer = typeof(TestCustomInit).GetMethod(
+            "InitDoubled",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Equal(
+            [(FieldName: "CustomValue", NativeType: "uint32", TypeName: "CustomDescriptor")],
+            Dependencies(initializer)
+                .Select(attribute => (attribute.FieldName, attribute.NativeType, attribute.TypeName)));
+        Assert.True(UsesTypeSize(initializer));
     }
 
     // ================================================================
@@ -110,7 +149,7 @@ public class DataGeneratorTests
     [Fact]
     public void Native_Baseline_Reads()
     {
-        var target = new TestTarget()
+        TestTarget target = new TestTarget()
             .AddNativeType("TestNative", size: 16,
                 ("A", 0),
                 ("B", 8))
@@ -126,13 +165,25 @@ public class DataGeneratorTests
     }
 
     [Fact]
-    public void GetSize_ReturnsFirstKnownLayoutSize()
+    public void GetSize_UsesNativeLayoutSize()
     {
         var target = new TestTarget()
             .AddNativeType("TestCross", size: 16, ("A", 0), ("B", 8))
             .AddManagedType("Test.Cross", size: 32, ("A", 16), ("B", 20));
 
         Assert.Equal(16u, TestCross.GetSize(target));
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+    }
+
+    [Fact]
+    public void GetSize_NativeSizeAbsent_DoesNotFallBackToManaged()
+    {
+        var target = new TestTarget()
+            .AddNativeType("TestCross", size: null, ("A", 0))
+            .AddManagedType("Test.Cross", size: 32, ("A", 16));
+
+        Assert.Throws<InvalidOperationException>(() => TestCross.GetSize(target));
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
     }
 
     [Fact]
@@ -189,7 +240,7 @@ public class DataGeneratorTests
     }
 
     // ================================================================
-    // Source cascade (native preferred over managed)
+    // Whole-layout selection (native preferred over managed)
     // ================================================================
 
     [Fact]
@@ -209,9 +260,8 @@ public class DataGeneratorTests
     }
 
     [Fact]
-    public void Cross_NativeMissingField_FallsBackToManaged()
+    public void Cross_NativeMissingField_DoesNotFallBackToManaged()
     {
-        // Native descriptor exists but doesn't contain "A"; managed has it.
         var target = new TestTarget()
             .AddNativeType("TestCross", size: 20, ("B", 12))
             .AddManagedType("Test.Cross", size: 8, ("A", 0), ("B", 4))
@@ -221,8 +271,65 @@ public class DataGeneratorTests
 
         TestCross t = Materialize<TestCross>(target, InstanceAddr);
 
-        Assert.Equal(0xCAFEu, t.A);                   // fell back to managed
-        Assert.Equal((TargetPointer)0x4444u, t.B);    // native B kept
+        Assert.Throws<InvalidOperationException>(() => TestCross.GetAOffset(target));
+        Assert.Throws<InvalidOperationException>(() => t.A);
+        Assert.Equal((TargetPointer)0x4444u, t.B);
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+    }
+
+    [Theory]
+    [InlineData("TestCross")]
+    [InlineData("Test.Cross")]
+    public void Cross_NativeTypeAlias_TakesPrecedenceOverManaged(string nativeTypeName)
+    {
+        var target = new TestTarget()
+            .AddNativeType(nativeTypeName, size: 16, ("A", 0), ("B", 8))
+            .AddManagedType("TestCross", size: 32, ("A", 16), ("B", 24))
+            .Allocate(InstanceAddr, 32, (0, U32(42u)), (8, U64(0x1234u)), (16, U32(99u)));
+
+        TestCross t = Materialize<TestCross>(target, InstanceAddr);
+
+        Assert.Equal(42u, t.A);
+        Assert.Equal((TargetPointer)0x1234u, t.B);
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+    }
+
+    [Fact]
+    public void Cross_ManagedTypeAlias_DoesNotMixLayouts()
+    {
+        var target = new TestTarget()
+            .AddManagedType("TestCross", size: 4, ("A", 0))
+            .AddManagedType("Test.Cross", size: 16, ("A", 0), ("B", 8))
+            .Allocate(InstanceAddr, 16, (0, U32(42u)), (8, U64(0x1234u)));
+
+        TestCross t = Materialize<TestCross>(target, InstanceAddr);
+
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+        Assert.Equal(42u, t.A);
+        Assert.Throws<InvalidOperationException>(() => t.B);
+        Assert.Equal("TestCross", Assert.Single(target.ManagedTypeSourceMock.Invocations).Arguments[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Managed_LayoutResolution_IsLazyAndMemoized(bool typeExists)
+    {
+        var target = new TestTarget().Allocate(InstanceAddr, 4, (0, U32(42u)));
+        if (typeExists)
+            target.AddManagedType("Test.Managed.Ref", size: 4, ("_a", 0));
+
+        TestManagedRef t = Materialize<TestManagedRef>(target, InstanceAddr);
+
+        Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+        for (int i = 0; i < 2; i++)
+        {
+            if (typeExists)
+                Assert.Equal(42u, t.A);
+            else
+                Assert.Throws<InvalidOperationException>(() => t.A);
+        }
+        Assert.Single(target.ManagedTypeSourceMock.Invocations);
     }
 
     [Fact]
@@ -379,16 +486,27 @@ public class DataGeneratorTests
         Assert.Equal(0u, BitConverter.ToUInt32(target.Bytes(InstanceAddr).Slice(4, 4)));
     }
 
-    [Fact]
-    public void WriteCross_ManagedResolves_WritesManagedOffset()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WriteCross_UsesManagedOnlyWhenNativeDescriptorAbsent(bool nativeDescriptorPresent)
     {
-        // Native descriptor lacks "Flags"; write should fall back to managed.
         var target = new TestTarget()
-            .AddNativeType("TestWriteCross", size: 8)
             .AddManagedType("Test.WriteCross", size: 4, ("Flags", 4))
             .Allocate(InstanceAddr, 8, (4, U32(0u)));
 
+        if (nativeDescriptorPresent)
+            target.AddNativeType("TestWriteCross", size: 8);
+
         TestWriteCross t = Materialize<TestWriteCross>(target, InstanceAddr);
+        if (nativeDescriptorPresent)
+        {
+            Assert.Throws<InvalidOperationException>(() => t.WriteFlags(0x44u));
+            Assert.Equal(0u, BitConverter.ToUInt32(target.Bytes(InstanceAddr).Slice(4, 4)));
+            Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+            return;
+        }
+
         t.WriteFlags(0x44u);
 
         Assert.Equal(0x44u, BitConverter.ToUInt32(target.Bytes(InstanceAddr).Slice(4, 4)));
@@ -422,6 +540,52 @@ public class DataGeneratorTests
 
         Assert.Equal(5u, t.Required);
         Assert.Null(t.Optional);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Optional_UsesManagedOnlyWhenNativeDescriptorAbsent(bool nativeDescriptorPresent)
+    {
+        var target = new TestTarget()
+            .AddManagedType("TestOptional", size: 8, ("Required", 0), ("Optional", 4))
+            .Allocate(InstanceAddr, 8, (0, U32(5u)), (4, U32(9u)));
+
+        if (nativeDescriptorPresent)
+            target.AddNativeType("TestOptional", size: 4, ("Required", 0));
+
+        TestOptional t = Materialize<TestOptional>(target, InstanceAddr);
+
+        t.ReadAllFields();
+        Assert.Equal(5u, t.Required);
+        Assert.Equal(nativeDescriptorPresent ? null : (uint?)9u, t.Optional);
+        if (nativeDescriptorPresent)
+            Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+    }
+
+    // ================================================================
+    // CustomInit -- author-provided lazy initializer
+    // ================================================================
+
+    [Fact]
+    public void CustomInit_ComputesLazilyAndMemoizes()
+    {
+        TestTarget target = new TestTarget()
+            .AddNativeType("TestCustomInit", size: 4, ("Raw", 0))
+            .Allocate(InstanceAddr, 4, (0, U32(21u)));
+
+        TestCustomInit.InitDoubledCallCount = 0;
+        TestCustomInit t = Materialize<TestCustomInit>(target, InstanceAddr);
+
+        // Constructing does not run the initializer (it is lazy).
+        Assert.Equal(0, TestCustomInit.InitDoubledCallCount);
+
+        Assert.Equal(42u, t.Doubled);
+        Assert.Equal(1, TestCustomInit.InitDoubledCallCount);
+
+        // Second access is memoized -- the initializer does not run again.
+        Assert.Equal(42u, t.Doubled);
+        Assert.Equal(1, TestCustomInit.InitDoubledCallCount);
     }
 
     // ================================================================
@@ -476,6 +640,33 @@ public class DataGeneratorTests
 
         Assert.Equal(9u, t.Required);
         Assert.Null(t.OptionalAddress);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FieldAddress_UsesManagedOnlyWhenNativeDescriptorAbsent(bool nativeDescriptorPresent)
+    {
+        var target = new TestTarget()
+            .AddManagedType("TestOptionalFieldAddr", size: 8, ("Required", 0), ("OptionalAddress", 4))
+            .Allocate(InstanceAddr, 8, (0, U32(7u)));
+
+        if (nativeDescriptorPresent)
+            target.AddNativeType("TestOptionalFieldAddr", size: 4, ("Required", 0));
+
+        TestOptionalFieldAddr t = Materialize<TestOptionalFieldAddr>(target, InstanceAddr);
+
+        t.ReadAllFields();
+        Assert.Equal(nativeDescriptorPresent ? null : (TargetPointer?)(InstanceAddr + 4), t.OptionalAddress);
+        if (nativeDescriptorPresent)
+        {
+            Assert.Throws<InvalidOperationException>(() => TestOptionalFieldAddr.GetOptionalAddressOffset(target));
+            Assert.Empty(target.ManagedTypeSourceMock.Invocations);
+        }
+        else
+        {
+            Assert.Equal(4, TestOptionalFieldAddr.GetOptionalAddressOffset(target));
+        }
     }
 
     // ================================================================

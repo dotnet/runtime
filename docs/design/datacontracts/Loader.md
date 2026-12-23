@@ -44,15 +44,16 @@ public enum AssemblyIterationFlags
     IncludeCollected = 0x00000080, // Include all collectible assemblies that have been collected
 }
 
-record struct ModuleLookupTables(
-    TargetPointer FieldDefToDesc,
-    TargetPointer ManifestModuleReferences,
-    TargetPointer MemberRefToDesc,
-    TargetPointer MethodDefToDesc,
-    TargetPointer TypeDefToMethodTable,
-    TargetPointer TypeRefToMethodTable,
-    TargetPointer MethodDefToILCodeVersioningState,
-    uint TableDataOffset);
+enum ModuleLookupMapKind
+{
+    FieldDefToDesc,
+    ManifestModuleReferences,
+    MemberRefToDesc,
+    MethodDefToDesc,
+    TypeDefToMethodTable,
+    TypeRefToMethodTable,
+    MethodDefToILCodeVersioningState,
+}
 
 readonly record struct LoaderHeapBlock(TargetPointer Address, TargetNUInt Size);
 
@@ -62,7 +63,6 @@ enum LoaderAllocatorHeapType
     LowFrequencyHeap,
     HighFrequencyHeap,
     StaticsHeap,
-    StubHeap,
     ExecutableHeap,
     FixupPrecodeHeap,
     NewStubPrecodeHeap,
@@ -86,7 +86,7 @@ bool TryGetLoadedImageContents(ModuleHandle handle, out TargetPointer baseAddres
 TargetPointer GetILAddr(TargetPointer peAssemblyPtr, int rva);
 TargetPointer GetFieldAddressFromRva(TargetPointer peAssemblyPtr, int rva);
 bool TryGetSymbolStream(ModuleHandle handle, out TargetPointer buffer, out uint size);
-IEnumerable<TargetPointer> GetAvailableTypeParams(ModuleHandle handle);
+IEnumerable<TargetPointer> GetAvailableTypeParams(ModuleHandle handle, uint? hash = null);
 IEnumerable<TargetPointer> GetInstantiatedMethods(ModuleHandle handle);
 
 bool IsProbeExtensionResultValid(ModuleHandle handle);
@@ -99,9 +99,10 @@ bool GetFileHeadersInfo(ModuleHandle handle, out uint timeStamp, out uint imageS
 TargetPointer GetLoaderAllocator(ModuleHandle handle);
 TargetPointer GetILBase(ModuleHandle handle);
 TargetPointer GetAssemblyLoadContext(ModuleHandle handle);
-ModuleLookupTables GetLookupTables(ModuleHandle handle);
-TargetPointer GetModuleLookupMapElement(TargetPointer table, uint token, out TargetNUInt flags);
-IEnumerable<(TargetPointer, uint)> EnumerateModuleLookupMap(TargetPointer table);
+TargetPointer GetModuleLookupMapBase(ModuleHandle module, ModuleLookupMapKind kind);
+TargetPointer GetModuleLookupMapElement(ModuleHandle module, ModuleLookupMapKind kind, uint token, out TargetNUInt flags);
+TargetPointer LookupMemberRefAsMethod(ModuleHandle handle, uint token);
+IEnumerable<(TargetPointer Value, uint Token)> EnumerateModuleLookupMap(ModuleHandle module, ModuleLookupMapKind kind);
 bool IsCollectible(ModuleHandle handle);
 bool IsDynamic(ModuleHandle handle);
 bool IsModuleMapped(ModuleHandle handle);
@@ -110,7 +111,6 @@ TargetPointer GetGlobalLoaderAllocator();
 TargetPointer GetSystemAssembly();
 TargetPointer GetHighFrequencyHeap(TargetPointer loaderAllocatorPointer);
 TargetPointer GetLowFrequencyHeap(TargetPointer loaderAllocatorPointer);
-TargetPointer GetStubHeap(TargetPointer loaderAllocatorPointer);
 TargetPointer GetObjectHandle(TargetPointer loaderAllocatorPointer);
 TargetPointer GetILHeader(ModuleHandle handle, uint token);
 TargetPointer GetDynamicIL(ModuleHandle handle, uint token);
@@ -169,8 +169,8 @@ enum ClrModifiableAssemblies : uint
 | `CGrowableSymbolStream` | `Buffer` | `pointer` | Pointer to the in-memory symbol stream buffer |
 | `CGrowableSymbolStream` | `Size` | `uint32` | Size of the symbol stream buffer in bytes |
 | `DynamicILBlobTable` | *(type size)* | `uint32` | Size in bytes of each table entry |
-| `DynamicILBlobTable` | `EntryIL` | `pointer` | Offset of the IL pointer within each dynamic IL table entry |
-| `DynamicILBlobTable` | `EntryMethodToken` | `uint32` | Offset of the method token within each dynamic IL table entry |
+| `DynamicILBlobTable` | `EntryIL` | `pointer` | Offset of the IL-body or RVA-field-data pointer within each entry |
+| `DynamicILBlobTable` | `EntryMethodToken` | `uint32` | Offset of the full MethodDef or FieldDef token within each entry |
 | `DynamicILBlobTable` | `Table` | `pointer` | Address of the SHash table |
 | `DynamicILBlobTable` | `TableSize` | `uint32` | Number of entries in the table |
 | `EEConfig` | `ModifiableAssemblies` | `uint32` | Edit and Continue configuration represented by `ClrModifiableAssemblies` |
@@ -191,7 +191,6 @@ enum ClrModifiableAssemblies : uint
 | `LoaderAllocator` | `ObjectHandle` | `ObjectHandle` | Handle to the managed loader allocator object |
 | `LoaderAllocator` | `ReferenceCount` | `uint32` | Reference count of the loader allocator |
 | `LoaderAllocator` | `StaticsHeap` | `pointer` | Heap containing statics-related allocations |
-| `LoaderAllocator` | `StubHeap` | `pointer` | Heap containing runtime stubs |
 | `LoaderAllocator` | `VirtualCallStubManager` | `pointer` | Pointer to the virtual-call stub manager |
 | `LoaderHeap` | `FirstBlock` | `pointer` | Pointer to the first loader-heap block |
 | `LoaderHeapBlock` | `Next` | `pointer` | Pointer to the next loader-heap block |
@@ -200,7 +199,7 @@ enum ClrModifiableAssemblies : uint
 | `Module` | `Assembly` | `pointer` | Pointer to the containing assembly |
 | `Module` | `AvailableTypeParams` | `pointer` | Pointer to the available type-parameter hash table |
 | `Module` | `Base` | `pointer` | Base address of the module's loaded image |
-| `Module` | `DynamicILBlobTable` | `pointer` | Pointer to the table of dynamically supplied IL bodies |
+| `Module` | `DynamicILBlobTable` | `pointer` | Pointer to the token-keyed table of dynamically supplied IL bodies and RVA field data |
 | `Module` | `FieldDefToDescMap` | `pointer` | Pointer to the field-definition-to-field-descriptor lookup map |
 | `Module` | `FileName` | `pointer` | Pointer to the null-terminated UTF-16 module file name |
 | `Module` | `Flags` | `uint32` | Module state and capability flags |
@@ -260,6 +259,7 @@ enum ClrModifiableAssemblies : uint
 | `MaxWebcilSections` | ushort | Maximum number of COFF sections supported in a Webcil image (must stay in sync with native `WEBCIL_MAX_SECTIONS`) | `16` |
 | `DebuggerInfoMask` | uint | Mask for the debugger info bits within the Module's transient flags | `0x0000FC00` |
 | `DebuggerInfoShift` | int | Bit shift for the debugger info bits within the Module's transient flags | `10` |
+| `IS_FIELD_MEMBER_REF` | TADDR (target pointer-sized unsigned int) | Flag on `MemberRefToDescMap` entries indicating the entry is a FieldDesc, not a MethodDesc | `0x00000002` |
 | `DEBUGGER_ALLOW_JIT_OPTS_PRIV` | uint | Debugger allows JIT optimizations (shifted in transient flags) | `0x00000800` |
 
 ### Data Structures
@@ -309,6 +309,12 @@ IEnumerable<ModuleHandle> GetModuleHandles(TargetPointer appDomain, AssemblyIter
 
     foreach (TargetPointer pAssembly in arrayList.Elements)
     {
+        if (pAssembly == TargetPointer.Null)
+        {
+            // an unloaded assembly leaves an empty slot in the list, skip
+            continue;
+        }
+
         Assembly assembly = // read Assembly object at pAssembly
 
         // The Assemblies map 1:1 to Modules, however we must filter them based on the iterationFlags before returning.
@@ -326,7 +332,7 @@ IEnumerable<ModuleHandle> GetModuleHandles(TargetPointer appDomain, AssemblyIter
         }
 
         if ((assembly.NotifyFlags & ASSEMBLY_NOTIFYFLAGS_PROFILER_NOTIFIED) != 0 &&
-            !iterationFlags.HasFlag(AssemblyIterationFlags.IncludeAvailableToProfilers))
+            iterationFlags.HasFlag(AssemblyIterationFlags.IncludeAvailableToProfilers))
         {
             // The assembly has reached the state at which we would notify profilers,
             // and we're supposed to include such assemblies in the enumeration. So
@@ -372,7 +378,7 @@ IEnumerable<ModuleHandle> GetModuleHandles(TargetPointer appDomain, AssemblyIter
             }
 
             Module module = // read Module at assembly.Module
-            if (((ModuleFlags)module.Flags).HasFlag(ModuleFlags.Tenured))
+            if (!((ModuleFlags)module.Flags).HasFlag(ModuleFlags.Tenured))
             {
                 // Un-tenured collectible assemblies should not be returned. (This can only happen in a brief
                 // window during collectible assembly creation.
@@ -563,7 +569,7 @@ uint WebcilRvaToOffset(int rva, Data.PEImageLayout imageLayout)
         throw new InvalidOperationException("Negative RVA in Webcil image.");
 
     TargetPointer headerBase = imageLayout.Base;
-    // The webcil specification is found at docs/design/mono/webcil.md
+    // The webcil specification is found at docs/design/features/webcil.md
     Data.WebcilHeader webcilHeader = // read WebcilHeader at headerBase
     uint webcilHeaderSize = /* sizeof(WebcilHeader) + 4 if the VersionMajor of the header is 1 or greater */; // Size is defined in webcil spec
     uint webcilSectionSize = /* sizeof(WebcilSectionHeader) */; // Size is defined in webcil spec
@@ -606,7 +612,7 @@ bool TryGetSymbolStream(ModuleHandle handle, out TargetPointer buffer, out uint 
     return true;
 }
 
-IEnumerable<TargetPointer> GetAvailableTypeParams(ModuleHandle handle)
+IEnumerable<TargetPointer> GetAvailableTypeParams(ModuleHandle handle, uint? hash = null)
 {
     TargetPointer availableTypeParams = target.ReadPointer(handle.Address + /* Module::AvailableTypeParams offset */);
 
@@ -615,7 +621,10 @@ IEnumerable<TargetPointer> GetAvailableTypeParams(ModuleHandle handle)
     // EETypeHashTable is read as a DacEnumerableHash table.
     // For more information on how this is read, see section below.
     EETypeHashTable typeHashTable = // read EETypeHashTable at availableTypeParams
-    return typeHashTable.Entries.Select(entry => entry.TypeHandle);
+    IEnumerable<EETypeHashTable.Entry> entries = hash is uint hashValue
+        ? typeHashTable.Lookup(hashValue)
+        : typeHashTable.Entries;
+    return entries.Select(entry => entry.TypeHandle);
 }
 
 IEnumerable<TargetPointer> GetInstantiatedMethods(ModuleHandle handle)
@@ -666,6 +675,10 @@ string GetSimpleName(ModuleHandle handle)
 
 string GetPath(ModuleHandle handle)
 {
+    ModuleFlags flags = GetFlags(handle);
+    if (flags.HasFlag(ModuleFlags.ReflectionEmit) || IsProbeExtensionResultValid(handle))
+        return string.Empty;
+
     TargetPointer pathStart = target.ReadPointer(handle.Address + /* Module::Path offset */);
     char[] path = // Read<char> from target starting at pathStart until null terminator
     return new string(path);
@@ -709,29 +722,38 @@ TargetPointer ILoader.GetAssemblyLoadContext(ModuleHandle handle)
     return objectHandle.Object;
 }
 
-ModuleLookupTables GetLookupTables(ModuleHandle handle)
+TargetPointer GetModuleLookupMap(ModuleHandle module, ModuleLookupMapKind kind)
 {
-    uint tableDataOffset = (uint)/* ModuleLookupMap::TableData offset */;
-    return new ModuleLookupTables(
-        FieldDefToDescMap: target.ReadPointer(handle.Address + /* Module::FieldDefToDescMap */),
-        ManifestModuleReferencesMap: target.ReadPointer(handle.Address + /* Module::ManifestModuleReferencesMap */),
-        MemberRefToDescMap: target.ReadPointer(handle.Address + /* Module::MemberRefToDescMap */),
-        MethodDefToDescMap: target.ReadPointer(handle.Address + /* Module::MethodDefToDescMap */),
-        TypeDefToMethodTableMap: target.ReadPointer(handle.Address + /* Module::TypeDefToMethodTableMap */),
-        TypeRefToMethodTableMap: target.ReadPointer(handle.Address + /* Module::TypeRefToMethodTableMap */),
-        // Module::MethodDefToILCodeVersioningState is only present when the target was built
-        // with code versioning (FEATURE_CODE_VERSIONING). When absent (e.g. on WASM) it is
-        // treated as a null (empty) table.
-        MethodDefToILCodeVersioningState: HasField(Module::MethodDefToILCodeVersioningState)
-            ? target.ReadPointer(handle.Address + /* Module::MethodDefToILCodeVersioningState */)
-            : TargetPointer.Null,
-        TableDataOffset: tableDataOffset);
+    return kind switch
+    {
+        FieldDefToDesc => target.ReadPointer(module.Address + /* Module::FieldDefToDescMap offset */),
+        ManifestModuleReferences => target.ReadPointer(module.Address + /* Module::ManifestModuleReferencesMap offset */),
+        MemberRefToDesc => target.ReadPointer(module.Address + /* Module::MemberRefToDescMap offset */),
+        MethodDefToDesc => target.ReadPointer(module.Address + /* Module::MethodDefToDescMap offset */),
+        TypeDefToMethodTable => target.ReadPointer(module.Address + /* Module::TypeDefToMethodTableMap offset */),
+        TypeRefToMethodTable => target.ReadPointer(module.Address + /* Module::TypeRefToMethodTableMap offset */),
+        MethodDefToILCodeVersioningState => target.ReadPointer(module.Address + /* Module::MethodDefToILCodeVersioningStateMap offset */),
+    };
 }
 
-TargetPointer GetModuleLookupMapElement(TargetPointer table, uint token, out TargetNUInt flags);
+TargetPointer GetModuleLookupMapBase(ModuleHandle module, ModuleLookupMapKind kind)
+{
+    TargetPointer table = GetModuleLookupMap(module, kind);
+    return table == TargetPointer.Null
+        ? TargetPointer.Null
+        : target.ReadPointer(table + /* ModuleLookupMap::TableData offset */);
+}
+
+uint CreateModuleLookupMapToken(ModuleLookupMapKind kind, uint rid)
+{
+    // Combine rid with the metadata table prefix implied by kind.
+}
+
+TargetPointer GetModuleLookupMapElement(ModuleHandle module, ModuleLookupMapKind kind, uint token, out TargetNUInt flags)
 {
     uint rid = /* get row id from token*/ (token);
     flags = new TargetNUInt(0);
+    TargetPointer table = GetModuleLookupMap(module, kind);
     if (table == TargetPointer.Null)
         return TargetPointer.Null;
     uint index = rid;
@@ -740,25 +762,35 @@ TargetPointer GetModuleLookupMapElement(TargetPointer table, uint token, out Tar
     TargetNUInt supportedFlagsMask = target.ReadNUInt(table + /* ModuleLookupMap::SupportedFlagsMask */);
     do
     {
-        if (index < target.Read<uint>(table + /*ModuleLookupMap::Count*/))
+        uint count = target.Read<uint>(table + /*ModuleLookupMap::Count*/);
+        if (index < count)
         {
-            TargetPointer entryAddress = target.ReadPointer(lookupMap + /*ModuleLookupMap::TableData*/) + (ulong)(index * target.PointerSize);
+            TargetPointer entryAddress = target.ReadPointer(table + /*ModuleLookupMap::TableData*/) + (ulong)(index * target.PointerSize);
             TargetPointer rawValue = target.ReadPointer(entryAddress);
             flags = rawValue & supportedFlagsMask;
             return rawValue & ~(supportedFlagsMask.Value);
         }
         else
         {
-            table = target.ReadPointer(lookupMap + /*ModuleLookupMap::Next*/);
-            index -= target.Read<uint>(lookupMap + /*ModuleLookupMap::Count*/);
+            index -= count;
+            table = target.ReadPointer(table + /*ModuleLookupMap::Next*/);
         }
     } while (table != TargetPointer.Null);
     return TargetPointer.Null;
 }
 
-IEnumerable<(TargetPointer, uint)> EnumerateModuleLookupMap(TargetPointer table)
+TargetPointer LookupMemberRefAsMethod(ModuleHandle module, uint token)
 {
-    Data.ModuleLookupMap lookupMap = new Data.ModuleLookupMap(table);
+    TargetPointer result = GetModuleLookupMapElement(module, MemberRefToDesc, token, out TargetNUInt flags);
+    return (flags.Value & IS_FIELD_MEMBER_REF) == 0 ? result : TargetPointer.Null;
+}
+
+IEnumerable<(TargetPointer Value, uint Token)> EnumerateModuleLookupMap(ModuleHandle module, ModuleLookupMapKind kind)
+{
+    TargetPointer table = GetModuleLookupMap(module, kind);
+    if (table == TargetPointer.Null)
+        yield break;
+
     // have to read lookupMap an extra time upfront because only the first map
     // has valid supportedFlagsMask
     TargetNUInt supportedFlagsMask = target.ReadNUInt(table + /* ModuleLookupMap::SupportedFlagsMask */);
@@ -772,7 +804,7 @@ IEnumerable<(TargetPointer, uint)> EnumerateModuleLookupMap(TargetPointer table)
             TargetPointer rawValue = target.ReadPointer(entryAddress);
             ulong maskedValue = rawValue & ~(supportedFlagsMask.Value);
             if (maskedValue != 0)
-                yield return (new TargetPointer(maskedValue), index);
+                yield return (new TargetPointer(maskedValue), CreateModuleLookupMapToken(kind, index));
             index++;
         }
         else
@@ -828,11 +860,6 @@ TargetPointer GetLowFrequencyHeap(TargetPointer loaderAllocatorPointer)
     return target.ReadPointer(loaderAllocatorPointer + /* LoaderAllocator::LowFrequencyHeap offset */);
 }
 
-TargetPointer GetStubHeap(TargetPointer loaderAllocatorPointer)
-{
-    return target.ReadPointer(loaderAllocatorPointer + /* LoaderAllocator::StubHeap offset */);
-}
-
 TargetPointer GetObjectHandle(TargetPointer loaderAllocatorPointer)
 {
     return target.ReadPointer(loaderAllocatorPointer + /* LoaderAllocator::ObjectHandle offset */);
@@ -848,7 +875,6 @@ IReadOnlyDictionary<LoaderAllocatorHeapType, TargetPointer> GetLoaderAllocatorHe
         [LoaderAllocatorHeapType.LowFrequencyHeap] = la.LowFrequencyHeap,
         [LoaderAllocatorHeapType.HighFrequencyHeap] = la.HighFrequencyHeap,
         [LoaderAllocatorHeapType.StaticsHeap] = la.StaticsHeap,
-        [LoaderAllocatorHeapType.StubHeap] = la.StubHeap,
         [LoaderAllocatorHeapType.ExecutableHeap] = la.ExecutableHeap,
     };
 
@@ -965,10 +991,31 @@ The hash table is laid out as an array of `VolatileEntry` pointers's (buckets), 
 | Reserved Bucket offset | Purpose |
 | --- | --- |
 | `0` | Length of the Bucket array, this value does not include the first 3 slots which are special |
-| `1` | Pointer to the next bucket array, not currently used in the cDAC |
+| `1` | Pointer to the next bucket array during a resize |
 | `2` | End sentinel for the current bucket array, not currently used in the cDAC |
 
-The current cDAC implementation does not use the 'hash' part of the table at all. Instead it iterates all elements in the table. Following the existing iteration logic in the runtime (and DAC), resizing the table while iterating is not supported. Given this constraint, the pointer to the next bucket array (resized data table) and the current end sentinel are not required to iterate all entries.
+Full enumeration follows the existing runtime iterator and walks all buckets of the
+current array. Resizing the table while iterating is not supported. The next-array
+pointer and the current array's end-sentinel value are not required for enumeration.
+
+Supplying a non-null hash to `GetAvailableTypeParams` is an optional performance
+optimization, not a requirement for finding a constructed type. A null hash enumerates
+all candidates. Implementations may ignore the hash and return additional candidates;
+callers must always compare the full type key.
+
+The bucket-based implementation reads only the table header initially. If `Count` is zero it returns
+no candidates. Otherwise, for each bucket array starting at `Buckets`:
+
+1. Read the array length from slot `0`.
+2. If the length is nonzero, select slot `3 + hash % length` and walk its chain until
+   an entry pointer has its low bit set (an end sentinel).
+3. Yield each entry's value address for the derived table to decode.
+4. Follow slot `1` to the next bucket array, stopping at null.
+
+Searching resize-linked arrays accounts for a target stopped during table growth.
+The stored per-entry hash is not exposed by these descriptors, so bucket lookup
+returns all candidates in the selected chains, including entries with different
+hashes. Full type-key comparison remains the caller's responsibility.
 
 To read all entries in the hash table:
 1. Read the length bucket to find the number of chains `n`.

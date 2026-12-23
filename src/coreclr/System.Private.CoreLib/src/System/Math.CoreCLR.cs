@@ -17,81 +17,100 @@ namespace System
 {
     public static partial class Math
     {
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Acos(double d);
+        public static extern safe double Acos(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Acosh(double d);
+        public static extern safe double Acosh(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Asin(double d);
+        public static extern safe double Asin(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Asinh(double d);
+        public static extern safe double Asinh(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Atan(double d);
+        public static extern safe double Atan(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Atanh(double d);
+        public static extern safe double Atanh(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Atan2(double y, double x);
+        public static extern safe double Atan2(double y, double x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Cbrt(double d);
+        public static extern safe double Cbrt(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Ceiling(double a);
+        public static extern safe double Ceiling(double a);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Cos(double d);
+        public static extern safe double Cos(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Cosh(double value);
+        public static extern safe double Cosh(double value);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Exp(double d);
+        public static extern safe double Exp(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Floor(double d);
+        public static extern safe double Floor(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double FusedMultiplyAdd(double x, double y, double z);
+        public static extern safe double FusedMultiplyAdd(double x, double y, double z);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Log(double d);
+        public static extern safe double Log(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Log2(double x);
+        public static extern safe double Log2(double x);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Log10(double d);
+        public static extern safe double Log10(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Pow(double x, double y);
+        public static extern safe double Pow(double x, double y);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Sin(double a);
+        public static extern safe double Sin(double a);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe (double Sin, double Cos) SinCos(double x)
@@ -106,21 +125,25 @@ namespace System
             return (sin, cos);
         }
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Sinh(double value);
+        public static extern safe double Sinh(double value);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Sqrt(double d);
+        public static extern safe double Sqrt(double d);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Tan(double a);
+        public static extern safe double Tan(double a);
 
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern double Tanh(double value);
+        public static extern safe double Tanh(double value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe double ModF(double x, double* intptr);

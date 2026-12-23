@@ -237,7 +237,7 @@ namespace System.Diagnostics
 #line 1 "ThrowsSoon.cs"
         public static async Task ThrowsSoon()
         {
-            Task t = ThrowsSoonInner();
+            Task<Guid> t = ThrowsSoonInner();
             Use(t); // Make sure ThrowsSoonInner does not become a real async call
             await t;
         }
@@ -250,7 +250,7 @@ namespace System.Diagnostics
         [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
         [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(true)]
 #line 1 "ThrowsSoonInner.cs"
-        public static async Task ThrowsSoonInner()
+        public static async Task<Guid> ThrowsSoonInner()
         {
             await Task.Delay(50);
             throw new Exception("Exception from ThrowsSoonInner");
@@ -261,16 +261,16 @@ namespace System.Diagnostics
 #line 1 "ThrowsSoonValueTaskSource.cs"
         public static async Task ThrowsSoonValueTaskSource()
         {
-            ValueTask vt = new ValueTask(new ThrowsSoonValueTaskSourceImpl(), 0);
+            ValueTask<Guid> vt = new ValueTask<Guid>(new ThrowsSoonValueTaskSourceImpl(), 0);
             await vt;
         }
 
-        private class ThrowsSoonValueTaskSourceImpl : IValueTaskSource
+        private class ThrowsSoonValueTaskSourceImpl : IValueTaskSource<Guid>
         {
             private bool _isCompleted;
 
             [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
-            public void GetResult(short token)
+            public Guid GetResult(short token)
             {
 #line 1 "ThrowsSoonValueTaskSourceImpl.cs"
                 throw new Exception("Exception from ThrowsSoonValueTaskSourceImpl");
@@ -305,7 +305,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         public void Ctor_Default()
         {
             var stackTrace = new StackTrace();
@@ -313,7 +312,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         [InlineData(true)]
         [InlineData(false)]
         public void Ctor_FNeedFileInfo(bool fNeedFileInfo)
@@ -323,7 +321,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         [InlineData(0)]
         [InlineData(1)]
         public void Ctor_SkipFrames(int skipFrames)
@@ -347,7 +344,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         [InlineData(0, true)]
         [InlineData(1, true)]
         [InlineData(0, false)]
@@ -375,7 +371,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         public void Ctor_ThrownException_GetFramesReturnsExpected()
         {
             var stackTrace = new StackTrace(InvokeException());
@@ -393,7 +388,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         [InlineData(true)]
         [InlineData(false)]
         public void Ctor_Bool_ThrownException_GetFramesReturnsExpected(bool fNeedFileInfo)
@@ -415,8 +409,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31796", TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT))]
         [InlineData(0)]
         [InlineData(1)]
         public void Ctor_Exception_SkipFrames(int skipFrames)
@@ -455,7 +447,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31796", TestRuntimes.Mono)]
         [InlineData(0, true)]
         [InlineData(1, true)]
         [InlineData(0, false)]
@@ -566,7 +557,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/31797", TestRuntimes.Mono)]
         [MemberData(nameof(ToString_TestData))]
         public void ToString_Invoke_ReturnsExpected(StackTrace stackTrace, string expectedToString)
         {
@@ -594,7 +584,6 @@ namespace System.Diagnostics.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/11354", TestRuntimes.Mono)]
         public unsafe void ToString_FunctionPointerSignature()
         {
             // This is separate from ToString_Invoke_ReturnsExpected since unsafe cannot be used for iterators
@@ -754,13 +743,13 @@ namespace System.Diagnostics.Tests
         }
 
         // Move test case back into Ctor_Async_TestData once enabled.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsRuntimeAsyncSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/131123", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreClrInterpreter))]
+        [Fact]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/131123", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
         public Task ToString_Async_ThrowsSoonValueTaskSource() =>
             ToString_Async(V2Methods.ThrowsSoonValueTaskSource, MethodExceptionStrings["ThrowsSoonValueTaskSource"]);
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsRuntimeAsyncSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser))]
+        [Theory]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/50957", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         [MemberData(nameof(Ctor_Async_TestData))]
         [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
         public async Task ToString_Async(Func<Task> asyncMethod, string[] expectedPatterns)
@@ -793,6 +782,8 @@ namespace System.Diagnostics.Tests
             }
             Assert.DoesNotContain("ResumeTaskContinuation", exceptionText);
             Assert.DoesNotContain("ResumeValueTaskSourceContinuation", exceptionText);
+            Assert.DoesNotContain("ValueTaskSourceContinuation.GetResult", exceptionText);
+            Assert.DoesNotContain("RuntimeAsyncTaskContinuation.GetResult", exceptionText);
         }
 
         [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
@@ -803,7 +794,7 @@ namespace System.Diagnostics.Tests
         private static StackTrace TwoParameters(int x, string y) => new StackTrace();
 
         [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
-        private unsafe static StackTrace FunctionPointerParameter(delegate*<void> x) => new StackTrace();
+        private static StackTrace FunctionPointerParameter(delegate*<void> x) => new StackTrace();
 
         [MethodImpl(MethodImplOptions.NoOptimization | MethodImplOptions.NoInlining)]
         private static StackTrace Generic<T>() => new StackTrace();

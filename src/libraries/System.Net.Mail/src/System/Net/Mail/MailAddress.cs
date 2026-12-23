@@ -141,6 +141,17 @@ namespace System.Net.Mail
                     return false;
                 }
 
+                if (MailBnfHelper.HasCROrLF(displayName))
+                {
+                    if (throwExceptionIfFail)
+                    {
+                        throw new FormatException(SR.MailAddressInvalidFormat);
+                    }
+
+                    parsedData = default;
+                    return false;
+                }
+
                 if (displayName.Length >= 2 && displayName.StartsWith('\"') && displayName.EndsWith('\"'))
                 {
                     // Peel bounding quotes, they'll get re-added later.
@@ -214,6 +225,15 @@ namespace System.Net.Mail
                 catch (ArgumentException argEx)
                 {
                     throw new SmtpException(SR.Format(SR.SmtpInvalidHostName, Address), argEx);
+                }
+
+                // IDN mapping can turn compatibility characters (e.g. U+FF1E, U+3000) into ASCII delimiters
+                // such as '>' or ' ', so the result must be revalidated as a dot-atom.
+                if (domain.Length == 0 ||
+                    !DotAtomReader.TryReadReverse(domain, domain.Length - 1, out int index, throwExceptionIfFail: false) ||
+                    index != -1)
+                {
+                    throw new SmtpException(SR.Format(SR.SmtpInvalidHostName, Address));
                 }
             }
 

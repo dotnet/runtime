@@ -46,7 +46,7 @@ IEnumerable<ExceptionStackFrameInfo> GetExceptionStackFrames(TargetPointer excep
 | `Exception` | `_watsonBuckets` | `pointer` | Pointer to exception Watson buckets |
 | `Exception` | `_xcode` | `int32` | Native exception code captured at throw |
 | `ExceptionInfo` | `PreviousNestedInfo` | `pointer` | Pointer to previous nested exception info |
-| `ExceptionInfo` | `ThrownObject` | `pointer` | Handle to the thrown exception object |
+| `ExceptionInfo` | `ThrownObject` | `pointer` | The thrown exception object (an object reference, not a handle) |
 | `StackTraceArrayHeader` | *(type size)* | `uint32` | Size of the data descriptor layout |
 | `StackTraceArrayHeader` | `Size` | `uint32` | Number of StackTraceElement entries that follow this header in the I1Array payload |
 | `StackTraceElement` | *(type size)* | `uint32` | Size in bytes of each element in the exception stack trace array |
@@ -63,6 +63,7 @@ _None._
 | Contract Name |
 | --- |
 | `Object` |
+| `RuntimeInfo` |
 | `RuntimeTypeSystem` |
 <!-- END GENERATED: usage contract=Exception version=c1 -->
 
@@ -71,16 +72,16 @@ _None._
 | Name | Type | Purpose | Value |
 | --- | --- | --- | --- |
 | `STEF_LAST_FRAME_FROM_FOREIGN_STACK_TRACE` | int | Bit in `StackTraceElement::Flags` marking the last frame copied from a foreign (rethrown) stack trace. | `0x0001` |
+| `STEF_IP_ADJUSTED` | int | Bit in `StackTraceElement::Flags` indicating that the captured IP has already been decremented. | `0x0002` |
+| `STEF_CONTINUATION` | int | Bit in `StackTraceElement::Flags` indicating a continuation frame whose IP must not be adjusted. | `0x0008` |
 
 ``` csharp
 TargetPointer GetNestedExceptionInfo(TargetPointer exceptionInfoAddr, out TargetPointer nextNestedExceptionInfo, out TargetPointer thrownObjectHandle)
 {
     nextNestedExceptionInfo = target.ReadPointer(exceptionInfoAddr + /* ExceptionInfo::PreviousNestedInfo offset*/);
-    thrownObjectHandle = target.ReadPointer(exceptionInfoAddr + /* ExceptionInfo::ThrownObject offset */);
-    if (thrownObjectHandle == TargetPointer.Null)
-    {
-        return TargetPointer.Null;
-    }
+    // ExceptionInfo::ThrownObject (ExInfo::m_exception) holds the exception object itself, not a handle.
+    // The address of the field serves as a pseudo-handle: reading through it yields the object.
+    thrownObjectHandle = exceptionInfoAddr + /* ExceptionInfo::ThrownObject offset */;
     return target.ReadPointer(thrownObjectHandle);
 }
 
@@ -138,12 +139,19 @@ IEnumerable<ExceptionStackFrameInfo> GetExceptionStackFrames(TargetPointer excep
 
     ulong headerSize = /* StackTraceArrayHeader type size */;
     ulong elementSize = /* StackTraceElement type size */;
+    bool compensateForOldEhIp = RuntimeInfo.GetTargetArchitecture() == RuntimeInfoArchitecture.X64;
     TargetPointer cursor = payload + headerSize;
     for (uint i = 0; i < frameCount; i++)
     {
         TargetPointer ip = target.ReadPointer(cursor + /* StackTraceElement::Ip offset */);
         TargetPointer md = target.ReadPointer(cursor + /* StackTraceElement::MethodDesc offset */);
         int flags = target.Read<int>(cursor + /* StackTraceElement::Flags offset */);
+        if (compensateForOldEhIp
+            && i == 0
+            && (flags & (STEF_IP_ADJUSTED | STEF_CONTINUATION)) == 0)
+        {
+            ip--;
+        }
         yield return new ExceptionStackFrameInfo(
             ip,
             md,

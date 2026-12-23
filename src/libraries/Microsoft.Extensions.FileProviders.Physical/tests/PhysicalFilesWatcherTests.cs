@@ -24,7 +24,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             {
                 var data = new TheoryData<bool>();
 
-                if (!PlatformDetection.IsBrowser && !PlatformDetection.IsiOS && !PlatformDetection.IstvOS)
+                if (!PlatformDetection.IsWasm && !PlatformDetection.IsiOS && !PlatformDetection.IstvOS)
                 {
                     data.Add(false); // useActivePolling = false: real FileSystemWatcher
                 }
@@ -81,7 +81,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         [InlineData(new[] { "**" }, true)]
         [InlineData(new[] { "sub/" }, true)]
         [InlineData(new[] { "appsettings.json", "sub/file.json" }, true)]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_OnlyEnabledWhenAPatternRequiresIt(string[] patterns, bool expectedIncludeSubdirectories)
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -98,7 +98,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_UpgradedWhenSubdirectoryPatternAddedLater()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -113,7 +113,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_DowngradedWhenSubdirectoryPatternRemoved()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -131,7 +131,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_NotDowngradedWhileSubdirectoryPatternRemains()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -148,7 +148,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_NotDowngradedWhenWildcardSubdirectoryPatternRemains()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -165,7 +165,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void IncludeSubdirectories_AlwaysTrueWhenWatcherIsAboveRoot()
         {
             using var tempDir = new TempDirectory(GetTestFilePath());
@@ -182,7 +182,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task IncludeSubdirectories_StarPatternIsNotRecursive_DoesNotMatchSubdirectoryFile()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -205,7 +205,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void CreateFileChangeToken_DoesNotAllowPathsAboveRoot()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -224,7 +224,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task Constructor_AcceptsFswWithPathAboveRoot()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -244,7 +244,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task Constructor_AcceptsFswWithPathBelowRoot()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -274,7 +274,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void Constructor_RejectsFswWithUnrelatedPath()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -291,7 +291,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task HandlesOnRenamedEventsThatMatchRootPath()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -310,6 +310,114 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
                 await Task.Delay(WaitTimeForTokenToFire).ConfigureAwait(false);
                 Assert.True(called, "Callback should have been triggered");
             }
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task OnRenamed_DirectoryContainsLinkIntoCycle_FinishesAndFiresTokens()
+        {
+            using var root = new TempDirectory(GetTestFilePath());
+            string cycle = CreateLinkCycle(root.Path);
+
+            string newDir = Path.Combine(root.Path, "new");
+            Directory.CreateDirectory(Path.Combine(newDir, "sub"));
+            File.WriteAllText(Path.Combine(newDir, "sub", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(newDir, "link"), cycle);
+
+            using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
+            using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
+
+            Task oldFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("old/sub/file.txt"));
+            Task newFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/sub/file.txt"));
+            Task linkChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/link"));
+
+            Task renamed = Task.Run(() => fileSystemWatcher.CallOnRenamed(new RenamedEventArgs(WatcherChangeTypes.Renamed, root.Path, "new", "old")));
+
+            await renamed.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.WhenAll(oldFileChanged, newFileChanged, linkChanged);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task OnRenamed_LinkToDirectory_FiresTokensForDirectoryContents()
+        {
+            // Kubernetes updates mounted configuration by renaming a link to a directory.
+            using var root = new TempDirectory(GetTestFilePath());
+
+            string target = Path.Combine(root.Path, "target");
+            Directory.CreateDirectory(Path.Combine(target, "sub"));
+            File.WriteAllText(Path.Combine(target, "sub", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(root.Path, "new"), target);
+
+            using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
+            using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
+
+            Task oldFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("old/sub/file.txt"));
+            Task newFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/sub/file.txt"));
+
+            fileSystemWatcher.CallOnRenamed(new RenamedEventArgs(WatcherChangeTypes.Renamed, root.Path, "new", "old"));
+
+            await Task.WhenAll(oldFileChanged, newFileChanged);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task CreateFileChangeToken_MissingRootAppearsWithLinkIntoCycle_DoesNotFollowLink()
+        {
+            using var tempDir = new TempDirectory(GetTestFilePath());
+            string cycle = CreateLinkCycle(tempDir.Path);
+
+            string staging = Path.Combine(tempDir.Path, "staging");
+            Directory.CreateDirectory(Path.Combine(staging, "sub", "deeper"));
+            File.WriteAllText(Path.Combine(staging, "sub", "deeper", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(staging, "link"), cycle);
+
+            string rootDir = Path.Combine(tempDir.Path, "rootDir");
+            using PhysicalFilesWatcher physicalFilesWatcher = CreateWatcher(rootDir, useActivePolling: false);
+
+            Task deeperFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("sub/deeper/file.txt"));
+            IChangeToken linkedFileToken = physicalFilesWatcher.CreateFileChangeToken("link/file.txt");
+
+            Directory.Move(staging, rootDir);
+
+            // The linked file is at a higher level, so it would have been found first.
+            await deeperFileChanged;
+            await Task.Delay(WaitTimeForTokenToFire);
+            Assert.False(linkedFileToken.HasChanged, "Token must not fire for a file behind a link.");
+        }
+
+        // Creates two directories that link to each other and returns the path of one of them.
+        private static string CreateLinkCycle(string parent)
+        {
+            string a = Path.Combine(parent, "a");
+            string b = Path.Combine(parent, "b");
+            Directory.CreateDirectory(a);
+            Directory.CreateDirectory(b);
+            File.WriteAllText(Path.Combine(a, "file.txt"), string.Empty);
+
+            // Unix limits the number of links in a path, which would end a walk through a single chain of them.
+            // With two links in each directory, the number of paths is too large for that to help.
+            for (int i = 0; i < 2; i++)
+            {
+                CreateDirectoryLink(Path.Combine(a, $"b{i}"), b);
+                CreateDirectoryLink(Path.Combine(b, $"a{i}"), a);
+            }
+
+            return a;
+        }
+
+        private static void CreateDirectoryLink(string linkPath, string targetPath)
+        {
+#if NET
+            if (!PlatformDetection.IsWindows)
+            {
+                Directory.CreateSymbolicLink(linkPath, targetPath);
+                return;
+            }
+#endif
+
+            // Unlike symbolic links, junctions can be created without extra privileges.
+            Assert.True(MountHelper.CreateJunction(linkPath, targetPath));
         }
 
         [Fact]
@@ -384,7 +492,62 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        public void RaiseChangeEvents_KeepsPollingRemainingTokens_WhenATokenFailsToPoll()
+        {
+            // Arrange
+            var cts1 = new CancellationTokenSource();
+            var cts2 = new CancellationTokenSource();
+
+            var token1 = new TestPollingChangeToken { Id = 1, PollingException = new IOException("Host is down"), CancellationTokenSource = cts1 };
+            var token2 = new TestPollingChangeToken { Id = 2, HasChanged = true, CancellationTokenSource = cts2 };
+
+            var tokens = new ConcurrentDictionary<IPollingChangeToken, IPollingChangeToken>
+            {
+                [token1] = token1,
+                [token2] = token2,
+            };
+
+            // Act
+            PhysicalFilesWatcher.RaiseChangeEvents(tokens);
+
+            // Assert
+            Assert.False(cts1.IsCancellationRequested);
+            Assert.True(cts2.IsCancellationRequested);
+
+            // The token that failed stays registered so it is polled again and can recover.
+            Assert.Equal(new[] { token1 }, tokens.Keys.OfType<TestPollingChangeToken>());
+
+            token1.PollingException = null;
+            token1.HasChanged = true;
+            PhysicalFilesWatcher.RaiseChangeEvents(tokens);
+
+            Assert.True(cts1.IsCancellationRequested);
+            Assert.Empty(tokens);
+        }
+
+        [Fact]
+        public void RaiseChangeEvents_PropagatesUnexpectedPollingException()
+        {
+            // Arrange
+            var cts = new CancellationTokenSource();
+            var token = new TestPollingChangeToken
+            {
+                PollingException = new InvalidOperationException(),
+                CancellationTokenSource = cts,
+            };
+            var tokens = new ConcurrentDictionary<IPollingChangeToken, IPollingChangeToken>
+            {
+                [token] = token,
+            };
+
+            // Act and assert
+            Assert.Throws<InvalidOperationException>(() => PhysicalFilesWatcher.RaiseChangeEvents(tokens));
+            Assert.Contains(token, tokens.Keys);
+            Assert.False(cts.IsCancellationRequested);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void GetOrAddFilePathChangeToken_AddsPollingChangeTokenWithCancellationToken_WhenActiveCallbackIsTrue()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -411,7 +574,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void GetOrAddFilePathChangeToken_AddsPollingChangeTokenWhenPollingIsEnabled()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -436,7 +599,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void GetOrAddFilePathChangeToken_DoesNotAddsPollingChangeTokenWhenCallbackIsDisabled()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -451,7 +614,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void GetOrAddWildcardChangeToken_AddsPollingChangeTokenWithCancellationToken_WhenActiveCallbackIsTrue()
         {
             using (var root = new TempDirectory(GetTestFilePath()))
@@ -650,7 +813,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public void CreateFileChangeToken_ReRegisterWhileRootMissing_TearsDownStaleWatcher()
         {
             using var root = new TempDirectory(GetTestFilePath());
@@ -780,7 +943,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task Watch_DoesNotFireForSiblingDirectoryWithSharedPrefix()
         {
             using var tempDir = new TempDirectory(GetTestFilePath());
@@ -816,7 +979,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         [Theory]
         [InlineData(true)]  // Win32Exception -> matched on NativeErrorCode
         [InlineData(false)] // IOException -> matched on HResult
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_SameErrorRecurs_SecondOccurrenceIsSuppressed(bool win32)
         {
             // Regression test for https://github.com/dotnet/runtime/issues/121475:
@@ -844,7 +1007,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_DifferentErrorCode_IsReported(bool win32)
         {
             // Distinct errors (same type, different error code) are not the same persistent failure, so
@@ -865,7 +1028,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         [Theory]
         [InlineData(true)]  // InternalBufferOverflowException
         [InlineData(false)] // DirectoryNotFoundException
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_RecoverableError_IsAlwaysReported(bool bufferOverflow)
         {
             // InternalBufferOverflowException (events were dropped, rescan needed) and
@@ -893,7 +1056,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             => win32 ? new Win32Exception(code) : new IOException("watcher error", code);
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_SameError_AfterDeliveredChange_IsReportedAgain()
         {
             // A change delivered between two identical errors proves the watcher works, so the second
@@ -915,7 +1078,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_ChangeOutsideRoot_DoesNotResetDetection()
         {
             // When the watcher watches an ancestor, it can deliver events for
@@ -944,7 +1107,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/iOS/tvOS")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
         public async Task OnError_NullException_IsAlwaysReported()
         {
             // An Error with no exception carries no identity to de-duplicate, so every occurrence is
@@ -964,11 +1127,20 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
 
         private class TestPollingChangeToken : IPollingChangeToken
         {
+            private bool _hasChanged;
+
             public int Id { get; set; }
 
             public CancellationTokenSource CancellationTokenSource { get; set; }
 
-            public bool HasChanged { get; set; }
+            // When set, polling the token fails with this exception.
+            public Exception PollingException { get; set; }
+
+            public bool HasChanged
+            {
+                get => PollingException is null ? _hasChanged : throw PollingException;
+                set => _hasChanged = value;
+            }
 
             public bool ActiveChangeCallbacks => throw new NotImplementedException();
 

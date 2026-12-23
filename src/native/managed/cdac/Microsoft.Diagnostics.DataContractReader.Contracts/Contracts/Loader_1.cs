@@ -30,6 +30,7 @@ internal readonly struct Loader_1 : ILoader
     private const int DebuggerInfoShift = 10;
 
     private const uint DEBUGGER_ALLOW_JIT_OPTS_PRIV = 0x00000800;
+    private const ulong IS_FIELD_MEMBER_REF = 0x00000002;
 
     private enum PEImageFlags : uint
     {
@@ -79,6 +80,10 @@ internal readonly struct Loader_1 : ILoader
 
         foreach (TargetPointer pAssembly in arrayList.Elements)
         {
+            // AppDomain::RemoveAssembly leaves an empty slot when an assembly is unloaded
+            if (pAssembly == TargetPointer.Null)
+                continue;
+
             Data.Assembly assembly = _target.ProcessedData.GetOrAdd<Data.Assembly>(pAssembly);
 
             // following logic is based on AppDomain::AssemblyIterator::Next_Unlocked in appdomain.cpp
@@ -94,7 +99,7 @@ internal readonly struct Loader_1 : ILoader
                 continue;
             }
 
-            if ((assembly.NotifyFlags & ASSEMBLY_NOTIFYFLAGS_PROFILER_NOTIFIED) != 0 && !iterationFlags.HasFlag(AssemblyIterationFlags.IncludeAvailableToProfilers))
+            if ((assembly.NotifyFlags & ASSEMBLY_NOTIFYFLAGS_PROFILER_NOTIFIED) != 0 && iterationFlags.HasFlag(AssemblyIterationFlags.IncludeAvailableToProfilers))
             {
                 // The assembly has reached the state at which we would notify profilers,
                 // and we're supposed to include such assemblies in the enumeration. So
@@ -308,11 +313,11 @@ internal readonly struct Loader_1 : ILoader
 
         if (webcilHeader.VersionMajor != 0 && webcilHeader.VersionMajor != 1)
             throw new InvalidOperationException("Unsupported Webcil version.");
-        TargetPointer sectionTableBase = headerBase + webcilHeader.Size; // See docs/design/mono/webcil.md
+        TargetPointer sectionTableBase = headerBase + webcilHeader.Size; // See docs/design/features/webcil.md
 
         for (int i = 0; i < numSections; i++)
         {
-            TargetPointer sectionPtr = sectionTableBase + (uint)(i * (int)16); // See docs/design/mono/webcil.md
+            TargetPointer sectionPtr = sectionTableBase + (uint)(i * (int)16); // See docs/design/features/webcil.md
             Data.WebcilSectionHeader section = _target.ProcessedData.GetOrAdd<Data.WebcilSectionHeader>(sectionPtr);
 
             uint rvaUnsigned = (uint)rva;
@@ -369,7 +374,7 @@ internal readonly struct Loader_1 : ILoader
         return true;
     }
 
-    IEnumerable<TargetPointer> ILoader.GetAvailableTypeParams(ModuleHandle handle)
+    IEnumerable<TargetPointer> ILoader.GetAvailableTypeParams(ModuleHandle handle, uint? hash)
     {
         Data.Module module = _target.ProcessedData.GetOrAdd<Data.Module>(handle.Address);
 
@@ -377,7 +382,10 @@ internal readonly struct Loader_1 : ILoader
             return [];
 
         EETypeHashTable typeHashTable = _target.ProcessedData.GetOrAdd<EETypeHashTable>(module.AvailableTypeParams);
-        return typeHashTable.Entries.Select(entry => entry.TypeHandle);
+        IEnumerable<EETypeHashTable.Entry> entries = hash is uint hashValue
+            ? typeHashTable.Lookup(hashValue)
+            : typeHashTable.Entries;
+        return entries.Select(entry => entry.TypeHandle);
     }
 
     IEnumerable<TargetPointer> ILoader.GetInstantiatedMethods(ModuleHandle handle)
@@ -482,6 +490,9 @@ internal readonly struct Loader_1 : ILoader
     string ILoader.GetPath(ModuleHandle handle)
     {
         Data.Module module = _target.ProcessedData.GetOrAdd<Data.Module>(handle.Address);
+        if (GetFlags(module).HasFlag(ModuleFlags.ReflectionEmit) || ((ILoader)this).IsProbeExtensionResultValid(handle))
+            return string.Empty;
+
         return module.Path != TargetPointer.Null
             ? _target.ReadUtf16String(module.Path)
             : string.Empty;
@@ -538,24 +549,44 @@ internal readonly struct Loader_1 : ILoader
         return binder.AssemblyLoadContext.Object;
     }
 
-    ModuleLookupTables ILoader.GetLookupTables(ModuleHandle handle)
+    private TargetPointer GetModuleLookupMap(ModuleHandle handle, ModuleLookupMapKind kind)
     {
         Data.Module module = _target.ProcessedData.GetOrAdd<Data.Module>(handle.Address);
-        uint tableDataOffset = (uint)Data.ModuleLookupMap.GetTableDataOffset(_target);
-        return new ModuleLookupTables(
-            module.FieldDefToDescMap,
-            module.ManifestModuleReferencesMap,
-            module.MemberRefToDescMap,
-            module.MethodDefToDescMap,
-            module.TypeDefToMethodTableMap,
-            module.TypeRefToMethodTableMap,
-            // Absent on builds without code versioning (e.g. WASM); treat as an empty table.
-            module.MethodDefToILCodeVersioningStateMap ?? TargetPointer.Null,
-            tableDataOffset);
+        return kind switch
+        {
+            ModuleLookupMapKind.FieldDefToDesc => module.FieldDefToDescMap,
+            ModuleLookupMapKind.ManifestModuleReferences => module.ManifestModuleReferencesMap,
+            ModuleLookupMapKind.MemberRefToDesc => module.MemberRefToDescMap,
+            ModuleLookupMapKind.MethodDefToDesc => module.MethodDefToDescMap,
+            ModuleLookupMapKind.TypeDefToMethodTable => module.TypeDefToMethodTableMap,
+            ModuleLookupMapKind.TypeRefToMethodTable => module.TypeRefToMethodTableMap,
+            ModuleLookupMapKind.MethodDefToILCodeVersioningState => module.MethodDefToILCodeVersioningStateMap ?? TargetPointer.Null,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+    }
+
+    TargetPointer ILoader.GetModuleLookupMapBase(ModuleHandle module, ModuleLookupMapKind kind)
+    {
+        TargetPointer table = GetModuleLookupMap(module, kind);
+        return table == TargetPointer.Null
+            ? TargetPointer.Null
+            : _target.ProcessedData.GetOrAdd<Data.ModuleLookupMap>(table).TableData;
     }
 
     private static (bool Done, uint NextIndex) IterateLookupMap(uint index) => (false, index + 1);
     private static (bool Done, uint NextIndex) SearchLookupMap(uint index) => (true, index);
+    private static uint CreateModuleLookupMapToken(ModuleLookupMapKind kind, uint rid)
+        => (uint)(kind switch
+        {
+            ModuleLookupMapKind.FieldDefToDesc => EcmaMetadataUtils.TokenType.mdtFieldDef,
+            ModuleLookupMapKind.ManifestModuleReferences => EcmaMetadataUtils.TokenType.mdtAssemblyRef,
+            ModuleLookupMapKind.MemberRefToDesc => EcmaMetadataUtils.TokenType.mdtMemberRef,
+            ModuleLookupMapKind.MethodDefToDesc or ModuleLookupMapKind.MethodDefToILCodeVersioningState => EcmaMetadataUtils.TokenType.mdtMethodDef,
+            ModuleLookupMapKind.TypeDefToMethodTable => EcmaMetadataUtils.TokenType.mdtTypeDef,
+            ModuleLookupMapKind.TypeRefToMethodTable => EcmaMetadataUtils.TokenType.mdtTypeRef,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        }) | (rid & EcmaMetadataUtils.RIDMask);
+
     private delegate (bool Done, uint NextIndex) Delegate(uint index);
     private IEnumerable<(TargetPointer, uint)> IterateModuleLookupMap(TargetPointer table, uint index, Delegate iterator)
     {
@@ -580,7 +611,7 @@ internal readonly struct Loader_1 : ILoader
         } while (table != TargetPointer.Null);
     }
 
-    TargetPointer ILoader.GetModuleLookupMapElement(TargetPointer table, uint token, out TargetNUInt flags)
+    private TargetPointer GetModuleLookupMapElement(TargetPointer table, uint token, out TargetNUInt flags)
     {
         uint rid = EcmaMetadataUtils.GetRowId(token);
         if (table == TargetPointer.Null || rid == 0)
@@ -596,13 +627,21 @@ internal readonly struct Loader_1 : ILoader
         return rval & ~supportedFlagsMask;
     }
 
-    IEnumerable<(TargetPointer, uint)> ILoader.EnumerateModuleLookupMap(TargetPointer table)
+    TargetPointer ILoader.GetModuleLookupMapElement(ModuleHandle module, ModuleLookupMapKind kind, uint token, out TargetNUInt flags)
+        => GetModuleLookupMapElement(GetModuleLookupMap(module, kind), token, out flags);
+
+    TargetPointer ILoader.LookupMemberRefAsMethod(ModuleHandle handle, uint token)
+    {
+        TargetPointer result = ((ILoader)this).GetModuleLookupMapElement(handle, ModuleLookupMapKind.MemberRefToDesc, token, out TargetNUInt flags);
+        return (flags.Value & IS_FIELD_MEMBER_REF) == 0 ? result : TargetPointer.Null;
+    }
+
+    private IEnumerable<(TargetPointer, uint)> EnumerateModuleLookupMap(TargetPointer table)
     {
         if (table == TargetPointer.Null)
             yield break;
         Data.ModuleLookupMap lookupMap = _target.ProcessedData.GetOrAdd<Data.ModuleLookupMap>(table);
         ulong supportedFlagsMask = lookupMap.SupportedFlagsMask.Value;
-        TargetNUInt flags = new TargetNUInt(0);
         uint index = 1; // zero is invalid
         foreach ((TargetPointer targetPointer, uint idx) in IterateModuleLookupMap(table, index, IterateLookupMap))
         {
@@ -610,6 +649,12 @@ internal readonly struct Loader_1 : ILoader
             if (rval != TargetPointer.Null)
                 yield return (rval, idx);
         }
+    }
+
+    IEnumerable<(TargetPointer Value, uint Token)> ILoader.EnumerateModuleLookupMap(ModuleHandle module, ModuleLookupMapKind kind)
+    {
+        foreach ((TargetPointer value, uint rid) in EnumerateModuleLookupMap(GetModuleLookupMap(module, kind)))
+            yield return (value, CreateModuleLookupMapToken(kind, rid));
     }
 
     bool ILoader.IsCollectible(ModuleHandle handle)
@@ -657,12 +702,6 @@ internal readonly struct Loader_1 : ILoader
     {
         Data.LoaderAllocator loaderAllocator = _target.ProcessedData.GetOrAdd<Data.LoaderAllocator>(loaderAllocatorPointer);
         return loaderAllocator.LowFrequencyHeap;
-    }
-
-    TargetPointer ILoader.GetStubHeap(TargetPointer loaderAllocatorPointer)
-    {
-        Data.LoaderAllocator loaderAllocator = _target.ProcessedData.GetOrAdd<Data.LoaderAllocator>(loaderAllocatorPointer);
-        return loaderAllocator.StubHeap;
     }
 
     TargetPointer ILoader.GetObjectHandle(TargetPointer loaderAllocatorPointer)
@@ -760,7 +799,6 @@ internal readonly struct Loader_1 : ILoader
             [LoaderAllocatorHeapType.LowFrequencyHeap] = loaderAllocator.LowFrequencyHeap,
             [LoaderAllocatorHeapType.HighFrequencyHeap] = loaderAllocator.HighFrequencyHeap,
             [LoaderAllocatorHeapType.StaticsHeap] = loaderAllocator.StaticsHeap,
-            [LoaderAllocatorHeapType.StubHeap] = loaderAllocator.StubHeap,
             [LoaderAllocatorHeapType.ExecutableHeap] = loaderAllocator.ExecutableHeap,
         };
 

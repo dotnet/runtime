@@ -7,22 +7,30 @@ namespace System.Runtime
 {
     public static partial class GCSettings
     {
-        public static extern bool IsServerGC
+        // SAFETY: Reads configuration set during runtime initialization.
+        public static extern safe bool IsServerGC
         {
             [MethodImpl(MethodImplOptions.InternalCall)]
             get;
         }
 
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern GCLatencyMode GetGCLatencyMode();
+        private static extern safe GCLatencyMode GetGCLatencyMode();
 
+        /// <safety>The runtime stores the argument as the GC's pause mode without validating it, so the caller must
+        /// pass a mode the GC defines. <see cref="LatencyMode"/> is the audited entry point that range-checks first.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode newLatencyMode);
+        private static extern unsafe SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode newLatencyMode);
 
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
+        private static extern safe GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
 
+        /// <safety>The GC documents this argument as already verified by CoreLib and stores it without validating it,
+        /// so the caller must pass a mode the GC defines. <see cref="LargeObjectHeapCompactionMode"/> is the audited
+        /// entry point that range-checks first.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode newLOHCompactionMode);
+        private static extern unsafe void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode newLOHCompactionMode);
     }
 }

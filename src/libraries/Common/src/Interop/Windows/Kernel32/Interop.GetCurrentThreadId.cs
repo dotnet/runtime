@@ -8,9 +8,10 @@ internal static partial class Interop
 {
     internal static partial class Kernel32
     {
+        // SAFETY: Returns the thread ID.
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
         [SuppressGCTransition]
-        public static partial int GetCurrentThreadId();
+        public static safe partial uint GetCurrentThreadId();
     }
 }

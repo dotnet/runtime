@@ -46,7 +46,7 @@ internal static partial class Interop
         /// <param name="isExternalRepresentation">Whether or not a BOM is present.</param>
         /// <returns>A CFStringRef on success, otherwise a SafeCreateHandle(IntPtr.Zero).</returns>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary)]
-        private static partial SafeCreateHandle CFStringCreateWithBytes(
+        private static unsafe partial SafeCreateHandle CFStringCreateWithBytes(
             IntPtr alloc,
             IntPtr bytes,
             CFIndex numBytes,
@@ -62,7 +62,7 @@ internal static partial class Interop
         /// <returns>Returns a pointer to a CFString on success; otherwise, returns IntPtr.Zero</returns>
         /// <remarks>For *nix systems, the CLR maps ANSI to UTF-8, so be explicit about that</remarks>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeCreateHandle CFStringCreateWithCString(
+        private static unsafe partial SafeCreateHandle CFStringCreateWithCString(
             IntPtr allocator,
             string str,
             CFStringBuiltInEncodings encoding);
@@ -76,7 +76,7 @@ internal static partial class Interop
         /// <returns>Returns a pointer to a CFString on success; otherwise, returns IntPtr.Zero</returns>
         /// <remarks>For *nix systems, the CLR maps ANSI to UTF-8, so be explicit about that</remarks>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeCreateHandle CFStringCreateWithCString(
+        private static unsafe partial SafeCreateHandle CFStringCreateWithCString(
             IntPtr allocator,
             IntPtr str,
             CFStringBuiltInEncodings encoding);
@@ -88,7 +88,11 @@ internal static partial class Interop
         /// <returns>Returns a valid SafeCreateHandle to a CFString on success; otherwise, returns an invalid SafeCreateHandle</returns>
         internal static SafeCreateHandle CFStringCreateWithCString(string str)
         {
-            return CFStringCreateWithCString(IntPtr.Zero, str, CFStringBuiltInEncodings.kCFStringEncodingUTF8);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CFStringCreateWithCString(IntPtr.Zero, str, CFStringBuiltInEncodings.kCFStringEncodingUTF8);
+            }
         }
 
         /// <summary>
@@ -98,7 +102,11 @@ internal static partial class Interop
         /// <returns>Returns a valid SafeCreateHandle to a CFString on success; otherwise, returns an invalid SafeCreateHandle</returns>
         internal static SafeCreateHandle CFStringCreateWithCString(IntPtr utf8str)
         {
-            return CFStringCreateWithCString(IntPtr.Zero, utf8str, CFStringBuiltInEncodings.kCFStringEncodingUTF8);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CFStringCreateWithCString(IntPtr.Zero, utf8str, CFStringBuiltInEncodings.kCFStringEncodingUTF8);
+            }
         }
 
         /// <summary>
@@ -107,16 +115,20 @@ internal static partial class Interop
         /// </summary>
         /// <param name="source">The chars to make a CFString version of.</param>
         /// <returns>A CFStringRef on success, otherwise a SafeCreateHandle(IntPtr.Zero).</returns>
-        internal static unsafe SafeCreateHandle CFStringCreateFromSpan(ReadOnlySpan<char> source)
+        internal static SafeCreateHandle CFStringCreateFromSpan(ReadOnlySpan<char> source)
         {
             fixed (char* sourcePtr = source)
             {
-                return CFStringCreateWithBytes(
-                    IntPtr.Zero,
-                    (IntPtr)sourcePtr,
-                    new CFIndex(source.Length * 2),
-                    CFStringBuiltInEncodings.kCFStringEncodingUTF16,
-                    isExternalRepresentation: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CFStringCreateWithBytes(
+                        IntPtr.Zero,
+                        (IntPtr)sourcePtr,
+                        new CFIndex(source.Length * 2),
+                        CFStringBuiltInEncodings.kCFStringEncodingUTF16,
+                        isExternalRepresentation: false);
+                }
             }
         }
 
@@ -141,11 +153,15 @@ internal static partial class Interop
         /// <param name="values">The values to put in the array</param>
         /// <param name="numValues">The number of values in the array</param>
         /// <returns>Returns a valid SafeCreateHandle to a CFArray on success; otherwise, returns an invalid SafeCreateHandle</returns>
-        internal static unsafe SafeCreateHandle CFArrayCreate(IntPtr[] values, UIntPtr numValues)
+        internal static SafeCreateHandle CFArrayCreate(IntPtr[] values, UIntPtr numValues)
         {
             fixed (IntPtr* pValues = values)
             {
-                return CFArrayCreate(IntPtr.Zero, pValues, (UIntPtr)values.Length, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CFArrayCreate(IntPtr.Zero, pValues, (UIntPtr)values.Length, IntPtr.Zero);
+                }
             }
         }
 
@@ -154,11 +170,15 @@ internal static partial class Interop
         /// </summary>
         /// <param name="values">The values to put in the array</param>
         /// <returns>Returns a valid SafeCreateHandle to a CFArray on success; otherwise, returns an invalid SafeCreateHandle</returns>
-        internal static unsafe SafeCreateHandle CFArrayCreate(ReadOnlySpan<IntPtr> values)
+        internal static SafeCreateHandle CFArrayCreate(ReadOnlySpan<IntPtr> values)
         {
-            fixed (IntPtr* pValues = &MemoryMarshal.GetReference(values))
+            // SAFETY: To be audited
+            unsafe
             {
-                return CFArrayCreate(IntPtr.Zero, pValues, (UIntPtr)values.Length, IntPtr.Zero);
+                fixed (IntPtr* pValues = &MemoryMarshal.GetReference(values))
+                {
+                    return CFArrayCreate(IntPtr.Zero, pValues, (UIntPtr)values.Length, IntPtr.Zero);
+                }
             }
         }
 
@@ -170,13 +190,13 @@ internal static partial class Interop
         /// <param name="ptr">The CFType object to retain. This value must not be NULL</param>
         /// <returns>The input value</returns>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary)]
-        internal static partial IntPtr CFRetain(IntPtr ptr);
+        internal static unsafe partial IntPtr CFRetain(IntPtr ptr);
 
         /// <summary>
         /// Decrements the reference count on the specified object and, if the ref count hits 0, cleans up the object.
         /// </summary>
         /// <param name="ptr">The pointer on which to decrement the reference count.</param>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary)]
-        internal static partial void CFRelease(IntPtr ptr);
+        internal static unsafe partial void CFRelease(IntPtr ptr);
     }
 }
