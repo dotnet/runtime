@@ -25,7 +25,7 @@ namespace System.Diagnostics.Tests
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(65535)]
-        public unsafe void CanFormatMessage(uint messageId)
+        public void CanFormatMessage(uint messageId)
         {
             string messageDllPath = Path.Combine(Path.GetDirectoryName(typeof(EventLog).Assembly.Location), "System.Diagnostics.EventLog.Messages.dll");
             Assert.True(File.Exists(messageDllPath));

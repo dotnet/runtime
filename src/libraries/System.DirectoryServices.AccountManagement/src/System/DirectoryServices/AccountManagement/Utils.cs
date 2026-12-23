@@ -113,25 +113,35 @@ namespace System.DirectoryServices.AccountManagement
             {
                 pSid = ConvertByteArrayToIntPtr(sid);
 
-                if (Interop.Advapi32.ConvertSidToStringSid(pSid, out string sddlSid) != Interop.BOOL.FALSE)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return sddlSid;
-                }
-                else
-                {
-                    int lastErrorCode = Marshal.GetLastPInvokeError();
+                    if (Interop.Advapi32.ConvertSidToStringSid(pSid, out string sddlSid) != Interop.BOOL.FALSE)
+                    {
+                        return sddlSid;
+                    }
+                    else
+                    {
+                        int lastErrorCode = Marshal.GetLastPInvokeError();
 
-                    GlobalDebug.WriteLineIf(
-                                      GlobalDebug.Warn,
-                                      "Utils",
-                                      "ConvertSidToSDDL: ConvertSidToStringSid failed, " + lastErrorCode);
-                    return null;
+                        GlobalDebug.WriteLineIf(
+                                          GlobalDebug.Warn,
+                                          "Utils",
+                                          "ConvertSidToSDDL: ConvertSidToStringSid failed, " + lastErrorCode);
+                        return null;
+                    }
                 }
             }
             finally
             {
                 if (pSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pSid);
+                    }
+                }
             }
         }
 
@@ -145,7 +155,11 @@ namespace System.DirectoryServices.AccountManagement
 
             try
             {
-                Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                }
             }
             catch (Exception e)
             {
@@ -153,7 +167,11 @@ namespace System.DirectoryServices.AccountManagement
                                                    + e.GetType().ToString() +
                                                    " and message " + e.Message);
 
-                Marshal.FreeHGlobal(pBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(pBytes);
+                }
                 throw;
             }
 
@@ -164,9 +182,18 @@ namespace System.DirectoryServices.AccountManagement
 
         internal static byte[] ConvertNativeSidToByteArray(IntPtr pSid)
         {
-            int sidLength = Interop.Advapi32.GetLengthSid(pSid);
+            int sidLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sidLength = Interop.Advapi32.GetLengthSid(pSid);
+            }
             byte[] sid = new byte[sidLength];
-            Marshal.Copy(pSid, sid, 0, sidLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(pSid, sid, 0, sidLength);
+            }
 
             return sid;
         }
@@ -184,22 +211,34 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (pSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pSid);
+                    }
+                }
             }
         }
 
 
-        internal static unsafe SidType ClassifySID(IntPtr pSid)
+        internal static SidType ClassifySID(IntPtr pSid)
         {
-            Debug.Assert(Interop.Advapi32.IsValidSid(pSid));
 
-            // Get the issuing authority and the first RID
-            IntPtr pIdentAuth = Interop.Advapi32.GetSidIdentifierAuthority(pSid);
+            Interop.Advapi32.SID_IDENTIFIER_AUTHORITY identAuth;
+            int rid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(Interop.Advapi32.IsValidSid(pSid));
 
-            Interop.Advapi32.SID_IDENTIFIER_AUTHORITY identAuth = *(Interop.Advapi32.SID_IDENTIFIER_AUTHORITY*)pIdentAuth;
+                // Get the issuing authority and the first RID
+                IntPtr pIdentAuth = Interop.Advapi32.GetSidIdentifierAuthority(pSid);
+                identAuth = *(Interop.Advapi32.SID_IDENTIFIER_AUTHORITY*)pIdentAuth;
 
-            IntPtr pRid = Interop.Advapi32.GetSidSubAuthority(pSid, 0);
-            int rid = Marshal.ReadInt32(pRid);
+                IntPtr pRid = Interop.Advapi32.GetSidSubAuthority(pSid, 0);
+                rid = Marshal.ReadInt32(pRid);
+            }
 
             // These bit signify that the sid was issued by ADAM.  If so then it can't be a fake sid.
             if ((identAuth.b3 & 0xF0) == 0x10)
@@ -235,10 +274,15 @@ namespace System.DirectoryServices.AccountManagement
 
         internal static int GetLastRidFromSid(IntPtr pSid)
         {
-            IntPtr pRidCount = Interop.Advapi32.GetSidSubAuthorityCount(pSid);
-            int ridCount = Marshal.ReadByte(pRidCount);
-            IntPtr pLastRid = Interop.Advapi32.GetSidSubAuthority(pSid, ridCount - 1);
-            int lastRid = Marshal.ReadInt32(pLastRid);
+            int lastRid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr pRidCount = Interop.Advapi32.GetSidSubAuthorityCount(pSid);
+                int ridCount = Marshal.ReadByte(pRidCount);
+                IntPtr pLastRid = Interop.Advapi32.GetSidSubAuthority(pSid, ridCount - 1);
+                lastRid = Marshal.ReadInt32(pLastRid);
+            }
 
             return lastRid;
         }
@@ -257,7 +301,13 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (pSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pSid);
+                    }
+                }
             }
         }
 
@@ -304,7 +354,12 @@ namespace System.DirectoryServices.AccountManagement
 
                     // Does the user SID have the same domain as the machine SID?
                     bool sameDomain = false;
-                    bool success = Interop.Advapi32.EqualDomainSid(pCopyOfUserSid, pMachineDomainSid, ref sameDomain);
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Advapi32.EqualDomainSid(pCopyOfUserSid, pMachineDomainSid, ref sameDomain);
+                    }
 
                     // Since both pCopyOfUserSid and pMachineDomainSid should always be account SIDs
                     Debug.Assert(success);
@@ -321,15 +376,27 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (pCopyOfUserSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pCopyOfUserSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pCopyOfUserSid);
+                    }
+                }
 
                 if (pMachineDomainSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pMachineDomainSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pMachineDomainSid);
+                    }
+                }
             }
         }
 
 
-        internal static unsafe IntPtr GetCurrentUserSid()
+        internal static IntPtr GetCurrentUserSid()
         {
             SafeTokenHandle tokenHandle = null;
             IntPtr pBuffer = IntPtr.Zero;
@@ -342,36 +409,40 @@ namespace System.DirectoryServices.AccountManagement
                 int error = 0;
 
                 // Get the current thread's token
-                if (!Interop.Advapi32.OpenThreadToken(
-                                Interop.Kernel32.GetCurrentThread(),
-                                TokenAccessLevels.Query,
-                                true,
-                                out tokenHandle
-                                ))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if ((error = Marshal.GetLastPInvokeError()) == Interop.Errors.ERROR_NO_TOKEN)
+                    if (!Interop.Advapi32.OpenThreadToken(
+                                    Interop.Kernel32.GetCurrentThread(),
+                                    TokenAccessLevels.Query,
+                                    true,
+                                    out tokenHandle
+                                    ))
                     {
-                        Debug.Assert(tokenHandle.IsInvalid);
-                        tokenHandle.Dispose();
-
-                        // Current thread doesn't have a token, try the process
-                        if (!Interop.Advapi32.OpenProcessToken(
-                                        Interop.Kernel32.GetCurrentProcess(),
-                                        (int)TokenAccessLevels.Query,
-                                        out tokenHandle
-                                        ))
+                        if ((error = Marshal.GetLastPInvokeError()) == Interop.Errors.ERROR_NO_TOKEN)
                         {
-                            int lastError = Marshal.GetLastPInvokeError();
-                            GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetCurrentUserSid: OpenProcessToken failed, gle=" + lastError);
+                            Debug.Assert(tokenHandle.IsInvalid);
+                            tokenHandle.Dispose();
 
-                            throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, lastError));
+                            // Current thread doesn't have a token, try the process
+                            if (!Interop.Advapi32.OpenProcessToken(
+                                            Interop.Kernel32.GetCurrentProcess(),
+                                            (int)TokenAccessLevels.Query,
+                                            out tokenHandle
+                                            ))
+                            {
+                                int lastError = Marshal.GetLastPInvokeError();
+                                GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetCurrentUserSid: OpenProcessToken failed, gle=" + lastError);
+
+                                throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, lastError));
+                            }
                         }
-                    }
-                    else
-                    {
-                        GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetCurrentUserSid: OpenThreadToken failed, gle=" + error);
+                        else
+                        {
+                            GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetCurrentUserSid: OpenThreadToken failed, gle=" + error);
 
-                        throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, error));
+                            throw new PrincipalOperationException(SR.Format(SR.UnableToOpenToken, error));
+                        }
                     }
                 }
 
@@ -381,12 +452,17 @@ namespace System.DirectoryServices.AccountManagement
 
                 // Retrieve the user info from the current thread's token
                 // First, determine how big a buffer we need.
-                bool success = Interop.Advapi32.GetTokenInformation(
-                                        tokenHandle.DangerousGetHandle(),
-                                        (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                                        IntPtr.Zero,
-                                        0,
-                                        out neededBufferSize);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.GetTokenInformation(
+                                            tokenHandle.DangerousGetHandle(),
+                                            (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                                            IntPtr.Zero,
+                                            0,
+                                            out neededBufferSize);
+                }
 
                 int getTokenInfoError = 0;
                 if ((getTokenInfoError = Marshal.GetLastPInvokeError()) != 122) // ERROR_INSUFFICIENT_BUFFER
@@ -402,12 +478,16 @@ namespace System.DirectoryServices.AccountManagement
                 pBuffer = Marshal.AllocHGlobal((int)neededBufferSize);
 
                 // Load the user info into the buffer
-                success = Interop.Advapi32.GetTokenInformation(
-                                        tokenHandle.DangerousGetHandle(),
-                                        (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                                        pBuffer,
-                                        neededBufferSize,
-                                        out neededBufferSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.GetTokenInformation(
+                                            tokenHandle.DangerousGetHandle(),
+                                            (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                                            pBuffer,
+                                            neededBufferSize,
+                                            out neededBufferSize);
+                }
 
                 if (!success)
                 {
@@ -421,15 +501,29 @@ namespace System.DirectoryServices.AccountManagement
                 }
 
                 // Retrieve the user's SID from the user info
-                Interop.TOKEN_USER tokenUser = *(Interop.TOKEN_USER*)pBuffer;
+                Interop.TOKEN_USER tokenUser;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tokenUser = *(Interop.TOKEN_USER*)pBuffer;
+                }
                 IntPtr pUserSid = tokenUser.sidAndAttributes.Sid;   // this is a reference into the NATIVE memory (into pBuffer)
 
-                Debug.Assert(Interop.Advapi32.IsValidSid(pUserSid));
 
                 // Now we make a copy of the SID to return
-                int userSidLength = Interop.Advapi32.GetLengthSid(pUserSid);
+                int userSidLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(Interop.Advapi32.IsValidSid(pUserSid));
+                    userSidLength = Interop.Advapi32.GetLengthSid(pUserSid);
+                }
                 IntPtr pCopyOfUserSid = Marshal.AllocHGlobal(userSidLength);
-                success = Interop.Advapi32.CopySid(userSidLength, pCopyOfUserSid, pUserSid);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.CopySid(userSidLength, pCopyOfUserSid, pUserSid);
+                }
                 if (!success)
                 {
                     int lastError = Marshal.GetLastPInvokeError();
@@ -448,12 +542,18 @@ namespace System.DirectoryServices.AccountManagement
                 tokenHandle?.Dispose();
 
                 if (pBuffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pBuffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pBuffer);
+                    }
+                }
             }
         }
 
 
-        internal static unsafe IntPtr GetMachineDomainSid()
+        internal static IntPtr GetMachineDomainSid()
         {
             SafeLsaPolicyHandle policyHandle = null;
             IntPtr pBuffer = IntPtr.Zero;
@@ -469,37 +569,52 @@ namespace System.DirectoryServices.AccountManagement
                                 out policyHandle);
                 if (err != 0)
                 {
-                    GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetMachineDomainSid: LsaOpenPolicy failed, gle=" + Interop.Advapi32.LsaNtStatusToWinError(err));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetMachineDomainSid: LsaOpenPolicy failed, gle=" + Interop.Advapi32.LsaNtStatusToWinError(err));
 
-                    throw new PrincipalOperationException(SR.Format(
-                                                               SR.UnableToRetrievePolicy,
-                                                               Interop.Advapi32.LsaNtStatusToWinError(err)));
+                        throw new PrincipalOperationException(SR.Format(
+                                                                   SR.UnableToRetrievePolicy,
+                                                                   Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
                 }
 
                 Debug.Assert(!policyHandle.IsInvalid);
-                err = Interop.Advapi32.LsaQueryInformationPolicy(
-                                policyHandle.DangerousGetHandle(),
-                                5,              // PolicyAccountDomainInformation
-                                ref pBuffer);
-
-                if (err != 0)
-                {
-                    GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetMachineDomainSid: LsaQueryInformationPolicy failed, gle=" + Interop.Advapi32.LsaNtStatusToWinError(err));
-
-                    throw new PrincipalOperationException(SR.Format(
-                                                               SR.UnableToRetrievePolicy,
-                                                               Interop.Advapi32.LsaNtStatusToWinError(err)));
-                }
-
-                Debug.Assert(pBuffer != IntPtr.Zero);
-                UnsafeNativeMethods.POLICY_ACCOUNT_DOMAIN_INFO info = *(UnsafeNativeMethods.POLICY_ACCOUNT_DOMAIN_INFO*)pBuffer;
-
-                Debug.Assert(Interop.Advapi32.IsValidSid(info.DomainSid));
+                UnsafeNativeMethods.POLICY_ACCOUNT_DOMAIN_INFO info;
 
                 // Now we make a copy of the SID to return
-                int sidLength = Interop.Advapi32.GetLengthSid(info.DomainSid);
+                int sidLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.Advapi32.LsaQueryInformationPolicy(
+                                    policyHandle.DangerousGetHandle(),
+                                    5,              // PolicyAccountDomainInformation
+                                    ref pBuffer);
+
+                    if (err != 0)
+                    {
+                        GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "GetMachineDomainSid: LsaQueryInformationPolicy failed, gle=" + Interop.Advapi32.LsaNtStatusToWinError(err));
+
+                        throw new PrincipalOperationException(SR.Format(
+                                                                   SR.UnableToRetrievePolicy,
+                                                                   Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
+
+                    Debug.Assert(pBuffer != IntPtr.Zero);
+                    info = *(UnsafeNativeMethods.POLICY_ACCOUNT_DOMAIN_INFO*)pBuffer;
+
+                    Debug.Assert(Interop.Advapi32.IsValidSid(info.DomainSid));
+                    sidLength = Interop.Advapi32.GetLengthSid(info.DomainSid);
+                }
                 IntPtr pCopyOfSid = Marshal.AllocHGlobal(sidLength);
-                bool success = Interop.Advapi32.CopySid(sidLength, pCopyOfSid, info.DomainSid);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.CopySid(sidLength, pCopyOfSid, info.DomainSid);
+                }
                 if (!success)
                 {
                     int lastError = Marshal.GetLastPInvokeError();
@@ -518,7 +633,13 @@ namespace System.DirectoryServices.AccountManagement
                 policyHandle?.Dispose();
 
                 if (pBuffer != IntPtr.Zero)
-                    Interop.Advapi32.LsaFreeMemory(pBuffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Advapi32.LsaFreeMemory(pBuffer);
+                    }
+                }
             }
         }
 
@@ -552,7 +673,12 @@ namespace System.DirectoryServices.AccountManagement
 
             try
             {
-                int err = Interop.Logoncli.DsGetDcName(computerName, domainName, IntPtr.Zero, siteName, flags, out domainControllerInfoPtr);
+                int err;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.Logoncli.DsGetDcName(computerName, domainName, IntPtr.Zero, siteName, flags, out domainControllerInfoPtr);
+                }
 
                 if (err != 0)
                 {
@@ -564,19 +690,30 @@ namespace System.DirectoryServices.AccountManagement
                                     err);
                 }
 
-                UnsafeNativeMethods.DomainControllerInfo domainControllerInfo =
-                    Marshal.PtrToStructure<UnsafeNativeMethods.DomainControllerInfo>(domainControllerInfoPtr);
+                UnsafeNativeMethods.DomainControllerInfo domainControllerInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    domainControllerInfo =
+                        Marshal.PtrToStructure<UnsafeNativeMethods.DomainControllerInfo>(domainControllerInfoPtr);
+                }
 
                 return domainControllerInfo;
             }
             finally
             {
                 if (domainControllerInfoPtr != IntPtr.Zero)
-                    Interop.Netutils.NetApiBufferFree(domainControllerInfoPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Netutils.NetApiBufferFree(domainControllerInfoPtr);
+                    }
+                }
             }
         }
 
-        internal static unsafe int LookupSid(string serverName, NetCred credentials, byte[] sid, out string name, out string domainName, out int accountUsage)
+        internal static int LookupSid(string serverName, NetCred credentials, byte[] sid, out string name, out string domainName, out int accountUsage)
         {
             int nameLength = 0;
             int domainNameLength = 0;
@@ -595,7 +732,12 @@ namespace System.DirectoryServices.AccountManagement
                 Debug.Assert(hUser != IntPtr.Zero ||
                                 (credentials == null || (credentials.UserName == null && credentials.Password == null)));
 
-                int f = Interop.Advapi32.LookupAccountSid(serverName, sid, null, ref nameLength, null, ref domainNameLength, out accountUsage);
+                int f;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    f = Interop.Advapi32.LookupAccountSid(serverName, sid, null, ref nameLength, null, ref domainNameLength, out accountUsage);
+                }
 
                 int lastErr = Marshal.GetLastPInvokeError();
                 if (lastErr != 122) // ERROR_INSUFFICIENT_BUFFER
@@ -612,7 +754,11 @@ namespace System.DirectoryServices.AccountManagement
                 fixed (char* sbName = new char[nameLength])
                 fixed (char* sbDomainName = new char[domainNameLength])
                 {
-                    f = Interop.Advapi32.LookupAccountSid(serverName, sid, sbName, ref nameLength, sbDomainName, ref domainNameLength, out accountUsage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        f = Interop.Advapi32.LookupAccountSid(serverName, sid, sbName, ref nameLength, sbDomainName, ref domainNameLength, out accountUsage);
+                    }
 
                     if (f == 0)
                     {
@@ -623,8 +769,12 @@ namespace System.DirectoryServices.AccountManagement
                         return lastErr;
                     }
 
-                    name = new string(sbName);
-                    domainName = new string(sbDomainName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        name = new string(sbName);
+                        domainName = new string(sbDomainName);
+                    }
                 }
 
                 return 0;
@@ -736,13 +886,18 @@ namespace System.DirectoryServices.AccountManagement
 
             GlobalDebug.WriteLineIf(GlobalDebug.Info, "Utils", "BeginImpersonation: trying to impersonate " + userName);
 
-            int result = Interop.Advapi32.LogonUser(
-                                            userName,
-                                            domainName,
-                                            password,
-                                            9, /* LOGON32_LOGON_NEW_CREDENTIALS */
-                                            3, /* LOGON32_PROVIDER_WINNT50 */
-                                            ref hToken);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.LogonUser(
+                                                userName,
+                                                domainName,
+                                                password,
+                                                9, /* LOGON32_LOGON_NEW_CREDENTIALS */
+                                                3, /* LOGON32_PROVIDER_WINNT50 */
+                                                ref hToken);
+            }
             // check the result
             if (result == 0)
             {
@@ -753,14 +908,22 @@ namespace System.DirectoryServices.AccountManagement
                     SR.Format(SR.UnableToImpersonateCredentials, lastError));
             }
 
-            result = Interop.Advapi32.ImpersonateLoggedOnUser(hToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.ImpersonateLoggedOnUser(hToken);
+            }
             if (result == 0)
             {
                 int lastError = Marshal.GetLastPInvokeError();
                 GlobalDebug.WriteLineIf(GlobalDebug.Error, "Utils", "BeginImpersonation: ImpersonateLoggedOnUser failed, gle=" + lastError);
 
                 // Close the token the was created above....
-                Interop.Kernel32.CloseHandle(hToken);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.CloseHandle(hToken);
+                }
 
                 throw new PrincipalOperationException(
                     SR.Format(SR.UnableToImpersonateCredentials, lastError));
@@ -774,8 +937,12 @@ namespace System.DirectoryServices.AccountManagement
         {
             GlobalDebug.WriteLineIf(GlobalDebug.Info, "Utils", "Entering EndImpersonation");
 
-            Interop.Advapi32.RevertToSelf();
-            Interop.Kernel32.CloseHandle(hUserToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Advapi32.RevertToSelf();
+                Interop.Kernel32.CloseHandle(hUserToken);
+            }
         }
 
         internal static bool IsMachineDC(string computerName)
@@ -785,7 +952,11 @@ namespace System.DirectoryServices.AccountManagement
 
             try
             {
-                err = Interop.Dsrole.DsRoleGetPrimaryDomainInformation(computerName, Interop.Dsrole.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.Dsrole.DsRoleGetPrimaryDomainInformation(computerName, Interop.Dsrole.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                }
 
                 if (err != 0)
                 {
@@ -796,8 +967,13 @@ namespace System.DirectoryServices.AccountManagement
                                             err));
                 }
 
-                UnsafeNativeMethods.DSROLE_PRIMARY_DOMAIN_INFO_BASIC dsRolePrimaryDomainInfo =
-                    Marshal.PtrToStructure<UnsafeNativeMethods.DSROLE_PRIMARY_DOMAIN_INFO_BASIC>(dsRoleInfoPtr);
+                UnsafeNativeMethods.DSROLE_PRIMARY_DOMAIN_INFO_BASIC dsRolePrimaryDomainInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dsRolePrimaryDomainInfo =
+                        Marshal.PtrToStructure<UnsafeNativeMethods.DSROLE_PRIMARY_DOMAIN_INFO_BASIC>(dsRoleInfoPtr);
+                }
 
                 return (dsRolePrimaryDomainInfo.MachineRole == UnsafeNativeMethods.DSROLE_MACHINE_ROLE.DsRole_RoleBackupDomainController ||
                              dsRolePrimaryDomainInfo.MachineRole == UnsafeNativeMethods.DSROLE_MACHINE_ROLE.DsRole_RolePrimaryDomainController);
@@ -805,7 +981,13 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (dsRoleInfoPtr != IntPtr.Zero)
-                    Interop.Dsrole.DsRoleFreeMemory(dsRoleInfoPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Dsrole.DsRoleFreeMemory(dsRoleInfoPtr);
+                    }
+                }
             }
         }
 
@@ -817,10 +999,15 @@ namespace System.DirectoryServices.AccountManagement
         //
         internal static bool IsSentinelSID(IntPtr pSid)
         {
-            Debug.Assert(Interop.Advapi32.IsValidSid(pSid));
+            int subAuthorityCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(Interop.Advapi32.IsValidSid(pSid));
 
-            IntPtr psubAuthorityCount = Interop.Advapi32.GetSidSubAuthorityCount(pSid);
-            int subAuthorityCount = Marshal.ReadByte(psubAuthorityCount);
+                IntPtr psubAuthorityCount = Interop.Advapi32.GetSidSubAuthorityCount(pSid);
+                subAuthorityCount = Marshal.ReadByte(psubAuthorityCount);
+            }
 
             //
             // Sentinel SIDs are of format S-1-5-21-X-Y-Z-R, so if the subauthority count is not equal to 5
@@ -844,8 +1031,13 @@ namespace System.DirectoryServices.AccountManagement
             // with i = 1, and not reading sunAuthority-1 which is the RID
             for (int i = 1; i < subAuthorityCount - 1; i++)
             {
-                IntPtr pcurrentSubauthority = Interop.Advapi32.GetSidSubAuthority(pSid, i);
-                int currentSubauthority = Marshal.ReadInt32(pcurrentSubauthority);
+                int currentSubauthority;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr pcurrentSubauthority = Interop.Advapi32.GetSidSubAuthority(pSid, i);
+                    currentSubauthority = Marshal.ReadInt32(pcurrentSubauthority);
+                }
 
                 //
                 // We return false as soon as we know the first subauthority is not 0

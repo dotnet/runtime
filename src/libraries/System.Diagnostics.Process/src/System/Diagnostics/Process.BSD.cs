@@ -24,16 +24,20 @@ namespace System.Diagnostics
 
             // Get the max working set size
             Interop.Sys.RLimit limit;
-            if (Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, out limit) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                maxWorkingSet = limit.CurrentLimit == Interop.Sys.RLIM_INFINITY ?
-                    new IntPtr(long.MaxValue) :
-                    new IntPtr(Convert.ToInt64(limit.CurrentLimit));
-            }
-            else
-            {
-                // The contract specifies that this throws Win32Exception when it fails to retrieve the info
-                throw new Win32Exception();
+                if (Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, out limit) == 0)
+                {
+                    maxWorkingSet = limit.CurrentLimit == Interop.Sys.RLIM_INFINITY ?
+                        new IntPtr(long.MaxValue) :
+                        new IntPtr(Convert.ToInt64(limit.CurrentLimit));
+                }
+                else
+                {
+                    // The contract specifies that this throws Win32Exception when it fails to retrieve the info
+                    throw new Win32Exception();
+                }
             }
         }
 
@@ -65,14 +69,19 @@ namespace System.Diagnostics
             if (newMax.HasValue)
             {
                 Interop.Sys.RLimit limits = new Interop.Sys.RLimit() { CurrentLimit = (ulong)newMax.Value.ToInt64() };
-                int result = Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, ref limits);
-                if (result != 0)
+                int result;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new System.ComponentModel.Win32Exception(SR.RUsageFailure);
-                }
+                    result = Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, ref limits);
+                    if (result != 0)
+                    {
+                        throw new System.ComponentModel.Win32Exception(SR.RUsageFailure);
+                    }
 
-                // Try to grab the actual value, in case the OS decides to fudge the numbers
-                result = Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, out limits);
+                    // Try to grab the actual value, in case the OS decides to fudge the numbers
+                    result = Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_RSS, out limits);
+                }
                 if (result == 0) resultingMax = new IntPtr((long)limits.CurrentLimit);
             }
         }

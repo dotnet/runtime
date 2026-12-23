@@ -60,7 +60,11 @@ namespace System.DirectoryServices
             char[] nameBuffer = Array.Empty<char>();
             int error = 0;
 
-            Interop.Activeds.ADsGetLastError(out error, errorBuffer, errorBuffer.Length, nameBuffer, nameBuffer.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Activeds.ADsGetLastError(out error, errorBuffer, errorBuffer.Length, nameBuffer, nameBuffer.Length);
+            }
 
             if (error != 0)
                 return new DirectoryServicesCOMException(new string(errorBuffer), error, e);

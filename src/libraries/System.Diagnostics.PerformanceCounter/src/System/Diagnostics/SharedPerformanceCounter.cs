@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace System.Diagnostics
 {
-    internal sealed unsafe class SharedPerformanceCounter
+    internal sealed class SharedPerformanceCounter
     {
         private const int MaxSpinCount = 5000;
         internal const int DefaultCountersFileMappingSize = 524288;
@@ -46,12 +46,16 @@ namespace System.Diagnostics
                         // This might be the case if the current process was started by a
                         // different user (primary token) than the current user
                         // (impersonation token) that has less privilege/ACL rights.
-                        using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION, false, pid))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (!procHandle.IsInvalid)
+                            using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION, false, pid))
                             {
-                                long temp;
-                                Interop.Kernel32.GetProcessTimes(procHandle, out startTime, out temp, out temp, out temp);
+                                if (!procHandle.IsInvalid)
+                                {
+                                    long temp;
+                                    Interop.Kernel32.GetProcessTimes(procHandle, out startTime, out temp, out temp, out temp);
+                                }
                             }
                         }
                         s_procData = new ProcessData(pid, startTime);
@@ -74,7 +78,7 @@ namespace System.Diagnostics
         internal int _initialOffset = 4;
 
         private readonly CategoryData _categoryData;
-        private byte* _baseAddress;
+        private unsafe byte* _baseAddress;
         private readonly unsafe CounterEntry* _counterEntryPointer;
         private readonly string _categoryName;
         private readonly int _categoryNameHashCode;
@@ -84,7 +88,7 @@ namespace System.Diagnostics
             this(catName, counterName, instanceName, PerformanceCounterInstanceLifetime.Global)
         { }
 
-        internal unsafe SharedPerformanceCounter(string catName, string counterName, string instanceName, PerformanceCounterInstanceLifetime lifetime)
+        internal SharedPerformanceCounter(string catName, string counterName, string instanceName, PerformanceCounterInstanceLifetime lifetime)
         {
             _categoryName = catName;
             _categoryNameHashCode = GetWstrHashCode(_categoryName);
@@ -109,7 +113,13 @@ namespace System.Diagnostics
                 if (!_categoryData.CounterNames.Contains(counterName))
                     Debug.Fail("Counter " + counterName + " does not exist in category " + catName);
                 else
-                    _counterEntryPointer = GetCounter(counterName, instanceName, _categoryData.EnableReuse, lifetime);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _counterEntryPointer = GetCounter(counterName, instanceName, _categoryData.EnableReuse, lifetime);
+                    }
+                }
             }
         }
 
@@ -121,26 +131,34 @@ namespace System.Diagnostics
             }
         }
 
-        internal unsafe long Value
+        internal long Value
         {
             get
             {
-                if (_counterEntryPointer == null)
-                    return 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_counterEntryPointer == null)
+                        return 0;
 
-                return GetValue(_counterEntryPointer);
+                    return GetValue(_counterEntryPointer);
+                }
             }
 
             set
             {
-                if (_counterEntryPointer == null)
-                    return;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_counterEntryPointer == null)
+                        return;
 
-                SetValue(_counterEntryPointer, value);
+                    SetValue(_counterEntryPointer, value);
+                }
             }
         }
 
-        private unsafe int CalculateAndAllocateMemory(int totalSize, out int alignmentAdjustment)
+        private int CalculateAndAllocateMemory(int totalSize, out int alignmentAdjustment)
         {
             int newOffset;
             int oldOffset;
@@ -148,22 +166,26 @@ namespace System.Diagnostics
 
             Debug.Assert(!_categoryData.UseUniqueSharedMemory, "We should never be calling CalculateAndAllocateMemory in the unique shared memory");
 
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                oldOffset = *((int*)_baseAddress);
-                // we need to verify the oldOffset before we start using it.  Otherwise someone could change
-                // it to something bogus and we would write outside of the shared memory.
-                ResolveOffset(oldOffset, 0);
+                do
+                {
+                    oldOffset = *((int*)_baseAddress);
+                    // we need to verify the oldOffset before we start using it.  Otherwise someone could change
+                    // it to something bogus and we would write outside of the shared memory.
+                    ResolveOffset(oldOffset, 0);
 
-                newOffset = CalculateMemory(oldOffset, totalSize, out alignmentAdjustment);
+                    newOffset = CalculateMemory(oldOffset, totalSize, out alignmentAdjustment);
 
-                // In the default shared mem we need to make sure that the end address is also aligned.  This is because
-                // in v1.1/v1.0 we just assumed that the next free offset was always properly aligned.
-                int endAddressMod8 = (int)(_baseAddress + newOffset) & 0x7;
-                int endAlignmentAdjustment = (8 - endAddressMod8) & 0x7;
-                newOffset += endAlignmentAdjustment;
+                    // In the default shared mem we need to make sure that the end address is also aligned.  This is because
+                    // in v1.1/v1.0 we just assumed that the next free offset was always properly aligned.
+                    int endAddressMod8 = (int)(_baseAddress + newOffset) & 0x7;
+                    int endAlignmentAdjustment = (8 - endAddressMod8) & 0x7;
+                    newOffset += endAlignmentAdjustment;
 
-            } while (Interlocked.CompareExchange(ref *(int*)_baseAddress, newOffset, oldOffset) != oldOffset);
+                } while (Interlocked.CompareExchange(ref *(int*)_baseAddress, newOffset, oldOffset) != oldOffset);
+            }
 
             return oldOffset;
         }
@@ -187,7 +209,12 @@ namespace System.Diagnostics
             Thread.MemoryBarrier();
 
             // make sure the start address is 8 byte aligned
-            int startAddressMod8 = (int)(_baseAddress + oldOffset) & 0x7;
+            int startAddressMod8;
+            // SAFETY: To be audited
+            unsafe
+            {
+                startAddressMod8 = (int)(_baseAddress + oldOffset) & 0x7;
+            }
             alignmentAdjustment = (8 - startAddressMod8) & 0x7;
             currentTotalSize += alignmentAdjustment;
 
@@ -225,11 +252,21 @@ namespace System.Diagnostics
                 // existing ones and update the next free offset.  Our process could get killed in between those two,
                 // leaving the memory in an inconsistent state.  We use the "IsConsistent" flag to help determine
                 // when that has happened.
-                freeMemoryOffset = *((int*)_baseAddress);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    freeMemoryOffset = *((int*)_baseAddress);
+                }
                 newOffset = CalculateMemory(freeMemoryOffset, totalSize, out alignmentAdjustment);
 
                 if (freeMemoryOffset == _initialOffset)
-                    lastCategoryPointer->IsConsistent = 0;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        lastCategoryPointer->IsConsistent = 0;
+                    }
+                }
             }
             else
             {
@@ -238,7 +275,12 @@ namespace System.Diagnostics
                 freeMemoryOffset = CalculateAndAllocateMemory(totalSize, out alignmentAdjustment);
             }
 
-            byte* nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize + alignmentAdjustment);
+            byte* nextPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize + alignmentAdjustment);
+            }
 
             CategoryEntry* newCategoryEntryPointer;
             InstanceEntry* newInstanceEntryPointer;
@@ -273,30 +315,42 @@ namespace System.Diagnostics
                 ProcessLifetimeEntry* newLifetimeEntry = (ProcessLifetimeEntry*)nextPtr;
                 nextPtr += sizeof(ProcessLifetimeEntry);
 
-                newCounterEntryPointer->LifetimeOffset = (int)((byte*)newLifetimeEntry - _baseAddress);
-                PopulateLifetimeEntry(newLifetimeEntry, lifetime);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newCounterEntryPointer->LifetimeOffset = (int)((byte*)newLifetimeEntry - _baseAddress);
+                    PopulateLifetimeEntry(newLifetimeEntry, lifetime);
+                }
             }
 
-            newCategoryEntryPointer->CategoryNameHashCode = _categoryNameHashCode;
-            newCategoryEntryPointer->NextCategoryOffset = 0;
-            newCategoryEntryPointer->FirstInstanceOffset = (int)((byte*)newInstanceEntryPointer - _baseAddress);
-            newCategoryEntryPointer->CategoryNameOffset = (int)(nextPtr - _baseAddress);
-            SafeMarshalCopy(_categoryName, nextPtr);
-            nextPtr += categoryNameLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                newCategoryEntryPointer->CategoryNameHashCode = _categoryNameHashCode;
+                newCategoryEntryPointer->NextCategoryOffset = 0;
+                newCategoryEntryPointer->FirstInstanceOffset = (int)((byte*)newInstanceEntryPointer - _baseAddress);
+                newCategoryEntryPointer->CategoryNameOffset = (int)(nextPtr - _baseAddress);
+                SafeMarshalCopy(_categoryName, nextPtr);
+                nextPtr += categoryNameLength;
 
-            newInstanceEntryPointer->InstanceNameHashCode = instanceNameHashCode;
-            newInstanceEntryPointer->NextInstanceOffset = 0;
-            newInstanceEntryPointer->FirstCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
-            newInstanceEntryPointer->RefCount = 1;
-            newInstanceEntryPointer->InstanceNameOffset = (int)(nextPtr - _baseAddress);
-            SafeMarshalCopy(instanceName, nextPtr);
+                newInstanceEntryPointer->InstanceNameHashCode = instanceNameHashCode;
+                newInstanceEntryPointer->NextInstanceOffset = 0;
+                newInstanceEntryPointer->FirstCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+                newInstanceEntryPointer->RefCount = 1;
+                newInstanceEntryPointer->InstanceNameOffset = (int)(nextPtr - _baseAddress);
+                SafeMarshalCopy(instanceName, nextPtr);
+            }
             nextPtr += instanceNameLength;
 
             string counterName = (string)_categoryData.CounterNames[0];
-            newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
-            SetValue(newCounterEntryPointer, 0);
-            newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
-            SafeMarshalCopy(counterName, nextPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
+                SetValue(newCounterEntryPointer, 0);
+                newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
+                SafeMarshalCopy(counterName, nextPtr);
+            }
             nextPtr += (counterName.Length + 1) * 2;
 
             CounterEntry* previousCounterEntryPointer;
@@ -306,27 +360,46 @@ namespace System.Diagnostics
                 counterName = (string)_categoryData.CounterNames[i];
 
                 newCounterEntryPointer++;
-                newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
-                SetValue(newCounterEntryPointer, 0);
-                newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
-                SafeMarshalCopy(counterName, nextPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
+                    SetValue(newCounterEntryPointer, 0);
+                    newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
+                    SafeMarshalCopy(counterName, nextPtr);
 
-                nextPtr += (counterName.Length + 1) * 2;
-                previousCounterEntryPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+                    nextPtr += (counterName.Length + 1) * 2;
+                    previousCounterEntryPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+                }
             }
 
-            Debug.Assert(nextPtr - _baseAddress == freeMemoryOffset + totalSize + alignmentAdjustment, "We should have used all of the space we requested at this point");
 
-            int offset = (int)((byte*)newCategoryEntryPointer - _baseAddress);
-            lastCategoryPointer->IsConsistent = 0;
+            int offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(nextPtr - _baseAddress == freeMemoryOffset + totalSize + alignmentAdjustment, "We should have used all of the space we requested at this point");
+                offset = (int)((byte*)newCategoryEntryPointer - _baseAddress);
+                lastCategoryPointer->IsConsistent = 0;
+            }
             // If not the first category node, link it.
             if (offset != _initialOffset)
-                lastCategoryPointer->NextCategoryOffset = offset;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lastCategoryPointer->NextCategoryOffset = offset;
+                }
+            }
 
             if (_categoryData.UseUniqueSharedMemory)
             {
-                *((int*)_baseAddress) = newOffset;
-                lastCategoryPointer->IsConsistent = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *((int*)_baseAddress) = newOffset;
+                    lastCategoryPointer->IsConsistent = 1;
+                }
             }
             return offset;
         }
@@ -352,7 +425,11 @@ namespace System.Diagnostics
                 // existing ones and update the next free offset.  Our process could get killed in between those two,
                 // leaving the memory in an inconsistent state.  We use the "IsConsistent" flag to help determine
                 // when that has happened.
-                freeMemoryOffset = *((int*)_baseAddress);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    freeMemoryOffset = *((int*)_baseAddress);
+                }
                 newOffset = CalculateMemory(freeMemoryOffset, totalSize, out alignmentAdjustment);
             }
             else
@@ -369,7 +446,12 @@ namespace System.Diagnostics
             }
 
             freeMemoryOffset += alignmentAdjustment;
-            byte* nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize);    // don't add alignmentAdjustment since it's already
+            byte* nextPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize);    // don't add alignmentAdjustment since it's already
+            }
                                                                                   // been added to freeMemoryOffset
 
             InstanceEntry* newInstanceEntryPointer = (InstanceEntry*)nextPtr;
@@ -385,81 +467,93 @@ namespace System.Diagnostics
                 ProcessLifetimeEntry* newLifetimeEntry = (ProcessLifetimeEntry*)nextPtr;
                 nextPtr += sizeof(ProcessLifetimeEntry);
 
-                newCounterEntryPointer->LifetimeOffset = (int)((byte*)newLifetimeEntry - _baseAddress);
-                PopulateLifetimeEntry(newLifetimeEntry, lifetime);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newCounterEntryPointer->LifetimeOffset = (int)((byte*)newLifetimeEntry - _baseAddress);
+                    PopulateLifetimeEntry(newLifetimeEntry, lifetime);
+                }
             }
 
             // set up the InstanceEntry
-            newInstanceEntryPointer->InstanceNameHashCode = instanceNameHashCode;
-            newInstanceEntryPointer->NextInstanceOffset = 0;
-            newInstanceEntryPointer->FirstCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
-            newInstanceEntryPointer->RefCount = 1;
-            newInstanceEntryPointer->InstanceNameOffset = (int)(nextPtr - _baseAddress);
-            SafeMarshalCopy(instanceName, nextPtr);
-
-            nextPtr += instanceNameLength;
-
-            if (_categoryData.UseUniqueSharedMemory)
+            // SAFETY: To be audited
+            unsafe
             {
-                // in the unique shared mem we'll assume that the CounterEntries of the first instance
-                // are all created.  Then we can just refer to the old counter name rather than copying in a new one.
-                InstanceEntry* firstInstanceInCategoryPointer = (InstanceEntry*)ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry));
-                CounterEntry* firstCounterInCategoryPointer = (CounterEntry*)ResolveOffset(firstInstanceInCategoryPointer->FirstCounterOffset, sizeof(CounterEntry));
-                newCounterEntryPointer->CounterNameHashCode = firstCounterInCategoryPointer->CounterNameHashCode;
-                SetValue(newCounterEntryPointer, 0);
-                newCounterEntryPointer->CounterNameOffset = firstCounterInCategoryPointer->CounterNameOffset;
+                newInstanceEntryPointer->InstanceNameHashCode = instanceNameHashCode;
+                newInstanceEntryPointer->NextInstanceOffset = 0;
+                newInstanceEntryPointer->FirstCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+                newInstanceEntryPointer->RefCount = 1;
+                newInstanceEntryPointer->InstanceNameOffset = (int)(nextPtr - _baseAddress);
+                SafeMarshalCopy(instanceName, nextPtr);
 
-                // now create the rest of the CounterEntrys
-                CounterEntry* previousCounterEntryPointer;
-                for (int i = 1; i < _categoryData.CounterNames.Count; i++)
+                nextPtr += instanceNameLength;
+
+                if (_categoryData.UseUniqueSharedMemory)
                 {
-                    previousCounterEntryPointer = newCounterEntryPointer;
-
-                    newCounterEntryPointer++;
-                    Debug.Assert(firstCounterInCategoryPointer->NextCounterOffset != 0, "The unique shared memory should have all of its counters created by the time we hit CreateInstance");
-                    firstCounterInCategoryPointer = (CounterEntry*)ResolveOffset(firstCounterInCategoryPointer->NextCounterOffset, sizeof(CounterEntry));
+                    // in the unique shared mem we'll assume that the CounterEntries of the first instance
+                    // are all created.  Then we can just refer to the old counter name rather than copying in a new one.
+                    InstanceEntry* firstInstanceInCategoryPointer = (InstanceEntry*)ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry));
+                    CounterEntry* firstCounterInCategoryPointer = (CounterEntry*)ResolveOffset(firstInstanceInCategoryPointer->FirstCounterOffset, sizeof(CounterEntry));
                     newCounterEntryPointer->CounterNameHashCode = firstCounterInCategoryPointer->CounterNameHashCode;
                     SetValue(newCounterEntryPointer, 0);
                     newCounterEntryPointer->CounterNameOffset = firstCounterInCategoryPointer->CounterNameOffset;
 
-                    previousCounterEntryPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
-                }
-            }
-            else
-            {
-                // now create the rest of the CounterEntrys
-                CounterEntry* previousCounterEntryPointer = null;
-                for (int i = 0; i < _categoryData.CounterNames.Count; i++)
-                {
-                    string counterName = (string)_categoryData.CounterNames[i];
-                    newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
-                    newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
-                    SafeMarshalCopy(counterName, nextPtr);
-                    nextPtr += (counterName.Length + 1) * 2;
+                    // now create the rest of the CounterEntrys
+                    CounterEntry* previousCounterEntryPointer;
+                    for (int i = 1; i < _categoryData.CounterNames.Count; i++)
+                    {
+                        previousCounterEntryPointer = newCounterEntryPointer;
 
-                    SetValue(newCounterEntryPointer, 0);
+                        newCounterEntryPointer++;
+                        Debug.Assert(firstCounterInCategoryPointer->NextCounterOffset != 0, "The unique shared memory should have all of its counters created by the time we hit CreateInstance");
+                        firstCounterInCategoryPointer = (CounterEntry*)ResolveOffset(firstCounterInCategoryPointer->NextCounterOffset, sizeof(CounterEntry));
+                        newCounterEntryPointer->CounterNameHashCode = firstCounterInCategoryPointer->CounterNameHashCode;
+                        SetValue(newCounterEntryPointer, 0);
+                        newCounterEntryPointer->CounterNameOffset = firstCounterInCategoryPointer->CounterNameOffset;
 
-                    if (i != 0)
                         previousCounterEntryPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
-
-                    previousCounterEntryPointer = newCounterEntryPointer;
-                    newCounterEntryPointer++;
+                    }
                 }
+                else
+                {
+                    // now create the rest of the CounterEntrys
+                    CounterEntry* previousCounterEntryPointer = null;
+                    for (int i = 0; i < _categoryData.CounterNames.Count; i++)
+                    {
+                        string counterName = (string)_categoryData.CounterNames[i];
+                        newCounterEntryPointer->CounterNameHashCode = GetWstrHashCode(counterName);
+                        newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
+                        SafeMarshalCopy(counterName, nextPtr);
+                        nextPtr += (counterName.Length + 1) * 2;
+
+                        SetValue(newCounterEntryPointer, 0);
+
+                        if (i != 0)
+                            previousCounterEntryPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+
+                        previousCounterEntryPointer = newCounterEntryPointer;
+                        newCounterEntryPointer++;
+                    }
+                }
+
+                Debug.Assert(nextPtr - _baseAddress == freeMemoryOffset + totalSize, "We should have used all of the space we requested at this point");
+
+                int offset = (int)((byte*)newInstanceEntryPointer - _baseAddress);
+                categoryPointer->IsConsistent = 0;
+
+                // prepend the new instance rather than append, helps with perf of hooking up subsequent counters
+                newInstanceEntryPointer->NextInstanceOffset = categoryPointer->FirstInstanceOffset;
+                categoryPointer->FirstInstanceOffset = offset;
             }
-
-            Debug.Assert(nextPtr - _baseAddress == freeMemoryOffset + totalSize, "We should have used all of the space we requested at this point");
-
-            int offset = (int)((byte*)newInstanceEntryPointer - _baseAddress);
-            categoryPointer->IsConsistent = 0;
-
-            // prepend the new instance rather than append, helps with perf of hooking up subsequent counters
-            newInstanceEntryPointer->NextInstanceOffset = categoryPointer->FirstInstanceOffset;
-            categoryPointer->FirstInstanceOffset = offset;
 
             if (_categoryData.UseUniqueSharedMemory)
             {
-                *((int*)_baseAddress) = newOffset;
-                categoryPointer->IsConsistent = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *((int*)_baseAddress) = newOffset;
+                    categoryPointer->IsConsistent = 1;
+                }
             }
 
             return freeMemoryOffset;
@@ -478,19 +572,28 @@ namespace System.Diagnostics
 
             freeMemoryOffset += alignmentAdjustment;
 
-            byte* nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize);
+            byte* nextPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nextPtr = (byte*)ResolveOffset(freeMemoryOffset, totalSize);
+            }
             CounterEntry* newCounterEntryPointer = (CounterEntry*)nextPtr;
             nextPtr += sizeof(CounterEntry);
 
-            newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
-            newCounterEntryPointer->CounterNameHashCode = counterNameHashCode;
-            newCounterEntryPointer->NextCounterOffset = 0;
-            SetValue(newCounterEntryPointer, 0);
-            SafeMarshalCopy(counterName, nextPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                newCounterEntryPointer->CounterNameOffset = (int)(nextPtr - _baseAddress);
+                newCounterEntryPointer->CounterNameHashCode = counterNameHashCode;
+                newCounterEntryPointer->NextCounterOffset = 0;
+                SetValue(newCounterEntryPointer, 0);
+                SafeMarshalCopy(counterName, nextPtr);
 
-            Debug.Assert(nextPtr + counterNameLength - _baseAddress == freeMemoryOffset + totalSize, "We should have used all of the space we requested at this point");
+                Debug.Assert(nextPtr + counterNameLength - _baseAddress == freeMemoryOffset + totalSize, "We should have used all of the space we requested at this point");
 
-            lastCounterPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+                lastCounterPointer->NextCounterOffset = (int)((byte*)newCounterEntryPointer - _baseAddress);
+            }
             return freeMemoryOffset;
         }
 
@@ -500,20 +603,32 @@ namespace System.Diagnostics
             if (lifetime == PerformanceCounterInstanceLifetime.Process)
             {
 
-                lifetimeEntry->LifetimeType = (int)PerformanceCounterInstanceLifetime.Process;
-                lifetimeEntry->ProcessId = ProcessData.ProcessId;
-                lifetimeEntry->StartupTime = ProcessData.StartupTime;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lifetimeEntry->LifetimeType = (int)PerformanceCounterInstanceLifetime.Process;
+                    lifetimeEntry->ProcessId = ProcessData.ProcessId;
+                    lifetimeEntry->StartupTime = ProcessData.StartupTime;
+                }
             }
             else
             {
-                lifetimeEntry->ProcessId = 0;
-                lifetimeEntry->StartupTime = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lifetimeEntry->ProcessId = 0;
+                    lifetimeEntry->StartupTime = 0;
+                }
             }
         }
 
         private static unsafe void WaitAndEnterCriticalSection(int* spinLockPointer, out bool taken)
         {
-            WaitForCriticalSection(spinLockPointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WaitForCriticalSection(spinLockPointer);
+            }
 
             // Note - we are taking a lock here, but it probably isn't
             // worthwhile to use Thread.BeginCriticalRegion & EndCriticalRegion.
@@ -532,7 +647,12 @@ namespace System.Diagnostics
             }
             finally
             {
-                int r = Interlocked.CompareExchange(ref *spinLockPointer, 1, 0);
+                int r;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = Interlocked.CompareExchange(ref *spinLockPointer, 1, 0);
+                }
                 taken = (r == 0);
             }
         }
@@ -540,26 +660,34 @@ namespace System.Diagnostics
         private static unsafe void WaitForCriticalSection(int* spinLockPointer)
         {
             int spinCount = MaxSpinCount;
-            for (; spinCount > 0 && *spinLockPointer != 0; spinCount--)
+            // SAFETY: To be audited
+            unsafe
             {
-                // We suspect there are scenarios where the finalizer thread
-                // will call this method.  The finalizer thread runs with
-                // a higher priority than the other code.  Using SpinWait
-                // isn't sufficient, since it only spins, but doesn't yield
-                // to any lower-priority threads.  Call Thread.Sleep(1).
-                if (*spinLockPointer != 0)
-                    Thread.Sleep(1);
-            }
+                for (; spinCount > 0 && *spinLockPointer != 0; spinCount--)
+                {
+                    // We suspect there are scenarios where the finalizer thread
+                    // will call this method.  The finalizer thread runs with
+                    // a higher priority than the other code.  Using SpinWait
+                    // isn't sufficient, since it only spins, but doesn't yield
+                    // to any lower-priority threads.  Call Thread.Sleep(1).
+                    if (*spinLockPointer != 0)
+                        Thread.Sleep(1);
+                }
 
-            // if the lock still isn't free, most likely there's a deadlock caused by a process
-            // getting killed while it held the lock.  We'll just free the lock
-            if (spinCount == 0 && *spinLockPointer != 0)
-                *spinLockPointer = 0;
+                // if the lock still isn't free, most likely there's a deadlock caused by a process
+                // getting killed while it held the lock.  We'll just free the lock
+                if (spinCount == 0 && *spinLockPointer != 0)
+                    *spinLockPointer = 0;
+            }
         }
 
         private static unsafe void ExitCriticalSection(int* spinLockPointer)
         {
-            *spinLockPointer = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *spinLockPointer = 0;
+            }
         }
 
         // WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
@@ -578,12 +706,21 @@ namespace System.Diagnostics
         private unsafe int GetStringLength(char* startChar)
         {
             char* currentChar = startChar;
-            ulong endAddress = (ulong)(_baseAddress + FileView._fileMappingSize);
+            ulong endAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                endAddress = (ulong)(_baseAddress + FileView._fileMappingSize);
+            }
 
             while ((ulong)currentChar < (endAddress - 2))
             {
-                if (*currentChar == 0)
-                    return (int)(currentChar - startChar);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (*currentChar == 0)
+                        return (int)(currentChar - startChar);
+                }
 
                 currentChar++;
             }
@@ -593,10 +730,16 @@ namespace System.Diagnostics
 
         // Compare a managed string to a string located at a given offset.  If we walk past the end of the
         // shared memory, we throw.
-        private unsafe bool StringEquals(string stringA, int offset)
+        private bool StringEquals(string stringA, int offset)
         {
-            char* currentChar = (char*)ResolveOffset(offset, 0);
-            ulong endAddress = (ulong)(_baseAddress + FileView._fileMappingSize);
+            char* currentChar;
+            ulong endAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentChar = (char*)ResolveOffset(offset, 0);
+                endAddress = (ulong)(_baseAddress + FileView._fileMappingSize);
+            }
 
             int i;
             for (i = 0; i < stringA.Length; i++)
@@ -604,18 +747,26 @@ namespace System.Diagnostics
                 if ((ulong)(currentChar + i) > (endAddress - 2))
                     throw new InvalidOperationException(SR.MappingCorrupted);
 
-                if (stringA[i] != currentChar[i])
-                    return false;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (stringA[i] != currentChar[i])
+                        return false;
+                }
             }
 
             // now check for the null termination.
             if ((ulong)(currentChar + i) > (endAddress - 2))
                 throw new InvalidOperationException(SR.MappingCorrupted);
 
-            return (currentChar[i] == 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (currentChar[i] == 0);
+            }
         }
 
-        private unsafe CategoryData GetCategoryData()
+        private CategoryData GetCategoryData()
         {
             CategoryData data = (CategoryData)s_categoryDataTable[_categoryName];
 
@@ -683,7 +834,12 @@ namespace System.Diagnostics
                                     {
                                         if (counterNamesBytes[i] == 0 && counterNamesBytes[i + 1] == 0 && start != i)
                                         {
-                                            string counter = new string((sbyte*)counterNamesPtr, start, i - start, Encoding.Unicode);
+                                            string counter;
+                                            // SAFETY: To be audited
+                                            unsafe
+                                            {
+                                                counter = new string((sbyte*)counterNamesPtr, start, i - start, Encoding.Unicode);
+                                            }
                                             names.Add(counter.ToLowerInvariant());
                                             start = i + 2;
                                         }
@@ -712,7 +868,11 @@ namespace System.Diagnostics
                     }
                 }
             }
-            _baseAddress = (byte*)data.FileMapping.FileViewAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _baseAddress = (byte*)data.FileMapping.FileViewAddress;
+            }
 
             if (data.UseUniqueSharedMemory)
                 _initialOffset = 8;
@@ -755,102 +915,118 @@ namespace System.Diagnostics
                 NetFrameworkUtils.EnterMutexWithoutGlobal(_categoryData.MutexName, ref mutex);
                 CategoryEntry* categoryPointer;
                 bool counterFound = false;
-                while (!FindCategory(&categoryPointer))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // don't bother locking again if we're using a separate shared memory.
-                    bool sectionEntered;
-                    if (_categoryData.UseUniqueSharedMemory)
-                        sectionEntered = true;
-                    else
-                        WaitAndEnterCriticalSection(&(categoryPointer->SpinLock), out sectionEntered);
-
-                    int newCategoryOffset;
-                    if (sectionEntered)
+                    while (!FindCategory(&categoryPointer))
                     {
-                        try
-                        {
-                            newCategoryOffset = CreateCategory(categoryPointer, instanceNameHashCode, instanceName, lifetime);
-                        }
-                        finally
-                        {
-                            if (!_categoryData.UseUniqueSharedMemory)
-                                ExitCriticalSection(&(categoryPointer->SpinLock));
-                        }
+                        // don't bother locking again if we're using a separate shared memory.
+                        bool sectionEntered;
+                        if (_categoryData.UseUniqueSharedMemory)
+                            sectionEntered = true;
+                        else
+                            WaitAndEnterCriticalSection(&(categoryPointer->SpinLock), out sectionEntered);
 
-                        categoryPointer = (CategoryEntry*)(ResolveOffset(newCategoryOffset, sizeof(CategoryEntry)));
-                        instancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
-                        counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
-                        Debug.Assert(counterFound, "All counters should be created, so we should always find the counter");
-                        return counterPointer;
+                        int newCategoryOffset;
+                        if (sectionEntered)
+                        {
+                            try
+                            {
+                                newCategoryOffset = CreateCategory(categoryPointer, instanceNameHashCode, instanceName, lifetime);
+                            }
+                            finally
+                            {
+                                if (!_categoryData.UseUniqueSharedMemory)
+                                    ExitCriticalSection(&(categoryPointer->SpinLock));
+                            }
+
+                            categoryPointer = (CategoryEntry*)(ResolveOffset(newCategoryOffset, sizeof(CategoryEntry)));
+                            instancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+                            counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
+                            Debug.Assert(counterFound, "All counters should be created, so we should always find the counter");
+                            return counterPointer;
+                        }
                     }
                 }
 
                 bool foundFreeInstance;
-                while (!FindInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, true, lifetime, out foundFreeInstance))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    InstanceEntry* lockInstancePointer = instancePointer;
-
-                    // don't bother locking again if we're using a separate shared memory.
-                    bool sectionEntered;
-                    if (_categoryData.UseUniqueSharedMemory)
-                        sectionEntered = true;
-                    else
-                        WaitAndEnterCriticalSection(&(lockInstancePointer->SpinLock), out sectionEntered);
-
-                    if (sectionEntered)
+                    while (!FindInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, true, lifetime, out foundFreeInstance))
                     {
-                        try
+                        InstanceEntry* lockInstancePointer = instancePointer;
+
+                        // don't bother locking again if we're using a separate shared memory.
+                        bool sectionEntered;
+                        if (_categoryData.UseUniqueSharedMemory)
+                            sectionEntered = true;
+                        else
+                            WaitAndEnterCriticalSection(&(lockInstancePointer->SpinLock), out sectionEntered);
+
+                        if (sectionEntered)
                         {
-                            bool reused = false;
-
-                            if (enableReuse && foundFreeInstance)
+                            try
                             {
-                                reused = TryReuseInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, lifetime, lockInstancePointer);
-                                // at this point we might have reused an instance that came from v1.1/v1.0.  We can't assume it will have the counter
-                                // we're looking for.
-                            }
+                                bool reused = false;
 
-                            if (!reused)
+                                if (enableReuse && foundFreeInstance)
+                                {
+                                    reused = TryReuseInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, lifetime, lockInstancePointer);
+                                    // at this point we might have reused an instance that came from v1.1/v1.0.  We can't assume it will have the counter
+                                    // we're looking for.
+                                }
+
+                                if (!reused)
+                                {
+                                    int newInstanceOffset = CreateInstance(categoryPointer, instanceNameHashCode, instanceName, lifetime);
+                                    instancePointer = (InstanceEntry*)(ResolveOffset(newInstanceOffset, sizeof(InstanceEntry)));
+
+                                    counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
+                                    Debug.Assert(counterFound, "All counters should be created, so we should always find the counter");
+                                    return counterPointer;
+                                }
+                            }
+                            finally
                             {
-                                int newInstanceOffset = CreateInstance(categoryPointer, instanceNameHashCode, instanceName, lifetime);
-                                instancePointer = (InstanceEntry*)(ResolveOffset(newInstanceOffset, sizeof(InstanceEntry)));
-
-                                counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
-                                Debug.Assert(counterFound, "All counters should be created, so we should always find the counter");
-                                return counterPointer;
+                                if (!_categoryData.UseUniqueSharedMemory)
+                                    ExitCriticalSection(&(lockInstancePointer->SpinLock));
                             }
-                        }
-                        finally
-                        {
-                            if (!_categoryData.UseUniqueSharedMemory)
-                                ExitCriticalSection(&(lockInstancePointer->SpinLock));
                         }
                     }
                 }
 
                 if (_categoryData.UseUniqueSharedMemory)
                 {
-                    counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        counterFound = FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer);
+                    }
                     Debug.Assert(counterFound, "All counters should be created, so we should always find the counter");
                     return counterPointer;
                 }
                 else
                 {
-                    while (!FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        bool sectionEntered;
-                        WaitAndEnterCriticalSection(&(counterPointer->SpinLock), out sectionEntered);
-
-                        if (sectionEntered)
+                        while (!FindCounter(counterNameHashCode, counterName, instancePointer, &counterPointer))
                         {
-                            try
+                            bool sectionEntered;
+                            WaitAndEnterCriticalSection(&(counterPointer->SpinLock), out sectionEntered);
+
+                            if (sectionEntered)
                             {
-                                int newCounterOffset = CreateCounter(counterPointer, counterNameHashCode, counterName);
-                                return (CounterEntry*)(ResolveOffset(newCounterOffset, sizeof(CounterEntry)));
-                            }
-                            finally
-                            {
-                                ExitCriticalSection(&(counterPointer->SpinLock));
+                                try
+                                {
+                                    int newCounterOffset = CreateCounter(counterPointer, counterNameHashCode, counterName);
+                                    return (CounterEntry*)(ResolveOffset(newCounterOffset, sizeof(CounterEntry)));
+                                }
+                                finally
+                                {
+                                    ExitCriticalSection(&(counterPointer->SpinLock));
+                                }
                             }
                         }
                     }
@@ -865,7 +1041,11 @@ namespace System.Diagnostics
                 {
                     if (counterPointer != null && instancePointer != null)
                     {
-                        _thisInstanceOffset = ResolveAddress((byte*)instancePointer, sizeof(InstanceEntry));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _thisInstanceOffset = ResolveAddress((byte*)instancePointer, sizeof(InstanceEntry));
+                        }
                     }
                 }
                 catch (InvalidOperationException)
@@ -892,57 +1072,75 @@ namespace System.Diagnostics
         //
         private unsafe bool FindCategory(CategoryEntry** returnCategoryPointerReference)
         {
-            CategoryEntry* firstCategoryPointer = (CategoryEntry*)(ResolveOffset(_initialOffset, sizeof(CategoryEntry)));
+            CategoryEntry* firstCategoryPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                firstCategoryPointer = (CategoryEntry*)(ResolveOffset(_initialOffset, sizeof(CategoryEntry)));
+            }
             CategoryEntry* currentCategoryPointer = firstCategoryPointer;
             CategoryEntry* previousCategoryPointer = firstCategoryPointer;
 
             while (true)
             {
-                if (currentCategoryPointer->IsConsistent == 0)
-                    Verify(currentCategoryPointer);
-
-                if (currentCategoryPointer->CategoryNameHashCode == _categoryNameHashCode)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (StringEquals(_categoryName, currentCategoryPointer->CategoryNameOffset))
+                    if (currentCategoryPointer->IsConsistent == 0)
+                        Verify(currentCategoryPointer);
+
+                    if (currentCategoryPointer->CategoryNameHashCode == _categoryNameHashCode)
                     {
-                        *returnCategoryPointerReference = currentCategoryPointer;
-                        return true;
+                        if (StringEquals(_categoryName, currentCategoryPointer->CategoryNameOffset))
+                        {
+                            *returnCategoryPointerReference = currentCategoryPointer;
+                            return true;
+                        }
                     }
-                }
 
-                previousCategoryPointer = currentCategoryPointer;
-                if (currentCategoryPointer->NextCategoryOffset != 0)
-                    currentCategoryPointer = (CategoryEntry*)(ResolveOffset(currentCategoryPointer->NextCategoryOffset, sizeof(CategoryEntry)));
-                else
-                {
-                    *returnCategoryPointerReference = previousCategoryPointer;
-                    return false;
+                    previousCategoryPointer = currentCategoryPointer;
+                    if (currentCategoryPointer->NextCategoryOffset != 0)
+                        currentCategoryPointer = (CategoryEntry*)(ResolveOffset(currentCategoryPointer->NextCategoryOffset, sizeof(CategoryEntry)));
+                    else
+                    {
+                        *returnCategoryPointerReference = previousCategoryPointer;
+                        return false;
+                    }
                 }
             }
         }
 
         private unsafe bool FindCounter(int counterNameHashCode, string counterName, InstanceEntry* instancePointer, CounterEntry** returnCounterPointerReference)
         {
-            CounterEntry* currentCounterPointer = (CounterEntry*)(ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry)));
+            CounterEntry* currentCounterPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentCounterPointer = (CounterEntry*)(ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry)));
+            }
             CounterEntry* previousCounterPointer = currentCounterPointer;
             while (true)
             {
-                if (currentCounterPointer->CounterNameHashCode == counterNameHashCode)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (StringEquals(counterName, currentCounterPointer->CounterNameOffset))
+                    if (currentCounterPointer->CounterNameHashCode == counterNameHashCode)
                     {
-                        *returnCounterPointerReference = currentCounterPointer;
-                        return true;
+                        if (StringEquals(counterName, currentCounterPointer->CounterNameOffset))
+                        {
+                            *returnCounterPointerReference = currentCounterPointer;
+                            return true;
+                        }
                     }
-                }
 
-                previousCounterPointer = currentCounterPointer;
-                if (currentCounterPointer->NextCounterOffset != 0)
-                    currentCounterPointer = (CounterEntry*)(ResolveOffset(currentCounterPointer->NextCounterOffset, sizeof(CounterEntry)));
-                else
-                {
-                    *returnCounterPointerReference = previousCounterPointer;
-                    return false;
+                    previousCounterPointer = currentCounterPointer;
+                    if (currentCounterPointer->NextCounterOffset != 0)
+                        currentCounterPointer = (CounterEntry*)(ResolveOffset(currentCounterPointer->NextCounterOffset, sizeof(CounterEntry)));
+                    else
+                    {
+                        *returnCounterPointerReference = previousCounterPointer;
+                        return false;
+                    }
                 }
             }
         }
@@ -953,27 +1151,36 @@ namespace System.Diagnostics
                                            out bool foundFreeInstance)
         {
 
-            InstanceEntry* currentInstancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            InstanceEntry* currentInstancePointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentInstancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            }
             InstanceEntry* previousInstancePointer = currentInstancePointer;
             foundFreeInstance = false;
             // Look at the first instance to determine if this is single or multi instance.
-            if (currentInstancePointer->InstanceNameHashCode == s_singleInstanceHashCode)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (StringEquals(SingleInstanceName, currentInstancePointer->InstanceNameOffset))
+                if (currentInstancePointer->InstanceNameHashCode == s_singleInstanceHashCode)
                 {
-                    if (instanceName != SingleInstanceName)
-                        throw new InvalidOperationException(SR.Format(SR.SingleInstanceOnly, _categoryName));
+                    if (StringEquals(SingleInstanceName, currentInstancePointer->InstanceNameOffset))
+                    {
+                        if (instanceName != SingleInstanceName)
+                            throw new InvalidOperationException(SR.Format(SR.SingleInstanceOnly, _categoryName));
+                    }
+                    else
+                    {
+                        if (instanceName == SingleInstanceName)
+                            throw new InvalidOperationException(SR.Format(SR.MultiInstanceOnly, _categoryName));
+                    }
                 }
                 else
                 {
                     if (instanceName == SingleInstanceName)
                         throw new InvalidOperationException(SR.Format(SR.MultiInstanceOnly, _categoryName));
                 }
-            }
-            else
-            {
-                if (instanceName == SingleInstanceName)
-                    throw new InvalidOperationException(SR.Format(SR.MultiInstanceOnly, _categoryName));
             }
 
             //
@@ -987,7 +1194,12 @@ namespace System.Diagnostics
             {
 
                 int totalSize = sizeof(InstanceEntry) + sizeof(ProcessLifetimeEntry) + InstanceNameSlotSize + (sizeof(CounterEntry) * _categoryData.CounterNames.Count);
-                int freeMemoryOffset = *((int*)_baseAddress);
+                int freeMemoryOffset;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    freeMemoryOffset = *((int*)_baseAddress);
+                }
                 int alignmentAdjustment;
                 int newOffset = CalculateMemoryNoBoundsCheck(freeMemoryOffset, totalSize, out alignmentAdjustment);
 
@@ -1004,95 +1216,107 @@ namespace System.Diagnostics
                 while (true)
                 {
                     bool verifiedLifetimeOfThisInstance = false;
-                    if (verifyLifeTime && (currentInstancePointer->RefCount != 0))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        verifiedLifetimeOfThisInstance = true;
-                        VerifyLifetime(currentInstancePointer);
-                    }
-
-                    if (currentInstancePointer->InstanceNameHashCode == instanceNameHashCode)
-                    {
-                        if (StringEquals(instanceName, currentInstancePointer->InstanceNameOffset))
+                        if (verifyLifeTime && (currentInstancePointer->RefCount != 0))
                         {
-                            // we found a matching instance.
-                            *returnInstancePointerReference = currentInstancePointer;
-
-                            CounterEntry* firstCounter = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
-                            ProcessLifetimeEntry* lifetimeEntry;
-                            if (_categoryData.UseUniqueSharedMemory)
-                                lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(firstCounter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
-                            else
-                                lifetimeEntry = null;
-
-                            // ensure that we have verified the lifetime of the matched instance
-                            if (!verifiedLifetimeOfThisInstance && currentInstancePointer->RefCount != 0)
-                                VerifyLifetime(currentInstancePointer);
-
-                            if (currentInstancePointer->RefCount != 0)
-                            {
-                                if (lifetimeEntry != null && lifetimeEntry->ProcessId != 0)
-                                {
-                                    if (lifetime != PerformanceCounterInstanceLifetime.Process)
-                                        throw new InvalidOperationException(SR.CantConvertProcessToGlobal);
-
-                                    // make sure only one process is using this instance.
-                                    if (ProcessData.ProcessId != lifetimeEntry->ProcessId)
-                                        throw new InvalidOperationException(SR.Format(SR.InstanceAlreadyExists, instanceName));
-
-                                    // compare start time of the process, account for ACL issues in querying process information
-                                    if ((lifetimeEntry->StartupTime != -1) && (ProcessData.StartupTime != -1))
-                                    {
-                                        if (ProcessData.StartupTime != lifetimeEntry->StartupTime)
-                                            throw new InvalidOperationException(SR.Format(SR.InstanceAlreadyExists, instanceName));
-                                    }
-                                }
-                                else
-                                {
-                                    if (lifetime == PerformanceCounterInstanceLifetime.Process)
-                                        throw new InvalidOperationException(SR.CantConvertGlobalToProcess);
-                                }
-                                return true;
-                            }
-
-                            if (activateUnusedInstances)
-                            {
-                                Mutex mutex = null;
-                                try
-                                {
-                                    NetFrameworkUtils.EnterMutexWithoutGlobal(_categoryData.MutexName, ref mutex);
-                                    ClearCounterValues(currentInstancePointer);
-                                    if (lifetimeEntry != null)
-                                        PopulateLifetimeEntry(lifetimeEntry, lifetime);
-
-                                    currentInstancePointer->RefCount = 1;
-                                    return true;
-                                }
-                                finally
-                                {
-                                    if (mutex != null)
-                                    {
-                                        mutex.ReleaseMutex();
-                                        mutex.Close();
-                                    }
-                                }
-                            }
-                            else
-                                return false;
+                            verifiedLifetimeOfThisInstance = true;
+                            VerifyLifetime(currentInstancePointer);
                         }
                     }
 
-                    if (currentInstancePointer->RefCount == 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        foundFreeInstance = true;
+                        if (currentInstancePointer->InstanceNameHashCode == instanceNameHashCode)
+                        {
+                            if (StringEquals(instanceName, currentInstancePointer->InstanceNameOffset))
+                            {
+                                // we found a matching instance.
+                                *returnInstancePointerReference = currentInstancePointer;
+
+                                CounterEntry* firstCounter = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
+                                ProcessLifetimeEntry* lifetimeEntry;
+                                if (_categoryData.UseUniqueSharedMemory)
+                                    lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(firstCounter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
+                                else
+                                    lifetimeEntry = null;
+
+                                // ensure that we have verified the lifetime of the matched instance
+                                if (!verifiedLifetimeOfThisInstance && currentInstancePointer->RefCount != 0)
+                                    VerifyLifetime(currentInstancePointer);
+
+                                if (currentInstancePointer->RefCount != 0)
+                                {
+                                    if (lifetimeEntry != null && lifetimeEntry->ProcessId != 0)
+                                    {
+                                        if (lifetime != PerformanceCounterInstanceLifetime.Process)
+                                            throw new InvalidOperationException(SR.CantConvertProcessToGlobal);
+
+                                        // make sure only one process is using this instance.
+                                        if (ProcessData.ProcessId != lifetimeEntry->ProcessId)
+                                            throw new InvalidOperationException(SR.Format(SR.InstanceAlreadyExists, instanceName));
+
+                                        // compare start time of the process, account for ACL issues in querying process information
+                                        if ((lifetimeEntry->StartupTime != -1) && (ProcessData.StartupTime != -1))
+                                        {
+                                            if (ProcessData.StartupTime != lifetimeEntry->StartupTime)
+                                                throw new InvalidOperationException(SR.Format(SR.InstanceAlreadyExists, instanceName));
+                                        }
+                                    }
+                                    else
+                                    {
+                                        if (lifetime == PerformanceCounterInstanceLifetime.Process)
+                                            throw new InvalidOperationException(SR.CantConvertGlobalToProcess);
+                                    }
+                                    return true;
+                                }
+
+                                if (activateUnusedInstances)
+                                {
+                                    Mutex mutex = null;
+                                    try
+                                    {
+                                        NetFrameworkUtils.EnterMutexWithoutGlobal(_categoryData.MutexName, ref mutex);
+                                        ClearCounterValues(currentInstancePointer);
+                                        if (lifetimeEntry != null)
+                                            PopulateLifetimeEntry(lifetimeEntry, lifetime);
+
+                                        currentInstancePointer->RefCount = 1;
+                                        return true;
+                                    }
+                                    finally
+                                    {
+                                        if (mutex != null)
+                                        {
+                                            mutex.ReleaseMutex();
+                                            mutex.Close();
+                                        }
+                                    }
+                                }
+                                else
+                                    return false;
+                            }
+                        }
                     }
 
-                    previousInstancePointer = currentInstancePointer;
-                    if (currentInstancePointer->NextInstanceOffset != 0)
-                        currentInstancePointer = (InstanceEntry*)(ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
-                    else
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *returnInstancePointerReference = previousInstancePointer;
-                        return false;
+                        if (currentInstancePointer->RefCount == 0)
+                        {
+                            foundFreeInstance = true;
+                        }
+
+                        previousInstancePointer = currentInstancePointer;
+                        if (currentInstancePointer->NextInstanceOffset != 0)
+                            currentInstancePointer = (InstanceEntry*)(ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
+                        else
+                        {
+                            *returnInstancePointerReference = previousInstancePointer;
+                            return false;
+                        }
                     }
                 }
             }
@@ -1109,86 +1333,99 @@ namespace System.Diagnostics
                                                InstanceEntry* lockInstancePointer)
         {
             // 2nd pass find a free instance slot
-            InstanceEntry* currentInstancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            InstanceEntry* currentInstancePointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentInstancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            }
             InstanceEntry* previousInstancePointer = currentInstancePointer;
             while (true)
             {
-                if (currentInstancePointer->RefCount == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-
-                    bool hasFit;
-                    char* instanceNamePtr;       // we need cache this to avoid race conditions.
-
-                    if (_categoryData.UseUniqueSharedMemory)
+                    if (currentInstancePointer->RefCount == 0)
                     {
-                        instanceNamePtr = (char*)ResolveOffset(currentInstancePointer->InstanceNameOffset, InstanceNameSlotSize);
-                        // In the separate shared memory case we should always have enough space for instances.  The
-                        // name slot size is fixed.
-                        Debug.Assert(((instanceName.Length + 1) * 2) <= InstanceNameSlotSize, "The instance name length should always fit in our slot size");
-                        hasFit = true;
-                    }
-                    else
-                    {
-                        // we don't know the string length yet.
-                        instanceNamePtr = (char*)ResolveOffset(currentInstancePointer->InstanceNameOffset, 0);
 
-                        // In the global shared memory, we require names to be exactly the same length in order
-                        // to reuse them.  This way we don't end up leaking any space and we don't need to
-                        // depend on the layout of the memory to calculate the space we have.
-                        int length = GetStringLength(instanceNamePtr);
-                        hasFit = (length == instanceName.Length);
-                    }
+                        bool hasFit;
+                        char* instanceNamePtr;       // we need cache this to avoid race conditions.
 
-                    bool noSpinLock = (lockInstancePointer == currentInstancePointer) || _categoryData.UseUniqueSharedMemory;
-                    // Instance name fit
-                    if (hasFit)
-                    {
-                        // don't bother locking again if we're using a separate shared memory.
-                        bool sectionEntered;
-                        if (noSpinLock)
-                            sectionEntered = true;
-                        else
-                            WaitAndEnterCriticalSection(&(currentInstancePointer->SpinLock), out sectionEntered);
-
-                        if (sectionEntered)
+                        if (_categoryData.UseUniqueSharedMemory)
                         {
-                            try
+                            instanceNamePtr = (char*)ResolveOffset(currentInstancePointer->InstanceNameOffset, InstanceNameSlotSize);
+                            // In the separate shared memory case we should always have enough space for instances.  The
+                            // name slot size is fixed.
+                            Debug.Assert(((instanceName.Length + 1) * 2) <= InstanceNameSlotSize, "The instance name length should always fit in our slot size");
+                            hasFit = true;
+                        }
+                        else
+                        {
+                            // we don't know the string length yet.
+                            instanceNamePtr = (char*)ResolveOffset(currentInstancePointer->InstanceNameOffset, 0);
+
+                            // In the global shared memory, we require names to be exactly the same length in order
+                            // to reuse them.  This way we don't end up leaking any space and we don't need to
+                            // depend on the layout of the memory to calculate the space we have.
+                            int length = GetStringLength(instanceNamePtr);
+                            hasFit = (length == instanceName.Length);
+                        }
+
+                        bool noSpinLock = (lockInstancePointer == currentInstancePointer) || _categoryData.UseUniqueSharedMemory;
+                        // Instance name fit
+                        if (hasFit)
+                        {
+                            // don't bother locking again if we're using a separate shared memory.
+                            bool sectionEntered;
+                            if (noSpinLock)
+                                sectionEntered = true;
+                            else
+                                WaitAndEnterCriticalSection(&(currentInstancePointer->SpinLock), out sectionEntered);
+
+                            if (sectionEntered)
                             {
-                                // Make copy with zero-term
-                                SafeMarshalCopy(instanceName, instanceNamePtr);
-                                currentInstancePointer->InstanceNameHashCode = instanceNameHashCode;
-
-                                // return
-                                *returnInstancePointerReference = currentInstancePointer;
-                                // clear the counter values.
-                                ClearCounterValues(*returnInstancePointerReference);
-
-                                if (_categoryData.UseUniqueSharedMemory)
+                                try
                                 {
-                                    CounterEntry* counterPointer = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
-                                    ProcessLifetimeEntry* lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(counterPointer->LifetimeOffset, sizeof(ProcessLifetimeEntry));
-                                    PopulateLifetimeEntry(lifetimeEntry, lifetime);
-                                }
+                                    // Make copy with zero-term
+                                    SafeMarshalCopy(instanceName, instanceNamePtr);
+                                    currentInstancePointer->InstanceNameHashCode = instanceNameHashCode;
 
-                                (*returnInstancePointerReference)->RefCount = 1;
-                                return true;
-                            }
-                            finally
-                            {
-                                if (!noSpinLock)
-                                    ExitCriticalSection(&(currentInstancePointer->SpinLock));
+                                    // return
+                                    *returnInstancePointerReference = currentInstancePointer;
+                                    // clear the counter values.
+                                    ClearCounterValues(*returnInstancePointerReference);
+
+                                    if (_categoryData.UseUniqueSharedMemory)
+                                    {
+                                        CounterEntry* counterPointer = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
+                                        ProcessLifetimeEntry* lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(counterPointer->LifetimeOffset, sizeof(ProcessLifetimeEntry));
+                                        PopulateLifetimeEntry(lifetimeEntry, lifetime);
+                                    }
+
+                                    (*returnInstancePointerReference)->RefCount = 1;
+                                    return true;
+                                }
+                                finally
+                                {
+                                    if (!noSpinLock)
+                                        ExitCriticalSection(&(currentInstancePointer->SpinLock));
+                                }
                             }
                         }
                     }
                 }
 
                 previousInstancePointer = currentInstancePointer;
-                if (currentInstancePointer->NextInstanceOffset != 0)
-                    currentInstancePointer = (InstanceEntry*)(ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
-                else
+                // SAFETY: To be audited
+                unsafe
                 {
-                    *returnInstancePointerReference = previousInstancePointer;
-                    return false;
+                    if (currentInstancePointer->NextInstanceOffset != 0)
+                        currentInstancePointer = (InstanceEntry*)(ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
+                    else
+                    {
+                        *returnInstancePointerReference = previousInstancePointer;
+                        return false;
+                    }
                 }
             }
         }
@@ -1202,7 +1439,11 @@ namespace System.Diagnostics
             try
             {
                 NetFrameworkUtils.EnterMutexWithoutGlobal(_categoryData.MutexName, ref mutex);
-                VerifyCategory(currentCategoryPointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    VerifyCategory(currentCategoryPointer);
+                }
             }
             finally
             {
@@ -1216,184 +1457,218 @@ namespace System.Diagnostics
 
         private unsafe void VerifyCategory(CategoryEntry* currentCategoryPointer)
         {
-            int freeOffset = *((int*)_baseAddress);
-            ResolveOffset(freeOffset, 0);        // verify next free offset
-
-            // begin by verifying the head node's offset
-            int currentOffset = ResolveAddress((byte*)currentCategoryPointer, sizeof(CategoryEntry));
-            if (currentOffset >= freeOffset)
+            // SAFETY: To be audited
+            unsafe
             {
-                // zero out the bad head node entry
-                currentCategoryPointer->SpinLock = 0;
-                currentCategoryPointer->CategoryNameHashCode = 0;
-                currentCategoryPointer->CategoryNameOffset = 0;
-                currentCategoryPointer->FirstInstanceOffset = 0;
-                currentCategoryPointer->NextCategoryOffset = 0;
-                currentCategoryPointer->IsConsistent = 0;
-                return;
-            }
+                int freeOffset = *((int*)_baseAddress);
+                ResolveOffset(freeOffset, 0);        // verify next free offset
 
-            if (currentCategoryPointer->NextCategoryOffset > freeOffset)
-                currentCategoryPointer->NextCategoryOffset = 0;
-            else if (currentCategoryPointer->NextCategoryOffset != 0)
-                VerifyCategory((CategoryEntry*)ResolveOffset(currentCategoryPointer->NextCategoryOffset, sizeof(CategoryEntry)));
-
-            if (currentCategoryPointer->FirstInstanceOffset != 0)
-            {
-                // Check whether the recently added instance at the head of the list is committed. If not, rewire
-                // the head of the list to point to the next instance
-                if (currentCategoryPointer->FirstInstanceOffset > freeOffset)
+                // begin by verifying the head node's offset
+                int currentOffset = ResolveAddress((byte*)currentCategoryPointer, sizeof(CategoryEntry));
+                if (currentOffset >= freeOffset)
                 {
-                    InstanceEntry* currentInstancePointer = (InstanceEntry*)ResolveOffset(currentCategoryPointer->FirstInstanceOffset, sizeof(InstanceEntry));
-                    currentCategoryPointer->FirstInstanceOffset = currentInstancePointer->NextInstanceOffset;
-                    if (currentCategoryPointer->FirstInstanceOffset > freeOffset)
-                        currentCategoryPointer->FirstInstanceOffset = 0;
+                    // zero out the bad head node entry
+                    currentCategoryPointer->SpinLock = 0;
+                    currentCategoryPointer->CategoryNameHashCode = 0;
+                    currentCategoryPointer->CategoryNameOffset = 0;
+                    currentCategoryPointer->FirstInstanceOffset = 0;
+                    currentCategoryPointer->NextCategoryOffset = 0;
+                    currentCategoryPointer->IsConsistent = 0;
+                    return;
                 }
+
+                if (currentCategoryPointer->NextCategoryOffset > freeOffset)
+                    currentCategoryPointer->NextCategoryOffset = 0;
+                else if (currentCategoryPointer->NextCategoryOffset != 0)
+                    VerifyCategory((CategoryEntry*)ResolveOffset(currentCategoryPointer->NextCategoryOffset, sizeof(CategoryEntry)));
 
                 if (currentCategoryPointer->FirstInstanceOffset != 0)
                 {
-                    Debug.Assert(currentCategoryPointer->FirstInstanceOffset <= freeOffset, "The head of the list is inconsistent - possible mismatch of V2 & V3 instances?");
-                    VerifyInstance((InstanceEntry*)ResolveOffset(currentCategoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
-                }
-            }
+                    // Check whether the recently added instance at the head of the list is committed. If not, rewire
+                    // the head of the list to point to the next instance
+                    if (currentCategoryPointer->FirstInstanceOffset > freeOffset)
+                    {
+                        InstanceEntry* currentInstancePointer = (InstanceEntry*)ResolveOffset(currentCategoryPointer->FirstInstanceOffset, sizeof(InstanceEntry));
+                        currentCategoryPointer->FirstInstanceOffset = currentInstancePointer->NextInstanceOffset;
+                        if (currentCategoryPointer->FirstInstanceOffset > freeOffset)
+                            currentCategoryPointer->FirstInstanceOffset = 0;
+                    }
 
-            currentCategoryPointer->IsConsistent = 1;
+                    if (currentCategoryPointer->FirstInstanceOffset != 0)
+                    {
+                        Debug.Assert(currentCategoryPointer->FirstInstanceOffset <= freeOffset, "The head of the list is inconsistent - possible mismatch of V2 & V3 instances?");
+                        VerifyInstance((InstanceEntry*)ResolveOffset(currentCategoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+                    }
+                }
+
+                currentCategoryPointer->IsConsistent = 1;
+            }
         }
 
         private unsafe void VerifyInstance(InstanceEntry* currentInstancePointer)
         {
-            int freeOffset = *((int*)_baseAddress);
-            ResolveOffset(freeOffset, 0);        // verify next free offset
+            // SAFETY: To be audited
+            unsafe
+            {
+                int freeOffset = *((int*)_baseAddress);
+                ResolveOffset(freeOffset, 0);        // verify next free offset
 
-            if (currentInstancePointer->NextInstanceOffset > freeOffset)
-                currentInstancePointer->NextInstanceOffset = 0;
-            else if (currentInstancePointer->NextInstanceOffset != 0)
-                VerifyInstance((InstanceEntry*)ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
+                if (currentInstancePointer->NextInstanceOffset > freeOffset)
+                    currentInstancePointer->NextInstanceOffset = 0;
+                else if (currentInstancePointer->NextInstanceOffset != 0)
+                    VerifyInstance((InstanceEntry*)ResolveOffset(currentInstancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
+            }
         }
 
         private unsafe void VerifyLifetime(InstanceEntry* currentInstancePointer)
         {
-            Debug.Assert(currentInstancePointer->RefCount != 0, "RefCount must be 1 for instances passed to VerifyLifetime");
 
-            CounterEntry* counter = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
-            if (counter->LifetimeOffset != 0)
+            CounterEntry* counter;
+            // SAFETY: To be audited
+            unsafe
             {
-                ProcessLifetimeEntry* lifetime = (ProcessLifetimeEntry*)ResolveOffset(counter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
-                if (lifetime->LifetimeType == (int)PerformanceCounterInstanceLifetime.Process)
+                Debug.Assert(currentInstancePointer->RefCount != 0, "RefCount must be 1 for instances passed to VerifyLifetime");
+                counter = (CounterEntry*)ResolveOffset(currentInstancePointer->FirstCounterOffset, sizeof(CounterEntry));
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (counter->LifetimeOffset != 0)
                 {
-                    int pid = lifetime->ProcessId;
-                    long startTime = lifetime->StartupTime;
-
-                    if (pid != 0)
+                    ProcessLifetimeEntry* lifetime = (ProcessLifetimeEntry*)ResolveOffset(counter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
+                    if (lifetime->LifetimeType == (int)PerformanceCounterInstanceLifetime.Process)
                     {
+                        int pid = lifetime->ProcessId;
+                        long startTime = lifetime->StartupTime;
 
-                        // Optimize for this process
-                        if (pid == ProcessData.ProcessId)
+                        if (pid != 0)
                         {
-                            if ((ProcessData.StartupTime != -1) && (startTime != -1) && (ProcessData.StartupTime != startTime))
+
+                            // Optimize for this process
+                            if (pid == ProcessData.ProcessId)
                             {
-                                // Process id got recycled.  Reclaim this instance.
-                                currentInstancePointer->RefCount = 0;
-                                return;
-                            }
-                        }
-                        else
-                        {
-                            long processStartTime;
-                            using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION, false, pid))
-                            {
-                                int error = Marshal.GetLastWin32Error();
-                                if ((error == Interop.Errors.ERROR_INVALID_PARAMETER) && procHandle.IsInvalid)
+                                if ((ProcessData.StartupTime != -1) && (startTime != -1) && (ProcessData.StartupTime != startTime))
                                 {
-                                    // The process is dead.  Reclaim this instance.  Note that we only clear the refcount here.
-                                    // If we tried to clear the pid and startup time as well, we would have a race where
-                                    // we could clear the pid/startup time but not the refcount.
+                                    // Process id got recycled.  Reclaim this instance.
                                     currentInstancePointer->RefCount = 0;
                                     return;
                                 }
-
-                                // Defer cleaning the instance when we had previously encountered errors in
-                                // recording process start time (i.e, when startTime == -1) until after the
-                                // process id is not valid (which will be caught in the if check above)
-                                if (!procHandle.IsInvalid && startTime != -1)
+                            }
+                            else
+                            {
+                                long processStartTime;
+                                using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION, false, pid))
                                 {
-                                    long temp;
-                                    if (Interop.Kernel32.GetProcessTimes(procHandle, out processStartTime, out temp, out temp, out temp))
+                                    int error = Marshal.GetLastWin32Error();
+                                    if ((error == Interop.Errors.ERROR_INVALID_PARAMETER) && procHandle.IsInvalid)
                                     {
-                                        if (processStartTime != startTime)
+                                        // The process is dead.  Reclaim this instance.  Note that we only clear the refcount here.
+                                        // If we tried to clear the pid and startup time as well, we would have a race where
+                                        // we could clear the pid/startup time but not the refcount.
+                                        currentInstancePointer->RefCount = 0;
+                                        return;
+                                    }
+
+                                    // Defer cleaning the instance when we had previously encountered errors in
+                                    // recording process start time (i.e, when startTime == -1) until after the
+                                    // process id is not valid (which will be caught in the if check above)
+                                    if (!procHandle.IsInvalid && startTime != -1)
+                                    {
+                                        long temp;
+                                        if (Interop.Kernel32.GetProcessTimes(procHandle, out processStartTime, out temp, out temp, out temp))
                                         {
-                                            // The process is dead but a new one is using the same pid.  Reclaim this instance.
-                                            currentInstancePointer->RefCount = 0;
-                                            return;
+                                            if (processStartTime != startTime)
+                                            {
+                                                // The process is dead but a new one is using the same pid.  Reclaim this instance.
+                                                currentInstancePointer->RefCount = 0;
+                                                return;
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            // Check to see if the process handle has been signaled by the kernel.  If this is the case then it's safe
-                            // to reclaim the instance as the process is in the process of exiting.
-                            using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.SYNCHRONIZE, false, pid))
-                            {
-                                if (!procHandle.IsInvalid)
+                                // Check to see if the process handle has been signaled by the kernel.  If this is the case then it's safe
+                                // to reclaim the instance as the process is in the process of exiting.
+                                using (SafeProcessHandle procHandle = Interop.Kernel32.OpenProcess(Interop.Advapi32.ProcessOptions.SYNCHRONIZE, false, pid))
                                 {
-                                    using (Interop.Kernel32.ProcessWaitHandle wh = new Interop.Kernel32.ProcessWaitHandle(procHandle))
+                                    if (!procHandle.IsInvalid)
                                     {
-                                        if (wh.WaitOne(0, false))
+                                        using (Interop.Kernel32.ProcessWaitHandle wh = new Interop.Kernel32.ProcessWaitHandle(procHandle))
                                         {
-                                            // Process has exited
-                                            currentInstancePointer->RefCount = 0;
-                                            return;
+                                            if (wh.WaitOne(0, false))
+                                            {
+                                                // Process has exited
+                                                currentInstancePointer->RefCount = 0;
+                                                return;
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
+                    }
                 }
             }
         }
 
-        internal unsafe long IncrementBy(long value)
+        internal long IncrementBy(long value)
         {
-            if (_counterEntryPointer == null)
-                return 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_counterEntryPointer == null)
+                    return 0;
 
-            CounterEntry* counterEntry = _counterEntryPointer;
+                CounterEntry* counterEntry = _counterEntryPointer;
 
-            return AddToValue(counterEntry, value);
+                return AddToValue(counterEntry, value);
+            }
         }
 
-        internal unsafe long Increment()
+        internal long Increment()
         {
-            if (_counterEntryPointer == null)
-                return 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_counterEntryPointer == null)
+                    return 0;
 
-            return IncrementUnaligned(_counterEntryPointer);
+                return IncrementUnaligned(_counterEntryPointer);
+            }
         }
 
-        internal unsafe long Decrement()
+        internal long Decrement()
         {
-            if (_counterEntryPointer == null)
-                return 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_counterEntryPointer == null)
+                    return 0;
 
-            return DecrementUnaligned(_counterEntryPointer);
+                return DecrementUnaligned(_counterEntryPointer);
+            }
         }
 
-        internal static unsafe void RemoveAllInstances(string categoryName)
+        internal static void RemoveAllInstances(string categoryName)
         {
             SharedPerformanceCounter spc = new SharedPerformanceCounter(categoryName, null, null);
             spc.RemoveAllInstances();
             RemoveCategoryData(categoryName);
         }
 
-        private unsafe void RemoveAllInstances()
+        private void RemoveAllInstances()
         {
             CategoryEntry* categoryPointer;
-            if (!FindCategory(&categoryPointer))
-                return;
 
-            InstanceEntry* instancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            InstanceEntry* instancePointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!FindCategory(&categoryPointer))
+                    return;
+                instancePointer = (InstanceEntry*)(ResolveOffset(categoryPointer->FirstInstanceOffset, sizeof(InstanceEntry)));
+            }
 
             Mutex mutex = null;
             try
@@ -1401,13 +1676,17 @@ namespace System.Diagnostics
                 NetFrameworkUtils.EnterMutexWithoutGlobal(_categoryData.MutexName, ref mutex);
                 while (true)
                 {
-                    RemoveOneInstance(instancePointer, true);
-
-                    if (instancePointer->NextInstanceOffset != 0)
-                        instancePointer = (InstanceEntry*)(ResolveOffset(instancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
-                    else
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        break;
+                        RemoveOneInstance(instancePointer, true);
+
+                        if (instancePointer->NextInstanceOffset != 0)
+                            instancePointer = (InstanceEntry*)(ResolveOffset(instancePointer->NextInstanceOffset, sizeof(InstanceEntry)));
+                        else
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -1421,7 +1700,7 @@ namespace System.Diagnostics
             }
         }
 
-        internal unsafe void RemoveInstance(string instanceName, PerformanceCounterInstanceLifetime instanceLifetime)
+        internal void RemoveInstance(string instanceName, PerformanceCounterInstanceLifetime instanceLifetime)
         {
             if (string.IsNullOrEmpty(instanceName))
                 return;
@@ -1429,8 +1708,12 @@ namespace System.Diagnostics
             int instanceNameHashCode = GetWstrHashCode(instanceName);
 
             CategoryEntry* categoryPointer;
-            if (!FindCategory(&categoryPointer))
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!FindCategory(&categoryPointer))
+                    return;
+            }
 
             InstanceEntry* instancePointer = null;
             bool validatedCachedInstancePointer = false;
@@ -1446,29 +1729,33 @@ namespace System.Diagnostics
                     try
                     {
                         // validate whether the cached instance pointer is pointing at the right instance
-                        instancePointer = (InstanceEntry*)(ResolveOffset(_thisInstanceOffset, sizeof(InstanceEntry)));
-                        if (instancePointer->InstanceNameHashCode == instanceNameHashCode)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (StringEquals(instanceName, instancePointer->InstanceNameOffset))
+                            instancePointer = (InstanceEntry*)(ResolveOffset(_thisInstanceOffset, sizeof(InstanceEntry)));
+                            if (instancePointer->InstanceNameHashCode == instanceNameHashCode)
                             {
-                                validatedCachedInstancePointer = true;
-
-                                CounterEntry* firstCounter = (CounterEntry*)ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry));
-                                ProcessLifetimeEntry* lifetimeEntry;
-                                if (_categoryData.UseUniqueSharedMemory)
+                                if (StringEquals(instanceName, instancePointer->InstanceNameOffset))
                                 {
-                                    lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(firstCounter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
-                                    if (lifetimeEntry != null
-                                        && lifetimeEntry->LifetimeType == (int)PerformanceCounterInstanceLifetime.Process
-                                        && lifetimeEntry->ProcessId != 0)
+                                    validatedCachedInstancePointer = true;
+
+                                    CounterEntry* firstCounter = (CounterEntry*)ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry));
+                                    ProcessLifetimeEntry* lifetimeEntry;
+                                    if (_categoryData.UseUniqueSharedMemory)
                                     {
-                                        validatedCachedInstancePointer &= (instanceLifetime == PerformanceCounterInstanceLifetime.Process);
-                                        validatedCachedInstancePointer &= (ProcessData.ProcessId == lifetimeEntry->ProcessId);
-                                        if ((lifetimeEntry->StartupTime != -1) && (ProcessData.StartupTime != -1))
-                                            validatedCachedInstancePointer &= (ProcessData.StartupTime == lifetimeEntry->StartupTime);
+                                        lifetimeEntry = (ProcessLifetimeEntry*)ResolveOffset(firstCounter->LifetimeOffset, sizeof(ProcessLifetimeEntry));
+                                        if (lifetimeEntry != null
+                                            && lifetimeEntry->LifetimeType == (int)PerformanceCounterInstanceLifetime.Process
+                                            && lifetimeEntry->ProcessId != 0)
+                                        {
+                                            validatedCachedInstancePointer &= (instanceLifetime == PerformanceCounterInstanceLifetime.Process);
+                                            validatedCachedInstancePointer &= (ProcessData.ProcessId == lifetimeEntry->ProcessId);
+                                            if ((lifetimeEntry->StartupTime != -1) && (ProcessData.StartupTime != -1))
+                                                validatedCachedInstancePointer &= (ProcessData.StartupTime == lifetimeEntry->StartupTime);
+                                        }
+                                        else
+                                            validatedCachedInstancePointer &= (instanceLifetime != PerformanceCounterInstanceLifetime.Process);
                                     }
-                                    else
-                                        validatedCachedInstancePointer &= (instanceLifetime != PerformanceCounterInstanceLifetime.Process);
                                 }
                             }
                         }
@@ -1481,11 +1768,21 @@ namespace System.Diagnostics
                         _thisInstanceOffset = -1;
                 }
 
-                if (!validatedCachedInstancePointer && !FindInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, false, instanceLifetime, out temp))
-                    return;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!validatedCachedInstancePointer && !FindInstance(instanceNameHashCode, instanceName, categoryPointer, &instancePointer, false, instanceLifetime, out temp))
+                        return;
+                }
 
                 if (instancePointer != null)
-                    RemoveOneInstance(instancePointer, false);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        RemoveOneInstance(instancePointer, false);
+                    }
+                }
             }
             finally
             {
@@ -1507,19 +1804,39 @@ namespace System.Diagnostics
                 {
                     while (!sectionEntered)
                     {
-                        WaitAndEnterCriticalSection(&(instancePointer->SpinLock), out sectionEntered);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WaitAndEnterCriticalSection(&(instancePointer->SpinLock), out sectionEntered);
+                        }
                     }
                 }
 
-                instancePointer->RefCount = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    instancePointer->RefCount = 0;
+                }
 
                 if (clearValue)
-                    ClearCounterValues(instancePointer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ClearCounterValues(instancePointer);
+                    }
+                }
             }
             finally
             {
                 if (sectionEntered)
-                    ExitCriticalSection(&(instancePointer->SpinLock));
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ExitCriticalSection(&(instancePointer->SpinLock));
+                    }
+                }
             }
         }
 
@@ -1528,17 +1845,25 @@ namespace System.Diagnostics
             //Clear counter instance values
             CounterEntry* currentCounterPointer = null;
 
-            if (instancePointer->FirstCounterOffset != 0)
-                currentCounterPointer = (CounterEntry*)(ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (instancePointer->FirstCounterOffset != 0)
+                    currentCounterPointer = (CounterEntry*)(ResolveOffset(instancePointer->FirstCounterOffset, sizeof(CounterEntry)));
+            }
 
             while (currentCounterPointer != null)
             {
-                SetValue(currentCounterPointer, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetValue(currentCounterPointer, 0);
 
-                if (currentCounterPointer->NextCounterOffset != 0)
-                    currentCounterPointer = (CounterEntry*)(ResolveOffset(currentCounterPointer->NextCounterOffset, sizeof(CounterEntry)));
-                else
-                    currentCounterPointer = null;
+                    if (currentCounterPointer->NextCounterOffset != 0)
+                        currentCounterPointer = (CounterEntry*)(ResolveOffset(currentCounterPointer->NextCounterOffset, sizeof(CounterEntry)));
+                    else
+                        currentCounterPointer = null;
+                }
             }
 
         }
@@ -1547,69 +1872,89 @@ namespace System.Diagnostics
         {
             // Called while holding a lock - shouldn't have to worry about
             // reading misaligned data & getting old vs. new parts of an Int64.
-            if (IsMisaligned(counterEntry))
+            // SAFETY: To be audited
+            unsafe
             {
-                ulong newvalue;
+                if (IsMisaligned(counterEntry))
+                {
+                    ulong newvalue;
 
-                CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
-                newvalue = (uint)entry->Value_hi;
-                newvalue <<= 32;
-                newvalue |= (uint)entry->Value_lo;
+                    CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
+                    newvalue = (uint)entry->Value_hi;
+                    newvalue <<= 32;
+                    newvalue |= (uint)entry->Value_lo;
 
 
-                newvalue = (ulong)((long)newvalue + addend);
+                    newvalue = (ulong)((long)newvalue + addend);
 
-                entry->Value_hi = (int)(newvalue >> 32);
-                entry->Value_lo = (int)(newvalue & 0xffffffff);
+                    entry->Value_hi = (int)(newvalue >> 32);
+                    entry->Value_lo = (int)(newvalue & 0xffffffff);
 
-                return (long)newvalue;
+                    return (long)newvalue;
+                }
+                else
+                    return Interlocked.Add(ref counterEntry->Value, addend);
             }
-            else
-                return Interlocked.Add(ref counterEntry->Value, addend);
         }
 
         private static unsafe long DecrementUnaligned(CounterEntry* counterEntry)
         {
-            if (IsMisaligned(counterEntry))
-                return AddToValue(counterEntry, -1);
-            else
-                return Interlocked.Decrement(ref counterEntry->Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (IsMisaligned(counterEntry))
+                    return AddToValue(counterEntry, -1);
+                else
+                    return Interlocked.Decrement(ref counterEntry->Value);
+            }
         }
 
         private static unsafe long GetValue(CounterEntry* counterEntry)
         {
-            if (IsMisaligned(counterEntry))
+            // SAFETY: To be audited
+            unsafe
             {
-                ulong value;
-                CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
-                value = (uint)entry->Value_hi;
-                value <<= 32;
-                value |= (uint)entry->Value_lo;
+                if (IsMisaligned(counterEntry))
+                {
+                    ulong value;
+                    CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
+                    value = (uint)entry->Value_hi;
+                    value <<= 32;
+                    value |= (uint)entry->Value_lo;
 
-                return (long)value;
+                    return (long)value;
+                }
+                else
+                    return counterEntry->Value;
             }
-            else
-                return counterEntry->Value;
         }
 
         private static unsafe long IncrementUnaligned(CounterEntry* counterEntry)
         {
-            if (IsMisaligned(counterEntry))
-                return AddToValue(counterEntry, 1);
-            else
-                return Interlocked.Increment(ref counterEntry->Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (IsMisaligned(counterEntry))
+                    return AddToValue(counterEntry, 1);
+                else
+                    return Interlocked.Increment(ref counterEntry->Value);
+            }
         }
 
         private static unsafe void SetValue(CounterEntry* counterEntry, long value)
         {
-            if (IsMisaligned(counterEntry))
+            // SAFETY: To be audited
+            unsafe
             {
-                CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
-                entry->Value_lo = (int)(value & 0xffffffff);
-                entry->Value_hi = (int)(value >> 32);
+                if (IsMisaligned(counterEntry))
+                {
+                    CounterEntryMisaligned* entry = (CounterEntryMisaligned*)counterEntry;
+                    entry->Value_lo = (int)(value & 0xffffffff);
+                    entry->Value_hi = (int)(value >> 32);
+                }
+                else
+                    counterEntry->Value = value;
             }
-            else
-                counterEntry->Value = value;
         }
 
         private static unsafe bool IsMisaligned(CounterEntry* counterEntry)
@@ -1624,14 +1969,24 @@ namespace System.Diagnostics
             if (offset > (FileView._fileMappingSize - sizeToRead) || offset < 0)
                 throw new InvalidOperationException(SR.MappingCorrupted);
 
-            void* address = (void*)(_baseAddress + offset);
+            void* address;
+            // SAFETY: To be audited
+            unsafe
+            {
+                address = (void*)(_baseAddress + offset);
+            }
 
             return address;
         }
 
-        private int ResolveAddress(byte* address, int sizeToRead)
+        private unsafe int ResolveAddress(byte* address, int sizeToRead)
         {
-            int offset = (int)(address - _baseAddress);
+            int offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                offset = (int)(address - _baseAddress);
+            }
 
             //It is very important to check the integrity of the shared memory
             //everytime a new address is resolved.
@@ -1665,7 +2020,7 @@ namespace System.Diagnostics
                 }
             }
 
-            private unsafe void Initialize(string fileMappingName, int fileMappingSize, int initialOffset)
+            private void Initialize(string fileMappingName, int fileMappingSize, int initialOffset)
             {
                 string mappingName = fileMappingName;
 
@@ -1681,16 +2036,21 @@ namespace System.Diagnostics
                     // ;S-1-5-33)   the same permission granted to AU is also granted to restricted services
                     string sddlString = "D:(A;OICI;FRFWGRGW;;;AU)(A;OICI;FRFWGRGW;;;S-1-5-33)";
 
-                    if (!Interop.Advapi32.ConvertStringSecurityDescriptorToSecurityDescriptor(
-                        sddlString,
-                        Interop.Kernel32.PerformanceCounterOptions.SDDL_REVISION_1,
-                        out pSecurityDescriptor,
-                        null))
-                    {
-                        throw new InvalidOperationException(SR.SetSecurityDescriptorFailed);
-                    }
 
-                    Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                    Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.ConvertStringSecurityDescriptorToSecurityDescriptor(
+                            sddlString,
+                            Interop.Kernel32.PerformanceCounterOptions.SDDL_REVISION_1,
+                            out pSecurityDescriptor,
+                            null))
+                        {
+                            throw new InvalidOperationException(SR.SetSecurityDescriptorFailed);
+                        }
+                        securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                    }
 
                     //
                     //
@@ -1709,8 +2069,12 @@ namespace System.Diagnostics
                     bool created = false;
                     while (!created && waitRetries > 0)
                     {
-                        _fileMappingHandle = Interop.Kernel32.CreateFileMapping((IntPtr)(-1), ref securityAttributes,
-                                                                  Interop.Kernel32.PageOptions.PAGE_READWRITE, 0, fileMappingSize, mappingName);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _fileMappingHandle = Interop.Kernel32.CreateFileMapping((IntPtr)(-1), ref securityAttributes,
+                                                                      Interop.Kernel32.PageOptions.PAGE_READWRITE, 0, fileMappingSize, mappingName);
+                        }
 
                         if ((Marshal.GetLastWin32Error() != Interop.Errors.ERROR_ACCESS_DENIED) || !_fileMappingHandle.IsInvalid)
                         {
@@ -1720,7 +2084,11 @@ namespace System.Diagnostics
                         {
                             // Invalidate the old safehandle before we get rid of it.  This prevents it from trying to finalize
                             _fileMappingHandle.SetHandleAsInvalid();
-                            _fileMappingHandle = Interop.Kernel32.OpenFileMapping(Interop.Kernel32.FileMapOptions.FILE_MAP_WRITE, false, mappingName);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                _fileMappingHandle = Interop.Kernel32.OpenFileMapping(Interop.Kernel32.FileMapOptions.FILE_MAP_WRITE, false, mappingName);
+                            }
 
                             if ((Marshal.GetLastWin32Error() != Interop.Errors.ERROR_FILE_NOT_FOUND) || !_fileMappingHandle.IsInvalid)
                             {
@@ -1746,23 +2114,39 @@ namespace System.Diagnostics
                         throw new InvalidOperationException(SR.CantCreateFileMapping);
                     }
 
-                    _fileViewAddress = Interop.Kernel32.MapViewOfFile(_fileMappingHandle, Interop.Kernel32.FileMapOptions.FILE_MAP_WRITE, 0, 0, UIntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _fileViewAddress = Interop.Kernel32.MapViewOfFile(_fileMappingHandle, Interop.Kernel32.FileMapOptions.FILE_MAP_WRITE, 0, 0, UIntPtr.Zero);
+                    }
                     if (_fileViewAddress.IsInvalid)
                         throw new InvalidOperationException(SR.CantMapFileView);
 
                     // figure out what size the share memory really is.
                     Interop.Kernel32.MEMORY_BASIC_INFORMATION meminfo = default;
-                    if (Interop.Kernel32.VirtualQuery(_fileViewAddress, ref meminfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION)) == UIntPtr.Zero)
-                        throw new InvalidOperationException(SR.CantGetMappingSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.Kernel32.VirtualQuery(_fileViewAddress, ref meminfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION)) == UIntPtr.Zero)
+                            throw new InvalidOperationException(SR.CantGetMappingSize);
+                    }
 
                     _fileMappingSize = (int)meminfo.RegionSize;
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal((IntPtr)pSecurityDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((IntPtr)pSecurityDescriptor);
+                    }
                 }
 
-                Interlocked.CompareExchange(ref *(int*)_fileViewAddress.DangerousGetHandle().ToPointer(), initialOffset, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interlocked.CompareExchange(ref *(int*)_fileViewAddress.DangerousGetHandle().ToPointer(), initialOffset, 0);
+                }
             }
 
         }
@@ -1776,7 +2160,11 @@ namespace System.Diagnostics
             char[] tmp = new char[str.Length + 1];
             str.CopyTo(0, tmp, 0, str.Length);
             tmp[str.Length] = '\0';  // make sure the char[] is null terminated
-            Marshal.Copy(tmp, 0, (nint)nativePointer, tmp.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(tmp, 0, (nint)nativePointer, tmp.Length);
+            }
         }
 
         // <WARNING>

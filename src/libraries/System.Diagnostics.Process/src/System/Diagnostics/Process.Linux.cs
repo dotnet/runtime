@@ -48,9 +48,14 @@ namespace System.Diagnostics
 
         /// <summary>Counts the entries in a directory, excluding "." and "..", without stat'ing them.</summary>
         /// <returns>The number of entries, or -1 if the directory does not exist (for example, because the process exited).</returns>
-        private static unsafe int CountDirectoryEntries(string path, bool excludeOwnDescriptor)
+        private static int CountDirectoryEntries(string path, bool excludeOwnDescriptor)
         {
-            IntPtr dir = Interop.Sys.OpenDir(path);
+            IntPtr dir;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dir = Interop.Sys.OpenDir(path);
+            }
             if (dir == IntPtr.Zero)
             {
                 return HandleDirectoryError(Interop.Sys.GetLastErrorInfo(), path);
@@ -61,19 +66,23 @@ namespace System.Diagnostics
                 int count = 0;
                 Interop.Sys.DirectoryEntry entry;
                 int result;
-                while ((result = Interop.Sys.ReadDir(dir, &entry)) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Skip the "." and ".." entries. Name points at the NUL-terminated d_name of the dirent, and a name
-                    // cannot be empty, so name[0] can always be read. Each subsequent byte is only read once the one
-                    // before it is known not to be the terminator (name[1] only if name[0] is '.', and name[2] only
-                    // if name[1] is also '.'), so this never reads past the end of the name.
-                    byte* name = entry.Name;
-                    if (name[0] == (byte)'.' && (name[1] == 0 || (name[1] == (byte)'.' && name[2] == 0)))
+                    while ((result = Interop.Sys.ReadDir(dir, &entry)) == 0)
                     {
-                        continue;
-                    }
+                        // Skip the "." and ".." entries. Name points at the NUL-terminated d_name of the dirent, and a name
+                        // cannot be empty, so name[0] can always be read. Each subsequent byte is only read once the one
+                        // before it is known not to be the terminator (name[1] only if name[0] is '.', and name[2] only
+                        // if name[1] is also '.'), so this never reads past the end of the name.
+                        byte* name = entry.Name;
+                        if (name[0] == (byte)'.' && (name[1] == 0 || (name[1] == (byte)'.' && name[2] == 0)))
+                        {
+                            continue;
+                        }
 
-                    count++;
+                        count++;
+                    }
                 }
 
                 // ReadDir returns -1 at the end of the directory, and an errno value if the enumeration failed.
@@ -87,7 +96,11 @@ namespace System.Diagnostics
             }
             finally
             {
-                Interop.Sys.CloseDir(dir);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.CloseDir(dir);
+                }
             }
 
             // Returns -1 if the directory no longer exists (for example, because the process exited), otherwise throws.
@@ -140,7 +153,7 @@ namespace System.Diagnostics
         /// <summary>Gets the name that was used to start the process, or null if it could not be retrieved.</summary>
         /// <param name="procPid">The pid for the target process.</param>
         /// <param name="stat">The stat for the target process.</param>
-        internal static unsafe string GetUntruncatedProcessName(Interop.procfs.ProcPid procPid, ref Interop.procfs.ParsedStat stat)
+        internal static string GetUntruncatedProcessName(Interop.procfs.ProcPid procPid, ref Interop.procfs.ParsedStat stat)
         {
             string cmdLineFilePath = Interop.procfs.GetCmdLinePathForProcess(procPid);
 

@@ -166,8 +166,12 @@ namespace System
                 if (!Console.IsInputRedirected)
                 {
                     EnsureConsoleInitialized();
-                    if (Interop.Sys.SetSignalForBreak(Convert.ToInt32(!value)) == 0)
-                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.Sys.SetSignalForBreak(Convert.ToInt32(!value)) == 0)
+                            throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    }
                 }
             }
         }
@@ -377,16 +381,20 @@ namespace System
                 if (s_windowWidth == -1)
                 {
                     Interop.Sys.WinSize winsize;
-                    if (s_terminalHandle != null &&
-                        Interop.Sys.GetWindowSize(s_terminalHandle, out winsize) == 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        s_windowWidth = winsize.Col;
-                        s_windowHeight = winsize.Row;
-                    }
-                    else
-                    {
-                        s_windowWidth = TerminalFormatStringsInstance.Columns;
-                        s_windowHeight = TerminalFormatStringsInstance.Lines;
+                        if (s_terminalHandle != null &&
+                            Interop.Sys.GetWindowSize(s_terminalHandle, out winsize) == 0)
+                        {
+                            s_windowWidth = winsize.Col;
+                            s_windowHeight = winsize.Row;
+                        }
+                        else
+                        {
+                            s_windowWidth = TerminalFormatStringsInstance.Columns;
+                            s_windowHeight = TerminalFormatStringsInstance.Lines;
+                        }
                     }
                 }
 
@@ -447,7 +455,7 @@ namespace System
         /// <param name="left">Cursor column.</param>
         /// <param name="top">Cursor row.</param>
         /// <param name="reinitializeForRead">Indicates whether this method is called as part of a on-going Read operation.</param>
-        internal static unsafe bool TryGetCursorPosition(out int left, out int top, bool reinitializeForRead = false)
+        internal static bool TryGetCursorPosition(out int left, out int top, bool reinitializeForRead = false)
         {
             Debug.Assert(!Console.IsInputRedirected);
 
@@ -488,7 +496,11 @@ namespace System
                 // involved in reading/writing, such as when accessing a remote system. We also extend
                 // the timeout on the very first request to 15 seconds, to account for potential latency
                 // before we know if we will receive a response.
-                Interop.Sys.InitializeConsoleBeforeRead(minChars: (byte)(s_everReceivedCursorPositionResponse ? 1 : 0), decisecondsTimeout: (byte)(s_firstCursorPositionRequest ? 100 : 10));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.InitializeConsoleBeforeRead(minChars: (byte)(s_everReceivedCursorPositionResponse ? 1 : 0), decisecondsTimeout: (byte)(s_firstCursorPositionRequest ? 100 : 10));
+                }
                 try
                 {
                     // Write out the cursor position report request.
@@ -563,26 +575,38 @@ namespace System
                 {
                     if (reinitializeForRead)
                     {
-                        Interop.Sys.InitializeConsoleBeforeRead();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.InitializeConsoleBeforeRead();
+                        }
                     }
                     else
                     {
-                        Interop.Sys.UninitializeConsoleAfterRead();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.UninitializeConsoleAfterRead();
+                        }
                     }
                     s_firstCursorPositionRequest = false;
                 }
 
-                static unsafe bool BufferUntil(byte toFind, ref Span<byte> dst, ref int dstPos, out int foundPos)
+                static bool BufferUntil(byte toFind, ref Span<byte> dst, ref int dstPos, out int foundPos)
                 {
                     // Loop until we find the target byte.
                     while (true)
                     {
                         // Read the next byte from stdin.
                         byte b;
-                        if (System.IO.StdInReader.ReadStdin(&b, 1) != 1)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            foundPos = -1;
-                            return false;
+                            if (System.IO.StdInReader.ReadStdin(&b, 1) != 1)
+                            {
+                                foundPos = -1;
+                                return false;
+                            }
                         }
 
                         // Make sure we have enough room to store the byte.
@@ -605,17 +629,21 @@ namespace System
                     }
                 }
 
-                static unsafe bool AppendToStdInReaderUntil(byte toFind, StdInReader reader, Span<byte> foundByteDst, ref int foundByteDstPos, out int foundPos)
+                static bool AppendToStdInReaderUntil(byte toFind, StdInReader reader, Span<byte> foundByteDst, ref int foundByteDstPos, out int foundPos)
                 {
                     // Loop until we find the target byte.
                     while (true)
                     {
                         // Read the next byte from stdin.
                         byte b;
-                        if (System.IO.StdInReader.ReadStdin(&b, 1) != 1)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            foundPos = -1;
-                            return false;
+                            if (System.IO.StdInReader.ReadStdin(&b, 1) != 1)
+                            {
+                                foundPos = -1;
+                                return false;
+                            }
                         }
 
                         // If it's the target byte, store it and exit.
@@ -681,7 +709,11 @@ namespace System
         /// </summary>
         private static bool IsHandleRedirected(IntPtr fd)
         {
-            return !Interop.Sys.IsATty(fd);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !Interop.Sys.IsATty(fd);
+            }
         }
 
         /// <summary>
@@ -893,20 +925,31 @@ namespace System
         }
 
         /// <summary>Ensures that the console has been initialized for use.</summary>
-        private static unsafe void EnsureInitializedCore()
+        private static void EnsureInitializedCore()
         {
             lock (s_lock) // ensure that initializing the terminal and setting initialized to true are done atomically
             {
                 if (!s_initialized)
                 {
                     // Do this even when redirected to make CancelKeyPress works.
-                    if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new Win32Exception();
+                        if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+                        {
+                            throw new Win32Exception();
+                        }
                     }
                     // InitializeTerminalAndSignalHandling will reset the terminal on a normal exit.
                     // This also resets it for termination due to an unhandled exception.
-                    AppDomain.CurrentDomain.UnhandledException += (_, _) => { Interop.Sys.UninitializeTerminal(); };
+                    AppDomain.CurrentDomain.UnhandledException += (_, _) =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.UninitializeTerminal();
+                        }
+                    };
 
                     s_terminalHandle = !Console.IsOutputRedirected ? OpenStandardOutputHandle() :
                                        !Console.IsInputRedirected  ? OpenStandardInputHandle() :
@@ -918,14 +961,22 @@ namespace System
                     if (s_terminalHandle != null &&
                         TerminalFormatStringsInstance.KeypadXmit is string keypadXmit)
                     {
-                        Interop.Sys.SetKeypadXmit(s_terminalHandle, keypadXmit);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.SetKeypadXmit(s_terminalHandle, keypadXmit);
+                        }
                     }
 
                     if (!Console.IsInputRedirected)
                     {
                         // Register a callback for signals that may invalidate our cached terminal settings.
                         // This includes: SIGCONT, SIGCHLD, SIGWINCH.
-                        Interop.Sys.SetTerminalInvalidationHandler(&InvalidateTerminalSettings);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.SetTerminalInvalidationHandler(&InvalidateTerminalSettings);
+                        }
 
                         // Load special control character codes used for input processing
                         const int NumControlCharacterNames = 4;
@@ -937,11 +988,15 @@ namespace System
                             Interop.Sys.ControlCharacterNames.VEOF
                         };
                         byte* controlCharacterValues = stackalloc byte[NumControlCharacterNames];
-                        Interop.Sys.GetControlCharacters(controlCharacterNames, controlCharacterValues, NumControlCharacterNames, out s_posixDisableValue);
-                        s_veraseCharacter = controlCharacterValues[0];
-                        s_veolCharacter = controlCharacterValues[1];
-                        s_veol2Character = controlCharacterValues[2];
-                        s_veofCharacter = controlCharacterValues[3];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.GetControlCharacters(controlCharacterNames, controlCharacterValues, NumControlCharacterNames, out s_posixDisableValue);
+                            s_veraseCharacter = controlCharacterValues[0];
+                            s_veolCharacter = controlCharacterValues[1];
+                            s_veol2Character = controlCharacterValues[2];
+                            s_veofCharacter = controlCharacterValues[3];
+                        }
                     }
 
                     // Mark us as initialized
@@ -954,11 +1009,16 @@ namespace System
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer to read into.</param>
         /// <returns>The number of bytes read, or an exception if there's an error.</returns>
-        private static unsafe int Read(SafeFileHandle fd, Span<byte> buffer)
+        private static int Read(SafeFileHandle fd, Span<byte> buffer)
         {
             fixed (byte* bufPtr = buffer)
             {
-                int result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                }
                 Debug.Assert(result <= buffer.Length);
                 return result;
             }
@@ -975,7 +1035,7 @@ namespace System
             }
         }
 
-        internal static unsafe void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
+        internal static void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
         {
             EnsureConsoleInitialized();
 
@@ -989,7 +1049,7 @@ namespace System
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer from which to write data.</param>
         /// <param name="mayChangeCursorPosition">Writing this buffer may change the cursor position.</param>
-        private static unsafe void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer, bool mayChangeCursorPosition = true)
+        private static void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer, bool mayChangeCursorPosition = true)
         {
             fixed (byte* p = buffer)
             {
@@ -999,7 +1059,12 @@ namespace System
                 {
                     int cursorVersion = mayChangeCursorPosition ? Volatile.Read(ref s_cursorVersion) : -1;
 
-                    int bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    int bytesWritten;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    }
                     if (bytesWritten < 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -1030,7 +1095,11 @@ namespace System
                     {
                         if (mayChangeCursorPosition)
                         {
-                            UpdatedCachedCursorPosition(bufPtr, bytesWritten, cursorVersion);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                UpdatedCachedCursorPosition(bufPtr, bytesWritten, cursorVersion);
+                            }
                         }
                     }
 
@@ -1057,7 +1126,12 @@ namespace System
 
                 for (int i = 0; i < count; i++)
                 {
-                    byte c = bufPtr[i];
+                    byte c;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        c = bufPtr[i];
+                    }
                     if (c < 127 && c >= 32) // ASCII/UTF-8 characters that take up a single position
                     {
                         left++;
@@ -1133,7 +1207,7 @@ namespace System
         /// <param name="value">The string to write.</param>
         /// <param name="handle">Handle to use instead of s_terminalHandle.</param>
         /// <param name="mayChangeCursorPosition">Writing this value may change the cursor position.</param>
-        internal static unsafe void WriteTerminalAnsiString(string? value, SafeFileHandle? handle = null, bool mayChangeCursorPosition = true)
+        internal static void WriteTerminalAnsiString(string? value, SafeFileHandle? handle = null, bool mayChangeCursorPosition = true)
         {
             if (string.IsNullOrEmpty(value))
                 return;

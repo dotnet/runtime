@@ -240,17 +240,22 @@ namespace System
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer to read into.</param>
         /// <returns>The number of bytes read, or an exception if there's an error.</returns>
-        private static unsafe int Read(SafeFileHandle fd, Span<byte> buffer)
+        private static int Read(SafeFileHandle fd, Span<byte> buffer)
         {
             fixed (byte* bufPtr = buffer)
             {
-                int result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                }
                 Debug.Assert(result <= buffer.Length);
                 return result;
             }
         }
 
-        internal static unsafe void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
+        internal static void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
         {
             EnsureConsoleInitialized();
 
@@ -263,7 +268,7 @@ namespace System
         /// <summary>Writes data from the buffer into the file descriptor.</summary>
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer from which to write data.</param>
-        private static unsafe void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
+        private static void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
         {
             fixed (byte* p = buffer)
             {
@@ -271,7 +276,12 @@ namespace System
                 int count = buffer.Length;
                 while (count > 0)
                 {
-                    int bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    int bytesWritten;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    }
                     if (bytesWritten < 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
