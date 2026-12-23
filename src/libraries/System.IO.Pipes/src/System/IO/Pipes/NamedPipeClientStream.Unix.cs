@@ -42,23 +42,24 @@ namespace System.IO.Pipes
             // socket.Connect so they surface their specific exceptions.
             // TOCTOU note: the file could appear between this check and the next retry
             // iteration, but ConnectInternal's polling loop handles that naturally.
-            if (Interop.Sys.Stat(_normalizedPipePath!, out Interop.Sys.FileStatus _) != 0 &&
-                Interop.Sys.GetLastErrorInfo().Error == Interop.Error.ENOENT)
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (Interop.Sys.Stat(_normalizedPipePath!, out Interop.Sys.FileStatus _) != 0 &&
+                    Interop.Sys.GetLastErrorInfo().Error == Interop.Error.ENOENT)
+                {
+                    return false;
+                }
             }
 
             var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            SafePipeHandle? clientHandle = null;
             try
             {
                 socket.Connect(new UnixDomainSocketEndPoint(_normalizedPipePath!));
-                clientHandle = new SafePipeHandle(socket);
-                ConfigureSocket(socket, clientHandle, _direction, 0, 0, _inheritability);
+                ConfigureSocket(socket, _direction, 0, 0, _inheritability);
             }
             catch (SocketException e)
             {
-                clientHandle?.Dispose();
                 socket.Dispose();
 
                 switch (e.SocketErrorCode)
@@ -75,6 +76,7 @@ namespace System.IO.Pipes
                 }
             }
 
+            var clientHandle = new SafePipeHandle(socket);
             try
             {
                 ValidateRemotePipeUser(clientHandle);
@@ -82,7 +84,6 @@ namespace System.IO.Pipes
             catch (Exception)
             {
                 clientHandle.Dispose();
-                socket.Dispose();
                 throw;
             }
 
@@ -107,7 +108,7 @@ namespace System.IO.Pipes
             {
                 CheckPipePropertyOperations();
                 if (!CanRead) throw new NotSupportedException(SR.NotSupported_UnreadableStream);
-                return InternalHandle?.PipeSocket.ReceiveBufferSize ?? 0;
+                return InternalHandle?.GetSocketBufferSize(SocketOptionName.ReceiveBuffer) ?? 0;
             }
         }
 
@@ -117,7 +118,7 @@ namespace System.IO.Pipes
             {
                 CheckPipePropertyOperations();
                 if (!CanWrite) throw new NotSupportedException(SR.NotSupported_UnwritableStream);
-                return InternalHandle?.PipeSocket.SendBufferSize ?? 0;
+                return InternalHandle?.GetSocketBufferSize(SocketOptionName.SendBuffer) ?? 0;
             }
         }
 
@@ -126,10 +127,16 @@ namespace System.IO.Pipes
             if (!IsCurrentUserOnly)
                 return;
 
-            uint userId = Interop.Sys.GetEUid();
-            if (Interop.Sys.GetPeerID(handle, out uint serverOwner) == -1)
+            uint userId;
+            uint serverOwner;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateExceptionForLastError();
+                userId = Interop.Sys.GetEUid();
+                if (Interop.Sys.GetPeerID(handle, out serverOwner) == -1)
+                {
+                    throw CreateExceptionForLastError();
+                }
             }
 
             if (userId != serverOwner)

@@ -5,7 +5,6 @@ using Xunit;
 
 namespace System.Numerics.Tensors.Tests
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/97295", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsNotMonoInterpreter))]
     public class ReferenceTensorPrimitivesTests
     {
         // The 99% case for TensorPrimitives is working with value type Ts, and the rest of the tests are optimized for that.

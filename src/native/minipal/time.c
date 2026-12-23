@@ -3,6 +3,7 @@
 
 #include <assert.h>
 #include <minipal/time.h>
+#include <minipal/intrinsics.h>
 #include "minipalconfig.h"
 
 #if HOST_WINDOWS
@@ -60,31 +61,6 @@ uint64_t minipal_get_system_time()
 #include <errno.h>
 #include <sched.h>
 #include <unistd.h>
-
-inline static void YieldProcessor(void);
-
-inline static void YieldProcessor(void)
-{
-#if defined(HOST_X86) || defined(HOST_AMD64)
-    __asm__ __volatile__(
-        "rep\n"
-        "nop");
-#elif defined(HOST_ARM)
-    __asm__ __volatile__( "yield");
-#elif defined(HOST_ARM64)
-    __asm__ __volatile__(
-        "dmb ishst\n"
-        "yield"
-        );
-#elif defined(HOST_LOONGARCH64)
-    __asm__ volatile( "dbar 0;  \n");
-#elif defined(HOST_RISCV64)
-    // TODO-RISCV64-CQ: When Zihintpause is supported, replace with `pause` instruction.
-    __asm__ __volatile__(".word 0x0100000f");
-#else
-    return;
-#endif
-}
 
 #define tccSecondsToNanoSeconds 1000000000      // 10^9
 #define tccSecondsToMilliSeconds 1000           // 10^3
@@ -155,7 +131,7 @@ uint64_t minipal_get_system_time(void)
 
 void minipal_sleep(uint32_t milliseconds)
 {
-#if defined(TARGET_WASM) && !defined(FEATURE_MULTITHREADING)
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_MULTITHREADING)
     (void)milliseconds;
 #elif HOST_WINDOWS
     Sleep(milliseconds);
@@ -203,7 +179,7 @@ bool minipal_switch_to_thread(uint32_t switchCount)
 
 #if HOST_WINDOWS
     return SwitchToThread() != 0;
-#elif defined(TARGET_WASM) && !defined(FEATURE_MULTITHREADING)
+#elif defined(TARGET_WASMARCH) && !defined(FEATURE_MULTITHREADING)
     return false;
 #else
     return sched_yield() == 0;
@@ -213,7 +189,7 @@ bool minipal_switch_to_thread(uint32_t switchCount)
 void minipal_microdelay(uint32_t usecs, uint32_t* usecsSinceYield)
 {
 #if HOST_WINDOWS
-    if (usecs > 1000)
+    if (usecs >= 1000)
     {
         Sleep(usecs / 1000);
         if (usecsSinceYield)
@@ -227,11 +203,11 @@ void minipal_microdelay(uint32_t usecs, uint32_t* usecsSinceYield)
     if (usecs > 10)
     {
         struct timespec requested;
-        requested.tv_sec = usecs / 1000;
-        requested.tv_nsec = (usecs - requested.tv_sec * 1000) * 1000;
+        requested.tv_sec = usecs / 1000000;
+        requested.tv_nsec = (usecs % 1000000) * 1000;
 
         struct timespec remaining;
-        while (nanosleep(&requested, &remaining) == EINTR)
+        while (nanosleep(&requested, &remaining) == -1 && errno == EINTR)
         {
             requested = remaining;
         }
@@ -255,7 +231,7 @@ void minipal_microdelay(uint32_t usecs, uint32_t* usecsSinceYield)
     {
         for (int j = 0; j < (1 << i); j++)
         {
-            YieldProcessor();
+            minipal_yield_processor();
         }
 
         int64_t currentTicks = minipal_hires_ticks();

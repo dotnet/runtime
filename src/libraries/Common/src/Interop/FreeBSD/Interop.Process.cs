@@ -12,21 +12,13 @@ using System.Text;
 
 internal static partial class Interop
 {
-    internal static partial class Process
+    internal static partial class FreeBSDProcess
     {
         private const ulong SecondsToNanoseconds = 1000000000;
         private const ulong MicroSecondsToNanoSeconds = 1000;
 
         // Constants from sys/sysctl.h
         private const int KERN_PROC_PATHNAME = 12;
-
-        internal struct proc_stats
-        {
-            internal long startTime;        /* time_t */
-            internal int nice;
-            internal ulong userTime;        /* in ticks */
-            internal ulong systemTime;      /* in ticks */
-        }
 
         /// <summary>
         /// Queries the OS for the list of all running processes and returns the PID for each
@@ -93,6 +85,26 @@ internal static partial class Interop
             }
         }
 
+        /// <summary>Gets the parent process ID of a given process</summary>
+        /// <param name="pid">The PID (process ID) of the process</param>
+        public static unsafe int GetParentPid(int pid)
+        {
+            kinfo_proc* processInfo = GetProcInfo(pid, false, out int count);
+            try
+            {
+                if (count <= 0)
+                {
+                    throw new Win32Exception(SR.ProcessInformationUnavailable);
+                }
+
+                return processInfo->ki_ppid;
+            }
+            finally
+            {
+                NativeMemory.Free(processInfo);
+            }
+        }
+
         /// <summary>
         /// Gets the process information for a given process
         /// </summary>
@@ -101,7 +113,7 @@ internal static partial class Interop
         /// Returns a valid ProcessInfo struct for valid processes that the caller
         /// has permission to access; otherwise, returns null
         /// </returns>
-        public static unsafe ProcessInfo GetProcessInfoById(int pid)
+        public static unsafe ProcessInfo? GetProcessInfoById(int pid)
         {
             // Negative PIDs are invalid
             ArgumentOutOfRangeException.ThrowIfNegative(pid);
@@ -111,9 +123,14 @@ internal static partial class Interop
             kinfo_proc* kinfo = null;
             try
             {
-                kinfo = GetProcInfo(pid, true, out int count);
+                kinfo = GetProcInfo(pid, true, out int count, allowMissingProcess: true);
 
-                ArgumentOutOfRangeException.ThrowIfLessThan(count, 1, nameof(pid));
+                // The process may have exited between the time its PID was enumerated and now,
+                // in which case no entries are returned. Report it as not found rather than failing.
+                if (count < 1)
+                {
+                    return null;
+                }
 
                 var process = new ReadOnlySpan<kinfo_proc>(kinfo, count);
 
@@ -157,9 +174,9 @@ internal static partial class Interop
         /// Returns basic info about thread. If tis is 0, it will return
         /// info for process e.g. main thread.
         /// </returns>
-        public static unsafe proc_stats GetThreadInfo(int pid, int tid)
+        public static unsafe Process.proc_stats GetThreadInfo(int pid, int tid)
         {
-            proc_stats ret = default;
+            Process.proc_stats ret = default;
             int count;
 
             kinfo_proc* info = GetProcInfo(pid, (tid != 0), out count);

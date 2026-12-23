@@ -15,7 +15,11 @@ namespace System.Diagnostics.Tests
         public void NonRegularFile_Throws()
         {
             string pipePath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(pipePath, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(pipePath, 0));
+            }
             Assert.Throws<FileNotFoundException>(() => FileVersionInfo.GetVersionInfo(pipePath));
         }
 
@@ -26,7 +30,11 @@ namespace System.Diagnostics.Tests
             string filePath = WriteTestAssemblyToFile();
             string linkPath = GetRandomLinkPath();
 
-            Assert.Equal(0, symlink(filePath, linkPath));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, symlink(filePath, linkPath));
+            }
 
             // Assembly1.dll
             VerifyVersionInfo(linkPath, new MyFVI()
@@ -70,7 +78,11 @@ namespace System.Diagnostics.Tests
             string filePath = GetTestFilePath();
             File.Copy(sourcePath, filePath);
             string linkPath = GetRandomLinkPath();
-            Assert.Equal(0, symlink(filePath, linkPath));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, symlink(filePath, linkPath));
+            }
             File.Delete(filePath);
             Assert.Throws<FileNotFoundException>(() => FileVersionInfo.GetVersionInfo(linkPath));
         }
@@ -78,9 +90,9 @@ namespace System.Diagnostics.Tests
         private static string GetFileVersionLanguage(uint langid) => "Language Neutral";
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int mkfifo(string path, int mode);
+        private static extern unsafe int mkfifo(string path, int mode);
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int symlink(string target, string linkpath);
+        private static extern unsafe int symlink(string target, string linkpath);
     }
 }

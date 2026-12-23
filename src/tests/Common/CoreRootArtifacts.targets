@@ -29,7 +29,6 @@
     <ItemGroup>
       <RunTimeArtifactsExcludeFiles Include="PDB/createdump.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/linuxonjit.pdb" />
-      <RunTimeArtifactsExcludeFiles Include="PDB/mcs.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/mscordaccore.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/mscordbi.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/clrjit_*.pdb" />
@@ -49,7 +48,8 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(MinimalCoreRoot)' == 'true'">
-      <RunTimeArtifactsExcludeFiles Include="PDB/ilasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ilasm.pdb" />
+      <RunTimeArtifactsExcludeFiles Include="ILAssembler.pdb" />
       <RunTimeArtifactsExcludeFiles Include="PDB/ildasm.pdb" />
     </ItemGroup>
 
@@ -106,8 +106,8 @@
       <!-- XUnit runner harness assemblies that we don't want to mix in with the framework in Core_Root -->
       <RunTimeArtifactsIncludeFolders Include="xunit/" TargetDir="xunit/" />
 
-      <!-- Managed ilasm for testing -->
-      <RunTimeArtifactsIncludeFolders Include="managed-ilasm/" TargetDir="managed-ilasm/">
+      <!-- Managed ildasm for testing (built by the tools.ildasm subset) -->
+      <RunTimeArtifactsIncludeFolders Include="managed-ildasm/" TargetDir="managed-ildasm/">
         <IncludeSubFolders>True</IncludeSubFolders>
       </RunTimeArtifactsIncludeFolders>
     </ItemGroup>
@@ -145,14 +145,14 @@
           TargetDir="crossgen2/" />
 
       <_CoreRootArtifactSource
-          Condition="'$(TargetArchitecture)' == 'wasm'"
+          Condition="'$(TargetsWasmArch)' == 'true'"
           Include="
             $(_Crossgen2Dir)/$(HostLibPrefix)clrjit_*$(HostLibSuffix);
             $(_Crossgen2Dir)/$(HostLibPrefix)jitinterface_*$(HostLibSuffix);
             $(_Crossgen2Dir)/$(HostLibPrefix)Microsoft.DiaSymReader.Native.*$(HostLibSuffix)"
           TargetDir="crossgen2/" />
       <_CoreRootArtifactSource
-          Condition="'$(TargetArchitecture)' != 'wasm'"
+          Condition="'$(TargetsWasmArch)' != 'true'"
           Include="
             $(_Crossgen2Dir)/$(LibPrefix)clrjit_*$(LibSuffix);
             $(_Crossgen2Dir)/$(LibPrefix)jitinterface_*$(LibSuffix);

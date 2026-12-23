@@ -2222,9 +2222,6 @@
   <data name="EventSource_MaxChannelExceeded" xml:space="preserve">
     <value>Attempt to define more than the maximum limit of 8 channels for a provider.</value>
   </data>
-  <data name="EventSource_MismatchIdToWriteEvent" xml:space="preserve">
-    <value>Event {0} was assigned event ID {1} but {2} was passed to WriteEvent.</value>
-  </data>
   <data name="EventSource_NeedGuid" xml:space="preserve">
     <value>The Guid of an EventSource must be non zero.</value>
   </data>
@@ -4308,7 +4305,7 @@
     <value>Unable to find an entry point named '{0}' in native library.</value>
   </data>
   <data name="DllNotFound_Windows" xml:space="preserve">
-    <value>Unable to load DLL '{0}' or one of its dependencies: {1}</value>
+    <value>Unable to load DLL '{0}' or one of its dependencies. In order to help diagnose loading problems, consider enabling Show Loader Snaps with the gflags tool and running the application under a debugger: {1}</value>
   </data>
   <data name="DllNotFound_Linux" xml:space="preserve">
     <value>Unable to load shared library '{0}' or one of its dependencies. In order to help diagnose loading problems, consider using a tool like strace. If you're using glibc, consider setting the LD_DEBUG environment variable: {1}</value>

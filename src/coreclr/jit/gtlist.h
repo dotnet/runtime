@@ -26,6 +26,23 @@ GTNODE(LCL_FLD          , GenTreeLclFld      ,0,0,GTK_LEAF)             // field
 GTNODE(STORE_LCL_VAR    , GenTreeLclVar      ,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE) // store to local variable
 GTNODE(STORE_LCL_FLD    , GenTreeLclFld      ,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE) // store to a part of the variable
 GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local address
+// GT_STORE_LCL_VARS is a unary store of type TYP_VOID that produces no value.
+// In all phases:
+//   - The operand is the source value.
+//   - Each of the gtCount > 0 entries in gtDestinations defines a scalar local.
+//   - Each destination receives bytes starting at its Offset within the source value, using the size of
+//     the destination local's type.
+//   - Destination source ranges must be disjoint.
+//   - Source bytes not covered by any destination are ignored.
+//   - Destinations are defined in gtDestinations order.
+//   - A later definition of the same local overwrites an earlier one.
+// After lowering:
+//   - The source is a multi-register node.
+//   - gtCount is the source's register count.
+//   - Destination i is defined from source register i.
+//   - Each destination's Offset equals its source register's offset within the source.
+//   - Each destination has a type that can be captured from its source register.
+GTNODE(STORE_LCL_VARS   , GenTreeStoreLclVars,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE)
 
 //-----------------------------------------------------------------------------
 //  Leaf nodes (i.e. these nodes have no sub-operands):
@@ -216,7 +233,7 @@ GTNODE(MULHI            , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 // part of the result, whereas GT_MUL_LONG keeps both parts of the result.
 // MUL_LONG is also used on ARM64, where 64 bit multiplication is more expensive.
 #if !defined(TARGET_64BIT)
-GTNODE(MUL_LONG         , GenTreeMultiRegOp  ,1,0,GTK_BINOP|DBK_NOTHIR)
+GTNODE(MUL_LONG         , GenTreeMultiRegOp  ,1,0,GTK_BINOP)
 #elif defined(TARGET_ARM64)
 GTNODE(MUL_LONG         , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 #endif
@@ -364,6 +381,8 @@ GTNODE(SWIFT_ERROR_RET  , GenTreeOp          ,0,1,GTK_BINOP|GTK_NOVALUE) // Retu
 //  Wasm specific nodes:
 //-----------------------------------------------------------------------------
 
+// Conditional select with operands in Wasm stack order: true value, false value, condition.
+GTNODE(WASM_SELECT      , GenTreeConditional ,0,0,GTK_SPECIAL|DBK_NOTHIR)
 GTNODE(WASM_JEXCEPT     , GenTree            ,0,0,GTK_LEAF|GTK_NOVALUE|DBK_NOTHIR)  // Special jump for Wasm exception handling
 GTNODE(WASM_THROW_REF   , GenTree            ,0,0,GTK_LEAF|GTK_NOVALUE|DBK_NOTHIR)  // Wasm rethrow host exception (exception is an implicit operand)
 
@@ -379,9 +398,9 @@ GTNODE(SWITCH_TABLE     , GenTreeOp          ,0,0,GTK_BINOP|GTK_NOVALUE|DBK_NOTH
 //-----------------------------------------------------------------------------
 
 GTNODE(PHYSREG          , GenTreePhysReg     ,0,0,GTK_LEAF|DBK_NOTHIR)              // read from a physical register
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 GTNODE(FRAME_SIZE       , GenTree            ,0,0,GTK_LEAF|DBK_NOTHIR)              // compLclFrameSize; resolved by wasm codegen
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 GTNODE(RETURNTRAP       , GenTreeOp          ,0,0,GTK_UNOP|GTK_NOVALUE|DBK_NOTHIR)  // a conditional call to wait on gc
 GTNODE(PUTARG_REG       , GenTreeOp          ,0,0,GTK_UNOP|DBK_NOTHIR)              // operator that places outgoing arg in register
 GTNODE(PUTARG_STK       , GenTreePutArgStk   ,0,0,GTK_UNOP|GTK_NOVALUE|DBK_NOTHIR)  // operator that places outgoing arg in stack

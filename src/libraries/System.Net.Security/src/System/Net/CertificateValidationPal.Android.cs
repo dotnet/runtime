@@ -25,18 +25,22 @@ namespace System.Net
             bool valid;
             if (platformTrustAnchor != IntPtr.Zero && chain.ChainPolicy.TrustMode == X509ChainTrustMode.System)
             {
-                using (X509Certificate2 hint = new X509Certificate2(platformTrustAnchor))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hintIndex = chain.ChainPolicy.ExtraStore.Count;
-                    chain.ChainPolicy.ExtraStore.Add(hint);
-                    try
+                    using (X509Certificate2 hint = new X509Certificate2(platformTrustAnchor))
                     {
-                        valid = chain.Build(remoteCertificate);
-                    }
-                    finally
-                    {
-                        // Do not expose the temporary platform hint through the user's TLS callback.
-                        chain.ChainPolicy.ExtraStore.RemoveAt(hintIndex);
+                        int hintIndex = chain.ChainPolicy.ExtraStore.Count;
+                        chain.ChainPolicy.ExtraStore.Add(hint);
+                        try
+                        {
+                            valid = chain.Build(remoteCertificate);
+                        }
+                        finally
+                        {
+                            // Do not expose the temporary platform hint through the user's TLS callback.
+                            chain.ChainPolicy.ExtraStore.RemoveAt(hintIndex);
+                        }
                     }
                 }
             }
@@ -52,9 +56,13 @@ namespace System.Net
             if (checkCertName)
             {
                 System.Diagnostics.Debug.Assert(hostName != null);
-                if (!Interop.AndroidCrypto.SSLStreamVerifyHostname(sslContext.SslContext, hostName!))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    errors |= SslPolicyErrors.RemoteCertificateNameMismatch;
+                    if (!Interop.AndroidCrypto.SSLStreamVerifyHostname(sslContext.SslContext, hostName!))
+                    {
+                        errors |= SslPolicyErrors.RemoteCertificateNameMismatch;
+                    }
                 }
             }
 
@@ -79,11 +87,15 @@ namespace System.Net
             if (!retrieveChainCertificates)
             {
                 // Constructing a new X509Certificate2 adds a global reference to the pointer, so we dispose this handle
-                using (SafeX509Handle handle = Interop.AndroidCrypto.SSLStreamGetPeerCertificate(sslContext))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (!handle.IsInvalid)
+                    using (SafeX509Handle handle = Interop.AndroidCrypto.SSLStreamGetPeerCertificate(sslContext))
                     {
-                        cert = new X509Certificate2(handle.DangerousGetHandle());
+                        if (!handle.IsInvalid)
+                        {
+                            cert = new X509Certificate2(handle.DangerousGetHandle());
+                        }
                     }
                 }
             }
@@ -99,13 +111,21 @@ namespace System.Net
                 {
                     // This is intentionally a different object from the cert added to the remote certificate store
                     // to match the behaviour on other platforms.
-                    cert = new X509Certificate2(ptrs[0]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        cert = new X509Certificate2(ptrs[0]);
+                    }
                     foreach (IntPtr ptr in ptrs)
                     {
                         // Constructing a new X509Certificate2 adds a global reference to the pointer, so we dispose this handle
                         using (var handle = new SafeX509Handle(ptr))
                         {
-                            chain.ChainPolicy.ExtraStore.Add(new X509Certificate2(handle.DangerousGetHandle()));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                chain.ChainPolicy.ExtraStore.Add(new X509Certificate2(handle.DangerousGetHandle()));
+                            }
                         }
                     }
 
@@ -122,7 +142,11 @@ namespace System.Net
             if (sslContext == null)
                 return false;
 
-            return Interop.AndroidCrypto.SSLStreamIsLocalCertificateUsed(sslContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.AndroidCrypto.SSLStreamIsLocalCertificateUsed(sslContext);
+            }
         }
 
         //

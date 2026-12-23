@@ -24,6 +24,9 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "opcode.h"
 #include "jitstd/algorithm.h"
 #include "minipal/time.h"
+#include "minipal/utf8.h"
+
+#include <time.h> // For CLOCK_THREAD_CPUTIME_ID
 
 /*****************************************************************************/
 
@@ -482,17 +485,20 @@ void dumpILBytes(const BYTE* const codeAddr,
 //
 // Arguments:
 //    codeAddr  - Base pointer to a stream of IL instructions.
+//    codeSize  - Size of the IL instruction stream, in bytes.
 //    offs      - Offset from codeAddr of the IL instruction to display.
 //    prefix    - Optional string to prefix the IL instruction with (if nullptr, no prefix is output).
 //
 // Return Value:
 //    Size of the displayed IL instruction in the instruction stream, in bytes. (Add this to 'offs' to
-//    get to the next instruction.)
+//    get to the next instruction.) If truncated, consumes the remaining bytes in the stream.
 //
-unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char* prefix)
+unsigned dumpSingleInstr(const BYTE* const codeAddr, unsigned codeSize, IL_OFFSET offs, const char* prefix)
 {
+    assert(offs <= codeSize);
     const BYTE*    opcodePtr      = codeAddr + offs;
     const BYTE*    startOpcodePtr = opcodePtr;
+    const BYTE*    codeEnd        = codeAddr + codeSize;
     const unsigned ALIGN_WIDTH    = 3 * 6; // assume 3 characters * (1 byte opcode + 4 bytes data + 1 prefix byte) for
                                            // most things
 
@@ -501,6 +507,17 @@ unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char*
         printf("%s", prefix);
     }
 
+#define CHECK_IL_SIZE(count, size)                                                                                     \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((count) > static_cast<size_t>(codeEnd - opcodePtr) / (size))                                               \
+        {                                                                                                              \
+            printf("(truncated)\n");                                                                                   \
+            return codeSize - offs;                                                                                    \
+        }                                                                                                              \
+    } while (0)
+
+    CHECK_IL_SIZE(1, sizeof(int8_t));
     OPCODE opcode = (OPCODE)getU1LittleEndian(opcodePtr);
     opcodePtr += sizeof(int8_t);
 
@@ -522,6 +539,7 @@ DECODE_OPCODE:
     switch (opcode)
     {
         case CEE_PREFIX1:
+            CHECK_IL_SIZE(1, sizeof(int8_t));
             opcode = OPCODE(getU1LittleEndian(opcodePtr) + 256);
             opcodePtr += sizeof(int8_t);
             goto DECODE_OPCODE;
@@ -533,6 +551,7 @@ DECODE_OPCODE:
             int     jOp;
             DWORD   jOp2;
 
+            CHECK_IL_SIZE(sz, 1);
             switch (argKind)
             {
                 case InlineNone:
@@ -593,16 +612,20 @@ DECODE_OPCODE:
                     break;
 
                 case InlineSwitch:
+                    CHECK_IL_SIZE(1, sizeof(uint32_t));
                     jOp2 = getU4LittleEndian(opcodePtr);
                     opcodePtr += 4;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint32_t));
                     opcodePtr += jOp2 * 4; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
                     break;
 
                 case InlinePhi:
+                    CHECK_IL_SIZE(1, sizeof(uint8_t));
                     jOp2 = getU1LittleEndian(opcodePtr);
                     opcodePtr += 1;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint16_t));
                     opcodePtr += jOp2 * 2; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
@@ -616,6 +639,8 @@ DECODE_OPCODE:
             break;
         }
     }
+
+#undef CHECK_IL_SIZE
 
     printf("\n");
     return (IL_OFFSET)(opcodePtr - startOpcodePtr);
@@ -634,7 +659,7 @@ void dumpILRange(const BYTE* const codeAddr, unsigned codeSize) // in bytes
     {
         char prefix[100];
         sprintf_s(prefix, ArrLen(prefix), "IL_%04x ", offs);
-        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, offs, prefix);
+        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, codeSize, offs, prefix);
         offs += codeBytesDumped;
     }
 }
@@ -1332,7 +1357,7 @@ UINT FixedBitVect::bitVectGetNext(UINT bitNumPrev)
 
         if (bitChunk != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitChunk);
+            minipal_bit_scan_forward(&bitNum, bitChunk);
             break;
         }
 
@@ -1365,7 +1390,7 @@ UINT FixedBitVect::bitVectGetNextAndClear()
     {
         if (bitVect[i] != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitVect[i]);
+            minipal_bit_scan_forward(&bitNum, bitVect[i]);
             break;
         }
     }
@@ -1539,8 +1564,13 @@ void HelperCallProperties::init()
 
             case CORINFO_HELP_RUNTIMEHANDLE_METHOD:
             case CORINFO_HELP_RUNTIMEHANDLE_CLASS:
-            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
                 // logging helpers are not technically pure but can be optimized away
+                isPure        = true;
+                exceptions    = ExceptionSetFlags::None;
+                nonNullReturn = true;
+                break;
+
+            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
                 isPure        = true;
                 exceptions    = ExceptionSetFlags::None;
                 nonNullReturn = true;
@@ -1611,7 +1641,7 @@ void HelperCallProperties::init()
             // byref on win-x64 and on wasm (the wasm ABI passes any struct
             // without a single scalar lowering by reference).
             case CORINFO_HELP_GETREFANY:
-#if !defined(WINDOWS_AMD64_ABI) && !defined(TARGET_WASM)
+#if !defined(WINDOWS_AMD64_ABI) && !defined(TARGET_WASMARCH)
                 isPure = true;
 #endif
                 break;
@@ -2087,6 +2117,59 @@ bool MethodSet::IsActiveMethod(const char* methodName, int methodHash)
     }
 
     return false;
+}
+
+bool CycleTimer::GetThreadCyclesS(uint64_t* cycles)
+{
+#ifdef HOST_UNIX
+#ifdef CLOCK_THREAD_CPUTIME_ID
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
+    {
+        return false;
+    }
+
+    *cycles = (uint64_t)ts.tv_sec * 1000000000 + (uint64_t)ts.tv_nsec;
+    return true;
+#else  // CLOCK_THREAD_CPUTIME_ID
+    return false;
+#endif // CLOCK_THREAD_CPUTIME_ID
+#else  // HOST_UNIX
+    return QueryThreadCycleTime(GetCurrentThread(), cycles) != FALSE;
+#endif // HOST_UNIX
+}
+
+double CycleTimer::CyclesPerSecond()
+{
+    // Windows does not provide a way of converting cycles to time -- reasonably enough,
+    // since the frequency of a machine may vary, due, e.g., to power management.
+    // Windows *does* allow you to translate QueryPerformanceCounter counts into time,
+    // however. So we'll assume that the clock speed stayed constant, and measure both the
+    // QPC counts and cycles of a short loop, to get a conversion factor.
+    const int sampleLoopSize = 1000000;
+    int64_t   lpFrequency    = minipal_hires_tick_frequency();
+    int64_t   qpcStart       = minipal_hires_ticks();
+    uint64_t  cycleStart;
+    if (!GetThreadCyclesS(&cycleStart))
+    {
+        return 0.0;
+    }
+    volatile int sum = 0;
+    for (int k = 0; k < sampleLoopSize; k++)
+    {
+        sum += k;
+    }
+    int64_t  qpcEnd = minipal_hires_ticks();
+    uint64_t cycleEnd;
+    if (!GetThreadCyclesS(&cycleEnd))
+    {
+        return 0.0;
+    }
+
+    double qpcTicks = ((double)qpcEnd) - ((double)qpcStart);
+    double secs     = (qpcTicks / ((double)lpFrequency));
+    double cycles   = ((double)cycleEnd) - ((double)cycleStart);
+    return cycles / secs;
 }
 
 //------------------------------------------------------------------------
@@ -3934,37 +4017,29 @@ private:
 public:
     Utf16String(const char* str)
     {
-        int strBufferSize = MultiByteToWideChar(CP_UTF8, 0, str, -1, nullptr, 0);
-        if (strBufferSize == 0)
-        {
-            return;
-        }
+        size_t strLength     = strlen(str) + 1;
+        size_t strBufferSize = minipal_get_length_utf8_to_utf16(str, strLength, 0);
 
-        if (static_cast<size_t>(strBufferSize) > bufferSize)
+        if (strBufferSize > bufferSize)
         {
-            m_pBuffer = new WCHAR[strBufferSize];
+            m_pBuffer = HostAllocator::getHostAllocator().allocate<WCHAR>(strBufferSize);
         }
         else
         {
             m_pBuffer = m_bufferUnsafe;
         }
 
-        if (MultiByteToWideChar(CP_UTF8, 0, str, -1, m_pBuffer, strBufferSize) == 0)
+        if (m_pBuffer != nullptr)
         {
-            if (m_pBuffer != m_bufferUnsafe)
-            {
-                delete[] m_pBuffer;
-            }
-
-            m_pBuffer = nullptr;
+            minipal_convert_utf8_to_utf16(str, strLength, (CHAR16_T*)m_pBuffer, strBufferSize, 0);
         }
     }
 
     ~Utf16String()
     {
-        if (m_pBuffer != m_bufferUnsafe)
+        if ((m_pBuffer != nullptr) && (m_pBuffer != m_bufferUnsafe))
         {
-            delete[] m_pBuffer;
+            HostAllocator::getHostAllocator().deallocate(m_pBuffer);
             m_pBuffer = nullptr;
         }
     }

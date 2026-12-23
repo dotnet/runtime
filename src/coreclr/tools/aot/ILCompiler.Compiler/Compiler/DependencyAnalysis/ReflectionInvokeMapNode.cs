@@ -167,7 +167,7 @@ namespace ILCompiler.DependencyAnalysis
                     // The WASM object writer assigns virtual IPs only to nodes with nonempty frame information.
                     // RuntimeImport methods, for example, have callable entrypoints but no virtual IPs.
                     if (factory.Target.IsWasm &&
-                        factory.MethodEntrypoint(method) is INodeWithCodeInfo { FrameInfos: { Length: > 0 } } &&
+                        factory.MethodEntrypoint(method) is INodeWithCodeInfo { FrameInfos.Length: > 0 } &&
                         (factory.MetadataManager.StackTracePolicy.GetMethodVisibility(method) & MethodStackTraceVisibilityFlags.HasMetadata) != 0)
                     {
                         flags |= InvokeTableFlags.HasVirtualIP;

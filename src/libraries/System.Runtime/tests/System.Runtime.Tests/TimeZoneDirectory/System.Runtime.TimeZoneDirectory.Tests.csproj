@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(NetCoreAppCurrent)-browser;$(NetCoreAppCurrent)-wasi</TargetFrameworks>
+    <TestRuntime>true</TestRuntime>
+    <WasmXHarnessRuntimeArgs Condition="'$(TargetOS)' == 'browser'">$(WasmXHarnessRuntimeArgs) --setenv=TZDIR=nonexistent-time-zone-directory --setenv=TZ=Asia/Tokyo</WasmXHarnessRuntimeArgs>
+    <WasmXHarnessRuntimeArgs Condition="'$(TargetOS)' == 'wasi'">$(WasmXHarnessRuntimeArgs) --env=TZDIR=nonexistent-time-zone-directory --env=TZ=Asia/Tokyo</WasmXHarnessRuntimeArgs>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="TimeZoneDirectoryTests.cs" />
+  </ItemGroup>
+</Project>

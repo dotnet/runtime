@@ -18,8 +18,13 @@ namespace Microsoft.Win32.SafeHandles
             Debug.Assert(!string.IsNullOrEmpty(name), "Invalid user name passed to SafeGssNameHandle create");
             SafeGssNameHandle retHandle;
             Interop.NetSecurityNative.Status minorStatus;
-            Interop.NetSecurityNative.Status status = Interop.NetSecurityNative.ImportUserName(
-                out minorStatus, name, Encoding.UTF8.GetByteCount(name), out retHandle);
+            Interop.NetSecurityNative.Status status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.ImportUserName(
+                    out minorStatus, name, Encoding.UTF8.GetByteCount(name), out retHandle);
+            }
 
             if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
             {
@@ -35,8 +40,13 @@ namespace Microsoft.Win32.SafeHandles
             Debug.Assert(!string.IsNullOrEmpty(name), "Invalid target name passed to SafeGssNameHandle create");
             SafeGssNameHandle retHandle;
             Interop.NetSecurityNative.Status minorStatus;
-            Interop.NetSecurityNative.Status status = Interop.NetSecurityNative.ImportPrincipalName(
-                out minorStatus, name, Encoding.UTF8.GetByteCount(name), out retHandle);
+            Interop.NetSecurityNative.Status status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.ImportPrincipalName(
+                    out minorStatus, name, Encoding.UTF8.GetByteCount(name), out retHandle);
+            }
 
             if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
             {
@@ -54,7 +64,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.NetSecurityNative.Status status = Interop.NetSecurityNative.ReleaseName(out _, ref handle);
+            Interop.NetSecurityNative.Status status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.ReleaseName(out _, ref handle);
+            }
             SetHandle(IntPtr.Zero);
             return status == Interop.NetSecurityNative.Status.GSS_S_COMPLETE;
         }
@@ -72,15 +87,20 @@ namespace Microsoft.Win32.SafeHandles
     {
         private static readonly Lazy<bool> s_IsNtlmInstalled = new Lazy<bool>(InitIsNtlmInstalled);
 
-        public static SafeGssCredHandle CreateAcceptor()
+        public static SafeGssCredHandle CreateAcceptor(Interop.NetSecurityNative.PackageType packageType)
         {
             SafeGssCredHandle? retHandle;
             Interop.NetSecurityNative.Status status;
             Interop.NetSecurityNative.Status minorStatus;
 
-            status = Interop.NetSecurityNative.AcquireAcceptorCred(out minorStatus, out retHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.AcquireAcceptorCred(out minorStatus, packageType, out retHandle);
+            }
             if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
             {
+                retHandle.Dispose();
                 throw new Interop.NetSecurityNative.GssApiException(status, minorStatus);
             }
 
@@ -113,11 +133,19 @@ namespace Microsoft.Win32.SafeHandles
                 Interop.NetSecurityNative.Status minorStatus;
                 if (string.IsNullOrEmpty(password))
                 {
-                    status = Interop.NetSecurityNative.InitiateCredSpNego(out minorStatus, userHandle, out retHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Interop.NetSecurityNative.InitiateCredSpNego(out minorStatus, userHandle, out retHandle);
+                    }
                 }
                 else
                 {
-                    status = Interop.NetSecurityNative.InitiateCredWithPassword(out minorStatus, packageType, userHandle, password, Encoding.UTF8.GetByteCount(password), out retHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Interop.NetSecurityNative.InitiateCredWithPassword(out minorStatus, packageType, userHandle, password, Encoding.UTF8.GetByteCount(password), out retHandle);
+                    }
                 }
 
                 if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
@@ -142,14 +170,23 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.NetSecurityNative.Status status = Interop.NetSecurityNative.ReleaseCred(out _, ref handle);
+            Interop.NetSecurityNative.Status status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.ReleaseCred(out _, ref handle);
+            }
             SetHandle(IntPtr.Zero);
             return status == Interop.NetSecurityNative.Status.GSS_S_COMPLETE;
         }
 
         private static bool InitIsNtlmInstalled()
         {
-            return Interop.NetSecurityNative.IsNtlmInstalled();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.NetSecurityNative.IsNtlmInstalled();
+            }
         }
     }
 
@@ -165,9 +202,14 @@ namespace Microsoft.Win32.SafeHandles
             get { return handle == IntPtr.Zero; }
         }
 
-        protected override unsafe bool ReleaseHandle()
+        protected override bool ReleaseHandle()
         {
-            Interop.NetSecurityNative.Status status = Interop.NetSecurityNative.DeleteSecContext(out _, ref handle);
+            Interop.NetSecurityNative.Status status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.NetSecurityNative.DeleteSecContext(out _, ref handle);
+            }
             SetHandle(IntPtr.Zero);
             return status == Interop.NetSecurityNative.Status.GSS_S_COMPLETE;
         }

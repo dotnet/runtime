@@ -413,7 +413,7 @@ namespace System.Net
                 return result;
             }
 
-            public override unsafe NegotiateAuthenticationStatusCode Wrap(ReadOnlySpan<byte> input, IBufferWriter<byte> outputWriter, bool requestEncryption, out bool isEncrypted)
+            public override NegotiateAuthenticationStatusCode Wrap(ReadOnlySpan<byte> input, IBufferWriter<byte> outputWriter, bool requestEncryption, out bool isEncrypted)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -434,23 +434,31 @@ namespace System.Net
                 {
                     // Prepare buffers TOKEN(signature), DATA and Padding.
                     Interop.SspiCli.SecBuffer* unmanagedBuffer = stackalloc Interop.SspiCli.SecBuffer[3];
-                    Interop.SspiCli.SecBuffer* tokenBuffer = &unmanagedBuffer[0];
-                    Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
-                    Interop.SspiCli.SecBuffer* paddingBuffer = &unmanagedBuffer[2];
-                    tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
-                    tokenBuffer->pvBuffer = (IntPtr)(outputPtr);
-                    tokenBuffer->cbBuffer = sizes.cbSecurityTrailer;
-                    dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
-                    dataBuffer->pvBuffer = (IntPtr)(outputPtr + sizes.cbSecurityTrailer);
-                    dataBuffer->cbBuffer = input.Length;
-                    paddingBuffer->BufferType = SecurityBufferType.SECBUFFER_PADDING;
-                    paddingBuffer->pvBuffer = (IntPtr)(outputPtr + sizes.cbSecurityTrailer + input.Length);
-                    paddingBuffer->cbBuffer = sizes.cbBlockSize;
+                    Interop.SspiCli.SecBuffer* tokenBuffer;
+                    Interop.SspiCli.SecBuffer* dataBuffer;
+                    Interop.SspiCli.SecBuffer* paddingBuffer;
 
-                    Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(3)
+                    Interop.SspiCli.SecBufferDesc sdcInOut;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        pBuffers = unmanagedBuffer
-                    };
+                        tokenBuffer = &unmanagedBuffer[0];
+                        dataBuffer = &unmanagedBuffer[1];
+                        paddingBuffer = &unmanagedBuffer[2];
+                        tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
+                        tokenBuffer->pvBuffer = (IntPtr)(outputPtr);
+                        tokenBuffer->cbBuffer = sizes.cbSecurityTrailer;
+                        dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
+                        dataBuffer->pvBuffer = (IntPtr)(outputPtr + sizes.cbSecurityTrailer);
+                        dataBuffer->cbBuffer = input.Length;
+                        paddingBuffer->BufferType = SecurityBufferType.SECBUFFER_PADDING;
+                        paddingBuffer->pvBuffer = (IntPtr)(outputPtr + sizes.cbSecurityTrailer + input.Length);
+                        paddingBuffer->cbBuffer = sizes.cbBlockSize;
+                        sdcInOut = new Interop.SspiCli.SecBufferDesc(3)
+                        {
+                            pBuffers = unmanagedBuffer
+                        };
+                    }
 
                     uint qop = requestEncryption ? 0 : Interop.SspiCli.SECQOP_WRAP_NO_ENCRYPT;
                     int errorCode = GlobalSSPI.SSPIAuth.EncryptMessage(_securityContext, ref sdcInOut, qop);
@@ -466,19 +474,23 @@ namespace System.Net
                     }
 
                     // Compact the result
-                    if (tokenBuffer->cbBuffer != sizes.cbSecurityTrailer)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        outputBuffer.Slice(sizes.cbSecurityTrailer, dataBuffer->cbBuffer).CopyTo(
-                            outputBuffer.Slice(tokenBuffer->cbBuffer, dataBuffer->cbBuffer));
-                    }
-                    if (tokenBuffer->cbBuffer != sizes.cbSecurityTrailer ||
-                        paddingBuffer->cbBuffer != sizes.cbBlockSize)
-                    {
-                        outputBuffer.Slice(sizes.cbSecurityTrailer + input.Length, paddingBuffer->cbBuffer).CopyTo(
-                            outputBuffer.Slice(tokenBuffer->cbBuffer + dataBuffer->cbBuffer, paddingBuffer->cbBuffer));
-                    }
+                        if (tokenBuffer->cbBuffer != sizes.cbSecurityTrailer)
+                        {
+                            outputBuffer.Slice(sizes.cbSecurityTrailer, dataBuffer->cbBuffer).CopyTo(
+                                outputBuffer.Slice(tokenBuffer->cbBuffer, dataBuffer->cbBuffer));
+                        }
+                        if (tokenBuffer->cbBuffer != sizes.cbSecurityTrailer ||
+                            paddingBuffer->cbBuffer != sizes.cbBlockSize)
+                        {
+                            outputBuffer.Slice(sizes.cbSecurityTrailer + input.Length, paddingBuffer->cbBuffer).CopyTo(
+                                outputBuffer.Slice(tokenBuffer->cbBuffer + dataBuffer->cbBuffer, paddingBuffer->cbBuffer));
+                        }
 
-                    outputWriter.Advance(tokenBuffer->cbBuffer + dataBuffer->cbBuffer + paddingBuffer->cbBuffer);
+                        outputWriter.Advance(tokenBuffer->cbBuffer + dataBuffer->cbBuffer + paddingBuffer->cbBuffer);
+                    }
                     return NegotiateAuthenticationStatusCode.Completed;
                 }
             }
@@ -503,26 +515,32 @@ namespace System.Net
                 return statusCode;
             }
 
-            public override unsafe NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
+            public override NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
             {
                 Debug.Assert(_securityContext is not null);
 
                 fixed (byte* inputPtr = input)
                 {
                     Interop.SspiCli.SecBuffer* unmanagedBuffer = stackalloc Interop.SspiCli.SecBuffer[2];
-                    Interop.SspiCli.SecBuffer* streamBuffer = &unmanagedBuffer[0];
-                    Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
-                    streamBuffer->BufferType = SecurityBufferType.SECBUFFER_STREAM;
-                    streamBuffer->pvBuffer = (IntPtr)inputPtr;
-                    streamBuffer->cbBuffer = input.Length;
-                    dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
-                    dataBuffer->pvBuffer = IntPtr.Zero;
-                    dataBuffer->cbBuffer = 0;
+                    Interop.SspiCli.SecBuffer* dataBuffer;
 
-                    Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(2)
+                    Interop.SspiCli.SecBufferDesc sdcInOut;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        pBuffers = unmanagedBuffer
-                    };
+                        Interop.SspiCli.SecBuffer* streamBuffer = &unmanagedBuffer[0];
+                        dataBuffer = &unmanagedBuffer[1];
+                        streamBuffer->BufferType = SecurityBufferType.SECBUFFER_STREAM;
+                        streamBuffer->pvBuffer = (IntPtr)inputPtr;
+                        streamBuffer->cbBuffer = input.Length;
+                        dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
+                        dataBuffer->pvBuffer = IntPtr.Zero;
+                        dataBuffer->cbBuffer = 0;
+                        sdcInOut = new Interop.SspiCli.SecBufferDesc(2)
+                        {
+                            pBuffers = unmanagedBuffer
+                        };
+                    }
 
                     uint qop;
                     int errorCode = GlobalSSPI.SSPIAuth.DecryptMessage(_securityContext, ref sdcInOut, out qop);
@@ -538,22 +556,26 @@ namespace System.Net
                         };
                     }
 
-                    if (dataBuffer->BufferType != SecurityBufferType.SECBUFFER_DATA)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new InternalException(dataBuffer->BufferType);
+                        if (dataBuffer->BufferType != SecurityBufferType.SECBUFFER_DATA)
+                        {
+                            throw new InternalException(dataBuffer->BufferType);
+                        }
+
+                        wasEncrypted = qop != Interop.SspiCli.SECQOP_WRAP_NO_ENCRYPT;
+
+                        Debug.Assert((nint)dataBuffer->pvBuffer >= (nint)inputPtr);
+                        Debug.Assert((nint)dataBuffer->pvBuffer + dataBuffer->cbBuffer <= (nint)inputPtr + input.Length);
+                        unwrappedOffset = (int)((byte*)dataBuffer->pvBuffer - inputPtr);
+                        unwrappedLength = dataBuffer->cbBuffer;
                     }
-
-                    wasEncrypted = qop != Interop.SspiCli.SECQOP_WRAP_NO_ENCRYPT;
-
-                    Debug.Assert((nint)dataBuffer->pvBuffer >= (nint)inputPtr);
-                    Debug.Assert((nint)dataBuffer->pvBuffer + dataBuffer->cbBuffer <= (nint)inputPtr + input.Length);
-                    unwrappedOffset = (int)((byte*)dataBuffer->pvBuffer - inputPtr);
-                    unwrappedLength = dataBuffer->cbBuffer;
                     return NegotiateAuthenticationStatusCode.Completed;
                 }
             }
 
-            public override unsafe void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
+            public override void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
             {
                 bool refAdded = false;
 
@@ -574,30 +596,34 @@ namespace System.Net
                     {
                         // Prepare buffers TOKEN(signature), DATA.
                         Interop.SspiCli.SecBuffer* unmanagedBuffer = stackalloc Interop.SspiCli.SecBuffer[2];
-                        Interop.SspiCli.SecBuffer* tokenBuffer = &unmanagedBuffer[0];
-                        Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
-                        tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
-                        tokenBuffer->pvBuffer = (IntPtr)signaturePtr;
-                        tokenBuffer->cbBuffer = sizes.cbMaxSignature;
-                        dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
-                        dataBuffer->pvBuffer = (IntPtr)messagePtr;
-                        dataBuffer->cbBuffer = message.Length;
-
-                        Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(2)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            pBuffers = unmanagedBuffer
-                        };
+                            Interop.SspiCli.SecBuffer* tokenBuffer = &unmanagedBuffer[0];
+                            Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
+                            tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
+                            tokenBuffer->pvBuffer = (IntPtr)signaturePtr;
+                            tokenBuffer->cbBuffer = sizes.cbMaxSignature;
+                            dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
+                            dataBuffer->pvBuffer = (IntPtr)messagePtr;
+                            dataBuffer->cbBuffer = message.Length;
 
-                        int errorCode = Interop.SspiCli.MakeSignature(ref _securityContext._handle, 0, ref sdcInOut, 0);
+                            Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(2)
+                            {
+                                pBuffers = unmanagedBuffer
+                            };
 
-                        if (errorCode != 0)
-                        {
-                            Exception e = new Win32Exception(errorCode);
-                            if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(null, e);
-                            throw new Win32Exception(errorCode);
+                            int errorCode = Interop.SspiCli.MakeSignature(ref _securityContext._handle, 0, ref sdcInOut, 0);
+
+                            if (errorCode != 0)
+                            {
+                                Exception e = new Win32Exception(errorCode);
+                                if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(null, e);
+                                throw new Win32Exception(errorCode);
+                            }
+
+                            signature.Advance(tokenBuffer->cbBuffer);
                         }
-
-                        signature.Advance(tokenBuffer->cbBuffer);
                     }
                 }
                 finally
@@ -609,7 +635,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
+            public override bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
             {
                 bool refAdded = false;
 
@@ -623,22 +649,32 @@ namespace System.Net
                     fixed (byte* signaturePtr = signature)
                     {
                         Interop.SspiCli.SecBuffer* unmanagedBuffer = stackalloc Interop.SspiCli.SecBuffer[2];
-                        Interop.SspiCli.SecBuffer* tokenBuffer = &unmanagedBuffer[0];
-                        Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
-                        tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
-                        tokenBuffer->pvBuffer = (IntPtr)signaturePtr;
-                        tokenBuffer->cbBuffer = signature.Length;
-                        dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
-                        dataBuffer->pvBuffer = (IntPtr)messagePtr;
-                        dataBuffer->cbBuffer = message.Length;
 
-                        Interop.SspiCli.SecBufferDesc sdcIn = new Interop.SspiCli.SecBufferDesc(2)
+                        Interop.SspiCli.SecBufferDesc sdcIn;
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            pBuffers = unmanagedBuffer
-                        };
+                            Interop.SspiCli.SecBuffer* tokenBuffer = &unmanagedBuffer[0];
+                            Interop.SspiCli.SecBuffer* dataBuffer = &unmanagedBuffer[1];
+                            tokenBuffer->BufferType = SecurityBufferType.SECBUFFER_TOKEN;
+                            tokenBuffer->pvBuffer = (IntPtr)signaturePtr;
+                            tokenBuffer->cbBuffer = signature.Length;
+                            dataBuffer->BufferType = SecurityBufferType.SECBUFFER_DATA;
+                            dataBuffer->pvBuffer = (IntPtr)messagePtr;
+                            dataBuffer->cbBuffer = message.Length;
+                            sdcIn = new Interop.SspiCli.SecBufferDesc(2)
+                            {
+                                pBuffers = unmanagedBuffer
+                            };
+                        }
 
                         uint qop;
-                        int errorCode = Interop.SspiCli.VerifySignature(ref _securityContext._handle, in sdcIn, 0, &qop);
+                        int errorCode;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errorCode = Interop.SspiCli.VerifySignature(ref _securityContext._handle, in sdcIn, 0, &qop);
+                        }
 
                         if (errorCode != 0)
                         {
@@ -678,9 +714,14 @@ namespace System.Net
                 SafeSspiAuthDataHandle? authData = null;
                 try
                 {
-                    Interop.SECURITY_STATUS result = Interop.SspiCli.SspiEncodeStringsAsAuthIdentity(
-                        credential.UserName, credential.Domain,
-                        credential.Password, out authData);
+                    Interop.SECURITY_STATUS result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.SspiCli.SspiEncodeStringsAsAuthIdentity(
+                            credential.UserName, credential.Domain,
+                            credential.Password, out authData);
+                    }
 
                     if (result != Interop.SECURITY_STATUS.OK)
                     {

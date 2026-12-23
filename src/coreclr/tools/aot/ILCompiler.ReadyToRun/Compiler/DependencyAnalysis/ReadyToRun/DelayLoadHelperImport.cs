@@ -40,7 +40,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             _helper = helper;
             _useVirtualCall = useVirtualCall;
             _useJumpableStub = useJumpableStub;
-            if (factory.Target.Architecture == TargetArchitecture.Wasm32)
+            if (factory.Target.IsWasm)
             {
                 _delayLoadHelper = factory.WasmImportThunkPortableEntrypoint(this);
             }
@@ -71,7 +71,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
-        public override int ClassCode => 667823013;
+        public override int ClassCode => 667823011;
 
         public override void EncodeData(ref ObjectDataBuilder dataBuilder, NodeFactory factory, bool relocsOnly)
         {

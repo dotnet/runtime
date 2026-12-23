@@ -38,7 +38,7 @@ void CodeGenInterface::setFramePointerRequiredEH(bool value)
 {
     m_cgFramePointerRequired = value;
 
-#if defined(JIT32_GCENCODER) || defined(TARGET_WASM)
+#if defined(JIT32_GCENCODER) || defined(TARGET_WASMARCH)
     // No impact on GC reporting for x86 or Wasm
 #else
     if (value)
@@ -57,7 +57,7 @@ void CodeGenInterface::setFramePointerRequiredEH(bool value)
 
         m_cgInterruptible = true;
     }
-#endif // defined(JIT32_GCENCODER) || defined(TARGET_WASM)
+#endif // defined(JIT32_GCENCODER) || defined(TARGET_WASMARCH)
 }
 
 #if HAS_FIXED_REGISTER_SET
@@ -392,11 +392,6 @@ CodeGen::CodeGen(Compiler* theCompiler)
     m_stkArgVarNum = BAD_VAR_NUM;
 #endif
 
-#if defined(UNIX_X86_ABI)
-    curNestedAlignment = 0;
-    maxNestedAlignment = 0;
-#endif
-
     gcInfo.regSet        = &regSet;
     m_cgEmitter          = new (m_compiler->getAllocator()) emitter();
     m_cgEmitter->codeGen = this;
@@ -444,7 +439,6 @@ CodeGen::CodeGen(Compiler* theCompiler)
 
 #ifdef TARGET_ARM64
     genSaveFpLrWithAllCalleeSavedRegisters = false;
-    genForceFuncletFrameType5              = false;
     genReverseAndPairCalleeSavedRegisters  = false;
 #endif // TARGET_ARM64
 }
@@ -454,7 +448,7 @@ CodeGen::CodeGen(Compiler* theCompiler)
 // 2. Everything else goes into codegenlinear.cpp.
 // 3. codegenlinear.cpp gets renamed to codegennative.cpp.
 //
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #if defined(TARGET_X86) || defined(TARGET_ARM)
 
 //---------------------------------------------------------------------
@@ -559,7 +553,7 @@ int CodeGenInterface::genCallerSPtoInitialSPdelta() const
 }
 
 #endif // defined(TARGET_X86) || defined(TARGET_ARM)
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 /*****************************************************************************
  *
@@ -595,7 +589,7 @@ void CodeGen::genPrepForCompiler()
     m_compiler->Metrics.BasicBlocksAtCodegen = m_compiler->fgBBcount;
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // genMarkLabelsForCodegen: Mark labels required for codegen.
 //
@@ -772,7 +766,7 @@ void CodeGen::genMarkLabelsForCodegen()
     }
 #endif // DEBUG
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 void CodeGenInterface::genUpdateLife(GenTree* tree)
 {
@@ -797,11 +791,11 @@ void CodeGenInterface::genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree, int reg
 {
     // This should only be called for multireg lclVars.
     assert(m_compiler->lvaEnregMultiRegVars);
-    assert(tree->IsMultiRegLclVar() || tree->OperIs(GT_COPY));
+    assert(tree->IsMultiRegStoreLclVar());
     varDsc->SetRegNum(tree->GetRegByIndex(regIndex));
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 // Return the register mask for the given register variable
 // inline
 regMaskTP CodeGenInterface::genGetRegMask(const LclVarDsc* varDsc)
@@ -867,7 +861,7 @@ bool CodeGen::genIsSameLocalVar(GenTree* op1, GenTree* op2)
     return op1Skip->OperIs(GT_LCL_VAR) && op2Skip->OperIs(GT_LCL_VAR) &&
            (op1Skip->AsLclVar()->GetLclNum() == op2Skip->AsLclVar()->GetLclNum());
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 // The given lclVar is either going live (being born) or dying.
 // It might be both going live and dying (that is, it is a dead store) under MinOpts.
@@ -910,7 +904,7 @@ void CodeGenInterface::genUpdateRegLife(const LclVarDsc* varDsc, bool isBorn, bo
 #endif // EMIT_GENERATE_GCINFO && HAS_FIXED_REGISTER_SET
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //----------------------------------------------------------------------
 // compHelperCallKillSet: Gets a register mask that represents the kill set for a helper call.
 // Not all JIT Helper calls follow the standard ABI on the target architecture.
@@ -979,7 +973,7 @@ regMaskTP Compiler::compHelperCallKillSet(CorInfoHelpFunc helper)
             return RBM_CALLEE_TRASH;
     }
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // compChangeLife: Compare the given "newLife" with last set of live variables and update
@@ -1052,7 +1046,7 @@ void Compiler::compChangeLife(VARSET_VALARG_TP newLife)
         bool isByRef    = varDsc->TypeIs(TYP_BYREF);
         bool isInReg    = varDsc->lvIsInReg();
         bool isInMemory = !isInReg || varDsc->IsAlwaysAliveInMemory();
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         if (isInReg)
         {
             // TODO-Cleanup: Move the code from compUpdateLifeVar to genUpdateRegLife that updates the
@@ -1068,7 +1062,7 @@ void Compiler::compChangeLife(VARSET_VALARG_TP newLife)
             }
             codeGen->genUpdateRegLife(varDsc, false /*isBorn*/, true /*isDying*/ DEBUGARG(nullptr));
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
        // Update the gcVarPtrSetCur if it is in memory.
         if (isInMemory && (isGCRef || isByRef))
         {
@@ -1092,7 +1086,7 @@ void Compiler::compChangeLife(VARSET_VALARG_TP newLife)
         bool isByRef = varDsc->TypeIs(TYP_BYREF);
         if (varDsc->lvIsInReg())
         {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
             // If this variable is going live in a register, it is no longer live on the stack,
             // unless it is an EH/"spill at single-def" var, which always remains live on the stack.
             if (!varDsc->IsAlwaysAliveInMemory())
@@ -1115,7 +1109,7 @@ void Compiler::compChangeLife(VARSET_VALARG_TP newLife)
             {
                 codeGen->gcInfo.gcRegByrefSetCur |= regMask;
             }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
         }
         else if (lvaIsGCTracked(varDsc))
         {
@@ -1132,7 +1126,7 @@ void Compiler::compChangeLife(VARSET_VALARG_TP newLife)
 // Need an explicit instantiation.
 template void Compiler::compChangeLife<true>(VARSET_VALARG_TP newLife);
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 /*****************************************************************************
  *
  *  Generate a spill.
@@ -1179,7 +1173,7 @@ TempDsc* CodeGenInterface::getSpillTempDsc(GenTree* tree)
     TempDsc* temp = regSet.rsGetSpillTempWord(tree->GetRegNum(), spillDsc, prevDsc);
     return temp;
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 /*****************************************************************************
  *
@@ -1211,11 +1205,7 @@ BasicBlock* CodeGen::genCreateTempLabel()
     block->CopyFlags(m_compiler->compCurBB, BBF_COLD);
 
 #ifdef DEBUG
-#ifdef UNIX_X86_ABI
-    block->bbTgtStkDepth = (genStackLevel - curNestedAlignment) / sizeof(int);
-#else
     block->bbTgtStkDepth = genStackLevel / sizeof(int);
-#endif
 #endif
     return block;
 }
@@ -1252,7 +1242,7 @@ void CodeGen::genDefineTempLabel(BasicBlock* label)
         GetEmitter()->emitAddLabel(gcInfo.gcVarPtrSetCur, gcInfo.gcRegGCrefSetCur, gcInfo.gcRegByrefSetCur);
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 // genDefineInlineTempLabel: Define an inline label that does not affect the GC
 // info.
 //
@@ -1268,7 +1258,7 @@ void CodeGen::genDefineInlineTempLabel(BasicBlock* label)
     genLogLabel(label);
     label->bbEmitCookie = GetEmitter()->emitAddInlineLabel();
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // genAdjustStackLevel: Adjust the stack level, if required, for a throw helper block
@@ -1285,19 +1275,8 @@ void CodeGen::genDefineInlineTempLabel(BasicBlock* label)
 //
 void CodeGen::genAdjustStackLevel(BasicBlock* block)
 {
-#if !FEATURE_FIXED_OUT_ARGS && !defined(TARGET_WASM)
+#if !FEATURE_FIXED_OUT_ARGS && !defined(TARGET_WASMARCH)
     // Check for inserted throw blocks and adjust genStackLevel.
-
-#if defined(UNIX_X86_ABI)
-    if (isFramePointerUsed() && m_compiler->fgIsThrowHlpBlk(block))
-    {
-        // x86/Linux requires stack frames to be 16-byte aligned, but SP may be unaligned
-        // at this point if a jump to this block is made in the middle of pushing arguments.
-        //
-        // Here we restore SP to prevent potential stack alignment issues.
-        GetEmitter()->emitIns_R_AR(INS_lea, EA_PTRSIZE, REG_SPBASE, REG_FPBASE, -genSPtoFPdelta());
-    }
-#endif
 
     if (!isFramePointerUsed() && m_compiler->fgIsThrowHlpBlk(block))
     {
@@ -1316,7 +1295,7 @@ void CodeGen::genAdjustStackLevel(BasicBlock* block)
 #endif // TARGET_X86
         }
     }
-#endif // !FEATURE_FIXED_OUT_ARGS && !defined(TARGET_WASM)
+#endif // !FEATURE_FIXED_OUT_ARGS && !defined(TARGET_WASMARCH)
 }
 
 //------------------------------------------------------------------------
@@ -1349,7 +1328,7 @@ bool CodeGen::genCreateAddrMode(GenTree*  addr,
 {
 // TODO-WASM: Prove whether a given addressing mode obeys the Wasm rules.
 // See https://github.com/dotnet/runtime/pull/122897#issuecomment-3721304477 for more details.
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Wasm only folds "base + constant" into the memarg. See "Lowering::GetFoldableAddrMode" for why a GC-typed
     // base and a non-negative constant prove the addition does not wrap. A relocatable constant cannot fold
     // because that would drop the relocation.
@@ -1367,7 +1346,7 @@ bool CodeGen::genCreateAddrMode(GenTree*  addr,
     *mulPtr = 0;
     *cnsPtr = addr->gtGetOp2()->AsIntCon()->IconValue();
     return true;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
     /*
         The following indirections are valid address modes on x86/x64:
 
@@ -1952,7 +1931,7 @@ void CodeGen::genExitCode(BasicBlock* block)
 
     genIPmappingAdd(IPmappingDscKind::Epilog, DebugInfo(), true);
 
-#if EMIT_GENERATE_GCINFO && defined(DEBUG) && !defined(TARGET_WASM)
+#if EMIT_GENERATE_GCINFO && defined(DEBUG) && !defined(TARGET_WASMARCH)
     // For returnining epilogs do some validation that the GC info looks right.
     if (!block->HasFlag(BBF_HAS_JMP))
     {
@@ -1974,7 +1953,7 @@ void CodeGen::genExitCode(BasicBlock* block)
             }
         }
     }
-#endif // EMIT_GENERATE_GCINFO && defined(DEBUG) && !defined(TARGET_WASM)
+#endif // EMIT_GENERATE_GCINFO && defined(DEBUG) && !defined(TARGET_WASMARCH)
 
     if (m_compiler->getNeedsGSSecurityCookie())
     {
@@ -1984,7 +1963,7 @@ void CodeGen::genExitCode(BasicBlock* block)
     genReserveEpilog(block);
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // genJumpToThrowHlpBlk: Generate code for an out-of-line exception.
 //
@@ -2000,11 +1979,6 @@ void CodeGen::genExitCode(BasicBlock* block)
 void CodeGen::genJumpToThrowHlpBlk(emitJumpKind jumpKind, SpecialCodeKind codeKind, BasicBlock* failBlk)
 {
     bool useThrowHlpBlk = m_compiler->fgUseThrowHelperBlocks();
-#if defined(UNIX_X86_ABI)
-    // TODO: Is this really UNIX_X86_ABI specific?
-    // Inline exception-throwing code in funclet to make it possible to unwind funclet frames.
-    useThrowHlpBlk = useThrowHlpBlk && (m_compiler->funCurrentFunc()->funKind == FUNC_ROOT);
-#endif // UNIX_X86_ABI
 
     if (useThrowHlpBlk)
     {
@@ -2121,7 +2095,7 @@ void CodeGen::genCheckOverflow(GenTree* tree)
     genJumpToThrowHlpBlk(jumpKind, SCK_OVERFLOW);
 }
 #endif
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 /*****************************************************************************
  *
@@ -2150,7 +2124,7 @@ void CodeGen::genUpdateCurrentFunclet(BasicBlock* block)
 //
 void CodeGen::genGenerateCode(void** codePtr, uint32_t* nativeSizeOfCode)
 {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Fail at this point for any method with funclets, since the Wasm we produce
     // for such methods requires post-processing by the host before it can be validated.
     // This must be done BEFORE codegen, because of the edge case of a method
@@ -2195,7 +2169,7 @@ void CodeGen::genGenerateCode(void** codePtr, uint32_t* nativeSizeOfCode)
         }
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Allow the JIT to fail R2R at this point, so we can skip over methods
     // that compile without assert but then have Wasm validation errors
     //
@@ -2211,7 +2185,7 @@ void CodeGen::genGenerateCode(void** codePtr, uint32_t* nativeSizeOfCode)
         JITDUMPEXEC(JitR2RUnsupportedRange.Dump());
         implReadyToRunUnsupported();
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 #endif // DEBUG
 }
 
@@ -2346,7 +2320,7 @@ void CodeGen::genGenerateMachineCode()
             printf("; debuggable code\n");
         }
 
-        if (m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT) && m_compiler->fgHaveProfileWeights())
+        if (m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT) && m_compiler->fgHaveProfileWeights())
         {
             printf("; optimized using %s\n", m_compiler->compGetPgoSourceName());
         }
@@ -2430,7 +2404,7 @@ void CodeGen::genGenerateMachineCode()
     // check to see if any jumps can be removed
     GetEmitter()->emitRemoveJumpToNextInst();
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
     /* Bind jump distances */
     GetEmitter()->emitJumpDistBind();
 #endif
@@ -2489,7 +2463,7 @@ void CodeGen::genEmitMachineCode()
 
     m_compiler->unwindReserve();
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // For Wasm we know know the exact size of each function and funclet.
     //
     GetEmitter()->emitUpdateFuncletLocations();
@@ -2720,7 +2694,7 @@ void CodeGen::genEmitUnwindDebugGCandEH()
 #endif // DISPLAY_SIZES
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //----------------------------------------------------------------------
 // genReportEH: create and report EH info to the VM
 //
@@ -2788,7 +2762,7 @@ void CodeGen::genReportEH()
     genReportEHClauses(clauses);
 }
 
-#endif // !defined(TARGET_WASM)
+#endif // !defined(TARGET_WASMARCH)
 
 //----------------------------------------------------------------------
 // genReportEH: create and report EH info to the VM
@@ -2844,7 +2818,7 @@ void CodeGen::genReportEHClauses(EHClauseInfo* clauses)
     }
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 
 //----------------------------------------------------------------------
 // genUseOptimizedWriteBarriers: Determine if an optimized write barrier
@@ -2891,7 +2865,7 @@ bool CodeGenInterface::genUseOptimizedWriteBarriers(GenTreeStoreInd* store)
     return false;
 #endif
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //----------------------------------------------------------------------
 // genWriteBarrierHelperForWriteBarrierForm: Given a write barrier form
@@ -2923,7 +2897,7 @@ CorInfoHelpFunc CodeGenInterface::genWriteBarrierHelperForWriteBarrierForm(GCInf
     }
 }
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
 
 #ifdef DEBUG
 // -----------------------------------------------------------------------------
@@ -3018,7 +2992,7 @@ regMaskTP CodeGenInterface::genGetGSCookieTempRegs(bool tailCall, GenTreeCall* t
 #endif
 }
 
-#endif // !defined(TARGET_WASM)
+#endif // !defined(TARGET_WASMARCH)
 
 //----------------------------------------------------------------------
 // genGCWriteBarrier: Generate a write barrier.
@@ -3035,7 +3009,7 @@ void CodeGen::genGCWriteBarrier(GCInfo::WriteBarrierForm wbf)
                       EA_PTRSIZE); // retSize
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 
 /*
 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
@@ -3278,7 +3252,7 @@ public:
     }
 #endif
 };
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 // -----------------------------------------------------------------------------
 // genParamStackType: Get the type that a part of a parameter passed in a
@@ -3348,7 +3322,7 @@ var_types CodeGen::genParamStackType(LclVarDsc* dsc, const ABIPassingSegment& se
     }
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 // -----------------------------------------------------------------------------
 // genSpillOrAddRegisterParam: Handle a register parameter either by homing it
 // to stack immediately, or by adding it to the register graph.
@@ -3680,7 +3654,7 @@ regMaskTP CodeGen::genGetParameterHomingTempRegisterCandidates()
     regs &= ~regSet.rsMaskResvd;
     return regs;
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 /*****************************************************************************
  * If any incoming stack arguments live in registers, load them.
@@ -3920,7 +3894,7 @@ void CodeGen::genCheckUseBlockInit()
                     JITDUMP("must init a tracked V%02u because it a struct with a GC ref\n", varNum);
                     mustInitThisVar = true;
                 }
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 else if (hasGCPtr)
                 {
                     // On wasm all GC vars are reported as untracked, so the slot must be zero-inited.
@@ -3987,7 +3961,7 @@ void CodeGen::genCheckUseBlockInit()
     // If this logic changes, Compiler::fgVarNeedsExplicitZeroInit needs
     // to be modified.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 
     // On WASM we always use a single memory.fill for prolog zeroing.
     genUseBlockInit = (genInitStkLclCnt > 0);
@@ -4030,7 +4004,7 @@ void CodeGen::genCheckUseBlockInit()
 #endif // TARGET_ARM
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 /*****************************************************************************
  *
  *  initFltRegs -- The mask of float regs to be zeroed.
@@ -4550,7 +4524,7 @@ void CodeGen::genHomeSwiftStructStackParameters()
     }
 }
 #endif
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //-----------------------------------------------------------------------------
 // genHomeStackPartOfSplitParameter: Home the tail (stack) portion of a split parameter next to where the head
@@ -4601,7 +4575,7 @@ void CodeGen::genHomeStackPartOfSplitParameter(regNumber initReg, bool* initRegS
 #endif // TARGET_RISCV64 || TARGET_LOONGARCH64
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 /*-----------------------------------------------------------------------------
  *
  *  Save the generic context argument.
@@ -4705,7 +4679,7 @@ void CodeGen::genReportGenericContextArg(regNumber initReg, bool* pInitRegZeroed
                                m_compiler->lvaCachedGenericContextArgOffset());
 #endif // !ARM64 !ARM !LOONGARCH64 !RISCV64
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 /*****************************************************************************
 
@@ -5239,7 +5213,7 @@ void CodeGen::genFnProlog()
     regMaskTP initFltRegs = RBM_NONE; // FP registers which must be init'ed.
     regMaskTP initDblRegs = RBM_NONE;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // For Wasm we only need to zero locals on the shadow stack; wasm locals are
     // automatically zeroed.
     for (unsigned varNum = 0; varNum < m_compiler->lvaCount; ++varNum)
@@ -5284,7 +5258,7 @@ void CodeGen::genFnProlog()
     // GC spill temps are not produced on wasm today.
     assert(regSet.tmpAllFree());
     assert(regSet.tmpListBeg() == nullptr);
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
     unsigned   varNum;
     LclVarDsc* varDsc;
 
@@ -5443,7 +5417,7 @@ void CodeGen::genFnProlog()
             untrLclHi = hiOffs;
         }
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     // TODO-Cleanup: Add suitable assert for the OSR case.
     assert(m_compiler->opts.IsOSR() || ((genInitStkLclCnt > 0) == hasUntrLcl));
@@ -5459,7 +5433,7 @@ void CodeGen::genFnProlog()
     }
 #endif
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #ifdef TARGET_ARM
     // On the ARM we will spill any incoming struct args in the first instruction in the prolog
     // Ditto for all enregistered user arguments in a varargs method.
@@ -5563,11 +5537,11 @@ void CodeGen::genFnProlog()
         m_compiler->unwindPushMaskInt(regSet.rsMaskPreSpillRegs(true));
     }
 #endif // TARGET_ARM
-#else  // TARGET_WASM
+#else  // TARGET_WASMARCH
     regNumber initReg             = REG_NA;
     bool      initRegZeroed       = false;
     bool      inheritsCalleeSaves = false;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     unsigned extraFrameSize = 0;
 
@@ -5757,7 +5731,7 @@ void CodeGen::genFnProlog()
     // Save the generic context arg in the prolog so GetParamTypeArg can report it.
     genReportGenericContextArg(initReg, &initRegZeroed);
 
-#ifndef TARGET_WASM // TODO-WASM: enable as needed.
+#ifndef TARGET_WASMARCH // TODO-WASM: enable as needed.
 
 #ifdef JIT32_GCENCODER
     // Initialize the LocalAllocSP slot if there is localloc in the function.
@@ -5778,7 +5752,7 @@ void CodeGen::genFnProlog()
         genProfilingEnterCallback(initReg, &initRegZeroed);
     }
 #endif // PROFILING_SUPPORTED
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     // For OSR we may have a zero-length prolog. That's not supported
     // when the method must report a generics context,/ so add a nop if so.
@@ -5855,7 +5829,7 @@ void CodeGen::genFnProlog()
         genEnregisterIncomingStackArgs();
     }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     /* Initialize any must-init registers variables now */
 
     if (initRegs)
@@ -5903,7 +5877,7 @@ void CodeGen::genFnProlog()
 
         genZeroInitFltRegs(initFltRegs, initDblRegs, initReg);
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     //-----------------------------------------------------------------------------
 
@@ -5997,7 +5971,7 @@ void CodeGen::genFnProlog()
     GetEmitter()->emitEndProlog();
 }
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
 //----------------------------------------------------------------------------------
 // genBeginFnProlog: target-specific prolog generation hook.
 //
@@ -6046,7 +6020,7 @@ unsigned CodeGen::genEmitJumpTable(GenTree* treeNode, bool relativeAddr)
     emit->emitDataGenEnd();
     return jmpTabBase;
 }
-#endif // !defined(TARGET_WASM)
+#endif // !defined(TARGET_WASMARCH)
 
 //----------------------------------------------------------------------------------
 // genEmitAsyncResumeInfoTable:
@@ -6158,7 +6132,7 @@ regNumber CodeGen::getCallIndirectionCellReg(GenTreeCall* call)
     return result;
 }
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
 
 //------------------------------------------------------------------------
 // genDefinePendingLabel - If necessary, define the pending call label after a
@@ -6198,7 +6172,7 @@ void CodeGen::genDefinePendingCallLabel(GenTreeCall* call)
     genDefineInlineTempLabel(genPendingCallLabel);
     genPendingCallLabel = nullptr;
 }
-#endif // !defined(TARGET_WASM)
+#endif // !defined(TARGET_WASMARCH)
 
 /*****************************************************************************
  *
@@ -6354,7 +6328,7 @@ unsigned Compiler::GetHfaCount(CORINFO_CLASS_HANDLE hClass)
 #endif // TARGET_ARM64
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------------------------------ //
 // getFirstArgWithStackSlot - returns the first argument with stack slot on the caller's frame.
 //
@@ -6409,7 +6383,7 @@ void CodeGen::genSinglePush()
     AddStackLevel(REGSIZE_BYTES);
 }
 
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 #ifdef DEBUG
 
@@ -7073,7 +7047,7 @@ void CodeGen::genReportAsyncDebugInfo()
  *============================================================================
  */
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #if defined(LATE_DISASM)
 #if !defined(DEBUG)
 
@@ -7159,7 +7133,7 @@ void CodeGen::genLongReturn(GenTree* treeNode)
     inst_Mov(targetType, REG_LNGRET_HI, hiRetVal->GetRegNum(), /* canSkip */ true, emitActualTypeSize(TYP_INT));
 }
 #endif // TARGET_X86 || TARGET_ARM
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // genReturn: Generates code for return statement.
@@ -7179,10 +7153,9 @@ void CodeGen::genReturn(GenTree* treeNode)
     GenTree*  op1        = treeNode->AsOp()->GetReturnValue();
     var_types targetType = treeNode->TypeGet();
 
-    // A void GT_RETFILT is the end of a finally. For non-void filter returns we need to load the result in the return
-    // register, if it's not already there. The processing is the same as GT_RETURN. For filters, the IL spec says the
-    // result is type int32. Further, the only legal values are 0 or 1; the use of other values is "undefined".
-    assert(!treeNode->OperIs(GT_RETFILT) || (targetType == TYP_VOID) || (targetType == TYP_INT));
+    // Filter returns use the same return-register handling as GT_RETURN.
+    // ECMA-335 requires an int32 result of 0 or 1; other values are undefined.
+    assert(!treeNode->OperIs(GT_RETFILT) || (targetType == TYP_INT));
 
 #ifdef DEBUG
     if (targetType == TYP_VOID)
@@ -7288,7 +7261,7 @@ void CodeGen::genReturn(GenTree* treeNode)
 
     if (treeNode->OperIs(GT_RETURN) && m_compiler->compIsAsync())
     {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // Wasm returns the continuation in a global.
         genClearAsyncContinuationGlobal();
 #else
@@ -7310,7 +7283,7 @@ void CodeGen::genReturn(GenTree* treeNode)
 #endif // defined(DEBUG) && defined(TARGET_XARCH)
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #ifdef SWIFT_SUPPORT
 //------------------------------------------------------------------------
 // genSwiftErrorReturn: Generates code for returning the normal return value,
@@ -7459,7 +7432,7 @@ void CodeGen::genCodeForAsyncContinuation(GenTree* tree)
 
     genProduceReg(tree);
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // isStructReturn: Returns whether the 'treeNode' is returning a struct.
@@ -7473,8 +7446,6 @@ void CodeGen::genCodeForAsyncContinuation(GenTree* tree)
 //
 bool CodeGen::isStructReturn(GenTree* treeNode)
 {
-    // This method could be called for 'treeNode' of GT_RET_FILT/GT_RETURN/GT_SWIFT_ERROR_RET.
-    // For the GT_RET_FILT, the return is always a bool or a void, for the end of a finally block.
     noway_assert(treeNode->OperIs(GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET));
     if (!treeNode->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET))
     {
@@ -7494,7 +7465,7 @@ bool CodeGen::isStructReturn(GenTree* treeNode)
 #endif
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // genStructReturn: Generates code for returning a struct.
 //
@@ -7548,14 +7519,13 @@ void CodeGen::genStructReturn(GenTree* treeNode)
         const GenTreeLclVar* lclVar = actualOp1->AsLclVar();
         const LclVarDsc*     varDsc = m_compiler->lvaGetDesc(lclVar);
         assert(varTypeIsSIMD(varDsc->GetRegisterType()));
-        assert(!lclVar->IsMultiReg());
 #endif // DEBUG
 
 #ifdef FEATURE_SIMD
         genSIMDSplitReturn(op1, &retTypeDesc);
 #endif // FEATURE_SIMD
     }
-    else if (actualOp1->OperIs(GT_LCL_VAR) && !actualOp1->AsLclVar()->IsMultiReg())
+    else if (actualOp1->OperIs(GT_LCL_VAR))
     {
         GenTreeLclVar* lclNode = actualOp1->AsLclVar();
         LclVarDsc*     varDsc  = m_compiler->lvaGetDesc(lclNode);
@@ -7610,6 +7580,7 @@ void CodeGen::genStructReturn(GenTree* treeNode)
     }
     else
     {
+        assert(actualOp1->IsMultiRegCall());
         for (unsigned i = 0; i < regCount; ++i)
         {
             var_types type    = retTypeDesc.GetReturnRegType(i);
@@ -7624,24 +7595,10 @@ void CodeGen::genStructReturn(GenTree* treeNode)
                 // reg is valid).
                 fromReg = actualOp1->GetRegByIndex(i);
             }
-            if (fromReg == REG_NA)
-            {
-                // This is a spilled field of a multi-reg lclVar.
-                // We currently only mark a lclVar operand as RegOptional, since we don't have a way
-                // to mark a multi-reg tree node as used from spill (GTF_NOREG_AT_USE) on a per-reg basis.
-                LclVarDsc* varDsc = m_compiler->lvaGetDesc(actualOp1->AsLclVar());
-                assert(varDsc->lvPromoted);
-                unsigned fieldVarNum = varDsc->lvFieldLclStart + i;
-                assert(m_compiler->lvaGetDesc(fieldVarNum)->lvOnFrame);
-
-                GetEmitter()->emitIns_R_S(ins_Load(type), emitTypeSize(type), toReg, fieldVarNum, 0);
-            }
-            else
-            {
-                // Note that ins_Copy(fromReg, type) will return the appropriate register to copy
-                // between register files if needed.
-                inst_Mov(type, toReg, fromReg, /* canSkip */ true);
-            }
+            assert(fromReg != REG_NA);
+            // Note that ins_Copy(fromReg, type) will return the appropriate register to copy
+            // between register files if needed.
+            inst_Mov(type, toReg, fromReg, /* canSkip */ true);
         }
     }
 #else // !FEATURE_MULTIREG_RET
@@ -7849,16 +7806,93 @@ void CodeGen::genJmpPlaceArgs(GenTree* jmp)
 }
 
 //----------------------------------------------------------------------------------
-// genMultiRegStoreToLocal: store multi-reg value to a local
+// genStoreLclVars: Store each source register into its explicit scalar destination.
 //
 // Arguments:
-//    lclNode  -  GenTree of GT_STORE_LCL_VAR
+//    store - The lowered multiple-definition node
 //
 // Return Value:
 //    None
 //
-// Assumption:
-//    The child of store is a multi-reg node.
+// Notes:
+//    Keep consume/copy/definition interleaved, matching the LSRA locations.
+//    In particular, do not consume all COPY/RELOAD registers up front.
+//    See the remarks on LinearScan::BuildStoreLclVars for the liveness model.
+//
+void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
+{
+    GenTree* source = store->Data();
+    assert(source->IsMultiRegNode());
+    for (unsigned i = 0; i < store->gtCount; i++)
+    {
+        regNumber                         sourceReg    = genConsumeReg(source, i);
+        GenTreeStoreLclVars::Destination& def          = store->GetDestination(i);
+        LclVarDsc*                        dsc          = m_compiler->lvaGetDesc(def.LclNum);
+        regNumber                         targetReg    = static_cast<regNumber>(def.RegNum);
+        bool                              writeThrough = dsc->lvTracked && dsc->IsAlwaysAliveInMemory();
+        bool                              spill        = (def.Flags & GTF_SPILL) != 0;
+        // A last-use definition may still require a write-through spill for EH.
+        bool      storeToStack = spill || writeThrough || ((targetReg == REG_NA) && ((def.Flags & GTF_VAR_DEATH) == 0));
+        var_types type         = dsc->TypeGet();
+        regNumber storeReg     = sourceReg;
+        if (varTypeIsSmall(type) && ((targetReg != REG_NA) || (storeToStack && dsc->lvNormalizeOnStore())))
+        {
+            // A consumed call-result register can be normalized in place when
+            // the destination has no assigned register.
+            regNumber normalizedReg = targetReg != REG_NA ? targetReg : sourceReg;
+#if defined(TARGET_LOONGARCH64)
+            if (varTypeIsUnsigned(type))
+            {
+                GetEmitter()->emitIns_R_R_I_I(INS_bstrpick_d, EA_PTRSIZE, normalizedReg, sourceReg,
+                                              genTypeSize(type) * BITS_PER_BYTE - 1, 0);
+            }
+            else
+            {
+                GetEmitter()->emitIns_R_R(varTypeIsByte(type) ? INS_ext_w_b : INS_ext_w_h, EA_PTRSIZE, normalizedReg,
+                                          sourceReg);
+            }
+#elif defined(TARGET_RISCV64)
+            unsigned shift = TARGET_POINTER_SIZE * BITS_PER_BYTE - genTypeSize(type) * BITS_PER_BYTE;
+            GetEmitter()->emitIns_R_R_I(INS_slli, EA_PTRSIZE, normalizedReg, sourceReg, shift);
+            GetEmitter()->emitIns_R_R_I(varTypeIsUnsigned(type) ? INS_srli : INS_srai, EA_PTRSIZE, normalizedReg,
+                                        normalizedReg, shift);
+#else
+            inst_Mov_Extend(type, /* srcInReg */ true, normalizedReg, sourceReg, /* canSkip */ false,
+#ifdef TARGET_XARCH
+                            emitTypeSize(type));
+#else
+                            emitActualTypeSize(type));
+#endif
+#endif
+            storeReg = normalizedReg;
+        }
+        else if (targetReg != REG_NA)
+        {
+            inst_Mov(type, targetReg, sourceReg, /* canSkip */ true);
+        }
+        if (storeToStack)
+        {
+            var_types storeType = dsc->lvNormalizeOnStore() ? genActualType(type) : type;
+            GetEmitter()->emitIns_S_R(ins_StoreFromSrc(storeReg, storeType), emitTypeSize(storeType), storeReg,
+                                      def.LclNum, 0);
+        }
+        treeLifeUpdater->UpdateLifeScalar(store, def.LclNum, def.Flags, targetReg);
+        if (targetReg != REG_NA)
+        {
+            if ((def.Flags & GTF_VAR_DEATH) == 0)
+            {
+                gcInfo.gcMarkRegPtrVal(targetReg, type);
+            }
+        }
+        else
+        {
+            dsc->SetRegNum(REG_STK);
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// genMultiRegStoreToLocal: Store a multi-register source to a struct local.
 //
 void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
 {
@@ -7894,40 +7928,11 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
 #endif // FEATURE_SIMD
 
     // We have either a multi-reg local or a local with multiple fields in memory.
-    //
-    // The liveness model is as follows:
-    //    use reg #0 from src, including any reload or copy
-    //    define reg #0
-    //    use reg #1 from src, including any reload or copy
-    //    define reg #1
-    //    etc.
-    // Imagine the following scenario:
-    //    There are 3 registers used. Prior to this node, they occupy registers r3, r2 and r1.
-    //    There are 3 registers defined by this node. They need to be placed in r1, r2 and r3,
-    //    in that order.
-    //
-    // If we defined the as using all the source registers at once, we'd have to adopt one
-    // of the following models:
-    //  - All (or all but one) of the incoming sources are marked "delayFree" so that they won't
-    //    get the same register as any of the registers being defined. This would result in copies for
-    //    the common case where the source and destination registers are the same (e.g. when a CALL
-    //    result is assigned to a lclVar, which is then returned).
-    //    - For our example (and for many/most cases) we would have to copy or spill all sources.
-    //  - We allow circular dependencies between source and destination registers. This would require
-    //    the code generator to determine the order in which the copies must be generated, and would
-    //    require a temp register in case a swap is required. This complexity would have to be handled
-    //    in both the normal code generation case, as well as for copies & reloads, as they are currently
-    //    modeled by the register allocator to happen just prior to the use.
-    //    - For our example, a temp would be required to swap r1 and r3, unless a swap instruction is
-    //      available on the target.
-    //
-    // By having a multi-reg local use and define each field in order, we avoid these issues, and the
-    // register allocator will ensure that any conflicts are resolved via spill or inserted COPYs.
-    // For our example, the register allocator would simple spill r1 because the first def requires it.
-    // The code generator would move r3  to r1, leave r2 alone, and then load the spilled value into r3.
+    // Each field is used and defined in order; see the remarks on LinearScan::BuildStoreLclVars
+    // for the liveness model.
 
     unsigned offset        = 0;
-    bool     isMultiRegVar = lclNode->IsMultiRegLclVar();
+    bool     isMultiRegVar = lclNode->IsMultiRegStoreLclVar();
     bool     hasRegs       = false;
 
     if (isMultiRegVar)
@@ -8200,36 +8205,12 @@ regNumber CodeGen::genRegCopy(GenTree* treeNode, unsigned multiRegIndex)
     {
         // We shouldn't specify a no-op move.
         assert(sourceReg != targetReg);
-        var_types type;
-        if (op1->IsMultiRegLclVar())
-        {
-            LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(op1->AsLclVar());
-            unsigned   fieldVarNum  = parentVarDsc->lvFieldLclStart + multiRegIndex;
-            LclVarDsc* fieldVarDsc  = m_compiler->lvaGetDesc(fieldVarNum);
-            type                    = fieldVarDsc->TypeGet();
-            inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
-            if (!op1->AsLclVar()->IsLastUse(multiRegIndex) && fieldVarDsc->GetRegNum() != REG_STK)
-            {
-                // The old location is dying
-                genUpdateRegLife(fieldVarDsc, /*isBorn*/ false, /*isDying*/ true DEBUGARG(op1));
-                gcInfo.gcMarkRegSetNpt(genRegMask(sourceReg));
-                genUpdateVarReg(fieldVarDsc, treeNode);
 
-                // Report the home change for this variable
-                varLiveKeeper->siUpdateVariableLiveRange(fieldVarDsc, fieldVarNum);
-
-                // The new location is going live
-                genUpdateRegLife(fieldVarDsc, /*isBorn*/ true, /*isDying*/ false DEBUGARG(treeNode));
-            }
-        }
-        else
-        {
-            type = op1->GetRegTypeByIndex(multiRegIndex);
-            inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
-            // We never spill after a copy, so to produce the single register, we simply need to
-            // update the GC info for the defined register.
-            gcInfo.gcMarkRegPtrVal(targetReg, type);
-        }
+        var_types type = op1->GetRegTypeByIndex(multiRegIndex);
+        inst_Mov(type, targetReg, sourceReg, /* canSkip */ false);
+        // We never spill after a copy, so to produce the single register, we simply need to
+        // update the GC info for the defined register.
+        gcInfo.gcMarkRegPtrVal(targetReg, type);
         return targetReg;
     }
     else
@@ -8249,15 +8230,11 @@ regNumber CodeGen::genRegCopy(GenTree* treeNode, unsigned multiRegIndex)
 //    lvaStackPointerVar  - The local variable number that holds the value of the stack pointer
 //                          we are comparing against.
 //    offset              - the offset from the stack pointer to expect
-//    regTmp              - register we can use for computation if `offset` != 0
 //
 // Return Value:
 //    None
 //
-void CodeGen::genStackPointerCheck(bool      doStackPointerCheck,
-                                   unsigned  lvaStackPointerVar,
-                                   ssize_t   offset,
-                                   regNumber regTmp)
+void CodeGen::genStackPointerCheck(bool doStackPointerCheck, unsigned lvaStackPointerVar, ssize_t offset)
 {
     if (doStackPointerCheck)
     {
@@ -8267,15 +8244,12 @@ void CodeGen::genStackPointerCheck(bool      doStackPointerCheck,
 
         if (offset != 0)
         {
-            assert(regTmp != REG_NA);
-            GetEmitter()->emitIns_Mov(INS_mov, EA_PTRSIZE, regTmp, REG_SPBASE, /* canSkip */ false);
-            GetEmitter()->emitIns_R_I(INS_sub, EA_PTRSIZE, regTmp, offset);
-            GetEmitter()->emitIns_S_R(INS_cmp, EA_PTRSIZE, regTmp, lvaStackPointerVar, 0);
+            // Adjust the saved value rather than SP so that no scratch register is needed
+            // (e.g. after a call, any register may hold its result).
+            GetEmitter()->emitIns_S_I(INS_add, EA_PTRSIZE, lvaStackPointerVar, 0, (int)offset);
         }
-        else
-        {
-            GetEmitter()->emitIns_S_R(INS_cmp, EA_PTRSIZE, REG_SPBASE, lvaStackPointerVar, 0);
-        }
+
+        GetEmitter()->emitIns_S_R(INS_cmp, EA_PTRSIZE, REG_SPBASE, lvaStackPointerVar, 0);
 
         BasicBlock* sp_check = genCreateTempLabel();
         GetEmitter()->emitIns_J(INS_je, sp_check);
@@ -8299,14 +8273,14 @@ void CodeGen::genLoadLocalIntoReg(regNumber regNum, unsigned lclNum)
     var_types  regType = varDsc->GetStackSlotHomeType();
     GetEmitter()->emitIns_R_S(ins_Load(regType), emitTypeSize(regType), regNum, lclNum, 0);
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 unsigned CodeGenInterface::getCurrentStackLevel() const
 {
     return genStackLevel;
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //-----------------------------------------------------------------------------
 // genPoisonFrame: Generate code that places a recognizable value into address exposed variables.
 //
@@ -8557,4 +8531,4 @@ void CodeGen::genCodeForSwiftErrorReg(GenTree* tree)
     genProduceReg(tree);
 }
 #endif // SWIFT_SUPPORT
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH

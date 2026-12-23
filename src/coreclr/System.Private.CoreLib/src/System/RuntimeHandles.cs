@@ -272,46 +272,46 @@ namespace System
             int cTypeHandles,
             ObjectHandleOnStack instantiatedObject);
 
-        internal static unsafe object InternalAlloc(MethodTable* pMT)
+        internal static unsafe object Alloc(MethodTable* pMT)
         {
             object? result = null;
-            InternalAlloc(pMT, ObjectHandleOnStack.Create(ref result));
+            Alloc(pMT, ObjectHandleOnStack.Create(ref result));
             return result!;
         }
 
-        internal static object InternalAlloc(RuntimeType type)
+        internal static object Alloc(RuntimeType type)
         {
             Debug.Assert(!type.GetNativeTypeHandle().IsTypeDesc);
-            object result = InternalAlloc(type.GetNativeTypeHandle().AsMethodTable());
+            object result = Alloc(type.GetNativeTypeHandle().AsMethodTable());
             GC.KeepAlive(type);
             return result;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_InternalAlloc")]
-        private static unsafe partial void InternalAlloc(MethodTable* pMT, ObjectHandleOnStack result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_Alloc")]
+        private static unsafe partial void Alloc(MethodTable* pMT, ObjectHandleOnStack result);
 
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static object InternalAllocNoChecks(MethodTable* pMT)
+        internal static object AllocNoChecks(MethodTable* pMT)
         {
-            return InternalAllocNoChecks_FastPath(pMT) ?? InternalAllocNoChecksWorker(pMT);
+            return AllocNoChecks_FastPath(pMT) ?? AllocNoChecksWorker(pMT);
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static object InternalAllocNoChecksWorker(MethodTable* pMT)
+            static object AllocNoChecksWorker(MethodTable* pMT)
             {
                 object? result = null;
-                InternalAllocNoChecks(pMT, ObjectHandleOnStack.Create(ref result));
+                AllocNoChecks(pMT, ObjectHandleOnStack.Create(ref result));
                 return result!;
             }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_InternalAllocNoChecks")]
-        private static unsafe partial void InternalAllocNoChecks(MethodTable* pMT, ObjectHandleOnStack result);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_AllocNoChecks")]
+        private static unsafe partial void AllocNoChecks(MethodTable* pMT, ObjectHandleOnStack result);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? InternalAllocNoChecks_FastPath(MethodTable* pMT);
+        private static extern object? AllocNoChecks_FastPath(MethodTable* pMT);
 
         /// <summary>
         /// Given a RuntimeType, returns information about how to activate it via calli
@@ -602,12 +602,12 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "QCall_FreeGCHandleForTypeHandle")]
-        private static partial IntPtr FreeGCHandle(QCallTypeHandle typeHandle, IntPtr objHandle);
+        private static partial void FreeGCHandle(QCallTypeHandle typeHandle, IntPtr objHandle);
 
-        internal IntPtr FreeGCHandle(IntPtr objHandle)
+        internal void FreeGCHandle(IntPtr objHandle)
         {
             RuntimeTypeHandle nativeHandle = GetNativeHandle();
-            return FreeGCHandle(new QCallTypeHandle(ref nativeHandle), objHandle);
+            FreeGCHandle(new QCallTypeHandle(ref nativeHandle), objHandle);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -648,11 +648,11 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeTypeHandle_IsVisible")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool _IsVisible(QCallTypeHandle typeHandle);
+        private static partial bool IsVisible(QCallTypeHandle typeHandle);
 
         internal static bool IsVisible(RuntimeType type)
         {
-            return _IsVisible(new QCallTypeHandle(ref type));
+            return IsVisible(new QCallTypeHandle(ref type));
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -1237,7 +1237,7 @@ namespace System
         {
             Debug.Assert(destNullableType.IsNullableOfT);
             MethodTable* pMT = destNullableType.GetNativeTypeHandle().AsMethodTable();
-            object obj = RuntimeTypeHandle.InternalAlloc(pMT);
+            object obj = RuntimeTypeHandle.Alloc(pMT);
             GC.KeepAlive(destNullableType); // The obj instance will keep the type alive.
 
             CastHelpers.Unbox_Nullable(
@@ -1254,7 +1254,7 @@ namespace System
         {
             Debug.Assert(destNullableType.IsNullableOfT);
             MethodTable* pMT = destNullableType.GetNativeTypeHandle().AsMethodTable();
-            object obj = RuntimeTypeHandle.InternalAlloc(pMT);
+            object obj = RuntimeTypeHandle.Alloc(pMT);
             GC.KeepAlive(destNullableType); // The obj instance will keep the type alive.
 
             uint size = pMT->GetNullableNumInstanceFieldBytes();
@@ -2099,188 +2099,6 @@ namespace System
             => GetMDStreamVersion(new QCallModule(ref module));
 
         public int MDStreamVersion => GetMDStreamVersion(GetRuntimeModule());
-    }
-
-    internal sealed unsafe partial class Signature
-    {
-        #region Private Data Members
-        //
-        // Keep the layout in sync with SignatureNative in the VM
-        //
-        private RuntimeType[]? _arguments;
-        private RuntimeType _declaringType;
-        private RuntimeType _returnTypeORfieldType;
-#pragma warning disable CA1823, 169
-        private object? _keepAlive;
-#pragma warning restore CA1823, 169
-        private void* _sig;
-        private int _csig;
-        private int _managedCallingConventionAndArgIteratorFlags; // lowest byte is CallingConvention, upper 3 bytes are ArgIterator flags
-#pragma warning disable CA1823, 169
-        private int _nSizeOfArgStack;
-#pragma warning restore CA1823, 169
-        private RuntimeMethodHandleInternal _pMethod;
-        #endregion
-
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Signature_Init")]
-        private static partial void Init(
-            ObjectHandleOnStack _this,
-            void* pCorSig, int cCorSig,
-            RuntimeFieldHandleInternal fieldHandle,
-            RuntimeMethodHandleInternal methodHandle);
-
-        [MemberNotNull(nameof(_returnTypeORfieldType))]
-        private void Init(
-            void* pCorSig, int cCorSig,
-            RuntimeFieldHandleInternal fieldHandle,
-            RuntimeMethodHandleInternal methodHandle)
-        {
-            Signature _this = this;
-            Init(ObjectHandleOnStack.Create(ref _this),
-                pCorSig, cCorSig,
-                fieldHandle,
-                methodHandle);
-            Debug.Assert(_returnTypeORfieldType != null);
-        }
-
-        #region Constructors
-        public Signature(
-            IRuntimeMethodInfo methodHandle,
-            RuntimeType[] arguments,
-            RuntimeType returnType,
-            CallingConventions callingConvention)
-        {
-            _arguments = arguments;
-            _returnTypeORfieldType = returnType;
-            _managedCallingConventionAndArgIteratorFlags = (int)callingConvention;
-            Debug.Assert((_managedCallingConventionAndArgIteratorFlags & 0xffffff00) == 0);
-            _pMethod = IRuntimeMethodInfo.GetValue(methodHandle);
-
-            _declaringType = RuntimeMethodHandle.GetDeclaringType(_pMethod);
-            Init(null, 0, default, _pMethod);
-            GC.KeepAlive(methodHandle);
-        }
-
-        public Signature(IRuntimeMethodInfo methodHandle, RuntimeType declaringType)
-        {
-            _declaringType = declaringType;
-            Init(null, 0, default, IRuntimeMethodInfo.GetValue(methodHandle));
-            GC.KeepAlive(methodHandle);
-        }
-
-        public Signature(IRuntimeFieldInfo fieldHandle, RuntimeType declaringType)
-        {
-            _declaringType = declaringType;
-            Init(null, 0, fieldHandle.Value, default);
-            GC.KeepAlive(fieldHandle);
-        }
-
-        public Signature(void* pCorSig, int cCorSig, RuntimeType declaringType)
-        {
-            _declaringType = declaringType;
-            Init(pCorSig, cCorSig, default, default);
-        }
-        #endregion
-
-        #region Internal Members
-        internal CallingConventions CallingConvention => (CallingConventions)(_managedCallingConventionAndArgIteratorFlags & 0xff);
-        internal RuntimeType[] Arguments
-        {
-            get
-            {
-                Debug.Assert(_arguments != null);
-                return _arguments;
-            }
-        }
-        internal RuntimeType ReturnType => _returnTypeORfieldType;
-        internal RuntimeType FieldType => _returnTypeORfieldType;
-
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Signature_AreEqual")]
-        private static partial Interop.BOOL AreEqual(
-            void* sig1, int csig1, QCallTypeHandle type1,
-            void* sig2, int csig2, QCallTypeHandle type2);
-
-        internal static bool AreEqual(Signature sig1, Signature sig2)
-        {
-            return AreEqual(
-                sig1._sig, sig1._csig, new QCallTypeHandle(ref sig1._declaringType),
-                sig2._sig, sig2._csig, new QCallTypeHandle(ref sig2._declaringType)) != Interop.BOOL.FALSE;
-        }
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern unsafe int GetParameterOffsetInternal(void* sig, int csig, int parameterIndex);
-
-        internal int GetParameterOffset(int parameterIndex)
-        {
-            int offsetMaybe = GetParameterOffsetInternal(_sig, _csig, parameterIndex);
-            // If the result is negative, it is an error code.
-            if (offsetMaybe < 0)
-                Marshal.ThrowExceptionForHR(offsetMaybe, new IntPtr(-1));
-            return offsetMaybe;
-        }
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern unsafe int GetTypeParameterOffsetInternal(void* sig, int csig, int offset, int index);
-
-        internal int GetTypeParameterOffset(int offset, int index)
-        {
-            if (offset < 0)
-            {
-                Debug.Assert(offset == -1);
-                return offset;
-            }
-
-            int offsetMaybe = GetTypeParameterOffsetInternal(_sig, _csig, offset, index);
-            // If the result is negative and not -1, it is an error code.
-            if (offsetMaybe < 0 && offsetMaybe != -1)
-                Marshal.ThrowExceptionForHR(offsetMaybe, new IntPtr(-1));
-            return offsetMaybe;
-        }
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern unsafe int GetCallingConventionFromFunctionPointerAtOffsetInternal(void* sig, int csig, int offset);
-
-        internal SignatureCallingConvention GetCallingConventionFromFunctionPointerAtOffset(int offset)
-        {
-            if (offset < 0)
-            {
-                Debug.Assert(offset == -1);
-                return SignatureCallingConvention.Default;
-            }
-
-            int callConvMaybe = GetCallingConventionFromFunctionPointerAtOffsetInternal(_sig, _csig, offset);
-            // If the result is negative, it is an error code.
-            if (callConvMaybe < 0)
-                Marshal.ThrowExceptionForHR(callConvMaybe, new IntPtr(-1));
-            return (SignatureCallingConvention)callConvMaybe;
-        }
-
-        internal Type[] GetCustomModifiers(int parameterIndex, bool isOptional) =>
-            GetCustomModifiersAtOffset(GetParameterOffset(parameterIndex), isOptional);
-
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Signature_GetCustomModifiersAtOffset")]
-        private static partial void GetCustomModifiersAtOffset(
-            ObjectHandleOnStack sigObj,
-            int offset,
-            Interop.BOOL required,
-            ObjectHandleOnStack result);
-
-        internal Type[] GetCustomModifiersAtOffset(int offset, bool isOptional)
-        {
-            Signature _this = this;
-            Type[]? result = null;
-            Interop.BOOL required = isOptional ? Interop.BOOL.FALSE : Interop.BOOL.TRUE;
-            GetCustomModifiersAtOffset(
-                ObjectHandleOnStack.Create(ref _this),
-                offset,
-                required,
-                ObjectHandleOnStack.Create(ref result));
-            return result!;
-        }
-        #endregion
     }
 
     internal abstract class Resolver

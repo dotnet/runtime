@@ -12,7 +12,7 @@ using Xunit;
 
 namespace System.Threading.Tests
 {
-    public unsafe class InterlockedTests
+    public class InterlockedTests
     {
         [Fact]
         public void InterlockedAdd_Int32()
@@ -1456,7 +1456,7 @@ namespace System.Threading.Tests
         private static Action MemoryBarrierDelegate() => Interlocked.MemoryBarrier;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static delegate* <void> MemoryBarrierPointer() => &Interlocked.MemoryBarrier;
+        private static unsafe delegate* <void> MemoryBarrierPointer() => &Interlocked.MemoryBarrier;
 
         [Fact()]
         public void MemoryBarrierIntrinsic()
@@ -1466,7 +1466,11 @@ namespace System.Threading.Tests
             MemoryBarrierDelegate()();
 
             // through a method pointer
-            MemoryBarrierPointer()();
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryBarrierPointer()();
+            }
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]

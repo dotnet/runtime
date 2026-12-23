@@ -11,10 +11,14 @@ namespace System.Reflection.PortableExecutable.Tests
     public class PEMemoryBlockTests
     {
         [Fact]
-        public unsafe void Default()
+        public void Default()
         {
             var peBlock = default(PEMemoryBlock);
-            Assert.True(peBlock.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(peBlock.Pointer == null);
+            }
             Assert.Equal(0, peBlock.Length);
 
             var reader1 = peBlock.GetReader();
@@ -45,7 +49,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void GetReader_NoOffset()
+        public void GetReader_NoOffset()
         {
             var array = ImmutableArray.Create(new byte[] { 1, 2, 3, 4 });
             var provider = new ByteArrayMemoryProvider(array);
@@ -72,7 +76,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void GetReader_Offset()
+        public void GetReader_Offset()
         {
             var array = ImmutableArray.Create(new byte[] { 0, 1, 2, 3, 4 });
             var provider = new ByteArrayMemoryProvider(array);
@@ -99,7 +103,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void GetContent_NoOffset()
+        public void GetContent_NoOffset()
         {
             var array = ImmutableArray.Create(new byte[] { 1, 2, 3, 4 });
             var provider = new ByteArrayMemoryProvider(array);
@@ -117,7 +121,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void GetContent_Offset()
+        public void GetContent_Offset()
         {
             var array = ImmutableArray.Create(new byte[] { 0, 1, 2, 3, 4 });
             var provider = new ByteArrayMemoryProvider(array);

@@ -10,6 +10,21 @@ namespace System.Threading
 {
     public sealed partial class Thread
     {
+        private const long EstimatedMemoryPressure = 20_000;
+
+        [UnmanagedCallersOnly]
+        private static unsafe void RegisterMemoryPressure(Exception* pException)
+        {
+            try
+            {
+                GC.AddMemoryPressure(EstimatedMemoryPressure);
+            }
+            catch (Exception ex)
+            {
+                *pException = ex;
+            }
+        }
+
 #if !TARGET_WINDOWS
         internal WaitSubsystem.ThreadWaitInfo WaitInfo
         {
@@ -26,8 +41,9 @@ namespace System.Threading
         }
 #endif
 
+        // SAFETY: Reads the current thread's state.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool CatchAtSafePoint();
+        private static extern safe bool CatchAtSafePoint();
 
         // GC Suspension is done by simply dropping into native code via p/invoke, and we reuse the p/invoke
         // mechanism for suspension. On all architectures we should have the actual stub used for the check be implemented
@@ -45,19 +61,28 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void PollGCWorker() => PollGCInternal();
 
+        // SAFETY: No-op; only the GC transition matters.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_PollGC")]
-        private static partial void PollGCInternal();
+        private static safe partial void PollGCInternal();
 
         /// <summary>Clean up the thread when it goes away.</summary>
-        ~Thread() => InternalFinalize(); // Delegate to the unmanaged portion.
+        ~Thread()
+        {
+            if (_DONT_USE_InternalThread != IntPtr.Zero)
+            {
+                FinalizeInternal();
+                GC.RemoveMemoryPressure(EstimatedMemoryPressure);
+            }
+        }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private extern void InternalFinalize();
+        private extern void FinalizeInternal();
 
         private void Initialize()
         {
             Thread _this = this;
             Initialize(ObjectHandleOnStack.Create(ref _this));
+            GC.AddMemoryPressure(EstimatedMemoryPressure);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
