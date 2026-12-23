@@ -236,18 +236,6 @@ function exitThreadedBrowser(code, reason) {
 }
 
 const App = {
-    create_function(...args) {
-        const code = args.pop();
-        const arg_count = args.length;
-        args.push("INTERNAL");
-
-        const userFunction = new Function(...args, code);
-        return function (...args) {
-            args[arg_count] = globalThis.App.runtime.INTERNAL;
-            return userFunction(...args);
-        };
-    },
-
     invoke_js(js_code) {
         const closedEval = function (Module, INTERNAL, code) {
             return eval(code);

@@ -482,15 +482,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Func<double, double, double> doubleThrows = Utils.CreateFunctionDoubleDoubleDouble("a", "b", "throw Error('test '+a+' '+b);");
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
             Assert.Equal("Error: test 1 2", ex.Message);
-
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("create_function", ex.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", ex.StackTrace);
-            }
+            Assert.Contains("createFunction", ex.StackTrace);
         }
 
         [Fact]
