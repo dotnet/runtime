@@ -358,7 +358,7 @@ void SsaBuilder::InsertPhiFunctions()
 
         for (BasicBlock* bbInDomFront : blockIDF)
         {
-            DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\\n", bbInDomFront->bbNum,
+            DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n", bbInDomFront->bbNum,
                             block->bbNum);
 
             VarSetOps::ClearD(m_compiler, phiVars);
@@ -384,11 +384,11 @@ void SsaBuilder::InsertPhiFunctions()
             while (defVars.NextElem(&varIndex))
             {
                 unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
-                DBG_SSA_JITDUMP("  Considering local var V%02u:\\n", lclNum);
+                DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
 
                 if (!m_compiler->lvaInSsa(lclNum))
                 {
-                    DBG_SSA_JITDUMP("  Skipping because it is excluded.\\n");
+                    DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
                     continue;
                 }
 
