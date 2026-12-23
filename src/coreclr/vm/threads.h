@@ -3699,7 +3699,7 @@ public:
         m_pAllLoggedTypes = pAllLoggedTypes;
     }
 
-#ifdef FEATURE_PERFTRACING
+#if defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
 private:
 
     // The activity ID for the current thread.
@@ -3720,7 +3720,7 @@ public:
 
         m_activityId = *pActivityId;
     }
-#endif // FEATURE_PERFTRACING
+#endif // defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
 
 #ifdef FEATURE_HIJACK
 

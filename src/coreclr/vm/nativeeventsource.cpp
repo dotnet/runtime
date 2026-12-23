@@ -54,7 +54,20 @@ extern "C" LPWSTR QCALLTYPE EventSource_GetClrConfig(LPCWSTR configName, QCallEx
 
 #endif //defined(FEATURE_EVENTSOURCE_XPLAT)
 
+#if defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
+
 #ifdef FEATURE_PERFTRACING
+#define NATIVE_RUNTIME_EVENT_QCALL(event) \
+    QCALL_CONTRACT;                       \
+    BEGIN_QCALL;                          \
+    event;                                \
+    END_QCALL
+#else
+// The Browser Production prelink shares CoreLib's QCall imports with Development.
+#define NATIVE_RUNTIME_EVENT_QCALL(event) \
+    QCALL_CONTRACT;                       \
+    *qcallError = 0
+#endif // FEATURE_PERFTRACING
 
 // These are native QCalls that call into corresponding FireEtw* events for events that want to be emitted from the managed
 // side using NativeRuntimeEventSource.
@@ -63,122 +76,62 @@ extern "C" LPWSTR QCALLTYPE EventSource_GetClrConfig(LPCWSTR configName, QCallEx
 // See https://github.com/dotnet/runtime/pull/47829 for an example of how to do this.
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadStart(_In_z_ uint activeWorkerThreadCount, _In_z_ uint retiredWorkerThreadCount, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadStart(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadStart(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadStop(_In_z_ uint activeWorkerThreadCount, _In_z_ uint retiredWorkerThreadCount, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadStop(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadStop(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadWait(_In_z_ uint activeWorkerThreadCount, _In_z_ uint retiredWorkerThreadCount, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadWait(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadWait(activeWorkerThreadCount, retiredWorkerThreadCount, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolMinMaxThreads(_In_z_ short minWorkerThreads, _In_z_ short maxWorkerThreads, _In_z_ short minIOCompletionThreads, _In_z_ short maxIOCompletionThreads, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolMinMaxThreads(minWorkerThreads, maxWorkerThreads, minIOCompletionThreads, maxIOCompletionThreads, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolMinMaxThreads(minWorkerThreads, maxWorkerThreads, minIOCompletionThreads, maxIOCompletionThreads, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadAdjustmentSample(_In_z_ double throughput, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadAdjustmentSample(throughput, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadAdjustmentSample(throughput, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadAdjustmentAdjustment(_In_z_ double averageThroughput, _In_z_ uint newWorkerThreadCount, _In_z_ uint reason, _In_z_ short clrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadAdjustmentAdjustment(averageThroughput, newWorkerThreadCount, reason, clrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadAdjustmentAdjustment(averageThroughput, newWorkerThreadCount, reason, clrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkerThreadAdjustmentStats(_In_z_ double duration, _In_z_ double throughput, _In_z_ double threadWave, _In_z_ double throughputWave, _In_z_ double throughputErrorEstimate, _In_z_ double AverageThroughputErrorEstimate, _In_z_ double ThroughputRatio, _In_z_ double confidence, _In_z_ double newControlSetting, _In_z_ short newThreadWaveMagnitude, _In_z_ short ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkerThreadAdjustmentStats(duration, throughput, threadWave, throughputWave, throughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, confidence, newControlSetting, newThreadWaveMagnitude, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkerThreadAdjustmentStats(duration, throughput, threadWave, throughputWave, throughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, confidence, newControlSetting, newThreadWaveMagnitude, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolIOEnqueue(_In_z_ void* nativeOverlapped, _In_z_ void* overlapped, _In_z_ BOOL multiDequeues, _In_z_ short ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolIOEnqueue(nativeOverlapped, overlapped, multiDequeues, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolIOEnqueue(nativeOverlapped, overlapped, multiDequeues, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolIODequeue(_In_z_ void* nativeOverlapped, _In_z_ void* overlapped, _In_z_ short ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolIODequeue(nativeOverlapped, overlapped, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolIODequeue(nativeOverlapped, overlapped, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolWorkingThreadCount(_In_z_ uint count, _In_z_ short ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolWorkingThreadCount(count, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolWorkingThreadCount(count, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogThreadPoolIOPack(_In_z_ void* nativeOverlapped, _In_z_ void* overlapped, _In_z_ short ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwThreadPoolIOPack(nativeOverlapped, overlapped, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwThreadPoolIOPack(nativeOverlapped, overlapped, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogContentionLockCreated(void* LockID, void* AssociatedObjectID, uint16_t ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogContentionStart(
@@ -189,63 +142,34 @@ extern "C" void QCALLTYPE NativeRuntimeEventSource_LogContentionStart(
     uint64_t LockOwnerThreadID,
     QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwContentionStart_V2(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwContentionStart_V2(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogContentionStop(uint8_t ContentionFlags, uint16_t ClrInstanceID, double DurationNs, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwContentionStop_V1(ContentionFlags, ClrInstanceID, DurationNs);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwContentionStop_V1(ContentionFlags, ClrInstanceID, DurationNs));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogWaitHandleWaitStart(uint8_t WaitSource, intptr_t AssociatedObjectID, uint16_t ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwWaitHandleWaitStart(WaitSource, reinterpret_cast<const void*>(AssociatedObjectID), ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwWaitHandleWaitStart(WaitSource, reinterpret_cast<const void*>(AssociatedObjectID), ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogWaitHandleWaitStop(uint16_t ClrInstanceID, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwWaitHandleWaitStop(ClrInstanceID);
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwWaitHandleWaitStop(ClrInstanceID));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogIncreaseMemoryPressure(uint64_t BytesAllocated, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwIncreaseMemoryPressure(BytesAllocated, GetClrInstanceId());
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwIncreaseMemoryPressure(BytesAllocated, GetClrInstanceId()));
 }
 
 extern "C" void QCALLTYPE NativeRuntimeEventSource_LogDecreaseMemoryPressure(uint64_t BytesFreed, QCallExceptionStatus* qcallError)
 {
-    QCALL_CONTRACT;
-    BEGIN_QCALL;
-
-    FireEtwDecreaseMemoryPressure(BytesFreed, GetClrInstanceId());
-
-    END_QCALL;
+    NATIVE_RUNTIME_EVENT_QCALL(FireEtwDecreaseMemoryPressure(BytesFreed, GetClrInstanceId()));
 }
 
+#undef NATIVE_RUNTIME_EVENT_QCALL
 
-#endif // FEATURE_PERFTRACING
+#endif // defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
