@@ -1276,8 +1276,9 @@ ep_rt_system_time_get (EventPipeSystemTime *system_time)
         (uint16_t)ut.tm_hour,
         (uint16_t)ut.tm_min,
         (uint16_t)ut.tm_sec,
-        milliseconds);#endif
+        milliseconds);
 
+#endif
 }
 
 static
