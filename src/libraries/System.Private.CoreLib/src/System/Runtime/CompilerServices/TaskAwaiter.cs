@@ -122,7 +122,6 @@ namespace System.Runtime.CompilerServices
             }
         }
 
-#if !MONO
         /// <summary>
         /// Same as <see cref="HandleNonSuccessAndDebuggerNotification"/> for a completed task, except that rather than
         /// throwing the exception for a task that completed in a state other than RanToCompletion, it returns it,
@@ -149,7 +148,6 @@ namespace System.Runtime.CompilerServices
                     return null;
             }
         }
-#endif
 
         /// <summary>Throws an exception to handle a task that completed in a state other than RanToCompletion.</summary>
         [StackTraceHidden]

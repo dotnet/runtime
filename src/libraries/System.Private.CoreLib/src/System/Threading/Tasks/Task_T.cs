@@ -445,7 +445,6 @@ namespace System.Threading.Tasks
             }
         }
 
-#if !MONO
         internal override Exception? GetRuntimeAsyncAwaitResult(ref byte result)
         {
             if (IsWaitNotificationEnabledOrNotRanToCompletion &&
@@ -461,7 +460,6 @@ namespace System.Threading.Tasks
 
             return null;
         }
-#endif
 
         // Implements Result.  Result delegates to this method if the result isn't already available.
         internal TResult GetResultCore(bool waitCompletionNotification)

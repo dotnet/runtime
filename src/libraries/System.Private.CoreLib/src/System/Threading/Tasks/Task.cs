@@ -2441,7 +2441,6 @@ namespace System.Threading.Tasks
         /// <param name="result">The awaiter's result storage, or a null reference if the awaiter has none.</param>
         internal virtual Exception? GetRuntimeAsyncAwaitResult(ref byte result) =>
             IsWaitNotificationEnabledOrNotRanToCompletion ? TaskAwaiter.GetExceptionForNonSuccessAndDebuggerNotification(this) : null;
-#endif
 
         internal void ExecuteEntryUnsafe(Thread? threadPoolThread) // used instead of ExecuteEntry() when we don't have to worry about double-execution prevent
         {
