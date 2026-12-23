@@ -533,7 +533,16 @@ MONO_RESTORE_WARNING
 		}
 		esize_ins->type = STACK_I4;
 
-		EMIT_NEW_BIALU (cfg, ins, OP_PMUL, mul_reg, args [1]->dreg, esize_ins->dreg);
+		/* The int32 overloads take a signed element offset: widen it before the pointer-sized multiply. */
+		int offset_reg = args [1]->dreg;
+MONO_DISABLE_WARNING(4127) /* conditional expression is constant */
+		if (SIZEOF_REGISTER == 8 && fsig->params [1]->type == MONO_TYPE_I4) {
+			offset_reg = alloc_preg (cfg);
+			MONO_EMIT_NEW_UNALU (cfg, OP_SEXT_I4, offset_reg, args [1]->dreg);
+		}
+MONO_RESTORE_WARNING
+
+		EMIT_NEW_BIALU (cfg, ins, OP_PMUL, mul_reg, offset_reg, esize_ins->dreg);
 		ins->type = STACK_PTR;
 
 		int dreg = alloc_preg (cfg);
