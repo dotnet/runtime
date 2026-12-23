@@ -706,15 +706,18 @@ namespace System.Text.Json.Serialization.Tests
                     Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
                     object value = Activator.CreateInstance(collectibleType)!;
 
-                    WeakReference[] options = SerializeWithNewOptionsInstances(collectibleType, value, count: 100);
+                    var metadataOptions = new List<WeakReference>();
+                    WeakReference[] options = SerializeWithNewOptionsInstances(collectibleType, value, count: 100, metadataOptions);
 
-                    for (int i = 0; i < 10 && options.Any(o => o.IsAlive); i++)
+                    for (int i = 0; i < 10 && options.Concat(metadataOptions).Any(o => o.IsAlive); i++)
                     {
                         GC.Collect();
                         GC.WaitForPendingFinalizers();
                     }
 
                     Assert.All(options, o => Assert.False(o.IsAlive));
+                    Assert.Equal(options.Length, metadataOptions.Count);
+                    Assert.All(metadataOptions, o => Assert.False(o.IsAlive));
                     Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType));
                     GC.KeepAlive(loadContext);
                 }, new RemoteInvokeOptions() {
@@ -1120,12 +1123,7 @@ namespace System.Text.Json.Serialization.Tests
             [MethodImpl(MethodImplOptions.NoInlining)]
             static WeakReference SerializeUnionHoldingCollectibleSubclass(JsonSerializerOptions options)
             {
-                AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CollectibleUnionCaseAssembly"), AssemblyBuilderAccess.RunAndCollect);
-                TypeBuilder typeBuilder = assembly.DefineDynamicModule("CollectibleUnionCaseAssembly").DefineType("CollectibleCaseSubclass", TypeAttributes.Public | TypeAttributes.Class, typeof(NonSealedUnionCase));
-                typeBuilder.DefineDefaultConstructor(MethodAttributes.Public);
-                Type dynamicType = typeBuilder.CreateType();
-                Assert.True(dynamicType.IsCollectible);
-
+                Type dynamicType = CreateCollectibleUnionCaseSubclass();
                 var caseValue = (NonSealedUnionCase)Activator.CreateInstance(dynamicType)!;
                 caseValue.Id = 7;
                 var union = new UnionOverNonSealedCase(caseValue);
@@ -1136,8 +1134,109 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(JsonUnknownDerivedTypeHandling.FallBackToNearestAncestor, typeof(CancelEventArgsLoadedIntoCollectibleContext), """{"$type":"cancel","Cancel":false}""")]
+        [InlineData(JsonUnknownDerivedTypeHandling.FallBackToNearestAncestor, typeof(EventArgsLoadedIntoCollectibleContext), "{}")]
+        [InlineData(JsonUnknownDerivedTypeHandling.FallBackToBaseType, typeof(CancelEventArgsLoadedIntoCollectibleContext), "{}")]
+        public static void CollectibleRuntimeTypes_SerializeConsistentlyThroughPolymorphicBaseTypes(JsonUnknownDerivedTypeHandling unknownDerivedTypeHandling, Type runtimeType, string expectedJson)
+        {
+            RemoteExecutor.Invoke(static (handling, typeName, expectedJson) =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(CollectibleRuntimeTypes_SerializeConsistentlyThroughPolymorphicBaseTypes), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, Type.GetType(typeName, throwOnError: true)!);
+                    Assert.True(collectibleType.IsCollectible);
+                    var value = (EventArgs)Activator.CreateInstance(collectibleType)!;
+
+                    WeakReference[] options = SerializeTwiceWithNewPolymorphicOptionsInstances(Enum.Parse<JsonUnknownDerivedTypeHandling>(handling), value, expectedJson, count: 20);
+
+                    for (int i = 0; i < 10 && options.Any(o => o.IsAlive); i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.All(options, o => Assert.False(o.IsAlive));
+                    GC.KeepAlive(value);
+                    GC.KeepAlive(loadContext);
+                }, unknownDerivedTypeHandling.ToString(), runtimeType.AssemblyQualifiedName!, expectedJson, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference[] SerializeTwiceWithNewPolymorphicOptionsInstances(JsonUnknownDerivedTypeHandling handling, EventArgs value, string expectedJson, int count)
+            {
+                var result = new WeakReference[count];
+                for (int i = 0; i < count; i++)
+                {
+                    JsonSerializerOptions options = CreatePolymorphicOptions(handling);
+                    Assert.Equal(expectedJson, JsonSerializer.Serialize(value, options));
+                    Assert.Equal(expectedJson, JsonSerializer.Serialize(value, options));
+                    result[i] = new WeakReference(options);
+                }
+
+                return result;
+            }
+        }
+
+        [ConditionalFact(typeof(CacheTests), nameof(IsRemoteExecutorAndReflectionEmitSupported))]
+        public static void OptionsInstancesUsedWithCollectibleUnionValues_AreNotKeptAliveByTheTypes()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(OptionsInstancesUsedWithCollectibleUnionValues_AreNotKeptAliveByTheTypes), isCollectible: true);
+                    Type unmatchedType = LoadCollectibleCopy(loadContext, typeof(EmptyClassLoadedIntoCollectibleContext));
+                    var matched = new UnionOverNonSealedCase((NonSealedUnionCase)Activator.CreateInstance(CreateCollectibleUnionCaseSubclass())!);
+                    var unmatched = new UnionOverNonSealedCase("value") { Value = Activator.CreateInstance(unmatchedType) };
+
+                    WeakReference[] options = SerializeUnionsWithNewOptionsInstances(matched, unmatched, count: 20);
+
+                    for (int i = 0; i < 10 && options.Any(o => o.IsAlive); i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.All(options, o => Assert.False(o.IsAlive));
+                    GC.KeepAlive(matched);
+                    GC.KeepAlive(unmatched);
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference[] SerializeUnionsWithNewOptionsInstances(UnionOverNonSealedCase matched, UnionOverNonSealedCase unmatched, int count)
+            {
+                var result = new WeakReference[count];
+                for (int i = 0; i < count; i++)
+                {
+                    var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+                    Assert.Equal("""{"Id":0}""", JsonSerializer.Serialize(matched, options));
+                    Assert.Equal("""{"Id":0}""", JsonSerializer.Serialize(matched, options));
+
+                    JsonException first = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(unmatched, options));
+                    JsonException second = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(unmatched, options));
+                    Assert.Contains(nameof(EmptyClassLoadedIntoCollectibleContext), first.Message);
+                    Assert.Equal(first.Message, second.Message);
+                    result[i] = new WeakReference(options);
+                }
+
+                return result;
+            }
+        }
+
+        private static Type CreateCollectibleUnionCaseSubclass()
+        {
+            AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CollectibleUnionCaseAssembly"), AssemblyBuilderAccess.RunAndCollect);
+            TypeBuilder typeBuilder = assembly.DefineDynamicModule("CollectibleUnionCaseAssembly").DefineType("CollectibleCaseSubclass", TypeAttributes.Public | TypeAttributes.Class, typeof(NonSealedUnionCase));
+            typeBuilder.DefineDefaultConstructor(MethodAttributes.Public);
+            Type dynamicType = typeBuilder.CreateType();
+            Assert.True(dynamicType.IsCollectible);
+            return dynamicType;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static WeakReference[] SerializeWithNewOptionsInstances(Type type, object value, int count)
+        private static WeakReference[] SerializeWithNewOptionsInstances(Type type, object value, int count, List<WeakReference>? metadataOptions = null)
         {
             var result = new WeakReference[count];
             for (int i = 0; i < count; i++)
@@ -1145,6 +1244,13 @@ namespace System.Text.Json.Serialization.Tests
                 var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
                 Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, type, options));
                 result[i] = new WeakReference(options);
+
+                if (metadataOptions is not null)
+                {
+                    JsonSerializerOptions copy = options.GetTypeInfo(type).Options;
+                    Assert.NotSame(options, copy);
+                    metadataOptions.Add(new WeakReference(copy));
+                }
             }
 
             return result;
@@ -1206,29 +1312,29 @@ namespace System.Text.Json.Serialization.Tests
                 default:
                     throw new ArgumentOutOfRangeException(nameof(scenario));
             }
+        }
 
-            static JsonSerializerOptions CreatePolymorphicOptions(JsonUnknownDerivedTypeHandling unknownDerivedTypeHandling) =>
-                new JsonSerializerOptions
+        private static JsonSerializerOptions CreatePolymorphicOptions(JsonUnknownDerivedTypeHandling unknownDerivedTypeHandling) =>
+            new JsonSerializerOptions
+            {
+                TypeInfoResolver = new DefaultJsonTypeInfoResolver
                 {
-                    TypeInfoResolver = new DefaultJsonTypeInfoResolver
+                    Modifiers =
                     {
-                        Modifiers =
+                        typeInfo =>
                         {
-                            typeInfo =>
+                            if (typeInfo.Type == typeof(EventArgs))
                             {
-                                if (typeInfo.Type == typeof(EventArgs))
+                                typeInfo.PolymorphismOptions = new JsonPolymorphismOptions
                                 {
-                                    typeInfo.PolymorphismOptions = new JsonPolymorphismOptions
-                                    {
-                                        UnknownDerivedTypeHandling = unknownDerivedTypeHandling,
-                                        DerivedTypes = { new JsonDerivedType(typeof(CancelEventArgs), "cancel") },
-                                    };
-                                }
+                                    UnknownDerivedTypeHandling = unknownDerivedTypeHandling,
+                                    DerivedTypes = { new JsonDerivedType(typeof(CancelEventArgs), "cancel") },
+                                };
                             }
                         }
                     }
-                };
-        }
+                }
+            };
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference RoundtripTypeFromCollectibleLoadContext(CollectibleTypeScenario scenario, JsonSerializerOptions longLivedOptions)
@@ -1323,6 +1429,10 @@ namespace System.Text.Json.Serialization.Tests
             public int Number { get; set; }
         }
 
+        public class EventArgsLoadedIntoCollectibleContext : EventArgs
+        {
+        }
+
         public class ClassWithObjectProperty
         {
             public object? Value { get; set; }
@@ -1352,7 +1462,7 @@ namespace System.Text.Json.Serialization.Tests
         {
             public UnionOverNonSealedCase(NonSealedUnionCase value) { Value = value; }
             public UnionOverNonSealedCase(string value) { Value = value; }
-            public object? Value { get; }
+            public object? Value { get; set; }
         }
 #endif
 
