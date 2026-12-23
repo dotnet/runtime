@@ -356,17 +356,45 @@ namespace System.Threading.RateLimiting
                     return;
                 }
 
-                if (RateLimiterHelper.GetElapsedTime(_lastReplenishmentTick, nowTicks) < ReplenishmentPeriod && !_options.AutoReplenishment)
+                // Trust the timer to fire once per segment, but a caller of TryReplenish can come late for one segment or for several
+                int segmentsToSlide = 1;
+                if (!_options.AutoReplenishment)
                 {
-                    return;
+                    TimeSpan elapsed = RateLimiterHelper.GetElapsedTime(_lastReplenishmentTick, nowTicks);
+                    if (elapsed < ReplenishmentPeriod)
+                    {
+                        return;
+                    }
+
+                    segmentsToSlide = (int)Math.Min(elapsed.Ticks / ReplenishmentPeriod.Ticks, _options.SegmentsPerWindow);
+
+                    // The segment that just started began at its own boundary, not now. Without this every late call would lengthen the window.
+                    long ticksIntoSegment = elapsed.Ticks % ReplenishmentPeriod.Ticks;
+                    nowTicks -= (long)(ticksIntoSegment * ((double)Stopwatch.Frequency / TimeSpan.TicksPerSecond));
                 }
 
                 Volatile.Write(ref _lastReplenishmentTick, nowTicks);
 
+                int oldSegmentPermitCount = 0;
+                if (segmentsToSlide > 1)
+                {
+                    // The permits acquired since the last call belong to one of the segments being passed. Count them in the
+                    // newest of those, so that none of them is given back early.
+                    int recentPermitCount = _requestsPerSegment[_currentSegmentIndex];
+                    _requestsPerSegment[_currentSegmentIndex] = 0;
+                    for (; segmentsToSlide > 1; segmentsToSlide--)
+                    {
+                        _currentSegmentIndex = (_currentSegmentIndex + 1) % _options.SegmentsPerWindow;
+                        oldSegmentPermitCount += _requestsPerSegment[_currentSegmentIndex];
+                        _requestsPerSegment[_currentSegmentIndex] = 0;
+                    }
+                    _requestsPerSegment[_currentSegmentIndex] = recentPermitCount;
+                }
+
                 // Increment the current segment index while move the window
                 // We need to know the no. of requests that were acquired in a segment previously to ensure that we don't acquire more than the permit limit.
                 _currentSegmentIndex = (_currentSegmentIndex + 1) % _options.SegmentsPerWindow;
-                int oldSegmentPermitCount = _requestsPerSegment[_currentSegmentIndex];
+                oldSegmentPermitCount += _requestsPerSegment[_currentSegmentIndex];
                 _requestsPerSegment[_currentSegmentIndex] = 0;
 
                 if (oldSegmentPermitCount == 0)
