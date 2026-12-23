@@ -2075,7 +2075,7 @@ void CodeGen::genProduceReg(GenTree* tree)
 
 #if HAS_FIXED_REGISTER_SET
 //-------------------------------------------------------------------------
-// genProduceMultiReg: do liveness update for all registers produced by a multi-reg
+// genProduceMultiReg: update GC info and spill state for all registers produced by a multi-reg
 // node in codegen after code has been emitted for it.
 //
 // Arguments:
@@ -2084,10 +2084,15 @@ void CodeGen::genProduceReg(GenTree* tree)
 // Return Value:
 //     None.
 //
+// Remarks:
+//     Multi-reg nodes do not themselves define or use locals, so no local
+//     liveness updates are necessary.
+//
 void CodeGen::genProduceMultiReg(GenTree* tree)
 {
     // The registers of a multi-reg GT_COPY are produced one at a time by genRegCopy.
     assert(tree->IsMultiRegNode() && !tree->IsCopyOrReload());
+    assert(!tree->HasAnyLocalDefs(m_compiler));
 
 #ifdef DEBUG
     assert((tree->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
@@ -2113,13 +2118,8 @@ void CodeGen::genProduceMultiReg(GenTree* tree)
 
         tree->gtFlags |= GTF_SPILLED;
         tree->gtFlags &= ~GTF_SPILL;
-
-        genUpdateLife(tree);
         return;
     }
-
-    // Updating variable liveness after instruction was emitted
-    genUpdateLife(tree);
 
     for (unsigned i = 0; i < regCount; ++i)
     {
