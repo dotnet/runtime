@@ -101,5 +101,22 @@ namespace TestLibrary
         public static bool IsMultithreadingSupported => RuntimeFeature.IsMultithreadingSupported;
 
         public static bool IsUsingSynthesizedPgoData => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CrossGen2SynthesizePgo"));
+
+        private static readonly Lazy<bool> s_isMD5Supported = new Lazy<bool>(GetIsMD5Supported);
+        public static bool IsMD5Supported => s_isMD5Supported.Value;
+
+        private static bool GetIsMD5Supported()
+        {
+            try
+            {
+                using System.Security.Cryptography.MD5 md5 = System.Security.Cryptography.MD5.Create();
+                md5.ComputeHash(Array.Empty<byte>());
+                return true;
+            }
+            catch (Exception ex) when (ex is PlatformNotSupportedException or System.Security.Cryptography.CryptographicException)
+            {
+                return false;
+            }
+        }
     }
 }
