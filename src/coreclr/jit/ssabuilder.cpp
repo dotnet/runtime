@@ -1225,7 +1225,7 @@ void SsaBuilder::RenameVariables()
     for (unsigned trackedIndex = 0; trackedIndex < m_compiler->lvaTrackedCount; trackedIndex++)
     {
         const unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(trackedIndex);
-        LclVarDsc* const varDsc = m_compiler->lvaGetDescByTrackedIndex(trackedIndex);
+        LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
         if (!varDsc->lvInSsa)
         {
             continue;
