@@ -156,7 +156,7 @@ on the command-line using the `--codegenopt` switch; it cannot be specified usin
 For more information, see [debugging-aot-compilers](/docs/workflow/debugging/coreclr/debugging-aot-compilers.md).
 
 Also, JIT developers using superpmi.exe pass JIT a configuration variable via the `-jitoption` / `-jit2option` switches,
-and to superpmi.py using the `-jitoption` / `-base_jit_option` / `-diff_jit_option` switches. In each case, the variable
+and to superpmi-driver using the `-jitoption` / `-base_jit_option` / `-diff_jit_option` switches. In each case, the variable
 is passed without the `DOTNET_` prefix.
 
 A configuration variable is either a string, an integer (often 0 meaning "false" or "off" and 1 meaning "true" or "on"), or a method (function) list.

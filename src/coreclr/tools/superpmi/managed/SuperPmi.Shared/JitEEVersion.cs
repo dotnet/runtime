@@ -17,7 +17,7 @@ public static class JitEEVersion
         using Stream stream = typeof(JitEEVersion).Assembly.GetManifestResourceStream("jiteeversionguid.h");
         using var reader = new StreamReader(stream);
 
-        // The line that superpmi.py parses too: constexpr GUID JITEEVersionIdentifier = { /* <GUID> */
+        // The line that superpmi-driver parses too: constexpr GUID JITEEVersionIdentifier = { /* <GUID> */
         const string Prefix = "constexpr GUID JITEEVersionIdentifier = { /* ";
         while (reader.ReadLine() is string line)
         {

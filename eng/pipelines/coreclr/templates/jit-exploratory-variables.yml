@@ -6,10 +6,6 @@ parameters:
   toolName: ''                    # required -- which tool to use: Antigen or Fuzzlyn?
 
 variables:
-- template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
-  parameters:
-    osGroup: ${{ parameters.osGroup }}
-
 - ${{ if in(variables['Build.Reason'], 'Schedule') }}:
   - name: RunReason
     value: 'Scheduled'
@@ -41,13 +37,9 @@ variables:
     value: '$(Build.SourcesDirectory)/artifacts/fuzzlyn_logs/'
 
 - ${{ if eq(parameters.toolName, 'Antigen') }}:
-  - name: SummarizeScript
-    value: 'antigen_summarize.py'
   - name: FuzzerLogsLocation
     value: '$(AntigenLogsLocation)'
 
 - ${{ if eq(parameters.toolName, 'Fuzzlyn') }}:
-  - name: SummarizeScript
-    value: 'fuzzlyn_summarize.py'
   - name: FuzzerLogsLocation
     value: '$(FuzzlynLogsLocation)'

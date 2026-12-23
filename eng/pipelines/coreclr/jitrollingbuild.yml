@@ -43,8 +43,6 @@ extends:
             buildArgs: -s clr.alljits+clr.spmi+clr.wasmjit -c $(_BuildConfig)
             postBuildSteps:
               - template: /eng/pipelines/coreclr/templates/upload-jits-steps.yml
-            extraVariablesTemplates:
-              - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
@@ -64,5 +62,3 @@ extends:
             buildArgs: -s clr.alljits+clr.spmi+clr.wasmjit -c $(_BuildConfig) /p:NoPgoOptimize=true
             postBuildSteps:
               - template: /eng/pipelines/coreclr/templates/upload-jits-steps.yml
-            extraVariablesTemplates:
-              - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml

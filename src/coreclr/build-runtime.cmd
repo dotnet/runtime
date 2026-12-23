@@ -291,36 +291,8 @@ if %__CrossTarget% EQU 0 (
     call powershell -NoProfile -ExecutionPolicy ByPass -File "%__RepoRootDir%\eng\native\version\copy_version_files.ps1"
 )
 
-REM =========================================================================================
-REM ===
-REM === Locate Python
-REM ===
-REM =========================================================================================
-
 set __IntermediatesIncDir=%__IntermediatesDir%\src\inc
 set __IntermediatesEventingDir=%__ArtifactsIntermediatesDir%\Eventing\%__TargetArch%\%__BuildType%
-
-REM Python is only needed for pgocheck.py
-if %__EnforcePgo% NEQ 1 goto SkipLocatePython
-
-REM Find python and set it to the variable PYTHON
-set _C=-c "import sys; sys.stdout.write(sys.executable)"
-set __PythonLocation=
-for /f "delims=" %%i in ('py -3 %_C% 2^>NUL') do set "__PythonLocation=%%i"
-if NOT DEFINED __PythonLocation for /f "delims=" %%i in ('py -2 %_C% 2^>NUL') do set "__PythonLocation=%%i"
-if NOT DEFINED __PythonLocation for /f "delims=" %%i in ('python3 %_C% 2^>NUL') do set "__PythonLocation=%%i"
-if NOT DEFINED __PythonLocation for /f "delims=" %%i in ('python2 %_C% 2^>NUL') do set "__PythonLocation=%%i"
-if NOT DEFINED __PythonLocation for /f "delims=" %%i in ('python %_C% 2^>NUL') do set "__PythonLocation=%%i"
-if DEFINED __PythonLocation set "PYTHON=!__PythonLocation!"
-set __PythonLocation=
-set _C=
-
-if NOT DEFINED PYTHON (
-    echo %__ErrMsgPrefix%%__MsgPrefix%Error: Could not find a Python installation.
-    goto ExitWithError
-)
-
-:SkipLocatePython
 
 set __CMakeTarget=
 set __BuildAllJitsCommunity=0
@@ -487,14 +459,16 @@ if %__BuildNative% EQU 1 (
         goto ExitWithCode
     )
 
+    REM The "coffgrp" line of the headers names the optimization the image was linked with: PGU for PGO.
     if %__EnforcePgo% EQU 1 (
-        set PgoCheckCmd="!PYTHON!" "!__ProjectDir!\scripts\pgocheck.py" "!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll"
-        echo !PgoCheckCmd!
-        !PgoCheckCmd!
-        if not !errorlevel! == 0 (
-            set __exitCode=!errorlevel!
-            echo !__ErrMsgPrefix!!__MsgPrefix!Error: Error running pgocheck.py on coreclr and clrjit.
-            goto ExitWithCode
+        for %%f in ("!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll") do (
+            link /dump /headers "%%~f" | findstr /R /C:"coffgrp.*(PGU)" >nul
+            if not !errorlevel! == 0 (
+                set __exitCode=1
+                echo !__ErrMsgPrefix!!__MsgPrefix!Error: %%~f was not compiled with PGO.
+                goto ExitWithCode
+            )
+            echo %%~f: compiled with PGO
         )
     )
 

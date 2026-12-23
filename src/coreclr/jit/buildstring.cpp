@@ -48,7 +48,7 @@
 #define WITH_NATIVE_PGO_MARKER "(without native PGO)"
 #endif
 
-// This string is used by superpmi.py when measuring throughput impact of
+// This string is used by superpmi-driver when measuring throughput impact of
 // changes to validate that the baseline and diff JITs are comparable.
 extern "C" DLLEXPORT const char jitBuildString[] =
     "RyuJIT built by " BUILD_COMPILER " targeting " TARGET_OS_STRING "-" TARGET_ARCH_STRING " " WITH_NATIVE_PGO_MARKER;

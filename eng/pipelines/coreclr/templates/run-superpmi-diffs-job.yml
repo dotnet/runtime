@@ -47,12 +47,24 @@ jobs:
     - name: diffType
       value: ${{ parameters.diffType }}
 
-    - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
-      parameters:
-        osGroup: ${{ parameters.osGroup }}
-
     - name: buildProductRootFolderPath
       value: $(Build.SourcesDirectory)/artifacts/bin/coreclr/${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)
+
+    # tpdiff and metricdiff only download the release build, so run the driver from there.
+    - ${{ if in(parameters.diffType, 'asmdiffs', 'all') }}:
+      - ${{ if eq(parameters.osGroup, 'windows') }}:
+        - name: SuperPmiDriver
+          value: '$(Build.SourcesDirectory)\artifacts\bin\coreclr\${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)\superpmi-driver.exe'
+      - ${{ if ne(parameters.osGroup, 'windows') }}:
+        - name: SuperPmiDriver
+          value: '$(buildProductRootFolderPath)/superpmi-driver'
+    - ${{ if in(parameters.diffType, 'tpdiff', 'metricdiff') }}:
+      - ${{ if eq(parameters.osGroup, 'windows') }}:
+        - name: SuperPmiDriver
+          value: '$(releaseProductRootFolderPath)\superpmi-driver.exe'
+      - ${{ if ne(parameters.osGroup, 'windows') }}:
+        - name: SuperPmiDriver
+          value: '$(releaseProductRootFolderPath)/superpmi-driver'
 
     - ${{ if eq(parameters.osGroup, 'windows') }}:
       - name: SpmiCollectionLocation
@@ -96,9 +108,6 @@ jobs:
     steps:
     - ${{ parameters.steps }}
 
-    - script: $(PythonSetupScript)
-      displayName: Enable python venv
-
     - ${{ if ne(parameters.osGroup, 'windows') }}:
       - script: |
           mkdir -p $(SpmiCollectionLocation)
@@ -112,10 +121,10 @@ jobs:
           mkdir $(SpmiDiffsLocation)
         displayName: Create directories
 
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_diffs_setup.py -source_directory $(Build.SourcesDirectory) $(SetupScriptDirs) -type $(diffType) -platform $(osGroup) -arch $(archType)
+    - script: $(SuperPmiDriver) setup-diffs -source_directory $(Build.SourcesDirectory) $(SetupScriptDirs) -type $(diffType) -platform $(osGroup) -arch $(archType)
       displayName: ${{ format('SuperPMI diffs setup ({0} {1}{2} {3})', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
 
-      # Run superpmi-diffs.py script in helix
+      # Run the superpmi-driver helix-diffs work items in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
       parameters:
         displayName: 'Send job to Helix'
@@ -162,7 +171,7 @@ jobs:
           targetFolder: '$(SpmiDiffsLocation)'
         condition: always()
 
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_diffs_summarize.py -source_directory $(Build.SourcesDirectory) -diff_summary_dir $(SpmiDiffsLocation) -type $(diffType) -platform $(osGroup) -arch $(archType)
+    - script: $(SuperPmiDriver) summarize-diffs -source_directory $(Build.SourcesDirectory) -diff_summary_dir $(SpmiDiffsLocation) -type $(diffType) -platform $(osGroup) -arch $(archType)
       displayName: ${{ format('Summarize ({0} {1}{2} {3})', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
       condition: always()
 
