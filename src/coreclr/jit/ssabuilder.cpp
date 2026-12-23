@@ -1856,6 +1856,21 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     for (UseDefLocation& def : m_defs.BottomUpOrder())
     {
         BasicBlock* block = def.Block;
+        if (!m_compiler->m_dfsTree->Contains(block))
+        {
+            // Unreachable uses do not perform reaching-definition searches, so these
+            // definitions cannot contribute to the lazily constructed reachable SSA graph.
+            continue;
+        }
+
+        const unsigned postorderNum = block->bbPostorderNum;
+        if (BitVecOps::IsMember(&m_poTraits, m_defBlocks, postorderNum))
+        {
+            // Multiple definitions in one block share the same dominance frontier.
+            continue;
+        }
+        BitVecOps::AddElemD(&m_poTraits, m_defBlocks, postorderNum);
+
         idf.clear();
         m_compiler->m_domFrontiers->ComputeIteratedDominanceFrontier(block, &idf);
 
@@ -1876,11 +1891,6 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     // Alloc SSA numbers for all real definitions.
     for (UseDefLocation& def : m_defs.BottomUpOrder())
     {
-        if (m_compiler->m_dfsTree->Contains(def.Block))
-        {
-            BitVecOps::AddElemD(&m_poTraits, m_defBlocks, def.Block->bbPostorderNum);
-        }
-
         unsigned ssaNum = dsc->lvPerSsaData.AllocSsaNum(m_compiler->getAllocator(CMK_SSA), def.Block, def.Tree);
         def.Tree->SetSsaNum(ssaNum);
         LclSsaVarDsc* ssaDsc = dsc->GetPerSsaData(ssaNum);
