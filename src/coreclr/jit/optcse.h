@@ -337,6 +337,26 @@ private:
     unsigned enregCountFlt;
     unsigned enregCountMsk;
 
+    struct RegisterBudget
+    {
+        unsigned& demand;
+        unsigned  preserved;
+        unsigned  scratch;
+
+        unsigned AggressiveLimit() const
+        {
+            return (preserved * 3) / 2;
+        }
+
+        unsigned ModerateLimit() const
+        {
+            return (preserved * 3) + (scratch * 2);
+        }
+    };
+
+    RegisterBudget GetRegisterBudget(var_types type);
+    weight_t       GetSpillFraction(CSE_Candidate* candidate, unsigned preserved, weight_t threshold);
+
 public:
     CSE_Heuristic(Compiler*);
 
