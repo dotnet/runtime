@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.IL">
-  <PropertyGroup>
-    <OutputType>Library</OutputType>
-    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
-  </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="TlsFieldLibrary.il" />
-  </ItemGroup>
-</Project>

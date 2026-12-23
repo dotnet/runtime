@@ -12,8 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(TestLibraryProjectPath)" />
-    <ProjectReference Include="TlsFieldLibraryArm64.ilproj" />
-    <ProjectReference Include="TlsFieldLibraryX64.ilproj" />
-    <ProjectReference Include="TlsFieldLibraryX86.ilproj" />
+    <ProjectReference Include="TlsFieldLibrary.ilproj" />
   </ItemGroup>
 </Project>
