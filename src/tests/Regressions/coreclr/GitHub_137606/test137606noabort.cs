@@ -174,11 +174,13 @@ public class Runtime_137606_NoAbort
     }
 
     // A collector thread runs compacting gen0 GCs; under GC stress it is left out.
+    // On macOS, back-to-back GCs can hold up one iteration for minutes, so it also stops at the budget.
     private static Thread StartCollector(CancellationToken stop)
     {
+        var elapsed = Stopwatch.StartNew();
         var thread = new Thread(() =>
         {
-            while (!stop.IsCancellationRequested)
+            while (!stop.IsCancellationRequested && elapsed.Elapsed < s_budget)
             {
                 GC.Collect(0, GCCollectionMode.Forced, blocking: true, compacting: true);
             }

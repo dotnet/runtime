@@ -180,11 +180,13 @@ public class Runtime_137606_Prestub
         Assert.Throws<FileNotFoundException>(() => { UseDependency(); });
     }
 
+    // On macOS, back-to-back GCs can hold up one iteration for minutes, so the collector also stops at the budget.
     private static Thread StartCollector(CancellationToken stop)
     {
+        var elapsed = Stopwatch.StartNew();
         var thread = new Thread(() =>
         {
-            while (!stop.IsCancellationRequested)
+            while (!stop.IsCancellationRequested && elapsed.Elapsed < s_budget)
             {
                 GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
                 GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
