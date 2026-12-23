@@ -643,6 +643,7 @@ int32_t SystemNative_GetActiveUdpListeners(IPEndPointInfo* infos, int32_t* infoC
 // Gate them on HAVE_RT_MSGHDR so platforms that lack tcp_var.h but do have rt_msghdr (e.g. OpenBSD)
 // still get the real implementation instead of the ENOTSUP stub.
 #if HAVE_RT_MSGHDR && HAVE_SYS_SYSCTL_H
+#include <stddef.h>
 #include <string.h>
 #include <assert.h>
 #include <sys/types.h>
@@ -667,6 +668,8 @@ int32_t SystemNative_GetActiveUdpListeners(IPEndPointInfo* infos, int32_t* infoC
 int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeIPInterfaceStatistics* retStats)
 {
     assert(interfaceName != NULL && retStats != NULL);
+    memset(retStats, 0, sizeof(NativeIPInterfaceStatistics));
+
     unsigned int interfaceIndex = if_nametoindex(interfaceName);
     if (interfaceIndex == 0)
     {
@@ -674,8 +677,12 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
         return -1;
     }
 #if HAVE_IF_MSGHDR2
+    typedef struct if_msghdr2 InterfaceMessage;
+    const uint8_t interfaceMessageType = RTM_IFINFO2;
     int statisticsMib[] = {CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, (int)interfaceIndex};
 #else
+    typedef struct if_msghdr InterfaceMessage;
+    const uint8_t interfaceMessageType = RTM_IFINFO;
     int statisticsMib[] = {CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST, (int)interfaceIndex};
 #endif
 
@@ -683,11 +690,16 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
     // Get estimated data length
     if (sysctl(statisticsMib, 6, NULL, &len, NULL, 0) == -1)
     {
-        memset(retStats, 0, sizeof(NativeIPInterfaceStatistics));
         return -1;
     }
 
-    uint8_t* buffer = (uint8_t*)malloc(len * sizeof(uint8_t));
+    if (len == 0)
+    {
+        errno = ENXIO;
+        return -1;
+    }
+
+    uint8_t* buffer = (uint8_t*)malloc(len);
     if (buffer == NULL)
     {
         errno = ENOMEM;
@@ -696,30 +708,55 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
 
     if (sysctl(statisticsMib, 6, buffer, &len, NULL, 0) == -1)
     {
-        // Not enough space.
+        int savedErrno = errno;
         free(buffer);
-        memset(retStats, 0, sizeof(NativeIPInterfaceStatistics));
+        errno = savedErrno;
         return -1;
     }
 
-    for (uint8_t* headPtr = buffer; headPtr <= buffer + len;
-         headPtr += ((struct if_msghdr*)headPtr)->ifm_msglen)
+    // Other route messages may be smaller than InterfaceMessage. Read only the
+    // common header until we find a complete interface message.
+    const size_t typeOffset = offsetof(InterfaceMessage, ifm_type);
+    int error = ENXIO;
+    for (size_t offset = 0; offset < len;)
     {
-        struct if_msghdr* ifHdr = (struct if_msghdr*)headPtr;
+        size_t remaining = len - offset;
+        if (remaining <= typeOffset)
+        {
+            error = EIO;
+            break;
+        }
+
+        const uint8_t* message = &buffer[offset];
+        uint16_t messageLength;
+        memcpy(&messageLength, message + offsetof(InterfaceMessage, ifm_msglen), sizeof(messageLength));
+        if (messageLength <= typeOffset || messageLength > remaining)
+        {
+            error = EIO;
+            break;
+        }
+
+        offset += messageLength;
+        if (message[typeOffset] != interfaceMessageType)
+        {
+            continue;
+        }
+
+        InterfaceMessage ifHdr;
+        if (messageLength < sizeof(ifHdr))
+        {
+            error = EIO;
+            break;
+        }
+
+        memcpy(&ifHdr, message, sizeof(ifHdr));
+        if (ifHdr.ifm_index == interfaceIndex)
+        {
 #if HAVE_IF_MSGHDR2
-        if (ifHdr->ifm_index == interfaceIndex && ifHdr->ifm_type == RTM_IFINFO2)
-        {
-            struct if_msghdr2* ifHdr2 = (struct if_msghdr2*)ifHdr;
-            retStats->SendQueueLength = (uint64_t)ifHdr2->ifm_snd_maxlen;
-
-            struct if_data64 systemStats = ifHdr2->ifm_data;
+            retStats->SendQueueLength = (uint64_t)ifHdr.ifm_snd_maxlen;
+            struct if_data64 systemStats = ifHdr.ifm_data;
 #else
-        if (ifHdr->ifm_index == interfaceIndex && ifHdr->ifm_type == RTM_IFINFO)
-        {
-            struct if_msghdr* ifHdr2 = (struct if_msghdr*)ifHdr;
-            retStats->SendQueueLength = 0;
-
-            struct if_data systemStats = ifHdr2->ifm_data;
+            struct if_data systemStats = ifHdr.ifm_data;
 #endif
             retStats->Mtu = systemStats.ifi_mtu;
             retStats->Speed = systemStats.ifi_baudrate; // bits per second.
@@ -734,8 +771,7 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
             retStats->InDrops = systemStats.ifi_iqdrops;
             retStats->InNoProto = systemStats.ifi_noproto;
 
-            retStats->Flags = 0;
-            if (ifHdr->ifm_flags & IFF_UP)
+            if (ifHdr.ifm_flags & IFF_UP)
             {
                 retStats->Flags |= InterfaceUp;
 #if HAVE_NET_IFMEDIA_H || HAVE_IOS_NET_IFMEDIA_H
@@ -785,7 +821,7 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
 #endif
             }
 
-            if (ifHdr->ifm_flags & (IFF_MULTICAST | IFF_ALLMULTI))
+            if (ifHdr.ifm_flags & (IFF_MULTICAST | IFF_ALLMULTI))
             {
                 retStats->Flags |= InterfaceSupportsMulticast;
             }
@@ -795,9 +831,8 @@ int32_t SystemNative_GetNativeIPInterfaceStatistics(char* interfaceName, NativeI
         }
     }
 
-    // No statistics were found with the given interface index; shouldn't happen.
     free(buffer);
-    memset(retStats, 0, sizeof(NativeIPInterfaceStatistics));
+    errno = error;
     return -1;
 }
 
