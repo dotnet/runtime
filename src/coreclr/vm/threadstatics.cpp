@@ -695,10 +695,10 @@ void* GetThreadLocalStaticBase(TLSIndex index)
 #endif
             }
 
-            NewHolder<InFlightTLSData> pNewInFlightData;
+            std::unique_ptr<InFlightTLSData> pNewInFlightData;
             if (!pMT->IsClassInited())
             {
-                pNewInFlightData = new InFlightTLSData(index);
+                pNewInFlightData = std::make_unique<InFlightTLSData>(index);
                 HandleType handleType = staticIsNonCollectible ? HNDTYPE_STRONG : HNDTYPE_WEAK_LONG;
                 pNewInFlightData->hTLSData = GetAppDomain()->CreateTypedHandle(gc.tlsEntry, handleType);
             }
@@ -725,7 +725,7 @@ void* GetThreadLocalStaticBase(TLSIndex index)
                     SpinLockHolder spinLock(&t_ThreadStatics.pThread->m_TlsSpinLock);
                     pNewInFlightData->pNext = t_ThreadStatics.pInFlightData;
                     StoreObjectInHandle(pNewInFlightData->hTLSData, gc.tlsEntry);
-                    t_ThreadStatics.pInFlightData = pNewInFlightData.Detach();
+                    t_ThreadStatics.pInFlightData = pNewInFlightData.release();
                 }
             }
             GCPROTECT_END();

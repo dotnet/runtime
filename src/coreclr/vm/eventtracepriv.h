@@ -234,7 +234,7 @@ public:
 
 #ifdef FEATURE_NATIVEAOT
     // If > 1 type parameter, this is an array of their EEType*'s
-    NewArrayHolder<ULONGLONG> rgTypeParameters;
+    std::unique_ptr<ULONGLONG[]> rgTypeParameters;
 
     // If exactly one type parameter, this is its EEType*.  (If != 1 type parameter,
     // this is 0.)

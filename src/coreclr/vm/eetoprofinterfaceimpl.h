@@ -48,7 +48,7 @@ public:
     ~EEToProfInterfaceImpl();
 
     HRESULT Init(
-        ProfToEEInterfaceImpl * pProfToEE,
+        std::unique_ptr<ProfToEEInterfaceImpl> pProfToEE,
         const CLSID * pClsid,
         __inout_z LPCSTR szClsid,
         _In_z_ LPCWSTR wszProfileDLL,

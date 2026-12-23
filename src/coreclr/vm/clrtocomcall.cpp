@@ -172,7 +172,7 @@ COR_ILMETHOD_DECODER* CLRToCOMCall::CreateCLRToCOMCallMethodIL(MethodDesc* pMD, 
     // The generated code always uses COM, so make sure that it is started.
     EnsureComStarted();
 
-    NewHolder<ILStubResolver> pResolver(new ILStubResolver());
+    std::unique_ptr<ILStubResolver> pResolver = std::make_unique<ILStubResolver>();
     pResolver->SetStubMethodDesc(pMD);
 
     COR_ILMETHOD_DECODER* pIL;
@@ -181,14 +181,14 @@ COR_ILMETHOD_DECODER* CLRToCOMCall::CreateCLRToCOMCallMethodIL(MethodDesc* pMD, 
     if (SF_IsCOMEventCallStub(dwStubFlags))
     {
         ((CLRToCOMCallMethodDesc *)pMD)->InitComEventCallInfo();
-        pIL = CreateEventCallIL(pMD, pResolver);
+        pIL = CreateEventCallIL(pMD, pResolver.get());
     }
     else
     {
-        pIL = PInvoke::CreateCLRToCOMMarshallingIL(pMD, dwStubFlags, pResolver);
+        pIL = PInvoke::CreateCLRToCOMMarshallingIL(pMD, dwStubFlags, pResolver.get());
     }
 
-    *ppResolver = pResolver.Detach();
+    *ppResolver = pResolver.release();
     return pIL;
 }
 

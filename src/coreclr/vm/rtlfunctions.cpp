@@ -85,13 +85,10 @@ VOID InstallEEFunctionTable (
 
         ssTempName.Append(MAIN_DAC_MODULE_DLL_NAME_W);
 
-        WStringHolder wzTempName(ssTempName.GetCopyOfUnicodeString());
+        std::unique_ptr<WCHAR[]> wzTempName(ssTempName.GetCopyOfUnicodeString());
 
         // publish result
-        if (InterlockedCompareExchangeT(&wszModuleName, (LPWSTR)wzTempName, nullptr) == nullptr)
-        {
-            wzTempName.Detach();
-        }
+        LockFreeMoveToCache(&wszModuleName, wzTempName);
     }
 
     if (!RtlInstallFunctionTableCallback(

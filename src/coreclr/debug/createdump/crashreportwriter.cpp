@@ -196,10 +196,10 @@ CrashReportWriter::WriteSysctl(const char* sysctlname, const char* valueName)
     size_t size = 0;
     if (sysctlbyname(sysctlname, nullptr, &size, NULL, 0) >= 0)
     {
-        AStringHolder buffer(new char[size]);
-        if (sysctlbyname(sysctlname, buffer, &size, NULL, 0) >= 0)
+        std::unique_ptr<char[]> buffer = std::make_unique<char[]>(size);
+        if (sysctlbyname(sysctlname, buffer.get(), &size, NULL, 0) >= 0)
         {
-            WriteValue(valueName, buffer);
+            WriteValue(valueName, buffer.get());
         }
         else
         {
@@ -232,10 +232,10 @@ CrashReportWriter::WriteStackFrame(const StackFrame& frame)
     IXCLRDataMethodInstance* pMethod = frame.GetMethod();
     if (pMethod != nullptr)
     {
-        WStringHolder wszUnicodeName(new WCHAR[MAX_LONGPATH + 1]);
-        if (SUCCEEDED(pMethod->GetName(0, MAX_LONGPATH, nullptr, wszUnicodeName)))
+        std::unique_ptr<WCHAR[]> wszUnicodeName = std::make_unique<WCHAR[]>(MAX_LONGPATH + 1);
+        if (SUCCEEDED(pMethod->GetName(0, MAX_LONGPATH, nullptr, wszUnicodeName.get())))
         {
-            std::string methodName = ConvertString(wszUnicodeName);
+            std::string methodName = ConvertString(wszUnicodeName.get());
             WriteValue("method_name", methodName.c_str());
         }
     }

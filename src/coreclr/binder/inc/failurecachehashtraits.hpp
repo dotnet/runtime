@@ -60,7 +60,7 @@ namespace BINDER_SPACE
         SString m_diagnosticInfo;
     };
 
-    class FailureCacheHashTraits : public DefaultSHashTraits<FailureCacheEntry *>
+    class FailureCacheHashTraits : public DeleteElementsSHashTraits<DefaultSHashTraits<FailureCacheEntry *>, SHashEntryCleanupMode::OnRemoveAndDestruct>
     {
     public:
         typedef SString& key_t;

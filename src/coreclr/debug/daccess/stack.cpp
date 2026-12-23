@@ -1313,7 +1313,7 @@ ClrDataFrame::ValueFromDebugInfo(MetaSig* sig,
 {
     HRESULT status;
     ULONG32 numVarInfo;
-    NewArrayHolder<ICorDebugInfo::NativeVarInfo> varInfo;
+    ICorDebugInfo::NativeVarInfo* pVarInfo = nullptr;
     ULONG32 codeOffset;
     ULONG32 valueFlags;
     ULONG32 i;
@@ -1322,7 +1322,7 @@ ClrDataFrame::ValueFromDebugInfo(MetaSig* sig,
     if ((status = m_dac->GetMethodVarInfo(m_methodDesc,
                                           ip,
                                           &numVarInfo,
-                                          &varInfo,
+                                          &pVarInfo,
                                           &codeOffset)) != S_OK)
     {
         // We have signature info indicating that there
@@ -1333,6 +1333,7 @@ ClrDataFrame::ValueFromDebugInfo(MetaSig* sig,
         // able to find a matching lifetime.
         numVarInfo = 0;
     }
+    std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> varInfo(pVarInfo);
 
     for (i = 0; i < numVarInfo; i++)
     {

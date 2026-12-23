@@ -212,10 +212,10 @@ void ShimStackWalk::Populate()
         swInfo.m_ppInternalFrame2.AllocOrThrow(swInfo.m_cInternalFrames);
 
         // create a temporary buffer of raw ICDInternalFrame2 to pass to the ICD API
-        NewArrayHolder<ICorDebugInternalFrame2 *> pTmpArray(new ICorDebugInternalFrame2* [swInfo.m_cInternalFrames]);
+        std::unique_ptr<ICorDebugInternalFrame2 *[]> pTmpArray = std::make_unique<ICorDebugInternalFrame2 *[]>(swInfo.m_cInternalFrames);
         hr = pThread3->GetActiveInternalFrames(swInfo.m_cInternalFrames,
                                                &(swInfo.m_cInternalFrames),
-                                               pTmpArray);
+                                               pTmpArray.get());
         IfFailThrow(hr);
 
         // transfer the raw array to the RSExtSmartPtr array
@@ -793,13 +793,13 @@ BOOL ShimStackWalk::IsSameFrame(ICorDebugFrame * pLeft, ICorDebugFrame * pRight)
 // This is the shim implementation of ICDThread::EnumerateChains().
 void ShimStackWalk::EnumerateChains(ICorDebugChainEnum ** ppChainEnum)
 {
-    NewHolder<ShimChainEnum> pChainEnum(new ShimChainEnum(this, GetShimLock()));
+    std::unique_ptr<ShimChainEnum> pChainEnum = std::make_unique<ShimChainEnum>(this, GetShimLock());
 
-    *ppChainEnum = pChainEnum;
+    *ppChainEnum = pChainEnum.get();
     (*ppChainEnum)->AddRef();
-    AddChainEnum(pChainEnum);
+    AddChainEnum(pChainEnum.get());
 
-    pChainEnum.Detach();
+    pChainEnum.release();
 }
 
 // This is the shim implementation of ICDThread::GetActiveChain().
@@ -1071,20 +1071,20 @@ void ShimStackWalk::AppendChainWorker(StackWalkInfo *     pStackWalkInfo,
                                       BOOL                fIsManagedChain)
 {
     // first, create the chain
-    NewHolder<ShimChain> pChain(new ShimChain(this,
-                                              contextBuffer,
-                                              fpRoot,
-                                              pStackWalkInfo->m_cChain,
-                                              pStackWalkInfo->m_firstFrameInChain,
-                                              pStackWalkInfo->m_cFrame,
-                                              chainReason,
-                                              fIsManagedChain,
-                                              GetShimLock()));
+    std::unique_ptr<ShimChain> pChain = std::make_unique<ShimChain>(this,
+                                                                    contextBuffer,
+                                                                    fpRoot,
+                                                                    pStackWalkInfo->m_cChain,
+                                                                    pStackWalkInfo->m_firstFrameInChain,
+                                                                    pStackWalkInfo->m_cFrame,
+                                                                    chainReason,
+                                                                    fIsManagedChain,
+                                                                    GetShimLock());
 
     // Grow the array and add the newly created chain.
     // Once we call AddRef() we own the ShimChain and need to release it.
     ShimChain ** ppChain = m_stackChains.AppendThrowing();
-    *ppChain = pChain;
+    *ppChain = pChain.get();
     (*ppChain)->AddRef();
 
     // update the counters on the StackWalkInfo
@@ -1092,7 +1092,7 @@ void ShimStackWalk::AppendChainWorker(StackWalkInfo *     pStackWalkInfo,
     pStackWalkInfo->m_firstFrameInChain = pStackWalkInfo->m_cFrame;
 
     // If all goes well, suppress the release so that the ShimChain won't go away.
-    pChain.Detach();
+    pChain.release();
 }
 
 // ----------------------------------------------------------------------------
@@ -1241,12 +1241,12 @@ BOOL ShimStackWalk::CheckInternalFrame(ICorDebugFrame *     pNextStackFrame,
 
         // retrieve the current CONTEXT into an opaque target-sized buffer
         ULONG32 ctxSize = GetContextSize();
-        NewArrayHolder<BYTE> ctx(new BYTE[ctxSize]);
-        hr = pSW->GetContext(CONTEXT_FULL, ctxSize, NULL, ctx);
+        std::unique_ptr<BYTE[]> ctx = std::make_unique<BYTE[]>(ctxSize);
+        hr = pSW->GetContext(CONTEXT_FULL, ctxSize, NULL, ctx.get());
         IfFailThrow(hr);
 
         // set the CONTEXT on the temporary ICDStackWalk
-        hr = pTmpSW->SetContext(SET_CONTEXT_FLAG_ACTIVE_FRAME, ctxSize, ctx);
+        hr = pTmpSW->SetContext(SET_CONTEXT_FLAG_ACTIVE_FRAME, ctxSize, ctx.get());
         IfFailThrow(hr);
 
         // unwind the temporary ICDStackWalk by one frame
@@ -1255,12 +1255,12 @@ BOOL ShimStackWalk::CheckInternalFrame(ICorDebugFrame *     pNextStackFrame,
 
         // Unwinding from a managed stack frame will land us either in a managed stack frame or a native
         // stack frame.  In either case, we have a CONTEXT.
-        hr = pTmpSW->GetContext(CONTEXT_FULL, ctxSize, NULL, ctx);
+        hr = pTmpSW->GetContext(CONTEXT_FULL, ctxSize, NULL, ctx.get());
         IfFailThrow(hr);
 
         // Get the SP from the CONTEXT.  This is the caller SP.
         CordbThread * pThread = static_cast<CordbThread *>(m_pThread.GetValue());
-        ContextBuffer contextBuffer = { ctx, ctxSize };
+        ContextBuffer contextBuffer = { ctx.get(), ctxSize };
         CORDB_ADDRESS sp = PTR_TO_CORDB_ADDRESS(
             ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER));
 
@@ -1632,8 +1632,8 @@ ShimChain::ShimChain(ShimStackWalk *     pSW,
     }
 
     // Own a copy of the leaf CONTEXT as an opaque target-sized byte buffer.
-    m_pContext = new BYTE[m_contextSize];
-    memcpy(m_pContext, contextBuffer.pContextBytes, m_contextSize);
+    m_pContext = std::make_unique<BYTE[]>(m_contextSize);
+    memcpy(m_pContext.get(), contextBuffer.pContextBytes, m_contextSize);
 }
 
 ShimChain::~ShimChain()
@@ -1720,7 +1720,7 @@ HRESULT ShimChain::GetStackRange(CORDB_ADDRESS * pStart, CORDB_ADDRESS * pEnd)
         if (pStart)
         {
             CordbThread * pThread = static_cast<CordbThread *>(m_pStackWalk->GetThread());
-            ContextBuffer contextBuffer = { m_pContext, m_contextSize };
+            ContextBuffer contextBuffer = { m_pContext.get(), m_contextSize };
             *pStart = PTR_TO_CORDB_ADDRESS(
                 ReadCtxReg(pThread, contextBuffer, REGISTER_STACK_POINTER));
         }
@@ -1822,15 +1822,15 @@ HRESULT ShimChain::EnumerateFrames(ICorDebugFrameEnum ** ppFrames)
     EX_TRY
     {
         ShimStackWalk * pSW = GetShimStackWalk();
-        NewHolder<ShimFrameEnum> pFrameEnum(new ShimFrameEnum(pSW, this, m_frameStartIndex, m_frameEndIndex, m_pShimLock));
+        std::unique_ptr<ShimFrameEnum> pFrameEnum = std::make_unique<ShimFrameEnum>(pSW, this, m_frameStartIndex, m_frameEndIndex, m_pShimLock);
 
-        *ppFrames = pFrameEnum;
+        *ppFrames = pFrameEnum.get();
         (*ppFrames)->AddRef();
 
         // link the new ShimFramEnum into the list on the ShimStackWalk
-        pSW->AddFrameEnum(pFrameEnum);
+        pSW->AddFrameEnum(pFrameEnum.get());
 
-        pFrameEnum.Detach();
+        pFrameEnum.release();
     }
     EX_CATCH_HRESULT(hr);
 
@@ -1875,7 +1875,7 @@ HRESULT ShimChain::GetRegisterSet(ICorDebugRegisterSet ** ppRegisters)
 
         // This is a private hook for calling back into the RS.  Alternatively, we could have created a
         // ShimRegisterSet, but that's too much work for now.
-        ContextBuffer contextBuffer = { m_pContext, m_contextSize };
+        ContextBuffer contextBuffer = { m_pContext.get(), m_contextSize };
         pThread->CreateCordbRegisterSet(contextBuffer,
                                         (m_chainIndex == 0),
                                         m_chainReason,
@@ -2012,16 +2012,16 @@ HRESULT ShimChainEnum::Clone(ICorDebugEnum ** ppEnum)
     HRESULT hr = S_OK;
     EX_TRY
     {
-        NewHolder<ShimChainEnum> pChainEnum(new ShimChainEnum(m_pStackWalk, m_pShimLock));
+        std::unique_ptr<ShimChainEnum> pChainEnum = std::make_unique<ShimChainEnum>(m_pStackWalk, m_pShimLock);
 
         // set the index in the new enumerator
         pChainEnum->m_currentChainIndex = this->m_currentChainIndex;
 
-        *ppEnum = pChainEnum;
+        *ppEnum = pChainEnum.get();
         (*ppEnum)->AddRef();
-        m_pStackWalk->AddChainEnum(pChainEnum);
+        m_pStackWalk->AddChainEnum(pChainEnum.get());
 
-        pChainEnum.Detach();
+        pChainEnum.release();
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -2225,17 +2225,17 @@ HRESULT ShimFrameEnum::Clone(ICorDebugEnum ** ppEnum)
     HRESULT hr = S_OK;
     EX_TRY
     {
-        NewHolder<ShimFrameEnum> pFrameEnum(new ShimFrameEnum(m_pStackWalk,
-                                                              m_pChain,
-                                                              m_currentFrameIndex,
-                                                              m_endFrameIndex,
-                                                              m_pShimLock));
+        std::unique_ptr<ShimFrameEnum> pFrameEnum = std::make_unique<ShimFrameEnum>(m_pStackWalk,
+                                                                                    m_pChain,
+                                                                                    m_currentFrameIndex,
+                                                                                    m_endFrameIndex,
+                                                                                    m_pShimLock);
 
-        *ppEnum = pFrameEnum;
+        *ppEnum = pFrameEnum.get();
         (*ppEnum)->AddRef();
-        m_pStackWalk->AddFrameEnum(pFrameEnum);
+        m_pStackWalk->AddFrameEnum(pFrameEnum.get());
 
-        pFrameEnum.Detach();
+        pFrameEnum.release();
     }
     EX_CATCH_HRESULT(hr);
 

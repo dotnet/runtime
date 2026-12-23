@@ -259,7 +259,7 @@ NativeImage *NativeImage::Open(
     }
 
     READYTORUN_HEADER *pHeader = nullptr;
-    NewHolder<ReadyToRunLoadedImage> loadedImageHolder;
+    std::unique_ptr<ReadyToRunLoadedImage> loadedImageHolder;
     if (isPlatformNative)
     {
         // Call into the host to load the composite native image
@@ -267,13 +267,13 @@ NativeImage *NativeImage::Open(
         void* image_base;
         if (HostInformation::GetNativeCodeData(componentModulePath, nativeImageFileName, reinterpret_cast<void**>(&pHeader), &image_size, &image_base))
         {
-            loadedImageHolder = new ReadyToRunLoadedImage((TADDR)image_base, (uint32_t)image_size);
+            loadedImageHolder = std::make_unique<ReadyToRunLoadedImage>((TADDR)image_base, (uint32_t)image_size);
         }
         else
         {
 #ifdef TARGET_WINDOWS
             // For platform-native on Windows, fall back to runtime loading the PE
-            loadedImageHolder = OpenR2RFromPE(componentModulePath, nativeImageFileName, &pHeader);
+            loadedImageHolder.reset(OpenR2RFromPE(componentModulePath, nativeImageFileName, &pHeader));
 #else
             // Match failure behaviour for failing to load from PE
 #ifdef LOGGING
@@ -288,7 +288,7 @@ NativeImage *NativeImage::Open(
     }
     else
     {
-        loadedImageHolder = OpenR2RFromPE(componentModulePath, nativeImageFileName, &pHeader);
+        loadedImageHolder.reset(OpenR2RFromPE(componentModulePath, nativeImageFileName, &pHeader));
     }
 
     if (pHeader->Signature != READYTORUN_SIGNATURE)
@@ -300,15 +300,16 @@ NativeImage *NativeImage::Open(
         COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
     }
 
-    NewHolder<NativeImage> image(new NativeImage(pAssemblyBinder, loadedImageHolder.Detach(), nativeImageFileName));
+    std::unique_ptr<NativeImage> image(new NativeImage(pAssemblyBinder, loadedImageHolder.release(), nativeImageFileName));
     AllocMemTracker amTracker;
     image->Initialize(pHeader, pLoaderAllocator, &amTracker);
-    pExistingImage = AppDomain::GetCurrentDomain()->SetNativeImage(nativeImageFileName, image);
-    if (pExistingImage == nullptr)
+    NativeImage* pNewImage = image.get();
+    pExistingImage = AppDomain::GetCurrentDomain()->SetNativeImage(nativeImageFileName, std::move(image));
+    if (pExistingImage == pNewImage)
     {
         // No pre-existing image, new image has been stored in the map
         amTracker.SuppressRelease();
-        return image.Detach();
+        return pExistingImage;
     }
     // Return pre-existing image if it was loaded into the same ALC, null otherwise
     if (pExistingImage->GetAssemblyBinder() == pAssemblyBinder)

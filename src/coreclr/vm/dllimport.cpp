@@ -4014,8 +4014,8 @@ static COR_ILMETHOD_DECODER* CreatePInvokeStubWorker(
         COMPlusThrowHR(COR_E_OVERFLOW);
     }
 
-    NewArrayHolder<BYTE> pbParamMarshalInfo{ new BYTE[cbParamMarshalInfo] };
-    MarshalInfo *pParamMarshalInfo = reinterpret_cast<MarshalInfo *>(static_cast<BYTE*>(pbParamMarshalInfo));
+    std::unique_ptr<BYTE[]> pbParamMarshalInfo = std::make_unique<BYTE[]>(cbParamMarshalInfo);
+    MarshalInfo *pParamMarshalInfo = reinterpret_cast<MarshalInfo *>(pbParamMarshalInfo.get());
 
     MetaSig paramInfoMSig(msig);
     for (int i = 0; i < numArgs; ++i)
@@ -4310,11 +4310,11 @@ bool StructMarshalStubs::TryGenerateStructMarshallingMethod(MethodDesc* pMD, Dyn
 
     CreateStructMarshalIL(pStructMT, &slIL, marshalFlags);
 
-    NewHolder<ILStubResolver> ilResolver{ new ILStubResolver() };
+    std::unique_ptr<ILStubResolver> ilResolver = std::make_unique<ILStubResolver>();
     ilResolver->SetStubMethodDesc(pMD);
 
     *methodILDecoder = ilResolver->FinalizeILStub(&slIL);
-    *resolver = ilResolver.Detach();
+    *resolver = ilResolver.release();
     return true;
 }
 
@@ -4452,13 +4452,13 @@ namespace
         {
             _ASSERTE(pTargetMD != NULL);
             const size_t blobSize = unsharedStubHashBlobSize;
-            NewArrayHolder<BYTE> pBytes{ new BYTE[blobSize] };
-            ZeroMemory(pBytes, blobSize);
-            ILStubHashBlob* pBlob = (ILStubHashBlob*)(BYTE*)pBytes;
+            std::unique_ptr<BYTE[]> pBytes = std::make_unique<BYTE[]>(blobSize);
+            ZeroMemory(pBytes.get(), blobSize);
+            ILStubHashBlob* pBlob = (ILStubHashBlob*)pBytes.get();
             pBlob->m_cbSizeOfBlob = blobSize;
             memcpy(pBlob->m_rgbBlobData, &dwStubFlags, sizeof(dwStubFlags));
             memcpy(pBlob->m_rgbBlobData + sizeof(dwStubFlags), &pTargetMD, sizeof(pTargetMD));
-            pBytes.Detach();
+            pBytes.release();
             return pBlob;
         }
 
@@ -4522,10 +4522,10 @@ namespace
         static_assert(nlfMaxValue   <= 0xFF);
         static_assert(pmMaxValue    <= 0xFFFF);
 
-        NewArrayHolder<BYTE> pBytes{ new BYTE[cbSizeOfBlob.Value()] };
+        std::unique_ptr<BYTE[]> pBytes = std::make_unique<BYTE[]>(cbSizeOfBlob.Value());
         // zero out the hash bytes to ensure all bit fields are deterministically set
-        ZeroMemory(pBytes, cbSizeOfBlob.Value());
-        pBlob = (PInvokeStubHashBlob*)(BYTE*)pBytes;
+        ZeroMemory(pBytes.get(), cbSizeOfBlob.Value());
+        pBlob = (PInvokeStubHashBlob*)pBytes.get();
 
         pBlob->m_pModule                = NULL;
 
@@ -4580,7 +4580,7 @@ namespace
         // Verify that we indeed have reached the end
         _ASSERTE(pBlobParams + cbSig == (BYTE *)pBlob + cbSizeOfBlob.Value());
 
-        pBytes.Detach();
+        pBytes.release();
         return (ILStubHashBlob*)pBlob;
     }
 
@@ -4916,12 +4916,12 @@ COR_ILMETHOD_DECODER* PInvoke::CreatePInvokeMethodIL(PInvokeMethodDesc* pMD, Dyn
     CollateParamTokens(pModule->GetMDImport(), sigDesc.m_tkMethodDef, numArgs, pParamTokenArray);
 
     PInvoke_ILStubState stubState(pModule, sigDesc.m_sig, &sigDesc.m_typeContext, dwStubFlags, sigInfo.GetCallConv(), iLCIDArg, pMD);
-    NewHolder<ILStubResolver> pResolver{ new ILStubResolver() };
+    std::unique_ptr<ILStubResolver> pResolver = std::make_unique<ILStubResolver>();
     pResolver->SetStubMethodDesc(pMD);
 
-    COR_ILMETHOD_DECODER* pIL = CreatePInvokeStubWorker(&stubState, pResolver, &sigDesc, sigInfo.GetCharSet(), sigInfo.GetLinkFlags(), sigInfo.GetCallConv(), stubState.GetFlags(), pMD, pParamTokenArray, iLCIDArg);
+    COR_ILMETHOD_DECODER* pIL = CreatePInvokeStubWorker(&stubState, pResolver.get(), &sigDesc, sigInfo.GetCharSet(), sigInfo.GetLinkFlags(), sigInfo.GetCallConv(), stubState.GetFlags(), pMD, pParamTokenArray, iLCIDArg);
 
-    *ppResolver = pResolver.Detach();
+    *ppResolver = pResolver.release();
     return pIL;
 }
 
@@ -4958,17 +4958,17 @@ COR_ILMETHOD_DECODER* PInvoke::CreateCLRToCOMMarshallingIL(MethodDesc* pMD, DWOR
     pParamTokenArray = (mdParamDef*)_alloca(numParamTokens * sizeof(mdParamDef));
     CollateParamTokens(pModule->GetMDImport(), sigDesc.m_tkMethodDef, numArgs, pParamTokenArray);
 
-    NewHolder<ILStubState> pStubState;
+    std::unique_ptr<ILStubState> pStubState;
     if (SF_IsCOMLateBoundStub(dwStubFlags))
     {
-        pStubState = new LateBoundCLRToCOM_ILStubState(pModule, sigDesc.m_sig, &sigDesc.m_typeContext, dwStubFlags, pMD);
+        pStubState = std::make_unique<LateBoundCLRToCOM_ILStubState>(pModule, sigDesc.m_sig, &sigDesc.m_typeContext, dwStubFlags, pMD);
     }
     else
     {
-        pStubState = new CLRToCOM_ILStubState(pModule, sigDesc.m_sig, &sigDesc.m_typeContext, dwStubFlags, iLCIDArg, pMD);
+        pStubState = std::make_unique<CLRToCOM_ILStubState>(pModule, sigDesc.m_sig, &sigDesc.m_typeContext, dwStubFlags, iLCIDArg, pMD);
     }
 
-    return CreatePInvokeStubWorker(pStubState,
+    return CreatePInvokeStubWorker(pStubState.get(),
                                    pResolver,
                                    &sigDesc,
                                    (CorNativeLinkType)0,
@@ -5319,7 +5319,7 @@ namespace
             m_bILStubCreator(false)
         {
             STANDARD_VM_CONTRACT;
-            m_pHashParams = CreateHashBlob(m_pParams, pTargetMD);
+            m_pHashParams.reset(CreateHashBlob(m_pParams, pTargetMD));
         }
 
         ~ILStubCreatorHelper()
@@ -5347,7 +5347,7 @@ namespace
             bool createdThePreexistingMD = m_bILStubCreator;
 #endif // _DEBUG
 
-            m_pStubMD = ::GetStubMethodDesc(m_pTargetMD, m_pParams, m_pHashParams, &m_amTracker, m_bILStubCreator, m_pStubMD);
+            m_pStubMD = ::GetStubMethodDesc(m_pTargetMD, m_pParams, m_pHashParams.get(), &m_amTracker, m_bILStubCreator, m_pStubMD);
             _ASSERTE(!createdThePreexistingMD || (m_bILStubCreator && (m_pStubMD == pPreexistingStubMD)));
         }
 
@@ -5357,7 +5357,7 @@ namespace
 
             if (m_bILStubCreator)
             {
-                ::RemoveILStubCacheEntry(m_pParams, m_pHashParams);
+                ::RemoveILStubCacheEntry(m_pParams, m_pHashParams.get());
                 m_bILStubCreator = false;
             }
         }
@@ -5376,9 +5376,9 @@ namespace
         }
 
     private:
-        MethodDesc*                      m_pTargetMD;
-        PInvokeStubParameters*           m_pParams;
-        NewArrayHolder<ILStubHashBlob> m_pHashParams;
+        MethodDesc*                        m_pTargetMD;
+        PInvokeStubParameters*             m_pParams;
+        std::unique_ptr<ILStubHashBlob[]>  m_pHashParams;
         MethodDesc*                      m_pStubMD;
         AllocMemTracker                  m_amTracker;
         bool                             m_bILStubCreator;     // Only the creator can remove the ILStub from the Cache
@@ -5695,7 +5695,7 @@ MethodDesc* PInvoke::CreateCLRToNativeILStub(
 
     MethodDesc *pMD = pSigDesc->m_pMD;
 
-    NewHolder<ILStubState> pStubState;
+    std::unique_ptr<ILStubState> pStubState;
 
 #ifdef FEATURE_COMINTEROP
     if (SF_IsCOMStub(dwStubFlags))
@@ -5703,17 +5703,17 @@ MethodDesc* PInvoke::CreateCLRToNativeILStub(
         // Forward CLR->COM calls are implemented with transient IL on the CLR->COM method itself
         // (see CLRToCOMCall::CreateCLRToCOMCallMethodIL), so they never create a separate IL stub.
         _ASSERTE(SF_IsReverseStub(dwStubFlags));
-        pStubState = new COMToCLR_ILStubState(pModule, pSigDesc->m_sig, &pSigDesc->m_typeContext, dwStubFlags, iLCIDArg, pMD);
+        pStubState = std::make_unique<COMToCLR_ILStubState>(pModule, pSigDesc->m_sig, &pSigDesc->m_typeContext, dwStubFlags, iLCIDArg, pMD);
     }
     else
 #endif
     {
-        pStubState = new PInvoke_ILStubState(pModule, pSigDesc->m_sig, &pSigDesc->m_typeContext, dwStubFlags, unmgdCallConv, iLCIDArg, pMD);
+        pStubState = std::make_unique<PInvoke_ILStubState>(pModule, pSigDesc->m_sig, &pSigDesc->m_typeContext, dwStubFlags, unmgdCallConv, iLCIDArg, pMD);
     }
 
     MethodDesc* pStubMD;
     pStubMD = CreateInteropILStub(
-                pStubState,
+                pStubState.get(),
                 pSigDesc,
                 nlType,
                 nlFlags,
@@ -5781,11 +5781,11 @@ MethodDesc* PInvoke::CreateFieldAccessILStub(
 #endif // _DEBUG
 
     Signature signature(szMetaSig, cbMetaSigSize);
-    NewHolder<ILStubState> pStubState{ new COMToCLRFieldAccess_ILStubState(pModule, signature, &sigDesc.m_typeContext, dwStubFlags, pFD) };
+    std::unique_ptr<ILStubState> pStubState = std::make_unique<COMToCLRFieldAccess_ILStubState>(pModule, signature, &sigDesc.m_typeContext, dwStubFlags, pFD);
 
     MethodDesc* pStubMD;
     pStubMD = CreateInteropILStub(
-                pStubState,
+                pStubState.get(),
                 &sigDesc,
                 (CorNativeLinkType)0,
                 (CorNativeLinkFlags)0,
@@ -6999,7 +6999,7 @@ bool GenerateCopyConstructorHelper(MethodDesc* ftn, DynamicResolver** ppResolver
     MethodDesc* pDestructor = nullptr;
     FindDestructor(pMT->GetModule(), pMT, &pDestructor);
 
-    NewHolder<ILStubResolver> ilResolver{ new ILStubResolver() };
+    std::unique_ptr<ILStubResolver> ilResolver = std::make_unique<ILStubResolver>();
     ilResolver->SetStubMethodDesc(ftn);
 
     SigTypeContext genericContext;
@@ -7036,7 +7036,7 @@ bool GenerateCopyConstructorHelper(MethodDesc* ftn, DynamicResolver** ppResolver
 
     // Generate all IL associated data for JIT
     *ppHeader = ilResolver->FinalizeILStub(&sl);
-    *ppResolver = ilResolver.Detach();
+    *ppResolver = ilResolver.release();
     return true;
 }
 

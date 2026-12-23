@@ -1830,14 +1830,14 @@ HRESULT ClrDataAccess::EnumMemWriteDataSegment()
 {
     SUPPORTS_DAC;
 
-    NewHolder<PEDecoder> pedecoder;
+    std::unique_ptr<PEDecoder> pedecoder;
 
     EX_TRY
     {
         // Collecting mscorwks's data segment
         {
             // m_globalBase is the base address of target process's mscorwks module
-            pedecoder = new PEDecoder(dac_cast<PTR_VOID>(m_globalBase));
+            pedecoder = std::make_unique<PEDecoder>(dac_cast<PTR_VOID>(m_globalBase));
 
             PTR_IMAGE_SECTION_HEADER pSection = (PTR_IMAGE_SECTION_HEADER) pedecoder->FindFirstSection();
             PTR_IMAGE_SECTION_HEADER pSectionEnd = pSection + VAL16(pedecoder->GetNumberOfSections());

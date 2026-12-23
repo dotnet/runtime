@@ -589,7 +589,7 @@ Holders consistently release on destruction – that's their whole purpose. Pay 
 
 **Right:**
 
-	NewHolder<Foo> pFoo = new Foo();
+	std::unique_ptr<Foo> pFoo = std::make_unique<Foo>();
 
 #### <a name="2.2.8.2"></a>2.2.8.2 New'ed array
 
@@ -600,7 +600,7 @@ Holders consistently release on destruction – that's their whole purpose. Pay 
 
 **Right:**
 
-	NewArrayHolder<Foo> pFoo = new Foo[30];
+	std::unique_ptr<Foo[]> pFoo = std::make_unique<Foo[]>(30);
 
 #### <a name="2.2.8.3"></a>2.2.8.3 COM Interface Holder
 

@@ -219,7 +219,7 @@ BOOL UnlockedLoaderHeap::UnlockedReservePages(size_t dwSizeToCommit)
         return FALSE;
     }
 
-    NewHolder<LoaderHeapBlock> pNewBlock{ new (nothrow) LoaderHeapBlock };
+    std::unique_ptr<LoaderHeapBlock> pNewBlock(new (nothrow) LoaderHeapBlock);
     if (pNewBlock == NULL)
     {
         return FALSE;
@@ -247,7 +247,7 @@ BOOL UnlockedLoaderHeap::UnlockedReservePages(size_t dwSizeToCommit)
     pNewBlock->m_fReleaseMemory = fReleaseMemory;
 
     // Add to the linked list
-    m_pFirstBlock = pNewBlock.Detach();
+    m_pFirstBlock = pNewBlock.release();
 
     m_pPtrToEndOfCommittedRegion = (BYTE *) (pData) + (dwSizeToCommit);         \
     m_pAllocPtr                  = (BYTE *) (pData);                            \

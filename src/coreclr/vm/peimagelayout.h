@@ -300,7 +300,7 @@ public:
 
 private:
 #ifdef TARGET_WASMARCH
-    NewArrayHolder<BYTE> m_wasmData;
+    std::unique_ptr<BYTE[]> m_wasmData;
 #else
     VMToOSInterface::MemoryMappedViewHolder m_fileView;
     VMToOSInterface::MemoryMappingHolder m_fileMapping;

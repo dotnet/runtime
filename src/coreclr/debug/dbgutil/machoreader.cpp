@@ -369,13 +369,13 @@ MachOReader::EnumerateModules(mach_vm_address_t dyldInfoAddress)
     }
     void* imageInfosAddress = (void*)dyldInfo.infoArray;
     size_t imageInfosSize = dyldInfo.infoArrayCount * sizeof(dyld_image_info);
-    NewArrayHolder<dyld_image_info> imageInfos(new (std::nothrow) dyld_image_info[dyldInfo.infoArrayCount]);
+    std::unique_ptr<dyld_image_info[]> imageInfos(new (std::nothrow) dyld_image_info[dyldInfo.infoArrayCount]);
     if (imageInfos == nullptr)
     {
         Trace("ERROR: Failed to allocate %zu byte image infos\n", imageInfosSize);
         return false;
     }
-    if (!ReadMemory(imageInfosAddress, imageInfos, imageInfosSize))
+    if (!ReadMemory(imageInfosAddress, imageInfos.get(), imageInfosSize))
     {
         Trace("ERROR: Failed to read dyld_all_image_infos at %p\n", imageInfosAddress);
         return false;

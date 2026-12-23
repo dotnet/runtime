@@ -96,7 +96,7 @@ namespace
         SigPointer DeclarationSig;  // This is the official declaration signature. It may be modified
                                     // to include the UnsafeAccessorTypeAttribute types.
         MetaSig DeclarationMetaSig;
-        NewArrayHolder<ParamDetails> TranslatedParams; // Redefined types from UnsafeAccessorTypeAttribute usage.
+        std::unique_ptr<ParamDetails[]> TranslatedParams; // Redefined types from UnsafeAccessorTypeAttribute usage.
                                                             // Return type is at 0 index. Function arguments are 1 to N.
         SigPointer TargetTypeSig;
         TypeHandle TargetType;
@@ -321,7 +321,7 @@ namespace
 
             // The first time we find an attribute, we allocate the translations array.
             if (attrCount == 0)
-                cxt.TranslatedParams = new ParamDetails[totalParamCount];
+                cxt.TranslatedParams = std::make_unique<ParamDetails[]>(totalParamCount);
 
             // Parse the attribute data.
             CustomAttributeParser cap(pData, cbData);
@@ -849,7 +849,7 @@ namespace
     {
         STANDARD_VM_CONTRACT;
 
-        NewHolder<ILStubResolver> ilResolver(new ILStubResolver());
+        std::unique_ptr<ILStubResolver> ilResolver = std::make_unique<ILStubResolver>();
 
         // Initialize the resolver target details.
         ilResolver->SetStubMethodDesc(cxt.Declaration);
@@ -1020,7 +1020,7 @@ namespace
 
         // Generate all IL associated data for JIT
         *methodILDecoder = ilResolver->FinalizeILStub(&sl);
-        *resolver = ilResolver.Detach();
+        *resolver = ilResolver.release();
     }
 }
 

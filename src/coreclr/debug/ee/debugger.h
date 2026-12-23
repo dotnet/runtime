@@ -436,7 +436,7 @@ class EMPTY_BASES ForceCatchHandlerFoundSHashTraits : public DefaultSHashTraits<
         typedef OBJECTHANDLE key_t;
         static const bool s_supports_autoremove = true;
         static const bool s_NoThrow = false;
-        static const bool s_RemovePerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnRemoveAndDestruct;
 
         static BOOL Equals(const OBJECTHANDLE &e, const OBJECTHANDLE &f)
         {
@@ -472,7 +472,7 @@ class EMPTY_BASES ForceCatchHandlerFoundSHashTraits : public DefaultSHashTraits<
         {
             return e == (OBJECTHANDLE)(TADDR)-1;
         }
-        static void OnRemovePerEntryCleanupAction(const OBJECTHANDLE &e)
+        static void OnEntryCleanupAction(const OBJECTHANDLE &e)
         {
             DestroyLongWeakHandle(e);
         }

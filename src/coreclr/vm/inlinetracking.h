@@ -164,7 +164,7 @@ public:
 private:
     Module *m_pModule;
     MethodInModule m_inlinee;
-    NewArrayHolder<MethodInModule> m_dynamicBuffer;
+    std::unique_ptr<MethodInModule[]> m_dynamicBuffer;
     COUNT_T m_dynamicBufferSize;
     COUNT_T m_dynamicAvailable;
     COUNT_T m_currentPos;

@@ -612,7 +612,7 @@ public:
 
 private:
     typedef AssemblySpec FriendAssemblyName_t;
-    typedef NewHolder<AssemblySpec> FriendAssemblyNameHolder;
+    using FriendAssemblyNameHolder = std::unique_ptr<AssemblySpec>;
 
     ArrayList                  m_alFullAccessFriendAssemblies;      // Friend assemblies which have access to all internals
     ArrayList                  m_subjectAssemblies;                 // Subject assemblies which we will not perform access checks against
@@ -620,8 +620,8 @@ private:
 
     FriendAssemblyDescriptor();
 
-    void AddFriendAssembly(FriendAssemblyName_t *pFriendAssembly);
-    void AddSubjectAssembly(FriendAssemblyName_t *pSubjectAssembly);
+    void AddFriendAssembly(std::unique_ptr<FriendAssemblyName_t> pFriendAssembly);
+    void AddSubjectAssembly(std::unique_ptr<FriendAssemblyName_t> pSubjectAssembly);
 
     static
     bool IsAssemblyOnList(Assembly *pAssembly, const ArrayList &alAssemblyNames)

@@ -691,8 +691,8 @@ private:
     {
     public:
         ChainInfo(ULONG32 contextSize)
-          : m_leafNativeContext(new BYTE[contextSize]),
-            m_leafManagedContext(new BYTE[contextSize]),
+          : m_leafNativeContext(std::make_unique<BYTE[]>(contextSize)),
+            m_leafManagedContext(std::make_unique<BYTE[]>(contextSize)),
             m_contextSize(contextSize),
             m_rootFP(LEAF_MOST_FRAME),
             m_reason(CHAIN_NONE),
@@ -702,12 +702,12 @@ private:
         void CancelUMChain() { m_reason = CHAIN_NONE; }
         BOOL IsTrackingUMChain() { return (m_reason == CHAIN_ENTER_UNMANAGED); }
 
-        ContextBuffer GetLeafNativeContext()  { return { m_leafNativeContext, m_contextSize }; }
-        ContextBuffer GetLeafManagedContext() { return { m_leafManagedContext, m_contextSize }; }
+        ContextBuffer GetLeafNativeContext()  { return { m_leafNativeContext.get(), m_contextSize }; }
+        ContextBuffer GetLeafManagedContext() { return { m_leafManagedContext.get(), m_contextSize }; }
 
         // Leaf CONTEXT buffers, sized at construction to the target's CONTEXT size.
-        NewArrayHolder<BYTE> m_leafNativeContext;
-        NewArrayHolder<BYTE> m_leafManagedContext;
+        std::unique_ptr<BYTE[]> m_leafNativeContext;
+        std::unique_ptr<BYTE[]> m_leafManagedContext;
         ULONG32             m_contextSize;
         FramePointer        m_rootFP;
         CorDebugChainReason m_reason;
@@ -918,7 +918,7 @@ private:
     // together into a unified stack.
     // The CONTEXT is held as an opaque byte buffer sized to the target's CONTEXT (GetTargetContextSize),
     // so ShimChain keeps no per-arch knowledge of the CONTEXT layout.
-    NewArrayHolder<BYTE> m_pContext;         // the leaf end of the chain
+    std::unique_ptr<BYTE[]> m_pContext;         // the leaf end of the chain
     ULONG32             m_contextSize;
     FramePointer        m_fpRoot;           // the root end of the chain
 

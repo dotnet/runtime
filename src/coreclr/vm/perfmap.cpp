@@ -75,8 +75,8 @@ char * PerfMap::InternalConstructPath()
         uint32_t length = ProcessEnvironment_GetVariableUtf8(name, nullptr, 0);
         while (length > 1)
         {
-            NewArrayHolder<char> path{ new char[length] };
-            uint32_t written = ProcessEnvironment_GetVariableUtf8(name, path, length);
+            std::unique_ptr<char[]> path = std::make_unique<char[]>(length);
+            uint32_t written = ProcessEnvironment_GetVariableUtf8(name, path.get(), length);
             if (written == 0)
             {
                 break;
@@ -84,7 +84,7 @@ char * PerfMap::InternalConstructPath()
 
             if (written < length)
             {
-                return path.Detach();
+                return path.release();
             }
 
             length = written;
@@ -119,8 +119,8 @@ void PerfMap::Enable(PerfMapType type, bool sendExisting)
     {
         CrstHolder ch(&(s_csPerfMap));
 
-        NewArrayHolder<char> configuredPath{ InternalConstructPath() };
-        const char* basePath = configuredPath != nullptr ? (const char*)configuredPath : TEMP_DIRECTORY_PATH;
+        std::unique_ptr<char[]> configuredPath(InternalConstructPath());
+        const char* basePath = configuredPath != nullptr ? configuredPath.get() : TEMP_DIRECTORY_PATH;
 
         if (s_Current == nullptr && (type == PerfMapType::ALL || type == PerfMapType::PERFMAP))
         {

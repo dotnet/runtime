@@ -241,7 +241,7 @@ namespace
 
         wcscat_s(buff, ARRAY_SIZE(buff), name);
 
-        WStringHolder ret;
+        std::unique_ptr<WCHAR[]> ret;
         HRESULT hr = S_OK;
         EX_TRY
         {
@@ -257,7 +257,7 @@ namespace
 
             if (len != 0)
             {
-                ret = temp.GetCopyOfUnicodeString();
+                ret.reset(temp.GetCopyOfUnicodeString());
 
 #if defined(DEBUG) && !defined(SELF_NO_HOST) && defined(TARGET_WINDOWS)
                 // Validate the cache and no-cache logic result in the same answer. On Unix, the runtime
@@ -278,8 +278,8 @@ namespace
             SetLastError(hr);
         }
 
-        if(ret != NULL)
-            return ret.Detach();
+        if (ret != nullptr)
+            return ret.release();
 
         return NULL;
     }
@@ -305,13 +305,13 @@ namespace
             ? 10
             : 16; // Parse as hex by default.
 
-        WStringHolder val{ EnvGetString(name, options) };
-        if (val != NULL)
+        std::unique_ptr<WCHAR[]> val{ EnvGetString(name, options) };
+        if (val != nullptr)
         {
             errno = 0;
             LPWSTR endPtr;
-            DWORD configMaybe = u16_strtoul(val, &endPtr, radix);
-            BOOL fSuccess = ((errno != ERANGE) && (endPtr != val));
+            DWORD configMaybe = u16_strtoul(val.get(), &endPtr, radix);
+            BOOL fSuccess = ((errno != ERANGE) && (endPtr != val.get()));
             if (fSuccess)
             {
                 *result = configMaybe;
@@ -334,17 +334,14 @@ namespace
         }
         CONTRACTL_END;
 
-        WStringHolder ret;
-
-
-        ret = EnvGetString(name, options);
-        if (ret != NULL)
+        std::unique_ptr<WCHAR[]> ret{ EnvGetString(name, options) };
+        if (ret != nullptr)
         {
-            if (*ret != W('\0'))
+            if (ret[0] != W('\0'))
             {
-                return ret.Detach();
+                return ret.release();
             }
-            ret.Free();
+            ret.reset();
         }
 
         return NULL;
@@ -404,13 +401,13 @@ namespace
 
         // Create a new buffer to hold a copy of the trimmed string.  Caller will be
         // responsible for this buffer if we return it.
-        WStringHolder wszTrimmedCopy{ new (nothrow) WCHAR[cchAfterTrim + 1] };
-        if (wszTrimmedCopy == NULL)
+        std::unique_ptr<WCHAR[]> wszTrimmedCopy{ new (nothrow) WCHAR[cchAfterTrim + 1] };
+        if (wszTrimmedCopy == nullptr)
         {
             return E_OUTOFMEMORY;
         }
 
-        errno_t err = wcsncpy_s(wszTrimmedCopy, cchAfterTrim + 1, wszAfterTrim, cchAfterTrim);
+        errno_t err = wcsncpy_s(wszTrimmedCopy.get(), cchAfterTrim + 1, wszAfterTrim, cchAfterTrim);
         if (err != 0)
         {
             return E_FAIL;
@@ -418,7 +415,7 @@ namespace
 
         // Successfully made a copy of the trimmed string.  Return it. Caller will be responsible for
         // deleting it.
-        *pwszTrimmed = wszTrimmedCopy.Detach();
+        *pwszTrimmed = wszTrimmedCopy.release();
         return S_OK;
     }
 }

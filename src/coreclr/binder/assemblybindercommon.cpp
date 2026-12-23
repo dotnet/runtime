@@ -1319,15 +1319,19 @@ HRESULT AssemblyBinderCommon::CreateDefaultBinder(DefaultAssemblyBinder** ppDefa
     {
         if (ppDefaultBinder != NULL)
         {
-            NewHolder<DefaultAssemblyBinder> pBinder;
-            SAFE_NEW(pBinder, DefaultAssemblyBinder);
+            std::unique_ptr<DefaultAssemblyBinder> pBinder(new (nothrow) DefaultAssemblyBinder());
+            if (pBinder == nullptr)
+            {
+                hr = E_OUTOFMEMORY;
+                goto Exit;
+            }
 
             BINDER_SPACE::ApplicationContext* pApplicationContext = pBinder->GetAppContext();
             hr = pApplicationContext->Init();
             if (SUCCEEDED(hr))
             {
                 pBinder->SetAssemblyLoadContext((INT_PTR)NULL);
-                *ppDefaultBinder = pBinder.Detach();
+                *ppDefaultBinder = pBinder.release();
             }
         }
     }

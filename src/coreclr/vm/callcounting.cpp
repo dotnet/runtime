@@ -556,9 +556,9 @@ bool CallCountingManager::SetCodeEntryPoint(
                 callCountThreshold = max<CallCount>(1, (CallCount)(callCountThreshold / 2));
             }
 
-            NewHolder<CallCountingInfo> callCountingInfoHolder{ new CallCountingInfo(activeCodeVersion, callCountThreshold) };
-            callCountingInfoByCodeVersionHash.Add(callCountingInfoHolder);
-            callCountingInfo = callCountingInfoHolder.Detach();
+            std::unique_ptr<CallCountingInfo> callCountingInfoHolder = std::make_unique<CallCountingInfo>(activeCodeVersion, callCountThreshold);
+            callCountingInfoByCodeVersionHash.Add(callCountingInfoHolder.get());
+            callCountingInfo = callCountingInfoHolder.release();
         }
 
         if (!g_pConfig->TieredCompilation_UseCallCountingStubs())

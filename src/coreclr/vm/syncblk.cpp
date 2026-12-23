@@ -630,8 +630,8 @@ void SyncBlockCache::Grow()
 
     STRESS_LOG0(LF_SYNC, LL_INFO10000, "SyncBlockCache::NewSyncBlockSlot growing SyncBlockCache \n");
 
-    NewArrayHolder<SyncTableEntry> newSyncTable;
-    NewArrayHolder<DWORD> newBitMap;
+    std::unique_ptr<SyncTableEntry[]> newSyncTable;
+    std::unique_ptr<DWORD[]> newBitMap;
     DWORD* oldBitMap;
 
     // Compute the size of the new synctable. Normally, we double it - unless
@@ -653,8 +653,8 @@ void SyncBlockCache::Grow()
         EX_THROW(EEMessageException, (kOutOfMemoryException, IDS_EE_OUT_OF_SYNCBLOCKS));
     }
 
-    newSyncTable = new SyncTableEntry[newSyncTableSize];
-    newBitMap = new DWORD[BitMapSize (newSyncTableSize)];
+    newSyncTable = std::make_unique<SyncTableEntry[]>(newSyncTableSize);
+    newBitMap = std::make_unique<DWORD[]>(BitMapSize (newSyncTableSize));
 
 
     {
@@ -668,23 +668,23 @@ void SyncBlockCache::Grow()
         SyncTableEntry::GetSyncTableEntry() [0].m_Object = (Object *)m_OldSyncTables;
         m_OldSyncTables = SyncTableEntry::GetSyncTableEntry();
 
-        memset (newSyncTable, 0, newSyncTableSize*sizeof (SyncTableEntry));
-        memset (newBitMap, 0, BitMapSize (newSyncTableSize)*sizeof (DWORD));
-        CopyMemory (newSyncTable, SyncTableEntry::GetSyncTableEntry(),
+        memset (newSyncTable.get(), 0, newSyncTableSize*sizeof (SyncTableEntry));
+        memset (newBitMap.get(), 0, BitMapSize (newSyncTableSize)*sizeof (DWORD));
+        CopyMemory (newSyncTable.get(), SyncTableEntry::GetSyncTableEntry(),
                     m_SyncTableSize*sizeof (SyncTableEntry));
 
-        CopyMemory (newBitMap, m_EphemeralBitmap,
+        CopyMemory (newBitMap.get(), m_EphemeralBitmap,
                     BitMapSize (m_SyncTableSize)*sizeof (DWORD));
 
         oldBitMap = m_EphemeralBitmap;
-        m_EphemeralBitmap = newBitMap.Detach();
+        m_EphemeralBitmap = newBitMap.release();
         delete[] oldBitMap;
 
         _ASSERTE((m_SyncTableSize & MASK_SYNCBLOCKINDEX) == m_SyncTableSize);
         // note: we do not care if another thread does not see the new size
         // however we really do not want it to see the new size without seeing the new array
         //@TODO do we still leak here if two threads come here at the same time ?
-        InterlockedExchangeT(&SyncTableEntry::GetSyncTableEntryByRef(), newSyncTable.Detach());
+        InterlockedExchangeT(&SyncTableEntry::GetSyncTableEntryByRef(), newSyncTable.release());
 
         m_FreeSyncTableIndex++;
 
@@ -1556,7 +1556,7 @@ SyncBlock *ObjHeader::GetSyncBlock()
 //
 // ***************************************************************************
 
-bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
+InteropSyncBlockInfo* SyncBlock::SetInteropInfo(std::unique_ptr<InteropSyncBlockInfo> pInteropInfo)
 {
     WRAPPER_NO_CONTRACT;
     // We could be agile, but not have noticed yet.  We can't assert here
@@ -1567,9 +1567,7 @@ bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
               m_dwAppDomainIndex == GetAppDomain()->GetIndex());
     m_dwAppDomainIndex = GetAppDomain()->GetIndex();
 */
-    return (InterlockedCompareExchangeT(&m_pInteropInfo,
-                                                pInteropInfo,
-                                                NULL) == NULL);
+    return LockFreeMoveToCache(&m_pInteropInfo, pInteropInfo);
 }
 
 #ifdef FEATURE_METADATA_UPDATER

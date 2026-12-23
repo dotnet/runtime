@@ -36,7 +36,7 @@ void CordbStackWalk::Init()
 
     IDacDbiInterface * pDAC = pProcess->GetDAC();
     ULONG32 contextSize = pProcess->GetTargetContextSize();
-    m_pContextBuffer = new BYTE[contextSize];
+    m_pContextBuffer = std::make_unique<BYTE[]>(contextSize);
 
     IfFailThrow(pDAC->CreateStackWalk(m_pCordbThread->m_vmThreadToken,
                                       GetContextBuffer(),
@@ -82,7 +82,7 @@ void CordbStackWalk::CheckForLegacyHijackCase()
                 {
                     ThrowHR(E_FAIL);
                 }
-                T_CONTEXT * pContext = reinterpret_cast<T_CONTEXT *>(static_cast<BYTE*>(m_pContextBuffer));
+                T_CONTEXT * pContext = reinterpret_cast<T_CONTEXT *>(m_pContextBuffer.get());
                 pContext->ContextFlags = CONTEXT_FULL;
                 pUT->GetThreadContext(pContext);
                 IfFailThrow(pDAC->SetStackWalkCurrentContext(m_pCordbThread->m_vmThreadToken,
@@ -204,8 +204,8 @@ void CordbStackWalk::RefreshIfNeeded()
     {
         // Make a local copy of the CONTEXT here.  DeleteAll() will delete the CONTEXT on the cached frame,
         // and CreateStackWalk() actually uses the CONTEXT buffer we pass to it.
-        NewArrayHolder<BYTE> ctx(new BYTE[pProcess->GetTargetContextSize()]);
-        memcpy(ctx, m_pContextBuffer, pProcess->GetTargetContextSize());
+        std::unique_ptr<BYTE[]> ctx = std::make_unique<BYTE[]>(pProcess->GetTargetContextSize());
+        memcpy(ctx.get(), m_pContextBuffer.get(), pProcess->GetTargetContextSize());
 
         // clear all the state
         DeleteAll();
@@ -216,7 +216,7 @@ void CordbStackWalk::RefreshIfNeeded()
                                                         &m_pSFIHandle));
 
         // advance the stackwalker to where we originally were
-        SetContextWorker(m_cachedSetContextFlag, pProcess->GetTargetContextSize(), ctx);
+        SetContextWorker(m_cachedSetContextFlag, pProcess->GetTargetContextSize(), ctx.get());
 
         // update the sync counter
         m_lastSyncFlushCounter = pProcess->m_flushCounter;
@@ -349,9 +349,9 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
     IDacDbiInterface * pDAC = GetProcess()->GetDAC();
 
     ULONG32 cbCtx = GetProcess()->GetTargetContextSize();
-    NewArrayHolder<BYTE> tmpCtx(new BYTE[cbCtx]);
-    memcpy(tmpCtx, m_pContextBuffer, cbCtx);
-    ContextBuffer temporaryContext = { tmpCtx, cbCtx };
+    std::unique_ptr<BYTE[]> tmpCtx = std::make_unique<BYTE[]>(cbCtx);
+    memcpy(tmpCtx.get(), m_pContextBuffer.get(), cbCtx);
+    ContextBuffer temporaryContext = { tmpCtx.get(), cbCtx };
     ContextBuffer sourceContext = { context, contextSize };
     HRESULT hr = pDAC->CopyContext(
         temporaryContext,
@@ -365,7 +365,7 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
     IfFailThrow(hr);
     IfFailThrow(pDAC->CheckContext(m_pCordbThread->m_vmThreadToken, temporaryContext));
 
-    memcpy(m_pContextBuffer, tmpCtx, cbCtx);
+    memcpy(m_pContextBuffer.get(), tmpCtx.get(), cbCtx);
     m_cachedSetContextFlag = flag;
 
     IfFailThrow(pDAC->SetStackWalkCurrentContext(m_pCordbThread->m_vmThreadToken,
@@ -510,9 +510,9 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
     // and hand its address to the DAC via Debugger_STRData. The DAC writes the
     // populated context through this pointer. The buffer is opaque target bytes;
     // see the comment on Debugger_STRData in dbgipcevents.h for the protocol.
-    NewArrayHolder<BYTE> frameCtx(new BYTE[GetProcess()->GetTargetContextSize()]);
-    ZeroMemory(frameCtx, GetProcess()->GetTargetContextSize());
-    frameData.ctx = { frameCtx, GetProcess()->GetTargetContextSize() };
+    std::unique_ptr<BYTE[]> frameCtx = std::make_unique<BYTE[]>(GetProcess()->GetTargetContextSize());
+    ZeroMemory(frameCtx.get(), GetProcess()->GetTargetContextSize());
+    frameData.ctx = { frameCtx.get(), GetProcess()->GetTargetContextSize() };
 
     IDacDbiInterface::FrameType ft = IDacDbiInterface::kInvalid;
 
@@ -601,7 +601,7 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
 
         // initialize the auxiliary info required for funclets
         CordbMiscFrame miscFrame(pJITFuncData);
-        ContextBuffer contextBuffer = { frameCtx, GetProcess()->GetTargetContextSize() };
+        ContextBuffer contextBuffer = { frameCtx.get(), GetProcess()->GetTargetContextSize() };
 
         // Create the native frame.
         CordbNativeFrame* pNativeFrame = new CordbNativeFrame(m_pCordbThread,
@@ -735,7 +735,7 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
         // to the frame when we create it so we can properly resolve locals in that frame later.
         CordbAppDomain * pCurrentAppDomain = GetProcess()->GetAppDomain();
         _ASSERTE(pCurrentAppDomain != NULL);
-        ContextBuffer contextBuffer = { frameCtx, GetProcess()->GetTargetContextSize() };
+        ContextBuffer contextBuffer = { frameCtx.get(), GetProcess()->GetTargetContextSize() };
 
         CordbRuntimeUnwindableFrame * pRuntimeFrame = new CordbRuntimeUnwindableFrame(m_pCordbThread,
                                                                                       FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(frameData.fp)),

@@ -7165,9 +7165,9 @@ void MethodTable::InitMethodDataCache()
     _ASSERTE(s_pMethodDataCache == NULL);
 
     UINT32 cb = MethodDataCache::GetObjectSize(8);
-    NewArrayHolder<BYTE> hb{ new BYTE[cb] };
-    s_pMethodDataCache = new (static_cast<BYTE*>(hb)) MethodDataCache(8);
-    hb.Detach();
+    std::unique_ptr<BYTE[]> hb = std::make_unique<BYTE[]>(cb);
+    s_pMethodDataCache = new (hb.get()) MethodDataCache(8);
+    hb.release();
 }
 
 //==========================================================================================

@@ -5,6 +5,8 @@
 #ifndef _SHASH_H_
 #define _SHASH_H_
 
+#include <memory>
+#include <type_traits>
 #include "utilcode.h" // for string hash functions
 #include "clrtypes.h"
 #include "check.h"
@@ -76,11 +78,9 @@
 // static bool ShouldDelete(const ELEMENT &e)   Called in addition to IsDeleted() when s_supports_autoremove is true, see more
 //                                              information there.
 //
-// static void OnDestructPerEntryCleanupAction(ELEMENT& e) Called on every element when in hashtable destructor.
-//                                              s_DestructPerEntryCleanupAction must be set to true if implemented.
-// static void OnRemovePerEntryCleanupAction(ELEMENT& e) Called when an element is removed from the hashtable, including when
-//                                              the hashtable is destructed. Set s_RemovePerEntryCleanupAction to true for
-//                                              automatic cleanup. Update does not invoke this action.
+// static void OnEntryCleanupAction(ELEMENT& e) Called when cleaning up entries according to s_EntryCleanupMode.
+//                                              s_EntryCleanupMode must be set to OnDestruct or OnRemoveAndDestruct
+//                                              if implemented. Update does not invoke this action.
 //
 // s_growth_factor_numerator
 // s_growth_factor_denominator                  Factor to grow allocation (numerator/denominator).
@@ -108,12 +108,39 @@
 //                                              modify the hash table. If this is set to true, s_supports_remove must also be
 //                                              true.
 //
-// s_DestructPerEntryCleanupAction              Set to true if OnDestructPerEntryCleanupAction has non-empty implementation.
-// s_RemovePerEntryCleanupAction                Set to true if OnRemovePerEntryCleanupAction has non-empty implementation.
-//                                              Only one of s_DestructPerEntryCleanupAction and s_RemovePerEntryCleanupAction
-//                                              may be set to true.
+// s_EntryCleanupMode                           Controls when OnEntryCleanupAction is called:
+//                                              - SHashEntryCleanupMode::None (default): no cleanup action is called.
+//                                              - SHashEntryCleanupMode::OnDestruct: called on every element in ~SHash().
+//                                              - SHashEntryCleanupMode::OnRemoveAndDestruct: called when an element is
+//                                                removed (Remove/RemoveElement/RemoveAll/AddOrReplace) and in ~SHash().
+//                                                Update does not invoke this action.
 //
 // DefaultHashTraits provides defaults for seldomly customized values in traits classes.
+
+enum class SHashEntryCleanupMode
+{
+    None,
+    OnDestruct,
+    OnRemoveAndDestruct,
+};
+
+template <typename PARENT_TRAITS, SHashEntryCleanupMode CleanupMode = SHashEntryCleanupMode::OnDestruct>
+class DeleteElementsSHashTraits : public PARENT_TRAITS
+{
+    static_assert(CleanupMode != SHashEntryCleanupMode::None, "DeleteElementsSHashTraits requires a cleanup mode.");
+    static_assert(std::is_pointer_v<typename PARENT_TRAITS::element_t> &&
+                  !std::is_void_v<std::remove_pointer_t<typename PARENT_TRAITS::element_t>>,
+                  "DeleteElementsSHashTraits requires a non-void pointer element_t.");
+
+public:
+    using unique_ptr_t = std::unique_ptr<std::remove_pointer_t<typename PARENT_TRAITS::element_t>>;
+    static constexpr SHashEntryCleanupMode s_EntryCleanupMode = CleanupMode;
+
+    static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
+    {
+        delete e;
+    }
+};
 
 template < typename ELEMENT >
 class DefaultSHashTraits
@@ -142,11 +169,8 @@ class DefaultSHashTraits
     static bool IsDeleted(const ELEMENT &e) { return e == (ELEMENT)(TADDR)-1; }
     static bool ShouldDelete(const ELEMENT &e) { return false; }
 
-    static inline void OnDestructPerEntryCleanupAction(const ELEMENT& e) { /* Do nothing */ }
-    static const bool s_DestructPerEntryCleanupAction = false;
-
-    static void OnRemovePerEntryCleanupAction(const ELEMENT &e) {}
-    static const bool s_RemovePerEntryCleanupAction = false;
+    static inline void OnEntryCleanupAction(const ELEMENT& e) { /* Do nothing */ }
+    static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::None;
 
     static const bool s_NoThrow = true;
 
@@ -213,6 +237,22 @@ class EMPTY_BASES SHash : public TRAITS
     // elements may be stored with the same key.
 
     void Add(const element_t &element);
+
+    // Ownership-transferring overload of Add for tables whose traits define unique_ptr_t
+    // (e.g. DeleteElementsSHashTraits) and clean up entries on remove and destruct.
+    // Returns the non-owning raw pointer to the added element.
+    template <typename U, typename T = TRAITS,
+              std::enable_if_t<
+                  T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct &&
+                  std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
+    U* Add(std::unique_ptr<U> element)
+    {
+        WRAPPER_NO_CONTRACT;
+        U* raw = element.get();
+        Add(static_cast<typename T::element_t>(raw));
+        (void)element.release();
+        return raw;
+    }
 
     // NoThrow version of Add. Returns TRUE if element was added, FALSE otherwise.
     BOOL AddNoThrow(const element_t &element);
@@ -670,15 +710,9 @@ class EMPTY_BASES PtrSHash : public SHash< PtrSHashTraits<ELEMENT, KEY> >
 };
 
 template <typename ELEMENT, typename KEY>
-class PtrSHashWithCleanupTraits
-    : public PtrSHashTraits<ELEMENT, KEY>
+class EMPTY_BASES PtrSHashWithCleanupTraits
+    : public DeleteElementsSHashTraits<PtrSHashTraits<ELEMENT, KEY>, SHashEntryCleanupMode::OnDestruct>
 {
-public:
-    void OnDestructPerEntryCleanupAction(ELEMENT * elem)
-    {
-        delete elem;
-    }
-    static const bool s_DestructPerEntryCleanupAction = true;
 };
 
 // a class that automatically deletes data referenced by the pointers (so effectively it takes ownership of the data)
@@ -789,19 +823,18 @@ template <typename COMINTERFACE, typename CharT, typename ComparerT = CaseSensit
 class EMPTY_BASES StringHashWithCleanupTraits : public StringSHashTraits<StringHashElement<COMINTERFACE, CharT>, CharT, ComparerT>
 {
 public:
-    void OnDestructPerEntryCleanupAction(StringHashElement<COMINTERFACE, CharT> * e)
+    static void OnEntryCleanupAction(StringHashElement<COMINTERFACE, CharT> * e)
     {
         if (e->String != NULL)
         {
             delete[] e->String;
         }
-
         if (e->Object != NULL)
         {
             e->Object->Release();
         }
     }
-    static const bool s_DestructPerEntryCleanupAction = true;
+    static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
 };
 
 template <typename COMINTERFACE, typename CharT, typename ComparerT = CaseSensitiveStringCompareHash<CharT> >
@@ -906,17 +939,6 @@ class EMPTY_BASES PtrSetSHashTraits : public SetSHashTraits<ELEMENT>
     }
 };
 
-template <typename PARENT_TRAITS>
-class EMPTY_BASES DeleteElementsOnDestructSHashTraits : public PARENT_TRAITS
-{
-public:
-    static inline void OnDestructPerEntryCleanupAction(typename PARENT_TRAITS::element_t e)
-    {
-        delete e;
-    }
-    static const bool s_DestructPerEntryCleanupAction = true;
-};
-
 #if !defined(CC_JIT) // workaround: Key is redefined in JIT64
 
 template <typename KEY, typename VALUE>
@@ -925,6 +947,9 @@ class KeyValuePair {
     VALUE   value;
 
 public:
+    typedef KEY key_t;
+    typedef VALUE value_t;
+
     KeyValuePair()
     {
     }
@@ -997,6 +1022,29 @@ public:
         CONTRACTL_END;
 
         PARENT::Add(KeyValuePair<KEY,VALUE>(key, value));
+    }
+
+    // Ownership-transferring overload of Add for MapSHash tables whose traits define
+    // unique_ptr_t and clean up entries on remove and destruct. Returns the non-owning
+    // raw pointer to the added value.
+    template <typename U, typename T = TRAITS,
+              std::enable_if_t<
+                  T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct &&
+                  std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
+    U* Add(KEY key, std::unique_ptr<U> value)
+    {
+        CONTRACTL
+        {
+            THROWS;
+            GC_NOTRIGGER;
+            PRECONDITION(key != (KEY)0);
+        }
+        CONTRACTL_END;
+
+        U* raw = value.get();
+        PARENT::Add(KeyValuePair<KEY,VALUE>(key, static_cast<VALUE>(raw)));
+        (void)value.release();
+        return raw;
     }
 
     BOOL Lookup(KEY key, VALUE* pValue) const;

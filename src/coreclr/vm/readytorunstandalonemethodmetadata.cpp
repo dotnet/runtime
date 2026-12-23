@@ -696,8 +696,8 @@ ReadyToRunStandaloneMethodMetadata* GetReadyToRunStandaloneMethodMetadata(Method
         }
     }
 
-    NewHolder<ReadyToRunStandaloneMethodMetadata> newMethodBlock(new ReadyToRunStandaloneMethodMetadata());
-    GenerateReadyToRunStandaloneMethodMetadata(pMD, newMethodBlock);
+    std::unique_ptr<ReadyToRunStandaloneMethodMetadata> newMethodBlock = std::make_unique<ReadyToRunStandaloneMethodMetadata>();
+    GenerateReadyToRunStandaloneMethodMetadata(pMD, newMethodBlock.get());
 
     {
         CrstHolder lock(&s_csReadyToRunStandaloneMethodMetadata);
@@ -706,8 +706,8 @@ ReadyToRunStandaloneMethodMetadata* GetReadyToRunStandaloneMethodMetadata(Method
             return retVal;
         }
 
-        s_methodMetadata->Add(pMD, newMethodBlock);
-        retVal = newMethodBlock.Detach();
+        s_methodMetadata->Add(pMD, newMethodBlock.get());
+        retVal = newMethodBlock.release();
     }
     return retVal;
 }

@@ -1378,17 +1378,17 @@ HRESULT PgoManager::getPgoInstrumentationResultsFromR2RFormat(ReadyToRunInfo *pR
             r2rReader.instrumentationData.Append(0);
         }
         size_t schemaDataSize = r2rReader.schemaArray.GetCount() * sizeof(ICorJitInfo::PgoInstrumentationSchema);
-        NewArrayHolder<BYTE> allocatedData(new BYTE[r2rReader.instrumentationData.GetCount() + schemaDataSize]);
+        std::unique_ptr<BYTE[]> allocatedData = std::make_unique<BYTE[]>(r2rReader.instrumentationData.GetCount() + schemaDataSize);
 
-        *pInstrumentationData = (BYTE*)allocatedData;
+        *pInstrumentationData = allocatedData.get();
         *pCountSchemaItems = r2rReader.schemaArray.GetCount();
-        memcpy(allocatedData, r2rReader.instrumentationData.OpenRawBuffer(), r2rReader.instrumentationData.GetCount());
+        memcpy(allocatedData.get(), r2rReader.instrumentationData.OpenRawBuffer(), r2rReader.instrumentationData.GetCount());
         r2rReader.instrumentationData.CloseRawBuffer();
-        *ppSchema = (ICorJitInfo::PgoInstrumentationSchema*)(((BYTE*)allocatedData) + r2rReader.instrumentationData.GetCount());
+        *ppSchema = (ICorJitInfo::PgoInstrumentationSchema*)(allocatedData.get() + r2rReader.instrumentationData.GetCount());
         memcpy(*ppSchema, r2rReader.schemaArray.OpenRawBuffer(), schemaDataSize);
         r2rReader.schemaArray.CloseRawBuffer();
 
-        *pAllocatedData = allocatedData.Detach();
+        *pAllocatedData = allocatedData.release();
         return S_OK;
     }
 }

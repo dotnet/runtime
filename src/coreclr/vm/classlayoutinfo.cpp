@@ -516,10 +516,10 @@ ULONG EEClassLayoutInfo::InitializeSequentialFieldLayout(
         parentAlignmentRequirement = 0;
     }
 
-    NewArrayHolder<LayoutRawFieldInfo> pInfoArray{ new LayoutRawFieldInfo[cFields + 1] };
+    std::unique_ptr<LayoutRawFieldInfo[]> pInfoArray = std::make_unique<LayoutRawFieldInfo[]>(cFields + 1);
     UINT32 numInstanceFields;
     BYTE fieldsAlignmentRequirement;
-    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, packingSize, pInfoArray, &numInstanceFields, &fieldsAlignmentRequirement);
+    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, packingSize, pInfoArray.get(), &numInstanceFields, &fieldsAlignmentRequirement);
 
     BYTE alignmentRequirement = max(max<BYTE>(1, min(packingSize, parentAlignmentRequirement)), fieldsAlignmentRequirement);
 
@@ -530,9 +530,9 @@ ULONG EEClassLayoutInfo::InitializeSequentialFieldLayout(
     SetAlignmentRequirement(alignmentRequirement);
     SetPackingSize(packingSize);
 
-    UINT32 lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray, numInstanceFields, cbAdjustedParentLayoutSize, packingSize);
+    UINT32 lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray.get(), numInstanceFields, cbAdjustedParentLayoutSize, packingSize);
 
-    SetFieldOffsets(pFields, cFields, pInfoArray, numInstanceFields);
+    SetFieldOffsets(pFields, cFields, pInfoArray.get(), numInstanceFields);
 
     UINT32 managedSize;
     if (classSizeInMetadata != 0)
@@ -570,10 +570,10 @@ ULONG EEClassLayoutInfo::InitializeExplicitFieldLayout(
         parentAlignmentRequirement = 0;
     }
 
-    NewArrayHolder<LayoutRawFieldInfo> pInfoArray{ new LayoutRawFieldInfo[cFields + 1] };
+    std::unique_ptr<LayoutRawFieldInfo[]> pInfoArray = std::make_unique<LayoutRawFieldInfo[]>(cFields + 1);
     UINT32 numInstanceFields;
     BYTE fieldsAlignmentRequirement;
-    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, packingSize, pInfoArray, &numInstanceFields, &fieldsAlignmentRequirement);
+    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, packingSize, pInfoArray.get(), &numInstanceFields, &fieldsAlignmentRequirement);
 
     BYTE alignmentRequirement = max(max<BYTE>(1, min(packingSize, parentAlignmentRequirement)), fieldsAlignmentRequirement);
 
@@ -585,9 +585,9 @@ ULONG EEClassLayoutInfo::InitializeExplicitFieldLayout(
     SetPackingSize(packingSize);
 
     UINT32 lastFieldEnd = 0;
-    lastFieldEnd = ReadOffsetsForExplicitLayout(pModule, cl, pInfoArray, numInstanceFields, cbAdjustedParentLayoutSize);
+    lastFieldEnd = ReadOffsetsForExplicitLayout(pModule, cl, pInfoArray.get(), numInstanceFields, cbAdjustedParentLayoutSize);
 
-    SetFieldOffsets(pFields, cFields, pInfoArray, numInstanceFields);
+    SetFieldOffsets(pFields, cFields, pInfoArray.get(), numInstanceFields);
 
     UINT32 managedSize;
     if (classSizeInMetadata != 0)
@@ -612,19 +612,19 @@ ULONG EEClassLayoutInfo::InitializeCStructFieldLayout(
 
     SetLayoutType(LayoutType::CStruct);
 
-    NewArrayHolder<LayoutRawFieldInfo> pInfoArray{ new LayoutRawFieldInfo[cFields + 1] };
+    std::unique_ptr<LayoutRawFieldInfo[]> pInfoArray = std::make_unique<LayoutRawFieldInfo[]>(cFields + 1);
     UINT32 numInstanceFields;
     BYTE fieldsAlignmentRequirement;
-    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, DEFAULT_PACKING_SIZE, pInfoArray, &numInstanceFields, &fieldsAlignmentRequirement);
+    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, DEFAULT_PACKING_SIZE, pInfoArray.get(), &numInstanceFields, &fieldsAlignmentRequirement);
 
     BYTE alignmentRequirement = max<BYTE>(1, fieldsAlignmentRequirement);
 
     SetAlignmentRequirement(alignmentRequirement);
     SetPackingSize(DEFAULT_PACKING_SIZE);
 
-    UINT32 lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray, numInstanceFields, 0, DEFAULT_PACKING_SIZE);
+    UINT32 lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray.get(), numInstanceFields, 0, DEFAULT_PACKING_SIZE);
 
-    SetFieldOffsets(pFields, cFields, pInfoArray, numInstanceFields);
+    SetFieldOffsets(pFields, cFields, pInfoArray.get(), numInstanceFields);
 
     UINT32 managedSize = AlignSize(lastFieldEnd, alignmentRequirement);
 
@@ -641,10 +641,10 @@ ULONG EEClassLayoutInfo::InitializeCUnionFieldLayout(
 
     SetLayoutType(LayoutType::CUnion);
 
-    NewArrayHolder<LayoutRawFieldInfo> pInfoArray{ new LayoutRawFieldInfo[cFields + 1] };
+    std::unique_ptr<LayoutRawFieldInfo[]> pInfoArray = std::make_unique<LayoutRawFieldInfo[]>(cFields + 1);
     UINT32 numInstanceFields;
     BYTE fieldsAlignmentRequirement;
-    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, DEFAULT_PACKING_SIZE, pInfoArray, &numInstanceFields, &fieldsAlignmentRequirement);
+    InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, DEFAULT_PACKING_SIZE, pInfoArray.get(), &numInstanceFields, &fieldsAlignmentRequirement);
 
     BYTE alignmentRequirement = max<BYTE>(1, fieldsAlignmentRequirement);
 
@@ -663,7 +663,7 @@ ULONG EEClassLayoutInfo::InitializeCUnionFieldLayout(
         }
     }
 
-    SetFieldOffsets(pFields, cFields, pInfoArray, numInstanceFields);
+    SetFieldOffsets(pFields, cFields, pInfoArray.get(), numInstanceFields);
 
     UINT32 managedSize = AlignSize(maxFieldSize, alignmentRequirement);
 
@@ -931,7 +931,7 @@ EEClassNativeLayoutInfo* EEClassNativeLayoutInfo::CollectNativeLayoutFieldMetada
 
     ULONG cInstanceFields = fieldDescs.Count();
 
-    NewArrayHolder<LayoutRawFieldInfo> pInfoArray{ new LayoutRawFieldInfo[cInstanceFields + 1] };
+    std::unique_ptr<LayoutRawFieldInfo[]> pInfoArray = std::make_unique<LayoutRawFieldInfo[]>(cInstanceFields + 1);
 
     SigTypeContext context(pMT);
 
@@ -942,7 +942,7 @@ EEClassNativeLayoutInfo* EEClassNativeLayoutInfo::CollectNativeLayoutFieldMetada
         pModule,
         nativeTypeFlags,
         &context,
-        pInfoArray
+        pInfoArray.get()
         DEBUGARG(szNamespace)
         DEBUGARG(szName)
     );
@@ -970,7 +970,7 @@ EEClassNativeLayoutInfo* EEClassNativeLayoutInfo::CollectNativeLayoutFieldMetada
 
     BYTE fieldAlignmentRequirement = 0;
     // Now compute the native size of each field
-    for (LayoutRawFieldInfo* pfwalk = pInfoArray; pfwalk->m_token != mdFieldDefNil; pfwalk++)
+    for (LayoutRawFieldInfo* pfwalk = pInfoArray.get(); pfwalk->m_token != mdFieldDefNil; pfwalk++)
     {
         pfwalk->m_placement.m_size = pfwalk->m_nfd.NativeSize();
         // Allow the packing size to override a looser alignment requirement.
@@ -992,11 +992,11 @@ EEClassNativeLayoutInfo* EEClassNativeLayoutInfo::CollectNativeLayoutFieldMetada
     ULONG lastFieldEnd = 0;
     if (fExplicitOffsets)
     {
-        lastFieldEnd = ReadOffsetsForExplicitLayout(pModule, pMT->GetCl(), pInfoArray, cInstanceFields, cbAdjustedParentLayoutNativeSize);
+        lastFieldEnd = ReadOffsetsForExplicitLayout(pModule, pMT->GetCl(), pInfoArray.get(), cInstanceFields, cbAdjustedParentLayoutNativeSize);
     }
     else
     {
-        lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray, cInstanceFields, cbAdjustedParentLayoutNativeSize, packingSize);
+        lastFieldEnd = CalculateOffsetsForSequentialLayout(pInfoArray.get(), cInstanceFields, cbAdjustedParentLayoutNativeSize, packingSize);
     }
 
     EEClassLayoutInfo* pEEClassLayoutInfo = pMT->GetLayoutInfo();
@@ -1124,7 +1124,7 @@ EEClassNativeLayoutInfo* EEClassNativeLayoutInfo::CollectNativeLayoutFieldMetada
         LOG((LF_INTEROP, LL_INFO100000, "Packsize      = %lu\n", (unsigned long)pEEClassLayoutInfo->GetPackingSize()));
         LOG((LF_INTEROP, LL_INFO100000, "Max align req = %lu\n", (unsigned long)(pNativeLayoutInfo->GetLargestAlignmentRequirement())));
         LOG((LF_INTEROP, LL_INFO100000, "----------------------------\n"));
-        for (LayoutRawFieldInfo* pfwalk = pInfoArray; pfwalk->m_token != mdFieldDefNil; pfwalk++)
+        for (LayoutRawFieldInfo* pfwalk = pInfoArray.get(); pfwalk->m_token != mdFieldDefNil; pfwalk++)
         {
             LPCUTF8 fieldname;
             if (FAILED(pInternalImport->GetNameOfFieldDef(pfwalk->m_token, &fieldname)))

@@ -56,14 +56,14 @@ public:
 class LADependentHandleToNativeObject
 {
 private:
-    LADependentNativeObject *m_dependentObject;
+    std::unique_ptr<LADependentNativeObject> m_dependentObject;
 
 public:
-    LADependentHandleToNativeObject(LADependentNativeObject *dependentObject) : m_dependentObject(dependentObject) {}
-    ~LADependentHandleToNativeObject() { delete m_dependentObject; }
+    LADependentHandleToNativeObject(std::unique_ptr<LADependentNativeObject> dependentObject)
+        : m_dependentObject(std::move(dependentObject)) {}
 
     // See notes about synchronization in Clear()
-    LADependentNativeObject *GetDependentObject() const { return m_dependentObject; }
+    LADependentNativeObject *GetDependentObject() const { return m_dependentObject.get(); }
 
     void Clear()
     {
@@ -71,8 +71,7 @@ public:
 
         // The callers of GetDependentObject() and Clear() must ensure that they cannot run concurrently, and that a
         // GetDependentObject() following a Clear() sees a null dependent object in a thread-safe manner
-        delete m_dependentObject;
-        m_dependentObject = nullptr;
+        m_dependentObject.reset();
     }
 
     DISABLE_COPY(LADependentHandleToNativeObject);
@@ -232,7 +231,7 @@ private:
         virtual bool IsLAHashKeyToTrackers() const override { return true; }
     };
 
-    class EMPTY_BASES KeyToValuesHashTraits : public DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *>
+    class EMPTY_BASES KeyToValuesHashTraits : public DeleteElementsSHashTraits<DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *>, SHashEntryCleanupMode::OnRemoveAndDestruct>
     {
     private:
         typedef DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *> Base;
@@ -242,7 +241,6 @@ private:
         typedef TKey key_t;
 
         static const bool s_supports_remove = TRAITS::s_supports_remove;
-        static const bool s_RemovePerEntryCleanupAction = true;
 
         static KeyValueStoreOrLAHashKeyToTrackers *Deleted()
         {
@@ -255,7 +253,6 @@ private:
         }
 
         static bool IsDeleted(KeyValueStoreOrLAHashKeyToTrackers *e) { return s_supports_remove && Base::IsDeleted(e); }
-        static void OnRemovePerEntryCleanupAction(KeyValueStoreOrLAHashKeyToTrackers *hashKeyEntry) { delete hashKeyEntry; }
         static TKey GetKey(KeyValueStoreOrLAHashKeyToTrackers *hashKeyEntry);
         static BOOL Equals(const TKey &k1, const TKey &k2) { return TRAITS::KeyEquals(k1, k2); }
         static TCount Hash(const TKey &k) { return TRAITS::Hash(k); }
@@ -264,7 +261,7 @@ private:
         static void SetUsedEntries(KeyValueStore *keyValueStore, TCount entriesInArrayTotal, TCount usedEntries);
         static bool AddToValuesInHeapMemory(
             KeyValueStore **pKeyValueStore,
-            NewHolder<KeyValueStore> &keyValueStoreHolder,
+            std::unique_ptr<KeyValueStore> &keyValueStoreHolder,
             const TKey& key,
             const TValue& value);
     #endif // !DACCESS_COMPILE
@@ -297,17 +294,17 @@ private:
         UINT64 _refCount;
 
     public:
-        LAHashDependentHashTracker(LoaderAllocator *loaderAllocator, LADependentKeyToValuesHash *dependentKeyValueStoreHash)
+        LAHashDependentHashTracker(LoaderAllocator *loaderAllocator, std::unique_ptr<LADependentKeyToValuesHash> dependentKeyValueStoreHash)
             : LAHashDependentHashTrackerOrTrackerSet(false /* isTrackerSet */),
             _loaderAllocator(loaderAllocator),
-            _dependentHandle(CreateDependentHandle(loaderAllocator, dependentKeyValueStoreHash)),
+            _dependentHandle(CreateDependentHandle(loaderAllocator, std::move(dependentKeyValueStoreHash))),
             _refCount(1)
         {}
 
     private:
         static LADependentHandleToNativeObject *CreateDependentHandle(
             LoaderAllocator *loaderAllocator,
-            LADependentKeyToValuesHash *dependentKeyValueStoreHash);
+            std::unique_ptr<LADependentKeyToValuesHash> dependentKeyValueStoreHash);
         ~LAHashDependentHashTracker(); // only accessible via Release()
 
     public:
@@ -369,14 +366,14 @@ private:
         typedef LoaderAllocator *key_t;
 
         static const bool s_supports_autoremove = true;
-        static const bool s_RemovePerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnRemoveAndDestruct;
 
         static bool ShouldDelete(LAHashDependentHashTracker *dependentTracker)
         {
         #ifndef DACCESS_COMPILE
             // This is a tricky bit of logic used which detects freed loader allocators lazily
             // and deletes them from the hash table while looking up or otherwise walking the hashtable
-            // for any purpose. OnRemovePerEntryCleanupAction() is invoked for removed elements to
+            // for any purpose. OnEntryCleanupAction() is invoked for removed elements to
             // handle cleanup of the actual data.
             return !dependentTracker->IsLoaderAllocatorLive();
         #else
@@ -384,7 +381,7 @@ private:
         #endif
         }
 
-        static void OnRemovePerEntryCleanupAction(LAHashDependentHashTracker *dependentTracker)
+        static void OnEntryCleanupAction(LAHashDependentHashTracker *dependentTracker)
         {
         #ifndef DACCESS_COMPILE
             // Dependent trackers may be stored in multiple hash tables and are ref-counted when added/removed from a hash

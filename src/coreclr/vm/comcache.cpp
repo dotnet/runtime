@@ -308,7 +308,7 @@ CtxEntry* CtxEntryCache::CreateCtxEntry(LPVOID pCtxCookie, Thread * pSTAThread)
 
     // If we don't already have a context entry for the context cookie,
     // we need to create one.
-    NewHolder<CtxEntry> pNewCtxEntry(new CtxEntry(pCtxCookie, pSTAThread));
+    std::unique_ptr<CtxEntry> pNewCtxEntry(new CtxEntry(pCtxCookie, pSTAThread));
     // tiggers GC, can't happen when we hold spin lock
     pNewCtxEntry->Init();
 
@@ -320,8 +320,8 @@ CtxEntry* CtxEntryCache::CreateCtxEntry(LPVOID pCtxCookie, Thread * pSTAThread)
         if (pCtxEntry == NULL)
         {
             // We successfully allocated and initialized the entry.
-            m_CtxEntryHash.Add(pNewCtxEntry);
-            pCtxEntry = pNewCtxEntry.Detach();
+            m_CtxEntryHash.Add(pNewCtxEntry.get());
+            pCtxEntry = pNewCtxEntry.release();
         }
         // We must have an entry now; we need to addref it before
         // we leave the lock.

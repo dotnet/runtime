@@ -151,44 +151,6 @@ public:
     }
 };
 
-template <typename TYPE>
-struct NewHolderTraits final
-{
-    using Type = TYPE*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type value) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-        static_assert(!std::is_same<typename std::remove_cv<TYPE>::type, WCHAR>::value,
-                    "Use WStringHolder (not NewHolder) for strings.");
-        static_assert(!std::is_same<typename std::remove_cv<TYPE>::type, CHAR>::value,
-                    "Use AStringHolder (not NewHolder) for strings.");
-
-        delete value;
-    }
-};
-
-template <typename TYPE>
-using NewHolder = LifetimeHolder<NewHolderTraits<TYPE>>;
-
-template <typename TYPE>
-struct NewArrayHolderTraits final
-{
-    using Type = TYPE*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type value) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-        delete[] value;
-    }
-};
-
-template <typename TYPE>
-using NewArrayHolder = LifetimeHolder<NewArrayHolderTraits<TYPE>>;
-
-using AStringHolder = NewArrayHolder<CHAR>;
-using WStringHolder = NewArrayHolder<WCHAR>;
-
 //-----------------------------------------------------------------------------
 // A special array holder that expects its contents are interface pointers,
 // and will call Release() on them.
@@ -468,5 +430,58 @@ struct BSTRTraits final
 
 using BSTRHolder = LifetimeHolder<BSTRTraits>;
 #endif // FEATURE_COMINTEROP
+
+//-----------------------------------------------------------------------------
+// OutPtrAdapter / OutPtr: C++17 equivalent of C++23 std::out_ptr.
+// Passes a raw pointer out-parameter to a C-style API and adopts the written
+// pointer into the smart pointer on destruction (including stack unwinding).
+//-----------------------------------------------------------------------------
+template <typename SmartPtr, typename Pointer = typename SmartPtr::pointer>
+class OutPtrAdapter final
+{
+    SmartPtr& m_smartPtr;
+    Pointer m_ptr = nullptr;
+
+public:
+    explicit OutPtrAdapter(SmartPtr& smartPtr) noexcept
+        : m_smartPtr(smartPtr)
+    {
+        m_smartPtr.reset();
+    }
+
+    OutPtrAdapter(const OutPtrAdapter&) = delete;
+    OutPtrAdapter& operator=(const OutPtrAdapter&) = delete;
+
+    ~OutPtrAdapter() noexcept
+    {
+        if (m_ptr != nullptr)
+        {
+            m_smartPtr.reset(static_cast<typename SmartPtr::pointer>(m_ptr));
+        }
+    }
+
+    operator Pointer*() noexcept
+    {
+        return &m_ptr;
+    }
+
+    template <typename P = Pointer, std::enable_if_t<!std::is_same_v<P, void*>, int> = 0>
+    operator void**() noexcept
+    {
+        return reinterpret_cast<void**>(&m_ptr);
+    }
+};
+
+template <typename SmartPtr>
+OutPtrAdapter<SmartPtr> OutPtr(SmartPtr& smartPtr) noexcept
+{
+    return OutPtrAdapter<SmartPtr>(smartPtr);
+}
+
+template <typename Pointer, typename SmartPtr>
+OutPtrAdapter<SmartPtr, Pointer> OutPtr(SmartPtr& smartPtr) noexcept
+{
+    return OutPtrAdapter<SmartPtr, Pointer>(smartPtr);
+}
 
 #endif  // __HOLDER_H_

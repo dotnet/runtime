@@ -8,6 +8,7 @@
 #include <cctype>
 #include <iomanip>
 #include <algorithm>
+#include <memory>
 #include <thread>
 #include <chrono>
 
@@ -166,7 +167,7 @@ HRESULT STDMETHODCALLTYPE SlowPathELTProfiler::EnterCallback(FunctionIDOrClientI
 
     COR_PRF_FRAME_INFO frameInfo;
     ULONG pcbArgumentInfo = 0;
-    NewArrayHolder<BYTE> pArgumentInfoBytes;
+    std::unique_ptr<BYTE[]> pArgumentInfoBytes;
     COR_PRF_FUNCTION_ARGUMENT_INFO *pArgumentInfo = NULL;
 
     HRESULT hr = pCorProfilerInfo->GetFunctionEnter3Info(functionIdOrClientID.functionID, eltInfo, &frameInfo, &pcbArgumentInfo, NULL);
@@ -178,8 +179,8 @@ HRESULT STDMETHODCALLTYPE SlowPathELTProfiler::EnterCallback(FunctionIDOrClientI
     }
     else if (hr == HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER))
     {
-        pArgumentInfoBytes = new BYTE[pcbArgumentInfo];
-        pArgumentInfo = reinterpret_cast<COR_PRF_FUNCTION_ARGUMENT_INFO *>((BYTE *)pArgumentInfoBytes);
+        pArgumentInfoBytes = std::make_unique<BYTE[]>(pcbArgumentInfo);
+        pArgumentInfo = reinterpret_cast<COR_PRF_FUNCTION_ARGUMENT_INFO *>(pArgumentInfoBytes.get());
         hr = pCorProfilerInfo->GetFunctionEnter3Info(functionIdOrClientID.functionID, eltInfo, &frameInfo, &pcbArgumentInfo, pArgumentInfo);
         if(FAILED(hr))
         {
