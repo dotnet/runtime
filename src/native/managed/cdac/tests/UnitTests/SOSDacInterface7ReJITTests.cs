@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class SOSDacInterface7ReJITTests
+public class SOSDacInterface7ReJITTests
 {
     private const ulong MethodDescAddress = 0x0101_aaa0;
     private const ulong ILAddress = 0x0202_bbb0;
@@ -38,7 +38,7 @@ public unsafe class SOSDacInterface7ReJITTests
         ISOSDacInterface7 sos = new SOSDacImpl(target, legacyObj: null, new());
 
         DacpReJitData2 data = default;
-        int hr = sos.GetReJITInformation((ClrDataAddress)MethodDescAddress, RejitId, &data);
+        int hr = sos.GetReJITInformation((ClrDataAddress)MethodDescAddress, RejitId, new(ref data));
 
         Assert.Equal(S_OK, hr);
         Assert.Equal(DacpReJitData2.Flags.kUnknown, data.flags);

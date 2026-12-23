@@ -8,40 +8,35 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 public static class OutputBufferHelpers
 {
-    public static unsafe void CopyStringToBuffer(char* stringBuf, uint bufferSize, uint* neededBufferSize, string str)
+    public static void CopyStringToBuffer(Span<char> stringBuf, NullableByRef<uint> neededBufferSize, string str)
     {
-        CopyStringToBuffer(stringBuf, bufferSize, neededBufferSize, str, out _);
+        CopyStringToBuffer(stringBuf, neededBufferSize, str, out _);
     }
 
-    public static unsafe void CopyStringToBuffer(char* stringBuf, uint bufferSize, uint* neededBufferSize, string str, out bool truncated)
+    public static void CopyStringToBuffer(Span<char> stringBuf, NullableByRef<uint> neededBufferSize, string str, out bool truncated)
     {
         ReadOnlySpan<char> strSpan = str.AsSpan();
-        if (neededBufferSize != null)
-            *neededBufferSize = checked((uint)(strSpan.Length + 1));
+        neededBufferSize.TrySet(checked((uint)(strSpan.Length + 1)));
 
         truncated = false;
-        if (stringBuf != null && bufferSize > 0)
+        if (!stringBuf.IsEmpty)
         {
-            Span<char> target = new Span<char>(stringBuf, checked((int)bufferSize));
-            int nullTerminatorLocation = strSpan.Length > bufferSize - 1 ? checked((int)(bufferSize - 1)) : strSpan.Length;
-            truncated = strSpan.Length + 1 > bufferSize;
-            strSpan = strSpan.Slice(0, nullTerminatorLocation);
-            strSpan.CopyTo(target);
-            target[nullTerminatorLocation] = '\0';
+            int nullTerminatorLocation = strSpan.Length > stringBuf.Length - 1 ? stringBuf.Length - 1 : strSpan.Length;
+            truncated = strSpan.Length + 1 > stringBuf.Length;
+            strSpan.Slice(0, nullTerminatorLocation).CopyTo(stringBuf);
+            stringBuf[nullTerminatorLocation] = '\0';
         }
     }
 
-    public static unsafe void CopyUtf8StringToBuffer(byte* stringBuf, uint bufferSize, uint* neededBufferSize, string str)
+    public static void CopyUtf8StringToBuffer(Span<byte> stringBuf, NullableByRef<uint> neededBufferSize, string str)
     {
         int byteCount = Encoding.UTF8.GetByteCount(str);
-        if (neededBufferSize is not null)
-            *neededBufferSize = checked((uint)(byteCount + 1));
+        neededBufferSize.TrySet(checked((uint)(byteCount + 1)));
 
-        if (stringBuf is not null && bufferSize > 0)
+        if (!stringBuf.IsEmpty)
         {
-            int maxBytes = Math.Min(byteCount, (int)bufferSize - 1);
-            Span<byte> target = new Span<byte>(stringBuf, checked(maxBytes));
-            Encoding.UTF8.GetEncoder().Convert(str.AsSpan(), target, true, out _, out int bytesWritten, out _);
+            int maxBytes = Math.Min(byteCount, stringBuf.Length - 1);
+            Encoding.UTF8.GetEncoder().Convert(str.AsSpan(), stringBuf.Slice(0, maxBytes), true, out _, out int bytesWritten, out _);
             stringBuf[bytesWritten] = (byte)'\0';
         }
     }

@@ -350,7 +350,7 @@ public static class Entrypoints
             }
 
             ulong runtimeImageBase = 0;
-            if (dataTarget is ICLRRuntimeLocator runtimeLocator && runtimeLocator.GetRuntimeBase(&runtimeImageBase) != HResults.S_OK)
+            if (dataTarget is ICLRRuntimeLocator runtimeLocator && runtimeLocator.GetRuntimeBase(new(ref runtimeImageBase)) != HResults.S_OK)
                 runtimeImageBase = 0;
 
             return EntrypointHelpers.CreateInstance(pIID, pDataTarget, legacyImplPtr, iface, contractAddress, runtimeImageBase);
@@ -393,24 +393,18 @@ public static class Entrypoints
             contractAddress,
             (address, buffer) =>
             {
-                fixed (byte* bufferPtr = buffer)
-                {
-                    uint bytesRead;
-                    int hr = dataTarget.ReadVirtual(address, bufferPtr, (uint)buffer.Length, &bytesRead);
-                    return hr >= 0 && bytesRead != (uint)buffer.Length
-                        ? CorDbgHResults.CORDBG_E_READVIRTUAL_FAILURE
-                        : hr;
-                }
+                uint bytesRead = 0;
+                int hr = dataTarget.ReadVirtual(address, buffer, (uint)buffer.Length, new(ref bytesRead));
+                return hr >= 0 && bytesRead != (uint)buffer.Length
+                    ? CorDbgHResults.CORDBG_E_READVIRTUAL_FAILURE
+                    : hr;
             },
             (address, buffer) =>
             {
                 if (mutableDataTarget is null)
                     return CorDbgHResults.CORDBG_E_TARGET_READONLY;
 
-                fixed (byte* bufferPtr = buffer)
-                {
-                    return mutableDataTarget.WriteVirtual(address, bufferPtr, (uint)buffer.Length);
-                }
+                return mutableDataTarget.WriteVirtual(address, buffer, (uint)buffer.Length);
             },
             (threadId, contextFlags, bufferToFill) =>
             {
@@ -418,21 +412,22 @@ public static class Entrypoints
                 {
                     if (((nuint)bufferPtr & (ContextAlignment - 1)) == 0)
                     {
-                        return dataTarget.GetThreadContext(threadId, contextFlags, (uint)bufferToFill.Length, bufferPtr);
+                        return dataTarget.GetThreadContext(threadId, contextFlags, (uint)bufferToFill.Length, bufferToFill);
                     }
 
                     byte* alignedBuffer = (byte*)NativeMemory.AlignedAlloc((nuint)bufferToFill.Length, ContextAlignment);
                     NativeMemory.Clear(alignedBuffer, (nuint)bufferToFill.Length);
                     try
                     {
+                        Span<byte> alignedSpan = new(alignedBuffer, bufferToFill.Length);
                         int hr = dataTarget.GetThreadContext(
                             threadId,
                             contextFlags,
                             (uint)bufferToFill.Length,
-                            alignedBuffer);
+                            alignedSpan);
                         if (hr >= 0)
                         {
-                            new ReadOnlySpan<byte>(alignedBuffer, bufferToFill.Length).CopyTo(bufferToFill);
+                            alignedSpan.CopyTo(bufferToFill);
                         }
                         return hr;
                     }
@@ -451,14 +446,15 @@ public static class Entrypoints
                 {
                     if (((nuint)contextPtr & (ContextAlignment - 1)) == 0)
                     {
-                        return mutableDataTarget.SetThreadContext(threadId, (uint)context.Length, contextPtr);
+                        return mutableDataTarget.SetThreadContext(threadId, (uint)context.Length, context);
                     }
 
                     byte* alignedBuffer = (byte*)NativeMemory.AlignedAlloc((nuint)context.Length, ContextAlignment);
                     try
                     {
-                        context.CopyTo(new Span<byte>(alignedBuffer, context.Length));
-                        return mutableDataTarget.SetThreadContext(threadId, (uint)context.Length, alignedBuffer);
+                        Span<byte> alignedSpan = new(alignedBuffer, context.Length);
+                        context.CopyTo(alignedSpan);
+                        return mutableDataTarget.SetThreadContext(threadId, (uint)context.Length, alignedSpan);
                     }
                     finally
                     {

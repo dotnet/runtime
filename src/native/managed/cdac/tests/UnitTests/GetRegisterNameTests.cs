@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class GetRegisterNameTests
+public class GetRegisterNameTests
 {
     private static SOSDacImpl CreateSosDacImpl(
         MockTarget.Architecture arch,
@@ -69,12 +69,8 @@ public unsafe class GetRegisterNameTests
         ISOSDacInterface sos = impl;
 
         char[] buffer = new char[256];
-        uint needed;
-        int hr;
-        fixed (char* pBuffer = buffer)
-        {
-            hr = sos.GetRegisterName(regNum, (uint)buffer.Length, pBuffer, &needed);
-        }
+        uint needed = 0;
+        int hr = sos.GetRegisterName(regNum, (uint)buffer.Length, buffer, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)(expectedName.Length + 1), needed);
@@ -100,12 +96,8 @@ public unsafe class GetRegisterNameTests
         string expectedName = $"caller.{expectedRegName}";
 
         char[] buffer = new char[256];
-        uint needed;
-        int hr;
-        fixed (char* pBuffer = buffer)
-        {
-            hr = sos.GetRegisterName(callerRegNum, (uint)buffer.Length, pBuffer, &needed);
-        }
+        uint needed = 0;
+        int hr = sos.GetRegisterName(callerRegNum, (uint)buffer.Length, buffer, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)(expectedName.Length + 1), needed);
@@ -118,7 +110,7 @@ public unsafe class GetRegisterNameTests
         SOSDacImpl impl = CreateSosDacImpl(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = true }, RuntimeInfoArchitecture.X64);
         ISOSDacInterface sos = impl;
 
-        int hr = sos.GetRegisterName(0, 0, null, null);
+        int hr = sos.GetRegisterName(0, 0, default, default);
 
         Assert.Equal(HResults.E_POINTER, hr);
     }
@@ -129,8 +121,8 @@ public unsafe class GetRegisterNameTests
         SOSDacImpl impl = CreateSosDacImpl(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = true }, RuntimeInfoArchitecture.X64);
         ISOSDacInterface sos = impl;
 
-        uint needed;
-        int hr = sos.GetRegisterName(0, 0, null, &needed);
+        uint needed = 0;
+        int hr = sos.GetRegisterName(0, 0, default, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)("rax".Length + 1), needed);
@@ -150,13 +142,9 @@ public unsafe class GetRegisterNameTests
         SOSDacImpl impl = CreateSosDacImpl(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = true }, targetArch);
         ISOSDacInterface sos = impl;
 
-        uint needed;
-        int hr;
+        uint needed = 0;
         char[] buffer = new char[256];
-        fixed (char* pBuffer = buffer)
-        {
-            hr = sos.GetRegisterName(regNum, (uint)buffer.Length, pBuffer, &needed);
-        }
+        int hr = sos.GetRegisterName(regNum, (uint)buffer.Length, buffer, new(ref needed));
 
         Assert.Equal(CorDbgHResults.E_UNEXPECTED, hr);
     }
@@ -169,12 +157,8 @@ public unsafe class GetRegisterNameTests
 
         // "rax" needs 4 chars (3 + null), provide only 2
         char[] buffer = new char[2];
-        uint needed;
-        int hr;
-        fixed (char* pBuffer = buffer)
-        {
-            hr = sos.GetRegisterName(0, (uint)buffer.Length, pBuffer, &needed);
-        }
+        uint needed = 0;
+        int hr = sos.GetRegisterName(0, (uint)buffer.Length, buffer, new(ref needed));
 
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal((uint)("rax".Length + 1), needed);
@@ -186,13 +170,9 @@ public unsafe class GetRegisterNameTests
         SOSDacImpl impl = CreateSosDacImpl(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = true }, RuntimeInfoArchitecture.Wasm);
         ISOSDacInterface sos = impl;
 
-        uint needed;
+        uint needed = 0;
         char[] buffer = new char[256];
-        int hr;
-        fixed (char* pBuffer = buffer)
-        {
-            hr = sos.GetRegisterName(0, (uint)buffer.Length, pBuffer, &needed);
-        }
+        int hr = sos.GetRegisterName(0, (uint)buffer.Length, buffer, new(ref needed));
 
         Assert.NotEqual(HResults.S_OK, hr);
     }

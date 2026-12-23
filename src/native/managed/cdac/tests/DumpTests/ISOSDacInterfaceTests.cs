@@ -20,7 +20,7 @@ public class ISOSDacInterfaceTests : DumpTestBase
 
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
-    public unsafe void GetCodeHeaderData_InterpreterMethod_ReturnsTypeInterpreter(TestConfiguration config)
+    public void GetCodeHeaderData_InterpreterMethod_ReturnsTypeInterpreter(TestConfiguration config)
     {
         InitializeDumpTest(config, "InterpreterStack", "full");
 
@@ -51,8 +51,8 @@ public class ISOSDacInterfaceTests : DumpTestBase
         Assert.NotEqual(precodeAddr, interpreterCodeAddr);
         Assert.NotEqual(TargetCodePointer.Null, interpreterCodeAddr);
 
-        DacpCodeHeaderData codeHeaderData;
-        int hr = sosDac.GetCodeHeaderData(interpreterCodeAddr.ToClrDataAddress(Target), &codeHeaderData);
+        DacpCodeHeaderData codeHeaderData = default;
+        int hr = sosDac.GetCodeHeaderData(interpreterCodeAddr.ToClrDataAddress(Target), new(ref codeHeaderData));
         AssertHResult(System.HResults.S_OK, hr);
 
         Assert.Equal(JitTypes.TYPE_INTERPRETER, codeHeaderData.JITType);

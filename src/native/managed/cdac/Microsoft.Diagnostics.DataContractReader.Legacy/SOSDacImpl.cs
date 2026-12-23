@@ -30,7 +30,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// corresponding error code.
 /// </remarks>
 [GeneratedComClass]
-public sealed unsafe partial class SOSDacImpl
+public sealed partial class SOSDacImpl
     : ISOSDacInterface, ISOSDacInterface2, ISOSDacInterface3, ISOSDacInterface4, ISOSDacInterface5,
       ISOSDacInterface6, ISOSDacInterface7, ISOSDacInterface8, ISOSDacInterface9, ISOSDacInterface10,
       ISOSDacInterface11, ISOSDacInterface12, ISOSDacInterface13, ISOSDacInterface14, ISOSDacInterface15,
@@ -106,7 +106,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     #region ISOSDacInterface
-    int ISOSDacInterface.GetAppDomainConfigFile(ClrDataAddress appDomain, int count, char* configFile, uint* pNeeded)
+    int ISOSDacInterface.GetAppDomainConfigFile(ClrDataAddress appDomain, int count, Span<char> configFile, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -124,25 +124,26 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     // addr is ignored, only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAppDomainData(ClrDataAddress addr, DacpAppDomainData* data)
+    int ISOSDacInterface.GetAppDomainData(ClrDataAddress addr, NullableByRef<DacpAppDomainData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *data = default;
+            ref DacpAppDomainData d = ref data.Value;
+            d = default;
             Contracts.ILoader loader = _target.Contracts.Loader;
             TargetPointer appDomain = loader.GetAppDomain();
             if (appDomain == TargetPointer.Null)
                 throw new InvalidOperationException();
 
-            data->AppDomainPtr = appDomain.ToClrDataAddress(_target);
+            d.AppDomainPtr = appDomain.ToClrDataAddress(_target);
             TargetPointer globalLoaderAllocator = loader.GetGlobalLoaderAllocator();
-            data->pHighFrequencyHeap = loader.GetHighFrequencyHeap(globalLoaderAllocator).ToClrDataAddress(_target);
-            data->pLowFrequencyHeap = loader.GetLowFrequencyHeap(globalLoaderAllocator).ToClrDataAddress(_target);
-            data->appDomainStage = DacpAppDomainDataStage.STAGE_OPEN;
+            d.pHighFrequencyHeap = loader.GetHighFrequencyHeap(globalLoaderAllocator).ToClrDataAddress(_target);
+            d.pLowFrequencyHeap = loader.GetLowFrequencyHeap(globalLoaderAllocator).ToClrDataAddress(_target);
+            d.appDomainStage = DacpAppDomainDataStage.STAGE_OPEN;
 
-            data->dwId = DefaultAppDomainId;
+            d.dwId = DefaultAppDomainId;
 
             IEnumerable<Contracts.ModuleHandle> modules = loader.GetModuleHandles(
                 appDomain,
@@ -154,14 +155,14 @@ public sealed unsafe partial class SOSDacImpl
             {
                 if (loader.IsAssemblyLoaded(module))
                 {
-                    data->AssemblyCount++;
+                    d.AssemblyCount++;
                 }
             }
 
             IEnumerable<Contracts.ModuleHandle> failedModules = loader.GetModuleHandles(
                 appDomain,
                 AssemblyIterationFlags.IncludeFailedToLoad);
-            data->FailedAssemblyCount = failedModules.Count();
+            d.FailedAssemblyCount = failedModules.Count();
         }
         catch (System.Exception ex)
         {
@@ -171,27 +172,28 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpAppDomainData dataLocal = default;
-            int hrLocal = _legacyImpl.GetAppDomainData(addr, &dataLocal);
+            int hrLocal = _legacyImpl.GetAppDomainData(addr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->AppDomainPtr == dataLocal.AppDomainPtr);
-                Debug.Assert(data->pHighFrequencyHeap == dataLocal.pHighFrequencyHeap);
-                Debug.Assert(data->pLowFrequencyHeap == dataLocal.pLowFrequencyHeap);
-                Debug.Assert(data->pStubHeap == dataLocal.pStubHeap);
-                Debug.Assert(data->DomainLocalBlock == dataLocal.DomainLocalBlock);
-                Debug.Assert(data->pDomainLocalModules == dataLocal.pDomainLocalModules);
-                Debug.Assert(data->dwId == dataLocal.dwId);
-                Debug.Assert(data->appDomainStage == dataLocal.appDomainStage);
-                Debug.Assert(data->AssemblyCount == dataLocal.AssemblyCount);
-                Debug.Assert(data->FailedAssemblyCount == dataLocal.FailedAssemblyCount);
+                ref DacpAppDomainData d = ref data.Value;
+                Debug.Assert(d.AppDomainPtr == dataLocal.AppDomainPtr);
+                Debug.Assert(d.pHighFrequencyHeap == dataLocal.pHighFrequencyHeap);
+                Debug.Assert(d.pLowFrequencyHeap == dataLocal.pLowFrequencyHeap);
+                Debug.Assert(d.pStubHeap == dataLocal.pStubHeap);
+                Debug.Assert(d.DomainLocalBlock == dataLocal.DomainLocalBlock);
+                Debug.Assert(d.pDomainLocalModules == dataLocal.pDomainLocalModules);
+                Debug.Assert(d.dwId == dataLocal.dwId);
+                Debug.Assert(d.appDomainStage == dataLocal.appDomainStage);
+                Debug.Assert(d.AssemblyCount == dataLocal.AssemblyCount);
+                Debug.Assert(d.FailedAssemblyCount == dataLocal.FailedAssemblyCount);
             }
         }
 #endif
         return hr;
 
     }
-    int ISOSDacInterface.GetAppDomainList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, uint* pNeeded)
+    int ISOSDacInterface.GetAppDomainList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -206,10 +208,7 @@ public sealed unsafe partial class SOSDacImpl
                 i = 1;
             }
 
-            if (pNeeded is not null)
-            {
-                *pNeeded = i;
-            }
+            pNeeded.TrySet(i);
         }
         catch (System.Exception ex)
         {
@@ -219,10 +218,10 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             ClrDataAddress[] valuesLocal = new ClrDataAddress[count];
-            uint neededLocal;
-            int hrLocal = _legacyImpl.GetAppDomainList(count, valuesLocal, &neededLocal);
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetAppDomainList(count, valuesLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
-            Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
+            Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
             if (values is not null && values.Length > 0 && valuesLocal.Length > 0)
             {
                 Debug.Assert(values[0] == valuesLocal[0], $"cDAC: {values[0]:x}, DAC: {valuesLocal[0]:x}");
@@ -232,7 +231,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
     // addr is ignored -- only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAppDomainName(ClrDataAddress addr, uint count, char* name, uint* pNeeded)
+    int ISOSDacInterface.GetAppDomainName(ClrDataAddress addr, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -256,25 +255,19 @@ public sealed unsafe partial class SOSDacImpl
 
             if (friendlyName is null || friendlyName.Length == 0)
             {
-                if (pNeeded is not null)
-                {
-                    *pNeeded = 1;
-                }
-                if (name is not null && count > 0)
+                pNeeded.TrySet(1);
+                if (!name.IsNull() && count > 0)
                 {
                     name[0] = '\0';
                 }
             }
             else
             {
-                if (pNeeded is not null)
-                {
-                    *pNeeded = (uint)(friendlyName.Length + 1);
-                }
+                pNeeded.TrySet((uint)(friendlyName.Length + 1));
 
-                if (name is not null && count > 0)
+                if (!name.IsNull() && count > 0)
                 {
-                    OutputBufferHelpers.CopyStringToBuffer(name, count, pNeeded, friendlyName);
+                    OutputBufferHelpers.CopyStringToBuffer(name, pNeeded, friendlyName);
                 }
             }
         }
@@ -285,34 +278,30 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint neededLocal;
+            uint neededLocal = 0;
             char[] nameLocal = new char[count];
-            int hrLocal;
-            fixed (char* ptr = nameLocal)
-            {
-                hrLocal = _legacyImpl.GetAppDomainName(addr, count, ptr, &neededLocal);
-            }
+            int hrLocal = _legacyImpl.GetAppDomainName(addr, count, nameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(name == null || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(name)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(name.IsNull() || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal - 1).SequenceEqual(name.Slice(0, name.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetAppDomainStoreData(void* data)
+    int ISOSDacInterface.GetAppDomainStoreData(NullableByRef<DacpAppDomainStoreData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        DacpAppDomainStoreData* appDomainStoreData = (DacpAppDomainStoreData*)data;
         int hr = HResults.S_OK;
         try
         {
-            appDomainStoreData->sharedDomain = 0;
-            appDomainStoreData->systemDomain = 0;
+            ref DacpAppDomainStoreData appDomainStoreData = ref data.Value;
+            appDomainStoreData.sharedDomain = 0;
+            appDomainStoreData.systemDomain = 0;
             TargetPointer defaultAppDomain = _target.Contracts.Loader.GetAppDomain();
-            appDomainStoreData->DomainCount = defaultAppDomain != TargetPointer.Null ? 1 : 0;
+            appDomainStoreData.DomainCount = defaultAppDomain != TargetPointer.Null ? 1 : 0;
         }
         catch (System.Exception ex)
         {
@@ -323,17 +312,21 @@ public sealed unsafe partial class SOSDacImpl
             if (_legacyImpl is not null)
             {
                 DacpAppDomainStoreData dataLocal = default;
-                int hrLocal = _legacyImpl.GetAppDomainStoreData(&dataLocal);
+                int hrLocal = _legacyImpl.GetAppDomainStoreData(new(ref dataLocal));
                 Debug.ValidateHResult(hr, hrLocal);
-                Debug.Assert(appDomainStoreData->sharedDomain == dataLocal.sharedDomain, $"cDAC: {appDomainStoreData->sharedDomain:x}, DAC: {dataLocal.sharedDomain:x}");
-                Debug.Assert(appDomainStoreData->systemDomain == dataLocal.systemDomain, $"cDAC: {appDomainStoreData->systemDomain:x}, DAC: {dataLocal.systemDomain:x}");
-                Debug.Assert(appDomainStoreData->DomainCount == dataLocal.DomainCount, $"cDAC: {appDomainStoreData->DomainCount}, DAC: {dataLocal.DomainCount}");
+                if (hr == HResults.S_OK)
+                {
+                    ref DacpAppDomainStoreData appDomainStoreData = ref data.Value;
+                    Debug.Assert(appDomainStoreData.sharedDomain == dataLocal.sharedDomain, $"cDAC: {appDomainStoreData.sharedDomain:x}, DAC: {dataLocal.sharedDomain:x}");
+                    Debug.Assert(appDomainStoreData.systemDomain == dataLocal.systemDomain, $"cDAC: {appDomainStoreData.systemDomain:x}, DAC: {dataLocal.systemDomain:x}");
+                    Debug.Assert(appDomainStoreData.DomainCount == dataLocal.DomainCount, $"cDAC: {appDomainStoreData.DomainCount}, DAC: {dataLocal.DomainCount}");
+                }
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetApplicationBase(ClrDataAddress appDomain, int count, char* appBase, uint* pNeeded)
+    int ISOSDacInterface.GetApplicationBase(ClrDataAddress appDomain, int count, Span<char> appBase, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -350,7 +343,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, DacpAssemblyData* data)
+    int ISOSDacInterface.GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, NullableByRef<DacpAssemblyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -361,22 +354,23 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             // Zero out data structure
-            *data = default;
+            ref DacpAssemblyData d = ref data.Value;
+            d = default;
 
-            data->AssemblyPtr = assembly;
-            data->DomainPtr = domain;
+            d.AssemblyPtr = assembly;
+            d.DomainPtr = domain;
 
             TargetPointer defaultAppDomain = _target.Contracts.Loader.GetAppDomain();
-            data->ParentDomain = defaultAppDomain.ToClrDataAddress(_target);
+            d.ParentDomain = defaultAppDomain.ToClrDataAddress(_target);
 
             ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromAssemblyPtr(assembly.ToTargetPointer(_target));
-            data->isDynamic = loader.IsDynamic(moduleHandle) ? 1 : 0;
+            d.isDynamic = loader.IsDynamic(moduleHandle) ? 1 : 0;
 
             // The DAC increments ModuleCount to 1 if assembly->GetModule() is valid,
             // the cDAC assumes that all assemblies will have a module and the above logic relies on that.
             // Therefore we always set ModuleCount to 1.
-            data->ModuleCount = 1;
+            d.ModuleCount = 1;
         }
         catch (System.Exception ex)
         {
@@ -387,20 +381,21 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpAssemblyData dataLocal = default;
-            int hrLocal = _legacyImpl.GetAssemblyData(domain, assembly, &dataLocal);
+            int hrLocal = _legacyImpl.GetAssemblyData(domain, assembly, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->AssemblyPtr == dataLocal.AssemblyPtr, $"cDAC: {data->AssemblyPtr:x}, DAC: {dataLocal.AssemblyPtr:x}");
-                Debug.Assert(data->ClassLoader == dataLocal.ClassLoader, $"cDAC: {data->ClassLoader:x}, DAC: {dataLocal.ClassLoader:x}");
-                Debug.Assert(data->ParentDomain == dataLocal.ParentDomain, $"cDAC: {data->ParentDomain:x}, DAC: {dataLocal.ParentDomain:x}");
-                Debug.Assert(data->DomainPtr == dataLocal.DomainPtr, $"cDAC: {data->DomainPtr:x}, DAC: {dataLocal.DomainPtr:x}");
-                Debug.Assert(data->AssemblySecDesc == dataLocal.AssemblySecDesc, $"cDAC: {data->AssemblySecDesc:x}, DAC: {dataLocal.AssemblySecDesc:x}");
-                Debug.Assert(data->isDynamic == dataLocal.isDynamic, $"cDAC: {data->isDynamic}, DAC: {dataLocal.isDynamic}");
-                Debug.Assert(data->ModuleCount == dataLocal.ModuleCount, $"cDAC: {data->ModuleCount}, DAC: {dataLocal.ModuleCount}");
-                Debug.Assert(data->LoadContext == dataLocal.LoadContext, $"cDAC: {data->LoadContext:x}, DAC: {dataLocal.LoadContext:x}");
-                Debug.Assert(data->isDomainNeutral == dataLocal.isDomainNeutral, $"cDAC: {data->isDomainNeutral}, DAC: {dataLocal.isDomainNeutral}");
-                Debug.Assert(data->dwLocationFlags == dataLocal.dwLocationFlags, $"cDAC: {data->dwLocationFlags:x}, DAC: {dataLocal.dwLocationFlags:x}");
+                ref DacpAssemblyData d = ref data.Value;
+                Debug.Assert(d.AssemblyPtr == dataLocal.AssemblyPtr, $"cDAC: {d.AssemblyPtr:x}, DAC: {dataLocal.AssemblyPtr:x}");
+                Debug.Assert(d.ClassLoader == dataLocal.ClassLoader, $"cDAC: {d.ClassLoader:x}, DAC: {dataLocal.ClassLoader:x}");
+                Debug.Assert(d.ParentDomain == dataLocal.ParentDomain, $"cDAC: {d.ParentDomain:x}, DAC: {dataLocal.ParentDomain:x}");
+                Debug.Assert(d.DomainPtr == dataLocal.DomainPtr, $"cDAC: {d.DomainPtr:x}, DAC: {dataLocal.DomainPtr:x}");
+                Debug.Assert(d.AssemblySecDesc == dataLocal.AssemblySecDesc, $"cDAC: {d.AssemblySecDesc:x}, DAC: {dataLocal.AssemblySecDesc:x}");
+                Debug.Assert(d.isDynamic == dataLocal.isDynamic, $"cDAC: {d.isDynamic}, DAC: {dataLocal.isDynamic}");
+                Debug.Assert(d.ModuleCount == dataLocal.ModuleCount, $"cDAC: {d.ModuleCount}, DAC: {dataLocal.ModuleCount}");
+                Debug.Assert(d.LoadContext == dataLocal.LoadContext, $"cDAC: {d.LoadContext:x}, DAC: {dataLocal.LoadContext:x}");
+                Debug.Assert(d.isDomainNeutral == dataLocal.isDomainNeutral, $"cDAC: {d.isDomainNeutral}, DAC: {dataLocal.isDomainNeutral}");
+                Debug.Assert(d.dwLocationFlags == dataLocal.dwLocationFlags, $"cDAC: {d.dwLocationFlags:x}, DAC: {dataLocal.dwLocationFlags:x}");
             }
         }
 #endif
@@ -409,7 +404,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     // addr is ignored, only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAssemblyList(ClrDataAddress addr, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? values, int* pNeeded)
+    int ISOSDacInterface.GetAssemblyList(ClrDataAddress addr, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? values, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -451,10 +446,7 @@ public sealed unsafe partial class SOSDacImpl
                 }
             }
 
-            if (pNeeded is not null)
-            {
-                *pNeeded = n;
-            }
+            pNeeded.TrySet(n);
         }
         catch (System.Exception ex)
         {
@@ -465,12 +457,12 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             ClrDataAddress[]? valuesLocal = values != null ? new ClrDataAddress[count] : null;
-            int neededLocal;
-            int hrLocal = _legacyImpl.GetAssemblyList(addr, count, valuesLocal, &neededLocal);
+            int neededLocal = 0;
+            int hrLocal = _legacyImpl.GetAssemblyList(addr, count, valuesLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
                 if (values is not null)
                 {
                     // in theory, these don't need to be in the same order, but for consistency it is
@@ -486,13 +478,13 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetAssemblyLocation(ClrDataAddress assembly, int count, char* location, uint* pNeeded)
+    int ISOSDacInterface.GetAssemblyLocation(ClrDataAddress assembly, int count, Span<char> location, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? modules, uint* pNeeded)
+    int ISOSDacInterface.GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? modules, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -509,10 +501,7 @@ public sealed unsafe partial class SOSDacImpl
                 modules[0] = modulePointer.ToClrDataAddress(_target);
             }
 
-            if (pNeeded is not null)
-            {
-                *pNeeded = 1;
-            }
+            pNeeded.TrySet(1);
         }
         catch (System.Exception ex)
         {
@@ -523,12 +512,12 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             ClrDataAddress[] modulesLocal = new ClrDataAddress[count];
-            uint neededLocal;
-            int hrLocal = _legacyImpl.GetAssemblyModuleList(assembly, count, modulesLocal, &neededLocal);
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetAssemblyModuleList(assembly, count, modulesLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
                 if (modules is not null && modules.Length > 0)
                 {
                     Debug.Assert(modules[0] == modulesLocal[0], $"cDAC: {modules[0]:x}, DAC: {modulesLocal[0]:x}");
@@ -539,13 +528,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
 
     }
-    int ISOSDacInterface.GetAssemblyName(ClrDataAddress assembly, uint count, char* name, uint* pNeeded)
+    int ISOSDacInterface.GetAssemblyName(ClrDataAddress assembly, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (name is not null)
+            if (!name.IsNull() && count > 0)
                 name[0] = '\0';
             Contracts.ILoader contract = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = contract.GetModuleHandleFromAssemblyPtr(assembly.ToTargetPointer(_target));
@@ -561,7 +550,7 @@ public sealed unsafe partial class SOSDacImpl
                     hr = HResults.E_FAIL;
             }
 
-            OutputBufferHelpers.CopyStringToBuffer(name, count, pNeeded, path);
+            OutputBufferHelpers.CopyStringToBuffer(name, pNeeded, path);
         }
         catch (System.Exception ex)
         {
@@ -572,32 +561,29 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] fileNameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = fileNameLocal)
-            {
-                hrLocal = _legacyImpl.GetAssemblyName(assembly, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetAssemblyName(assembly, count, fileNameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(name == null || new ReadOnlySpan<char>(fileNameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(name)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(name.IsNull() || new ReadOnlySpan<char>(fileNameLocal, 0, (int)neededLocal - 1).SequenceEqual(name.Slice(0, name.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCCWData(ClrDataAddress ccw, DacpCCWData* data)
+    int ISOSDacInterface.GetCCWData(ClrDataAddress ccw, NullableByRef<DacpCCWData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ccw == 0 || data == null)
+            if (ccw == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
-            *data = default;
+            ref DacpCCWData d = ref data.Value;
+            d = default;
             Contracts.IBuiltInCOM contract = _target.Contracts.BuiltInCOM;
             // Try to resolve as a COM interface pointer; if not recognised, treat as a direct CCW pointer.
             TargetPointer ccwPtr = contract.GetCCWFromInterfacePointer(ccw.ToTargetPointer(_target));
@@ -610,23 +596,23 @@ public sealed unsafe partial class SOSDacImpl
             SimpleComCallWrapperData sccwData = contract.GetSimpleComCallWrapperData(ccwPtr);
             int refCount = (int)sccwData.RefCount;
 
-            data->outerIUnknown = sccwData.OuterIUnknown.ToClrDataAddress(_target);
+            d.outerIUnknown = sccwData.OuterIUnknown.ToClrDataAddress(_target);
             TargetPointer handle = contract.GetObjectHandle(ccwPtr);
-            data->handle = handle.ToClrDataAddress(_target);
+            d.handle = handle.ToClrDataAddress(_target);
             if (handle != TargetPointer.Null)
             {
-                data->managedObject = _target.ReadPointer(handle).ToClrDataAddress(_target);
+                d.managedObject = _target.ReadPointer(handle).ToClrDataAddress(_target);
             }
-            data->ccwAddress = ccwPtr.ToClrDataAddress(_target);
-            data->refCount = refCount;
-            data->interfaceCount = contract.GetCCWInterfaces(ccwPtr).Count();
-            data->isNeutered = sccwData.IsNeutered ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->jupiterRefCount = 0;
-            data->isPegged = Interop.BOOL.FALSE;
-            data->isGlobalPegged = Interop.BOOL.FALSE;
-            data->hasStrongRef = (refCount > 0) && !sccwData.IsHandleWeak ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->isExtendsCOMObject = sccwData.IsExtendsCOMObject ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->isAggregated = sccwData.IsAggregated ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.ccwAddress = ccwPtr.ToClrDataAddress(_target);
+            d.refCount = refCount;
+            d.interfaceCount = contract.GetCCWInterfaces(ccwPtr).Count();
+            d.isNeutered = sccwData.IsNeutered ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.jupiterRefCount = 0;
+            d.isPegged = Interop.BOOL.FALSE;
+            d.isGlobalPegged = Interop.BOOL.FALSE;
+            d.hasStrongRef = (refCount > 0) && !sccwData.IsHandleWeak ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.isExtendsCOMObject = sccwData.IsExtendsCOMObject ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.isAggregated = sccwData.IsAggregated ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -636,29 +622,30 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpCCWData dataLocal = default;
-            int hrLocal = _legacyImpl.GetCCWData(ccw, &dataLocal);
+            int hrLocal = _legacyImpl.GetCCWData(ccw, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->outerIUnknown == dataLocal.outerIUnknown, $"cDAC outerIUnknown: {data->outerIUnknown:x}, DAC: {dataLocal.outerIUnknown:x}");
-                Debug.Assert(data->managedObject == dataLocal.managedObject, $"cDAC managedObject: {data->managedObject:x}, DAC: {dataLocal.managedObject:x}");
-                Debug.Assert(data->handle == dataLocal.handle, $"cDAC handle: {data->handle:x}, DAC: {dataLocal.handle:x}");
-                Debug.Assert(data->ccwAddress == dataLocal.ccwAddress, $"cDAC ccwAddress: {data->ccwAddress:x}, DAC: {dataLocal.ccwAddress:x}");
-                Debug.Assert(data->refCount == dataLocal.refCount, $"cDAC refCount: {data->refCount}, DAC: {dataLocal.refCount}");
-                Debug.Assert(data->interfaceCount == dataLocal.interfaceCount, $"cDAC interfaceCount: {data->interfaceCount}, DAC: {dataLocal.interfaceCount}");
-                Debug.Assert(data->isNeutered == dataLocal.isNeutered, $"cDAC isNeutered: {data->isNeutered}, DAC: {dataLocal.isNeutered}");
-                Debug.Assert(data->jupiterRefCount == dataLocal.jupiterRefCount, $"cDAC jupiterRefCount: {data->jupiterRefCount}, DAC: {dataLocal.jupiterRefCount}");
-                Debug.Assert(data->isPegged == dataLocal.isPegged, $"cDAC isPegged: {data->isPegged}, DAC: {dataLocal.isPegged}");
-                Debug.Assert(data->isGlobalPegged == dataLocal.isGlobalPegged, $"cDAC isGlobalPegged: {data->isGlobalPegged}, DAC: {dataLocal.isGlobalPegged}");
-                Debug.Assert(data->hasStrongRef == dataLocal.hasStrongRef, $"cDAC hasStrongRef: {data->hasStrongRef}, DAC: {dataLocal.hasStrongRef}");
-                Debug.Assert(data->isExtendsCOMObject == dataLocal.isExtendsCOMObject, $"cDAC isExtendsCOMObject: {data->isExtendsCOMObject}, DAC: {dataLocal.isExtendsCOMObject}");
-                Debug.Assert(data->isAggregated == dataLocal.isAggregated, $"cDAC isAggregated: {data->isAggregated}, DAC: {dataLocal.isAggregated}");
+                ref DacpCCWData d = ref data.Value;
+                Debug.Assert(d.outerIUnknown == dataLocal.outerIUnknown, $"cDAC outerIUnknown: {d.outerIUnknown:x}, DAC: {dataLocal.outerIUnknown:x}");
+                Debug.Assert(d.managedObject == dataLocal.managedObject, $"cDAC managedObject: {d.managedObject:x}, DAC: {dataLocal.managedObject:x}");
+                Debug.Assert(d.handle == dataLocal.handle, $"cDAC handle: {d.handle:x}, DAC: {dataLocal.handle:x}");
+                Debug.Assert(d.ccwAddress == dataLocal.ccwAddress, $"cDAC ccwAddress: {d.ccwAddress:x}, DAC: {dataLocal.ccwAddress:x}");
+                Debug.Assert(d.refCount == dataLocal.refCount, $"cDAC refCount: {d.refCount}, DAC: {dataLocal.refCount}");
+                Debug.Assert(d.interfaceCount == dataLocal.interfaceCount, $"cDAC interfaceCount: {d.interfaceCount}, DAC: {dataLocal.interfaceCount}");
+                Debug.Assert(d.isNeutered == dataLocal.isNeutered, $"cDAC isNeutered: {d.isNeutered}, DAC: {dataLocal.isNeutered}");
+                Debug.Assert(d.jupiterRefCount == dataLocal.jupiterRefCount, $"cDAC jupiterRefCount: {d.jupiterRefCount}, DAC: {dataLocal.jupiterRefCount}");
+                Debug.Assert(d.isPegged == dataLocal.isPegged, $"cDAC isPegged: {d.isPegged}, DAC: {dataLocal.isPegged}");
+                Debug.Assert(d.isGlobalPegged == dataLocal.isGlobalPegged, $"cDAC isGlobalPegged: {d.isGlobalPegged}, DAC: {dataLocal.isGlobalPegged}");
+                Debug.Assert(d.hasStrongRef == dataLocal.hasStrongRef, $"cDAC hasStrongRef: {d.hasStrongRef}, DAC: {dataLocal.hasStrongRef}");
+                Debug.Assert(d.isExtendsCOMObject == dataLocal.isExtendsCOMObject, $"cDAC isExtendsCOMObject: {d.isExtendsCOMObject}, DAC: {dataLocal.isExtendsCOMObject}");
+                Debug.Assert(d.isAggregated == dataLocal.isAggregated, $"cDAC isAggregated: {d.isAggregated}, DAC: {dataLocal.isAggregated}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, uint* pNeeded)
+    int ISOSDacInterface.GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -667,7 +654,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         try
         {
-            if (ccw == 0 || (interfaces == null && pNeeded == null))
+            if (ccw == 0 || (interfaces == null && pNeeded.IsNullRef))
                 throw new ArgumentException();
 
             Contracts.IBuiltInCOM builtInCOMContract = _target.Contracts.BuiltInCOM; // E_NOTIMPL if contract is not present
@@ -685,8 +672,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
                 numWritten = (int)c;
 #endif
-                if (pNeeded is not null)
-                    *pNeeded = c;
+                pNeeded.TrySet(c);
             }
             else
             {
@@ -708,10 +694,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
                 numWritten = (int)itemIndex;
 #endif
-                if (pNeeded is not null)
-                {
-                    *pNeeded = itemIndex;
-                }
+                pNeeded.TrySet(itemIndex);
             }
         }
         catch (System.Exception ex)
@@ -723,11 +706,11 @@ public sealed unsafe partial class SOSDacImpl
         {
             DacpCOMInterfacePointerData[]? interfacesLocal = interfaces != null ? new DacpCOMInterfacePointerData[(int)count] : null;
             uint pNeededLocal = 0;
-            int hrLocal = _legacyImpl.GetCCWInterfaces(ccw, count, interfacesLocal, pNeeded == null && interfacesLocal == null ? null : &pNeededLocal);
+            int hrLocal = _legacyImpl.GetCCWInterfaces(ccw, count, interfacesLocal, pNeeded.IsNullRef && interfacesLocal == null ? default : new(ref pNeededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded is null || *pNeeded == pNeededLocal, $"cDAC count: {(pNeeded is null ? "null" : (*pNeeded).ToString())}, DAC count: {pNeededLocal}");
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == pNeededLocal, $"cDAC count: {(pNeeded.IsNullRef ? "null" : pNeeded.Value.ToString())}, DAC count: {pNeededLocal}");
                 if (interfaces != null && interfacesLocal != null)
                 {
                     for (uint i = 0; i < (int)pNeededLocal; i++)
@@ -742,7 +725,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetClrWatsonBuckets(ClrDataAddress thread, void* pGenericModeBlock)
+    unsafe int ISOSDacInterface.GetClrWatsonBuckets(ClrDataAddress thread, nint pGenericModeBlock)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -752,13 +735,13 @@ public sealed unsafe partial class SOSDacImpl
             if (_target.Contracts.RuntimeInfo.GetTargetOperatingSystem() != RuntimeInfoOperatingSystem.Windows)
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
 
-            if (thread == 0 || pGenericModeBlock == null)
+            if (thread == 0 || pGenericModeBlock == 0)
                 throw new ArgumentException();
 
             buckets = _target.Contracts.WindowsErrorReporting.GetWatsonBuckets(thread.ToTargetPointer(_target));
             if (buckets.Length != 0)
             {
-                var dest = new Span<byte>(pGenericModeBlock, buckets.Length);
+                var dest = new Span<byte>((void*)pGenericModeBlock, buckets.Length);
                 buckets.AsSpan().CopyTo(dest);
             }
             else
@@ -778,27 +761,28 @@ public sealed unsafe partial class SOSDacImpl
             byte[] genericModeBlockLocal = new byte[sizeOfGenericModeBlock];
             fixed (byte* ptr = genericModeBlockLocal)
             {
-                hrLocal = _legacyImpl.GetClrWatsonBuckets(thread, ptr);
+                hrLocal = _legacyImpl.GetClrWatsonBuckets(thread, (nint)ptr);
             }
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(new ReadOnlySpan<byte>(genericModeBlockLocal, 0, sizeOfGenericModeBlock).SequenceEqual(new Span<byte>(pGenericModeBlock, sizeOfGenericModeBlock)));
+                Debug.Assert(new ReadOnlySpan<byte>(genericModeBlockLocal, 0, sizeOfGenericModeBlock).SequenceEqual(new Span<byte>((void*)pGenericModeBlock, sizeOfGenericModeBlock)));
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCodeHeaderData(ClrDataAddress ip, DacpCodeHeaderData* data)
+    int ISOSDacInterface.GetCodeHeaderData(ClrDataAddress ip, NullableByRef<DacpCodeHeaderData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ip == 0 || data == null)
+            if (ip == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
+            ref DacpCodeHeaderData d = ref data.Value;
             IExecutionManager eman = _target.Contracts.ExecutionManager;
             IGCInfo gcInfo = _target.Contracts.GCInfo;
 
@@ -808,21 +792,21 @@ public sealed unsafe partial class SOSDacImpl
                 TargetPointer methodDesc = eman.NonVirtualEntry2MethodDesc(targetCodePointer);
                 if (methodDesc == TargetPointer.Null)
                     throw new ArgumentException();
-                data->MethodDescPtr = methodDesc.ToClrDataAddress(_target);
-                data->JITType = JitTypes.TYPE_UNKNOWN;
-                data->GCInfo = 0;
-                data->MethodStart = 0;
-                data->MethodSize = 0;
-                data->HotRegionSize = 0;
-                data->ColdRegionSize = 0;
-                data->ColdRegionStart = 0;
+                d.MethodDescPtr = methodDesc.ToClrDataAddress(_target);
+                d.JITType = JitTypes.TYPE_UNKNOWN;
+                d.GCInfo = 0;
+                d.MethodStart = 0;
+                d.MethodSize = 0;
+                d.HotRegionSize = 0;
+                d.ColdRegionSize = 0;
+                d.ColdRegionStart = 0;
             }
             else
             {
-                data->MethodDescPtr = eman.GetMethodDesc(cbh).ToClrDataAddress(_target);
+                d.MethodDescPtr = eman.GetMethodDesc(cbh).ToClrDataAddress(_target);
 
                 Contracts.CodeKind codeKind = eman.GetCodeKind(targetCodePointer);
-                data->JITType = codeKind switch
+                d.JITType = codeKind switch
                 {
                     Contracts.CodeKind.Jitted => JitTypes.TYPE_JIT,
                     Contracts.CodeKind.ReadyToRun => JitTypes.TYPE_PJIT,
@@ -831,9 +815,9 @@ public sealed unsafe partial class SOSDacImpl
                 };
 
                 eman.GetGCInfo(cbh, out TargetPointer pGcInfo, out uint gcVersion);
-                data->GCInfo = pGcInfo.ToClrDataAddress(_target);
+                d.GCInfo = pGcInfo.ToClrDataAddress(_target);
 
-                data->MethodStart = eman.GetStartAddress(cbh).Value;
+                d.MethodStart = eman.GetStartAddress(cbh).Value;
 
                 // Mirrors native ClrDataAccess::GetCodeHeaderData which routes through
                 // EECodeInfo::GetCodeManager()->GetFunctionSize: interpreter code uses the
@@ -842,12 +826,12 @@ public sealed unsafe partial class SOSDacImpl
                 IGCInfoHandle gcInfoHandle = codeKind == Contracts.CodeKind.Interpreter
                     ? gcInfo.DecodeInterpreterGCInfo(pGcInfo, gcVersion)
                     : gcInfo.DecodePlatformSpecificGCInfo(pGcInfo, gcVersion);
-                data->MethodSize = gcInfo.GetCodeLength(gcInfoHandle);
+                d.MethodSize = gcInfo.GetCodeLength(gcInfoHandle);
 
                 eman.GetMethodRegionInfo(cbh, out uint hotRegionSize, out TargetPointer coldRegionStart, out uint coldRegionSize);
-                data->HotRegionSize = hotRegionSize;
-                data->ColdRegionSize = coldRegionSize;
-                data->ColdRegionStart = coldRegionStart.ToClrDataAddress(_target);
+                d.HotRegionSize = hotRegionSize;
+                d.ColdRegionSize = coldRegionSize;
+                d.ColdRegionStart = coldRegionStart.ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -858,31 +842,32 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpCodeHeaderData dataLocal = default;
-            int hrLocal = _legacyImpl.GetCodeHeaderData(ip, &dataLocal);
+            int hrLocal = _legacyImpl.GetCodeHeaderData(ip, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->MethodDescPtr == dataLocal.MethodDescPtr, $"cDAC: {data->MethodDescPtr:x}, DAC: {dataLocal.MethodDescPtr:x}");
-                Debug.Assert(data->JITType == dataLocal.JITType, $"cDAC: {data->JITType}, DAC: {dataLocal.JITType}");
-                Debug.Assert(data->GCInfo == dataLocal.GCInfo, $"cDAC: {data->GCInfo:x}, DAC: {dataLocal.GCInfo:x}");
-                Debug.Assert(data->MethodStart == dataLocal.MethodStart, $"cDAC: {data->MethodStart:x}, DAC: {dataLocal.MethodStart:x}");
-                Debug.Assert(data->MethodSize == dataLocal.MethodSize, $"cDAC: {data->MethodSize}, DAC: {dataLocal.MethodSize}");
-                Debug.Assert(data->HotRegionSize == dataLocal.HotRegionSize, $"cDAC: {data->HotRegionSize}, DAC: {dataLocal.HotRegionSize}");
-                Debug.Assert(data->ColdRegionStart == dataLocal.ColdRegionStart, $"cDAC: {data->ColdRegionStart:x}, DAC: {dataLocal.ColdRegionStart:x}");
-                Debug.Assert(data->ColdRegionSize == dataLocal.ColdRegionSize, $"cDAC: {data->ColdRegionSize}, DAC: {dataLocal.ColdRegionSize}");
+                ref DacpCodeHeaderData d = ref data.Value;
+                Debug.Assert(d.MethodDescPtr == dataLocal.MethodDescPtr, $"cDAC: {d.MethodDescPtr:x}, DAC: {dataLocal.MethodDescPtr:x}");
+                Debug.Assert(d.JITType == dataLocal.JITType, $"cDAC: {d.JITType}, DAC: {dataLocal.JITType}");
+                Debug.Assert(d.GCInfo == dataLocal.GCInfo, $"cDAC: {d.GCInfo:x}, DAC: {dataLocal.GCInfo:x}");
+                Debug.Assert(d.MethodStart == dataLocal.MethodStart, $"cDAC: {d.MethodStart:x}, DAC: {dataLocal.MethodStart:x}");
+                Debug.Assert(d.MethodSize == dataLocal.MethodSize, $"cDAC: {d.MethodSize}, DAC: {dataLocal.MethodSize}");
+                Debug.Assert(d.HotRegionSize == dataLocal.HotRegionSize, $"cDAC: {d.HotRegionSize}, DAC: {dataLocal.HotRegionSize}");
+                Debug.Assert(d.ColdRegionStart == dataLocal.ColdRegionStart, $"cDAC: {d.ColdRegionStart:x}, DAC: {dataLocal.ColdRegionStart:x}");
+                Debug.Assert(d.ColdRegionSize == dataLocal.ColdRegionSize, $"cDAC: {d.ColdRegionSize}, DAC: {dataLocal.ColdRegionSize}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, uint* pNeeded)
+    int ISOSDacInterface.GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // returns the code heap list from the single global EEJitManager.
         int hr = HResults.S_OK;
         try
         {
-            if (jitManager == 0 || (codeHeaps == null && pNeeded == null))
+            if (jitManager == 0 || (codeHeaps == null && pNeeded.IsNullRef))
                 throw new ArgumentException();
 
             IExecutionManager em = _target.Contracts.ExecutionManager;
@@ -916,8 +901,7 @@ public sealed unsafe partial class SOSDacImpl
                 }
             }
 
-            if (pNeeded is not null)
-                *pNeeded = codeHeaps is not null ? (uint)i : (uint)heapInfos.Count;
+            pNeeded.TrySet(codeHeaps is not null ? (uint)i : (uint)heapInfos.Count);
         }
         catch (System.Exception ex)
         {
@@ -928,13 +912,13 @@ public sealed unsafe partial class SOSDacImpl
         {
             uint neededLocal = 0;
             DacpJitCodeHeapInfo[]? legacyHeaps = codeHeaps is not null ? new DacpJitCodeHeapInfo[(int)count] : null;
-            int hrLocal = _legacyImpl.GetCodeHeapList(jitManager, count, legacyHeaps, codeHeaps is null && pNeeded is null ? null : &neededLocal);
+            int hrLocal = _legacyImpl.GetCodeHeapList(jitManager, count, legacyHeaps, codeHeaps is null && pNeeded.IsNullRef ? default : new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                if (pNeeded != null)
+                if (!pNeeded.IsNullRef)
                 {
-                    Debug.Assert(*pNeeded == neededLocal, $"cDAC count: {(*pNeeded):x}, DAC count: {neededLocal:x}");
+                    Debug.Assert(pNeeded.Value == neededLocal, $"cDAC count: {pNeeded.Value:x}, DAC count: {neededLocal:x}");
                 }
                 if (codeHeaps != null && legacyHeaps != null)
                 {
@@ -959,21 +943,21 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetDacModuleHandle(void* phModule)
+    int ISOSDacInterface.GetDacModuleHandle(nint phModule)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetDomainFromContext(ClrDataAddress context, ClrDataAddress* domain)
+    int ISOSDacInterface.GetDomainFromContext(ClrDataAddress context, NullableByRef<ClrDataAddress> domain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (context == 0 || domain == null)
+            if (context == 0 || domain.IsNullRef)
                 throw new ArgumentException();
-            *domain = context;
+            domain.Value = context;
         }
         catch (System.Exception ex)
         {
@@ -982,8 +966,8 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress domainLocal;
-            int hrLocal = _legacyImpl.GetDomainFromContext(context, &domainLocal);
+            ClrDataAddress domainLocal = 0;
+            int hrLocal = _legacyImpl.GetDomainFromContext(context, new(ref domainLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
@@ -993,7 +977,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetDomainLocalModuleData(ClrDataAddress addr, void* data)
+    int ISOSDacInterface.GetDomainLocalModuleData(ClrDataAddress addr, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // CoreCLR does not use domain local modules anymore
@@ -1010,7 +994,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetDomainLocalModuleDataFromAppDomain(ClrDataAddress appDomainAddr, int moduleID, void* data)
+    int ISOSDacInterface.GetDomainLocalModuleDataFromAppDomain(ClrDataAddress appDomainAddr, int moduleID, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // CoreCLR does not support multi-appdomain shared assembly loading. Thus, a non-pointer sized moduleID cannot exist.
@@ -1026,7 +1010,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetDomainLocalModuleDataFromModule(ClrDataAddress moduleAddr, void* data)
+    int ISOSDacInterface.GetDomainLocalModuleDataFromModule(ClrDataAddress moduleAddr, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // CoreCLR does not use domain local modules anymore
@@ -1042,36 +1026,35 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetFailedAssemblyData(ClrDataAddress assembly, uint* pContext, int* pResult)
+    int ISOSDacInterface.GetFailedAssemblyData(ClrDataAddress assembly, NullableByRef<uint> pContext, NullableByRef<int> pResult)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, char* name, uint* pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, uint* pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyLocation(ClrDataAddress assembly, uint count, char* location, uint* pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyLocation(ClrDataAddress assembly, uint count, Span<char> location, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (assembly == 0 || (location == null && pNeeded == null) || (location != null && count == 0))
+            if (assembly == 0 || (location.IsNull() && pNeeded.IsNullRef) || (!location.IsNull() && count == 0))
                 throw new ArgumentException();
 
-            if (pNeeded != null)
-                *pNeeded = 1;
-            if (location != null)
+            pNeeded.TrySet(1);
+            if (!location.IsNull())
                 location[0] = '\0';
         }
         catch (System.Exception ex)
@@ -1083,38 +1066,35 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] locationLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = locationLocal)
-            {
-                hrLocal = _legacyImpl.GetFailedAssemblyLocation(assembly, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetFailedAssemblyLocation(assembly, count, locationLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(location == null || new ReadOnlySpan<char>(locationLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(location)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(location.IsNull() || new ReadOnlySpan<char>(locationLocal, 0, (int)neededLocal - 1).SequenceEqual(location.Slice(0, location.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetFieldDescData(ClrDataAddress fieldDesc, DacpFieldDescData* data)
+    int ISOSDacInterface.GetFieldDescData(ClrDataAddress fieldDesc, NullableByRef<DacpFieldDescData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (fieldDesc == 0 || data == null)
+            if (fieldDesc == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
+            ref DacpFieldDescData d = ref data.Value;
             IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             IEcmaMetadata ecmaMetadataContract = _target.Contracts.EcmaMetadata;
 
             TargetPointer fieldDescTargetPtr = fieldDesc.ToTargetPointer(_target);
             CorElementType fieldDescType = rtsContract.GetFieldDescType(fieldDescTargetPtr);
-            data->Type = fieldDescType;
-            data->sigType = fieldDescType;
+            d.Type = fieldDescType;
+            d.sigType = fieldDescType;
 
             uint token = rtsContract.GetFieldDescMemberDef(fieldDescTargetPtr);
             FieldDefinitionHandle fieldHandle = (FieldDefinitionHandle)MetadataTokens.Handle((int)token);
@@ -1136,25 +1116,25 @@ public sealed unsafe partial class SOSDacImpl
                 // DAC equivalent: src/coreclr/vm/typehandle.inl TypeHandle::GetMethodTable
                 if (foundTypeHandle is null)
                     // if we can't find the MT (e.g in a minidump)
-                    data->MTOfType = 0;
+                    d.MTOfType = 0;
                 else if (rtsContract.IsFunctionPointer(foundTypeHandle, out _, out _) || rtsContract.IsPointer(foundTypeHandle))
-                    data->MTOfType = rtsContract.GetPrimitiveType(CorElementType.U).Address.ToClrDataAddress(_target);
+                    d.MTOfType = rtsContract.GetPrimitiveType(CorElementType.U).Address.ToClrDataAddress(_target);
                 // array MTs
                 else if (rtsContract.IsArray(foundTypeHandle, out _))
-                    data->MTOfType = foundTypeHandle.Address.ToClrDataAddress(_target);
+                    d.MTOfType = foundTypeHandle.Address.ToClrDataAddress(_target);
                 else if (rtsContract.HasTypeParam(foundTypeHandle))
                 {
                     // value typedescs
                     ITypeHandle paramTypeHandle = rtsContract.GetTypeParam(foundTypeHandle);
-                    data->MTOfType = paramTypeHandle.Address.ToClrDataAddress(_target);
+                    d.MTOfType = paramTypeHandle.Address.ToClrDataAddress(_target);
                 }
                 else
-                    data->MTOfType = foundTypeHandle.Address.ToClrDataAddress(_target);
+                    d.MTOfType = foundTypeHandle.Address.ToClrDataAddress(_target);
             }
             catch (VirtualReadException)
             {
                 // if we can't find the MT (e.g in a minidump)
-                data->MTOfType = 0;
+                d.MTOfType = 0;
             }
 
             // partial decoding of signature
@@ -1176,24 +1156,24 @@ public sealed unsafe partial class SOSDacImpl
             if (typeCode is CorElementType.Class or CorElementType.ValueType)
             {
                 // if the typecode is class or value, we have been able to read the token that follows in the sig
-                data->TokenOfType = (uint)MetadataTokens.GetToken(entityHandle);
+                d.TokenOfType = (uint)MetadataTokens.GetToken(entityHandle);
             }
             else
             {
                 // otherwise we have not found the token here, but we can encode the underlying type in sigType
-                data->TokenOfType = (uint)EcmaMetadataUtils.TokenType.mdtTypeDef;
-                if (data->MTOfType == 0)
-                    data->sigType = typeCode;
+                d.TokenOfType = (uint)EcmaMetadataUtils.TokenType.mdtTypeDef;
+                if (d.MTOfType == 0)
+                    d.sigType = typeCode;
             }
 
-            data->ModuleOfType = modulePtr.ToClrDataAddress(_target);
-            data->mb = token;
-            data->MTOfEnclosingClass = ctx.Address.ToClrDataAddress(_target);
-            data->dwOffset = rtsContract.GetFieldDescOffset(fieldDescTargetPtr, fieldDef);
-            data->bIsThreadLocal = rtsContract.IsFieldDescThreadStatic(fieldDescTargetPtr) ? 1 : 0;
-            data->bIsContextLocal = 0;
-            data->bIsStatic = rtsContract.IsFieldDescStatic(fieldDescTargetPtr) ? 1 : 0;
-            data->NextField = rtsContract.TryGetFieldDescNext(fieldDescTargetPtr, out TargetPointer nextFieldDesc)
+            d.ModuleOfType = modulePtr.ToClrDataAddress(_target);
+            d.mb = token;
+            d.MTOfEnclosingClass = ctx.Address.ToClrDataAddress(_target);
+            d.dwOffset = rtsContract.GetFieldDescOffset(fieldDescTargetPtr, fieldDef);
+            d.bIsThreadLocal = rtsContract.IsFieldDescThreadStatic(fieldDescTargetPtr) ? 1 : 0;
+            d.bIsContextLocal = 0;
+            d.bIsStatic = rtsContract.IsFieldDescStatic(fieldDescTargetPtr) ? 1 : 0;
+            d.NextField = rtsContract.TryGetFieldDescNext(fieldDescTargetPtr, out TargetPointer nextFieldDesc)
                 ? nextFieldDesc.ToClrDataAddress(_target)
                 : 0;
         }
@@ -1205,32 +1185,33 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpFieldDescData dataLocal = default;
-            int hrLocal = _legacyImpl.GetFieldDescData(fieldDesc, &dataLocal);
+            int hrLocal = _legacyImpl.GetFieldDescData(fieldDesc, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->Type == dataLocal.Type, $"cDAC: {data->Type}, DAC: {dataLocal.Type}");
-                Debug.Assert(data->sigType == dataLocal.sigType, $"cDAC: {data->sigType}, DAC: {dataLocal.sigType}");
-                Debug.Assert(data->TokenOfType == dataLocal.TokenOfType, $"cDAC: {data->TokenOfType:x}, DAC: {dataLocal.TokenOfType:x}");
-                Debug.Assert(data->MTOfType == dataLocal.MTOfType, $"cDAC: {data->MTOfType:x}, DAC: {dataLocal.MTOfType:x}");
-                Debug.Assert(data->ModuleOfType == dataLocal.ModuleOfType, $"cDAC: {data->ModuleOfType:x}, DAC: {dataLocal.ModuleOfType:x}");
-                Debug.Assert(data->mb == dataLocal.mb, $"cDAC: {data->mb:x}, DAC: {dataLocal.mb:x}");
-                Debug.Assert(data->MTOfEnclosingClass == dataLocal.MTOfEnclosingClass, $"cDAC: {data->MTOfEnclosingClass:x}, DAC: {dataLocal.MTOfEnclosingClass:x}");
-                Debug.Assert(data->dwOffset == dataLocal.dwOffset, $"cDAC: {data->dwOffset:x}, DAC: {dataLocal.dwOffset:x}");
-                Debug.Assert(data->bIsThreadLocal == dataLocal.bIsThreadLocal, $"cDAC: {data->bIsThreadLocal}, DAC: {dataLocal.bIsThreadLocal}");
-                Debug.Assert(data->bIsContextLocal == dataLocal.bIsContextLocal, $"cDAC: {data->bIsContextLocal}, DAC: {dataLocal.bIsContextLocal}");
-                Debug.Assert(data->bIsStatic == dataLocal.bIsStatic, $"cDAC: {data->bIsStatic}, DAC: {dataLocal.bIsStatic}");
+                ref DacpFieldDescData d = ref data.Value;
+                Debug.Assert(d.Type == dataLocal.Type, $"cDAC: {d.Type}, DAC: {dataLocal.Type}");
+                Debug.Assert(d.sigType == dataLocal.sigType, $"cDAC: {d.sigType}, DAC: {dataLocal.sigType}");
+                Debug.Assert(d.TokenOfType == dataLocal.TokenOfType, $"cDAC: {d.TokenOfType:x}, DAC: {dataLocal.TokenOfType:x}");
+                Debug.Assert(d.MTOfType == dataLocal.MTOfType, $"cDAC: {d.MTOfType:x}, DAC: {dataLocal.MTOfType:x}");
+                Debug.Assert(d.ModuleOfType == dataLocal.ModuleOfType, $"cDAC: {d.ModuleOfType:x}, DAC: {dataLocal.ModuleOfType:x}");
+                Debug.Assert(d.mb == dataLocal.mb, $"cDAC: {d.mb:x}, DAC: {dataLocal.mb:x}");
+                Debug.Assert(d.MTOfEnclosingClass == dataLocal.MTOfEnclosingClass, $"cDAC: {d.MTOfEnclosingClass:x}, DAC: {dataLocal.MTOfEnclosingClass:x}");
+                Debug.Assert(d.dwOffset == dataLocal.dwOffset, $"cDAC: {d.dwOffset:x}, DAC: {dataLocal.dwOffset:x}");
+                Debug.Assert(d.bIsThreadLocal == dataLocal.bIsThreadLocal, $"cDAC: {d.bIsThreadLocal}, DAC: {dataLocal.bIsThreadLocal}");
+                Debug.Assert(d.bIsContextLocal == dataLocal.bIsContextLocal, $"cDAC: {d.bIsContextLocal}, DAC: {dataLocal.bIsContextLocal}");
+                Debug.Assert(d.bIsStatic == dataLocal.bIsStatic, $"cDAC: {d.bIsStatic}, DAC: {dataLocal.bIsStatic}");
                 // For the last field in a type, the legacy DAC returns a pointer one element past the end of
                 // the FieldDesc array (not a valid FieldDesc), whereas the cDAC's TryGetFieldDescNext reports
                 // no next field, which we surface as 0. Tolerate that intentional difference.
-                Debug.Assert(data->NextField == dataLocal.NextField || data->NextField == 0, $"cDAC: {data->NextField:x}, DAC: {dataLocal.NextField:x}");
+                Debug.Assert(d.NextField == dataLocal.NextField || d.NextField == 0, $"cDAC: {d.NextField:x}, DAC: {dataLocal.NextField:x}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetFrameName(ClrDataAddress vtableAddress, uint count, char* frameName, uint* pNeeded)
+    int ISOSDacInterface.GetFrameName(ClrDataAddress vtableAddress, uint count, Span<char> frameName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1244,13 +1225,13 @@ public sealed unsafe partial class SOSDacImpl
             if (string.IsNullOrEmpty(name))
                 throw new ArgumentException();
 
-            OutputBufferHelpers.CopyStringToBuffer(frameName, count, pNeeded, name);
+            OutputBufferHelpers.CopyStringToBuffer(frameName, pNeeded, name);
 
-            if (frameName is not null && pNeeded is not null)
+            if (!frameName.IsNull() && !pNeeded.IsNullRef)
             {
                 // the DAC version of this API does not count the trailing null terminator
                 // if a buffer is provided
-                (*pNeeded)--;
+                pNeeded.Value--;
             }
         }
         catch (System.Exception ex)
@@ -1262,32 +1243,28 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] nameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = nameLocal)
-            {
-                hrLocal = _legacyImpl.GetFrameName(vtableAddress, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetFrameName(vtableAddress, count, nameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(frameName == null || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal).SequenceEqual(new string(frameName)),
-                    $"cDAC: {new string(frameName)}, DAC: {new string(nameLocal, 0, (int)neededLocal)}");
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(frameName.IsNull() || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal).SequenceEqual(frameName.Slice(0, frameName.IndexOf('\0'))),
+                    $"cDAC: {new string(frameName.Slice(0, frameName.IndexOf('\0')))}, DAC: {new string(nameLocal, 0, (int)neededLocal)}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapData(DacpGcHeapData* data)
+    int ISOSDacInterface.GetGCHeapData(NullableByRef<DacpGcHeapData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
             IGC gc = _target.Contracts.GC;
             string[] heapType = gc.GetGCIdentifiers();
@@ -1298,10 +1275,11 @@ public sealed unsafe partial class SOSDacImpl
             }
             else
             {
-                data->g_max_generation = gc.GetMaxGeneration();
-                data->bServerMode = heapType.Contains(GCIdentifiers.Server) ? 1 : 0;
-                data->bGcStructuresValid = gc.GetGCStructuresValid() ? 1 : 0;
-                data->HeapCount = gc.GetGCHeapCount();
+                ref DacpGcHeapData d = ref data.Value;
+                d.g_max_generation = gc.GetMaxGeneration();
+                d.bServerMode = heapType.Contains(GCIdentifiers.Server) ? 1 : 0;
+                d.bGcStructuresValid = gc.GetGCStructuresValid() ? 1 : 0;
+                d.HeapCount = gc.GetGCHeapCount();
             }
         }
         catch (System.Exception ex)
@@ -1313,21 +1291,22 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpGcHeapData dataLocal = default;
-            int hrLocal = _legacyImpl.GetGCHeapData(&dataLocal);
+            int hrLocal = _legacyImpl.GetGCHeapData(new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->bServerMode == dataLocal.bServerMode, $"cDAC: {data->bServerMode}, DAC: {dataLocal.bServerMode}");
-                Debug.Assert(data->bGcStructuresValid == dataLocal.bGcStructuresValid, $"cDAC: {data->bGcStructuresValid}, DAC: {dataLocal.bGcStructuresValid}");
-                Debug.Assert(data->HeapCount == dataLocal.HeapCount, $"cDAC: {data->HeapCount}, DAC: {dataLocal.HeapCount}");
-                Debug.Assert(data->g_max_generation == dataLocal.g_max_generation, $"cDAC: {data->g_max_generation}, DAC: {dataLocal.g_max_generation}");
+                ref DacpGcHeapData d = ref data.Value;
+                Debug.Assert(d.bServerMode == dataLocal.bServerMode, $"cDAC: {d.bServerMode}, DAC: {dataLocal.bServerMode}");
+                Debug.Assert(d.bGcStructuresValid == dataLocal.bGcStructuresValid, $"cDAC: {d.bGcStructuresValid}, DAC: {dataLocal.bGcStructuresValid}");
+                Debug.Assert(d.HeapCount == dataLocal.HeapCount, $"cDAC: {d.HeapCount}, DAC: {dataLocal.HeapCount}");
+                Debug.Assert(d.g_max_generation == dataLocal.g_max_generation, $"cDAC: {d.g_max_generation}, DAC: {dataLocal.g_max_generation}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] heaps, uint* pNeeded)
+    int ISOSDacInterface.GetGCHeapList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] heaps, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1344,10 +1323,7 @@ public sealed unsafe partial class SOSDacImpl
             else
             {
                 uint heapCount = gc.GetGCHeapCount();
-                if (pNeeded is not null)
-                {
-                    *pNeeded = heapCount;
-                }
+                pNeeded.TrySet(heapCount);
 
                 if (heaps.Length == heapCount)
                 {
@@ -1373,12 +1349,12 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             ClrDataAddress[] heapsLocal = new ClrDataAddress[count];
-            uint neededLocal;
-            int hrLocal = _legacyImpl.GetGCHeapList(count, heapsLocal, &neededLocal);
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetGCHeapList(count, heapsLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
                 // in theory, these don't need to be in the same order, but for consistency it is
                 // easiest for consumers and verification if the DAC and cDAC return the same order
                 for (int i = 0; i < neededLocal; i++)
@@ -1390,16 +1366,17 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapDetails(ClrDataAddress heap, DacpGcHeapDetails* details)
+    int ISOSDacInterface.GetGCHeapDetails(ClrDataAddress heap, NullableByRef<DacpGcHeapDetails> details)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (heap == 0 || details == null)
+            if (heap == 0 || details.IsNullRef)
                 throw new ArgumentException();
 
+            ref DacpGcHeapDetails d = ref details.Value;
             IGC gc = _target.Contracts.GC;
             string[] gcIdentifiers = gc.GetGCIdentifiers();
 
@@ -1409,53 +1386,53 @@ public sealed unsafe partial class SOSDacImpl
 
             GCHeapData heapData = gc.GetHeapData(heap.ToTargetPointer(_target));
 
-            details->heapAddr = heap;
+            d.heapAddr = heap;
 
             gc.GetGCBounds(out TargetPointer minAddress, out TargetPointer maxAddress);
-            details->lowest_address = minAddress.ToClrDataAddress(_target);
-            details->highest_address = maxAddress.ToClrDataAddress(_target);
+            d.lowest_address = minAddress.ToClrDataAddress(_target);
+            d.highest_address = maxAddress.ToClrDataAddress(_target);
 
             if (gcIdentifiers.Contains(GCIdentifiers.Background))
             {
-                details->current_c_gc_state = gc.GetCurrentGCState();
-                details->mark_array = heapData.MarkArray.ToClrDataAddress(_target);
-                details->next_sweep_obj = heapData.NextSweepObject.ToClrDataAddress(_target);
-                details->background_saved_lowest_address = heapData.BackGroundSavedMinAddress.ToClrDataAddress(_target);
-                details->background_saved_highest_address = heapData.BackGroundSavedMaxAddress.ToClrDataAddress(_target);
+                d.current_c_gc_state = gc.GetCurrentGCState();
+                d.mark_array = heapData.MarkArray.ToClrDataAddress(_target);
+                d.next_sweep_obj = heapData.NextSweepObject.ToClrDataAddress(_target);
+                d.background_saved_lowest_address = heapData.BackGroundSavedMinAddress.ToClrDataAddress(_target);
+                d.background_saved_highest_address = heapData.BackGroundSavedMaxAddress.ToClrDataAddress(_target);
             }
             else
             {
-                details->current_c_gc_state = 0;
-                details->mark_array = unchecked((ulong)-1);
-                details->next_sweep_obj = 0;
-                details->background_saved_lowest_address = 0;
-                details->background_saved_highest_address = 0;
+                d.current_c_gc_state = 0;
+                d.mark_array = unchecked((ulong)-1);
+                d.next_sweep_obj = 0;
+                d.background_saved_lowest_address = 0;
+                d.background_saved_highest_address = 0;
             }
 
             // now get information specific to this heap (server mode gives us several heaps; we're getting
             // information about only one of them.
-            details->alloc_allocated = heapData.AllocAllocated.ToClrDataAddress(_target);
-            details->ephemeral_heap_segment = heapData.EphemeralHeapSegment.ToClrDataAddress(_target);
-            details->card_table = heapData.CardTable.ToClrDataAddress(_target);
+            d.alloc_allocated = heapData.AllocAllocated.ToClrDataAddress(_target);
+            d.ephemeral_heap_segment = heapData.EphemeralHeapSegment.ToClrDataAddress(_target);
+            d.card_table = heapData.CardTable.ToClrDataAddress(_target);
 
             if (gcIdentifiers.Contains(GCIdentifiers.Regions))
             {
                 // with regions, we don't have these variables anymore
                 // use special value -1 in saved_sweep_ephemeral_seg to signal the region case
-                details->saved_sweep_ephemeral_seg = unchecked((ulong)-1);
-                details->saved_sweep_ephemeral_start = 0;
+                d.saved_sweep_ephemeral_seg = unchecked((ulong)-1);
+                d.saved_sweep_ephemeral_start = 0;
             }
             else
             {
                 if (gcIdentifiers.Contains(GCIdentifiers.Background))
                 {
-                    details->saved_sweep_ephemeral_seg = heapData.SavedSweepEphemeralSegment.ToClrDataAddress(_target);
-                    details->saved_sweep_ephemeral_start = heapData.SavedSweepEphemeralStart.ToClrDataAddress(_target);
+                    d.saved_sweep_ephemeral_seg = heapData.SavedSweepEphemeralSegment.ToClrDataAddress(_target);
+                    d.saved_sweep_ephemeral_start = heapData.SavedSweepEphemeralStart.ToClrDataAddress(_target);
                 }
                 else
                 {
-                    details->saved_sweep_ephemeral_seg = 0;
-                    details->saved_sweep_ephemeral_start = 0;
+                    d.saved_sweep_ephemeral_seg = 0;
+                    d.saved_sweep_ephemeral_start = 0;
                 }
             }
 
@@ -1463,15 +1440,15 @@ public sealed unsafe partial class SOSDacImpl
             for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS && i < heapData.GenerationTable.Count; i++)
             {
                 GCGenerationData genData = heapData.GenerationTable[i];
-                details->generation_table[i].start_segment = genData.StartSegment.ToClrDataAddress(_target);
-                details->generation_table[i].allocation_start = genData.AllocationStart.ToClrDataAddress(_target);
-                details->generation_table[i].allocContextPtr = genData.AllocationContextPointer.ToClrDataAddress(_target);
-                details->generation_table[i].allocContextLimit = genData.AllocationContextLimit.ToClrDataAddress(_target);
+                d.generation_table[i].start_segment = genData.StartSegment.ToClrDataAddress(_target);
+                d.generation_table[i].allocation_start = genData.AllocationStart.ToClrDataAddress(_target);
+                d.generation_table[i].allocContextPtr = genData.AllocationContextPointer.ToClrDataAddress(_target);
+                d.generation_table[i].allocContextLimit = genData.AllocationContextLimit.ToClrDataAddress(_target);
             }
 
             for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS + 3 && i < heapData.FillPointers.Count; i++)
             {
-                details->finalization_fill_pointers[i] = heapData.FillPointers[i].ToClrDataAddress(_target);
+                d.finalization_fill_pointers[i] = heapData.FillPointers[i].ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -1483,40 +1460,41 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpGcHeapDetails detailsLocal = default;
-            int hrLocal = _legacyImpl.GetGCHeapDetails(heap, &detailsLocal);
+            int hrLocal = _legacyImpl.GetGCHeapDetails(heap, new(ref detailsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(details->heapAddr == detailsLocal.heapAddr, $"cDAC: {details->heapAddr:x}, DAC: {detailsLocal.heapAddr:x}");
-                Debug.Assert(details->alloc_allocated == detailsLocal.alloc_allocated, $"cDAC: {details->alloc_allocated:x}, DAC: {detailsLocal.alloc_allocated:x}");
-                Debug.Assert(details->mark_array == detailsLocal.mark_array, $"cDAC: {details->mark_array:x}, DAC: {detailsLocal.mark_array:x}");
-                Debug.Assert(details->current_c_gc_state == detailsLocal.current_c_gc_state, $"cDAC: {details->current_c_gc_state:x}, DAC: {detailsLocal.current_c_gc_state:x}");
-                Debug.Assert(details->next_sweep_obj == detailsLocal.next_sweep_obj, $"cDAC: {details->next_sweep_obj:x}, DAC: {detailsLocal.next_sweep_obj:x}");
-                Debug.Assert(details->saved_sweep_ephemeral_seg == detailsLocal.saved_sweep_ephemeral_seg, $"cDAC: {details->saved_sweep_ephemeral_seg:x}, DAC: {detailsLocal.saved_sweep_ephemeral_seg:x}");
-                Debug.Assert(details->saved_sweep_ephemeral_start == detailsLocal.saved_sweep_ephemeral_start, $"cDAC: {details->saved_sweep_ephemeral_start:x}, DAC: {detailsLocal.saved_sweep_ephemeral_start:x}");
-                Debug.Assert(details->background_saved_lowest_address == detailsLocal.background_saved_lowest_address, $"cDAC: {details->background_saved_lowest_address:x}, DAC: {detailsLocal.background_saved_lowest_address:x}");
-                Debug.Assert(details->background_saved_highest_address == detailsLocal.background_saved_highest_address, $"cDAC: {details->background_saved_highest_address:x}, DAC: {detailsLocal.background_saved_highest_address:x}");
+                ref DacpGcHeapDetails d = ref details.Value;
+                Debug.Assert(d.heapAddr == detailsLocal.heapAddr, $"cDAC: {d.heapAddr:x}, DAC: {detailsLocal.heapAddr:x}");
+                Debug.Assert(d.alloc_allocated == detailsLocal.alloc_allocated, $"cDAC: {d.alloc_allocated:x}, DAC: {detailsLocal.alloc_allocated:x}");
+                Debug.Assert(d.mark_array == detailsLocal.mark_array, $"cDAC: {d.mark_array:x}, DAC: {detailsLocal.mark_array:x}");
+                Debug.Assert(d.current_c_gc_state == detailsLocal.current_c_gc_state, $"cDAC: {d.current_c_gc_state:x}, DAC: {detailsLocal.current_c_gc_state:x}");
+                Debug.Assert(d.next_sweep_obj == detailsLocal.next_sweep_obj, $"cDAC: {d.next_sweep_obj:x}, DAC: {detailsLocal.next_sweep_obj:x}");
+                Debug.Assert(d.saved_sweep_ephemeral_seg == detailsLocal.saved_sweep_ephemeral_seg, $"cDAC: {d.saved_sweep_ephemeral_seg:x}, DAC: {detailsLocal.saved_sweep_ephemeral_seg:x}");
+                Debug.Assert(d.saved_sweep_ephemeral_start == detailsLocal.saved_sweep_ephemeral_start, $"cDAC: {d.saved_sweep_ephemeral_start:x}, DAC: {detailsLocal.saved_sweep_ephemeral_start:x}");
+                Debug.Assert(d.background_saved_lowest_address == detailsLocal.background_saved_lowest_address, $"cDAC: {d.background_saved_lowest_address:x}, DAC: {detailsLocal.background_saved_lowest_address:x}");
+                Debug.Assert(d.background_saved_highest_address == detailsLocal.background_saved_highest_address, $"cDAC: {d.background_saved_highest_address:x}, DAC: {detailsLocal.background_saved_highest_address:x}");
 
                 // Verify generation table data
                 for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS; i++)
                 {
-                    Debug.Assert(details->generation_table[i].start_segment == detailsLocal.generation_table[i].start_segment, $"cDAC gen[{i}].start_segment: {details->generation_table[i].start_segment:x}, DAC: {detailsLocal.generation_table[i].start_segment:x}");
-                    Debug.Assert(details->generation_table[i].allocation_start == detailsLocal.generation_table[i].allocation_start, $"cDAC gen[{i}].allocation_start: {details->generation_table[i].allocation_start:x}, DAC: {detailsLocal.generation_table[i].allocation_start:x}");
-                    Debug.Assert(details->generation_table[i].allocContextPtr == detailsLocal.generation_table[i].allocContextPtr, $"cDAC gen[{i}].allocContextPtr: {details->generation_table[i].allocContextPtr:x}, DAC: {detailsLocal.generation_table[i].allocContextPtr:x}");
-                    Debug.Assert(details->generation_table[i].allocContextLimit == detailsLocal.generation_table[i].allocContextLimit, $"cDAC gen[{i}].allocContextLimit: {details->generation_table[i].allocContextLimit:x}, DAC: {detailsLocal.generation_table[i].allocContextLimit:x}");
+                    Debug.Assert(d.generation_table[i].start_segment == detailsLocal.generation_table[i].start_segment, $"cDAC gen[{i}].start_segment: {d.generation_table[i].start_segment:x}, DAC: {detailsLocal.generation_table[i].start_segment:x}");
+                    Debug.Assert(d.generation_table[i].allocation_start == detailsLocal.generation_table[i].allocation_start, $"cDAC gen[{i}].allocation_start: {d.generation_table[i].allocation_start:x}, DAC: {detailsLocal.generation_table[i].allocation_start:x}");
+                    Debug.Assert(d.generation_table[i].allocContextPtr == detailsLocal.generation_table[i].allocContextPtr, $"cDAC gen[{i}].allocContextPtr: {d.generation_table[i].allocContextPtr:x}, DAC: {detailsLocal.generation_table[i].allocContextPtr:x}");
+                    Debug.Assert(d.generation_table[i].allocContextLimit == detailsLocal.generation_table[i].allocContextLimit, $"cDAC gen[{i}].allocContextLimit: {d.generation_table[i].allocContextLimit:x}, DAC: {detailsLocal.generation_table[i].allocContextLimit:x}");
                 }
 
-                Debug.Assert(details->ephemeral_heap_segment == detailsLocal.ephemeral_heap_segment, $"cDAC: {details->ephemeral_heap_segment:x}, DAC: {detailsLocal.ephemeral_heap_segment:x}");
+                Debug.Assert(d.ephemeral_heap_segment == detailsLocal.ephemeral_heap_segment, $"cDAC: {d.ephemeral_heap_segment:x}, DAC: {detailsLocal.ephemeral_heap_segment:x}");
 
                 // Verify finalization fill pointers
                 for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS + 3; i++)
                 {
-                    Debug.Assert(details->finalization_fill_pointers[i] == detailsLocal.finalization_fill_pointers[i], $"cDAC finalization_fill_pointers[{i}]: {details->finalization_fill_pointers[i]:x}, DAC: {detailsLocal.finalization_fill_pointers[i]:x}");
+                    Debug.Assert(d.finalization_fill_pointers[i] == detailsLocal.finalization_fill_pointers[i], $"cDAC finalization_fill_pointers[{i}]: {d.finalization_fill_pointers[i]:x}, DAC: {detailsLocal.finalization_fill_pointers[i]:x}");
                 }
 
-                Debug.Assert(details->lowest_address == detailsLocal.lowest_address, $"cDAC: {details->lowest_address:x}, DAC: {detailsLocal.lowest_address:x}");
-                Debug.Assert(details->highest_address == detailsLocal.highest_address, $"cDAC: {details->highest_address:x}, DAC: {detailsLocal.highest_address:x}");
-                Debug.Assert(details->card_table == detailsLocal.card_table, $"cDAC: {details->card_table:x}, DAC: {detailsLocal.card_table:x}");
+                Debug.Assert(d.lowest_address == detailsLocal.lowest_address, $"cDAC: {d.lowest_address:x}, DAC: {detailsLocal.lowest_address:x}");
+                Debug.Assert(d.highest_address == detailsLocal.highest_address, $"cDAC: {d.highest_address:x}, DAC: {detailsLocal.highest_address:x}");
+                Debug.Assert(d.card_table == detailsLocal.card_table, $"cDAC: {d.card_table:x}, DAC: {detailsLocal.card_table:x}");
             }
         }
 #endif
@@ -1524,16 +1502,17 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetGCHeapStaticData(DacpGcHeapDetails* details)
+    int ISOSDacInterface.GetGCHeapStaticData(NullableByRef<DacpGcHeapDetails> details)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (details == null)
+            if (details.IsNullRef)
                 throw new ArgumentException();
 
+            ref DacpGcHeapDetails d = ref details.Value;
             IGC gc = _target.Contracts.GC;
             string[] gcIdentifiers = gc.GetGCIdentifiers();
 
@@ -1543,53 +1522,53 @@ public sealed unsafe partial class SOSDacImpl
 
             GCHeapData heapData = gc.GetHeapData();
 
-            details->heapAddr = 0;
+            d.heapAddr = 0;
 
             gc.GetGCBounds(out TargetPointer minAddress, out TargetPointer maxAddress);
-            details->lowest_address = minAddress.ToClrDataAddress(_target);
-            details->highest_address = maxAddress.ToClrDataAddress(_target);
+            d.lowest_address = minAddress.ToClrDataAddress(_target);
+            d.highest_address = maxAddress.ToClrDataAddress(_target);
 
             if (gcIdentifiers.Contains(GCIdentifiers.Background))
             {
-                details->current_c_gc_state = gc.GetCurrentGCState();
-                details->mark_array = heapData.MarkArray.ToClrDataAddress(_target);
-                details->next_sweep_obj = heapData.NextSweepObject.ToClrDataAddress(_target);
-                details->background_saved_lowest_address = heapData.BackGroundSavedMinAddress.ToClrDataAddress(_target);
-                details->background_saved_highest_address = heapData.BackGroundSavedMaxAddress.ToClrDataAddress(_target);
+                d.current_c_gc_state = gc.GetCurrentGCState();
+                d.mark_array = heapData.MarkArray.ToClrDataAddress(_target);
+                d.next_sweep_obj = heapData.NextSweepObject.ToClrDataAddress(_target);
+                d.background_saved_lowest_address = heapData.BackGroundSavedMinAddress.ToClrDataAddress(_target);
+                d.background_saved_highest_address = heapData.BackGroundSavedMaxAddress.ToClrDataAddress(_target);
             }
             else
             {
-                details->current_c_gc_state = 0;
-                details->mark_array = unchecked((ulong)-1);
-                details->next_sweep_obj = 0;
-                details->background_saved_lowest_address = 0;
-                details->background_saved_highest_address = 0;
+                d.current_c_gc_state = 0;
+                d.mark_array = unchecked((ulong)-1);
+                d.next_sweep_obj = 0;
+                d.background_saved_lowest_address = 0;
+                d.background_saved_highest_address = 0;
             }
 
             // now get information specific to this heap (server mode gives us several heaps; we're getting
             // information about only one of them.
-            details->alloc_allocated = heapData.AllocAllocated.ToClrDataAddress(_target);
-            details->ephemeral_heap_segment = heapData.EphemeralHeapSegment.ToClrDataAddress(_target);
-            details->card_table = heapData.CardTable.ToClrDataAddress(_target);
+            d.alloc_allocated = heapData.AllocAllocated.ToClrDataAddress(_target);
+            d.ephemeral_heap_segment = heapData.EphemeralHeapSegment.ToClrDataAddress(_target);
+            d.card_table = heapData.CardTable.ToClrDataAddress(_target);
 
             if (gcIdentifiers.Contains(GCIdentifiers.Regions))
             {
                 // with regions, we don't have these variables anymore
                 // use special value -1 in saved_sweep_ephemeral_seg to signal the region case
-                details->saved_sweep_ephemeral_seg = unchecked((ulong)-1);
-                details->saved_sweep_ephemeral_start = 0;
+                d.saved_sweep_ephemeral_seg = unchecked((ulong)-1);
+                d.saved_sweep_ephemeral_start = 0;
             }
             else
             {
                 if (gcIdentifiers.Contains(GCIdentifiers.Background))
                 {
-                    details->saved_sweep_ephemeral_seg = heapData.SavedSweepEphemeralSegment.ToClrDataAddress(_target);
-                    details->saved_sweep_ephemeral_start = heapData.SavedSweepEphemeralStart.ToClrDataAddress(_target);
+                    d.saved_sweep_ephemeral_seg = heapData.SavedSweepEphemeralSegment.ToClrDataAddress(_target);
+                    d.saved_sweep_ephemeral_start = heapData.SavedSweepEphemeralStart.ToClrDataAddress(_target);
                 }
                 else
                 {
-                    details->saved_sweep_ephemeral_seg = 0;
-                    details->saved_sweep_ephemeral_start = 0;
+                    d.saved_sweep_ephemeral_seg = 0;
+                    d.saved_sweep_ephemeral_start = 0;
                 }
             }
 
@@ -1597,15 +1576,15 @@ public sealed unsafe partial class SOSDacImpl
             for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS && i < heapData.GenerationTable.Count; i++)
             {
                 GCGenerationData genData = heapData.GenerationTable[i];
-                details->generation_table[i].start_segment = genData.StartSegment.ToClrDataAddress(_target);
-                details->generation_table[i].allocation_start = genData.AllocationStart.ToClrDataAddress(_target);
-                details->generation_table[i].allocContextPtr = genData.AllocationContextPointer.ToClrDataAddress(_target);
-                details->generation_table[i].allocContextLimit = genData.AllocationContextLimit.ToClrDataAddress(_target);
+                d.generation_table[i].start_segment = genData.StartSegment.ToClrDataAddress(_target);
+                d.generation_table[i].allocation_start = genData.AllocationStart.ToClrDataAddress(_target);
+                d.generation_table[i].allocContextPtr = genData.AllocationContextPointer.ToClrDataAddress(_target);
+                d.generation_table[i].allocContextLimit = genData.AllocationContextLimit.ToClrDataAddress(_target);
             }
 
             for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS + 3 && i < heapData.FillPointers.Count; i++)
             {
-                details->finalization_fill_pointers[i] = heapData.FillPointers[i].ToClrDataAddress(_target);
+                d.finalization_fill_pointers[i] = heapData.FillPointers[i].ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -1617,40 +1596,41 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpGcHeapDetails detailsLocal = default;
-            int hrLocal = _legacyImpl.GetGCHeapStaticData(&detailsLocal);
+            int hrLocal = _legacyImpl.GetGCHeapStaticData(new(ref detailsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(details->heapAddr == detailsLocal.heapAddr, $"cDAC: {details->heapAddr:x}, DAC: {detailsLocal.heapAddr:x}");
-                Debug.Assert(details->alloc_allocated == detailsLocal.alloc_allocated, $"cDAC: {details->alloc_allocated:x}, DAC: {detailsLocal.alloc_allocated:x}");
-                Debug.Assert(details->mark_array == detailsLocal.mark_array, $"cDAC: {details->mark_array:x}, DAC: {detailsLocal.mark_array:x}");
-                Debug.Assert(details->current_c_gc_state == detailsLocal.current_c_gc_state, $"cDAC: {details->current_c_gc_state:x}, DAC: {detailsLocal.current_c_gc_state:x}");
-                Debug.Assert(details->next_sweep_obj == detailsLocal.next_sweep_obj, $"cDAC: {details->next_sweep_obj:x}, DAC: {detailsLocal.next_sweep_obj:x}");
-                Debug.Assert(details->saved_sweep_ephemeral_seg == detailsLocal.saved_sweep_ephemeral_seg, $"cDAC: {details->saved_sweep_ephemeral_seg:x}, DAC: {detailsLocal.saved_sweep_ephemeral_seg:x}");
-                Debug.Assert(details->saved_sweep_ephemeral_start == detailsLocal.saved_sweep_ephemeral_start, $"cDAC: {details->saved_sweep_ephemeral_start:x}, DAC: {detailsLocal.saved_sweep_ephemeral_start:x}");
-                Debug.Assert(details->background_saved_lowest_address == detailsLocal.background_saved_lowest_address, $"cDAC: {details->background_saved_lowest_address:x}, DAC: {detailsLocal.background_saved_lowest_address:x}");
-                Debug.Assert(details->background_saved_highest_address == detailsLocal.background_saved_highest_address, $"cDAC: {details->background_saved_highest_address:x}, DAC: {detailsLocal.background_saved_highest_address:x}");
+                ref DacpGcHeapDetails d = ref details.Value;
+                Debug.Assert(d.heapAddr == detailsLocal.heapAddr, $"cDAC: {d.heapAddr:x}, DAC: {detailsLocal.heapAddr:x}");
+                Debug.Assert(d.alloc_allocated == detailsLocal.alloc_allocated, $"cDAC: {d.alloc_allocated:x}, DAC: {detailsLocal.alloc_allocated:x}");
+                Debug.Assert(d.mark_array == detailsLocal.mark_array, $"cDAC: {d.mark_array:x}, DAC: {detailsLocal.mark_array:x}");
+                Debug.Assert(d.current_c_gc_state == detailsLocal.current_c_gc_state, $"cDAC: {d.current_c_gc_state:x}, DAC: {detailsLocal.current_c_gc_state:x}");
+                Debug.Assert(d.next_sweep_obj == detailsLocal.next_sweep_obj, $"cDAC: {d.next_sweep_obj:x}, DAC: {detailsLocal.next_sweep_obj:x}");
+                Debug.Assert(d.saved_sweep_ephemeral_seg == detailsLocal.saved_sweep_ephemeral_seg, $"cDAC: {d.saved_sweep_ephemeral_seg:x}, DAC: {detailsLocal.saved_sweep_ephemeral_seg:x}");
+                Debug.Assert(d.saved_sweep_ephemeral_start == detailsLocal.saved_sweep_ephemeral_start, $"cDAC: {d.saved_sweep_ephemeral_start:x}, DAC: {detailsLocal.saved_sweep_ephemeral_start:x}");
+                Debug.Assert(d.background_saved_lowest_address == detailsLocal.background_saved_lowest_address, $"cDAC: {d.background_saved_lowest_address:x}, DAC: {detailsLocal.background_saved_lowest_address:x}");
+                Debug.Assert(d.background_saved_highest_address == detailsLocal.background_saved_highest_address, $"cDAC: {d.background_saved_highest_address:x}, DAC: {detailsLocal.background_saved_highest_address:x}");
 
                 // Verify generation table data
                 for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS; i++)
                 {
-                    Debug.Assert(details->generation_table[i].start_segment == detailsLocal.generation_table[i].start_segment, $"cDAC gen[{i}].start_segment: {details->generation_table[i].start_segment:x}, DAC: {detailsLocal.generation_table[i].start_segment:x}");
-                    Debug.Assert(details->generation_table[i].allocation_start == detailsLocal.generation_table[i].allocation_start, $"cDAC gen[{i}].allocation_start: {details->generation_table[i].allocation_start:x}, DAC: {detailsLocal.generation_table[i].allocation_start:x}");
-                    Debug.Assert(details->generation_table[i].allocContextPtr == detailsLocal.generation_table[i].allocContextPtr, $"cDAC gen[{i}].allocContextPtr: {details->generation_table[i].allocContextPtr:x}, DAC: {detailsLocal.generation_table[i].allocContextPtr:x}");
-                    Debug.Assert(details->generation_table[i].allocContextLimit == detailsLocal.generation_table[i].allocContextLimit, $"cDAC gen[{i}].allocContextLimit: {details->generation_table[i].allocContextLimit:x}, DAC: {detailsLocal.generation_table[i].allocContextLimit:x}");
+                    Debug.Assert(d.generation_table[i].start_segment == detailsLocal.generation_table[i].start_segment, $"cDAC gen[{i}].start_segment: {d.generation_table[i].start_segment:x}, DAC: {detailsLocal.generation_table[i].start_segment:x}");
+                    Debug.Assert(d.generation_table[i].allocation_start == detailsLocal.generation_table[i].allocation_start, $"cDAC gen[{i}].allocation_start: {d.generation_table[i].allocation_start:x}, DAC: {detailsLocal.generation_table[i].allocation_start:x}");
+                    Debug.Assert(d.generation_table[i].allocContextPtr == detailsLocal.generation_table[i].allocContextPtr, $"cDAC gen[{i}].allocContextPtr: {d.generation_table[i].allocContextPtr:x}, DAC: {detailsLocal.generation_table[i].allocContextPtr:x}");
+                    Debug.Assert(d.generation_table[i].allocContextLimit == detailsLocal.generation_table[i].allocContextLimit, $"cDAC gen[{i}].allocContextLimit: {d.generation_table[i].allocContextLimit:x}, DAC: {detailsLocal.generation_table[i].allocContextLimit:x}");
                 }
 
-                Debug.Assert(details->ephemeral_heap_segment == detailsLocal.ephemeral_heap_segment, $"cDAC: {details->ephemeral_heap_segment:x}, DAC: {detailsLocal.ephemeral_heap_segment:x}");
+                Debug.Assert(d.ephemeral_heap_segment == detailsLocal.ephemeral_heap_segment, $"cDAC: {d.ephemeral_heap_segment:x}, DAC: {detailsLocal.ephemeral_heap_segment:x}");
 
                 // Verify finalization fill pointers
                 for (int i = 0; i < GCConstants.DAC_NUMBERGENERATIONS + 3; i++)
                 {
-                    Debug.Assert(details->finalization_fill_pointers[i] == detailsLocal.finalization_fill_pointers[i], $"cDAC finalization_fill_pointers[{i}]: {details->finalization_fill_pointers[i]:x}, DAC: {detailsLocal.finalization_fill_pointers[i]:x}");
+                    Debug.Assert(d.finalization_fill_pointers[i] == detailsLocal.finalization_fill_pointers[i], $"cDAC finalization_fill_pointers[{i}]: {d.finalization_fill_pointers[i]:x}, DAC: {detailsLocal.finalization_fill_pointers[i]:x}");
                 }
 
-                Debug.Assert(details->lowest_address == detailsLocal.lowest_address, $"cDAC: {details->lowest_address:x}, DAC: {detailsLocal.lowest_address:x}");
-                Debug.Assert(details->highest_address == detailsLocal.highest_address, $"cDAC: {details->highest_address:x}, DAC: {detailsLocal.highest_address:x}");
-                Debug.Assert(details->card_table == detailsLocal.card_table, $"cDAC: {details->card_table:x}, DAC: {detailsLocal.card_table:x}");
+                Debug.Assert(d.lowest_address == detailsLocal.lowest_address, $"cDAC: {d.lowest_address:x}, DAC: {detailsLocal.lowest_address:x}");
+                Debug.Assert(d.highest_address == detailsLocal.highest_address, $"cDAC: {d.highest_address:x}, DAC: {detailsLocal.highest_address:x}");
+                Debug.Assert(d.card_table == detailsLocal.card_table, $"cDAC: {d.card_table:x}, DAC: {detailsLocal.card_table:x}");
             }
         }
 #endif
@@ -1659,7 +1639,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSHandleEnum : ISOSHandleEnum
+    internal sealed partial class SOSHandleEnum : ISOSHandleEnum
     {
         private readonly Lock _apiLock;
         private readonly Target _target;
@@ -1703,20 +1683,20 @@ public sealed unsafe partial class SOSDacImpl
             return sosHandles;
         }
 
-        int ISOSHandleEnum.Next(uint count, SOSHandleData[] handles, uint* pNeeded)
+        int ISOSHandleEnum.Next(uint count, SOSHandleData[] handles, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pNeeded is null || handles is null)
+                if (pNeeded.IsNullRef || handles is null)
                     throw new NullReferenceException();
 
                 uint written = 0;
                 while (written < count && _index < _handles.Length)
                     handles[written++] = _handles[(int)_index++];
 
-                *pNeeded = written;
+                pNeeded.Value = written;
                 hr = _index < _handles.Length ? HResults.S_FALSE : HResults.S_OK;
             }
             catch (System.Exception ex)
@@ -1727,12 +1707,12 @@ public sealed unsafe partial class SOSDacImpl
             if (_legacyHandleEnum is not null)
             {
                 SOSHandleData[] handlesLocal = new SOSHandleData[count];
-                uint neededLocal;
-                int hrLocal = _legacyHandleEnum.Next(count, handlesLocal, &neededLocal);
+                uint neededLocal = 0;
+                int hrLocal = _legacyHandleEnum.Next(count, handlesLocal, new(ref neededLocal));
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK || hr == HResults.S_FALSE)
                 {
-                    Debug.Assert(*pNeeded == neededLocal, $"cDAC: {*pNeeded}, DAC: {neededLocal}");
+                    Debug.Assert(pNeeded.Value == neededLocal, $"cDAC: {pNeeded.Value}, DAC: {neededLocal}");
                     for (int i = 0; i < neededLocal; i++)
                     {
                         Debug.Assert(handles[i].AppDomain == handlesLocal[i].AppDomain, $"cDAC: {handles[i].AppDomain:x}, DAC: {handlesLocal[i].AppDomain:x}");
@@ -1768,16 +1748,16 @@ public sealed unsafe partial class SOSDacImpl
 #endif
             return HResults.S_OK;
         }
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pCount is null) return HResults.E_POINTER;
-            *pCount = (uint)_handles.Length;
+            if (pCount.IsNullRef) return HResults.E_POINTER;
+            pCount.Value = (uint)_handles.Length;
 #if DEBUG
             if (_legacyHandleEnum is not null)
             {
-                uint countLocal;
-                _legacyHandleEnum.GetCount(&countLocal);
+                uint countLocal = 0;
+                _legacyHandleEnum.GetCount(new(ref countLocal));
                 Debug.Assert(countLocal == (uint)_handles.Length);
             }
 #endif
@@ -1786,7 +1766,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSMemoryEnum : ISOSMemoryEnum
+    internal sealed partial class SOSMemoryEnum : ISOSMemoryEnum
     {
         private readonly Lock _apiLock;
         private readonly SOSMemoryRegion[] _regions;
@@ -1817,20 +1797,20 @@ public sealed unsafe partial class SOSDacImpl
             _legacyMemoryEnum = legacyMemoryEnum;
         }
 
-        int ISOSMemoryEnum.Next(uint count, SOSMemoryRegion[] memRegions, uint* pNeeded)
+        int ISOSMemoryEnum.Next(uint count, SOSMemoryRegion[] memRegions, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pNeeded is null || memRegions is null)
+                if (pNeeded.IsNullRef || memRegions is null)
                     throw new NullReferenceException();
 
                 uint written = 0;
                 while (written < count && _index < _regions.Length)
                     memRegions[written++] = _regions[(int)_index++];
 
-                *pNeeded = written;
+                pNeeded.Value = written;
                 hr = written < count ? HResults.S_FALSE : HResults.S_OK;
             }
             catch (System.Exception ex)
@@ -1841,12 +1821,12 @@ public sealed unsafe partial class SOSDacImpl
             if (_legacyMemoryEnum is not null)
             {
                 SOSMemoryRegion[] regionsLocal = new SOSMemoryRegion[count];
-                uint neededLocal;
-                int hrLocal = _legacyMemoryEnum.Next(count, regionsLocal, &neededLocal);
+                uint neededLocal = 0;
+                int hrLocal = _legacyMemoryEnum.Next(count, regionsLocal, new(ref neededLocal));
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK || hr == HResults.S_FALSE)
                 {
-                    Debug.Assert(*pNeeded == neededLocal, $"cDAC: {*pNeeded}, DAC: {neededLocal}");
+                    Debug.Assert(pNeeded.Value == neededLocal, $"cDAC: {pNeeded.Value}, DAC: {neededLocal}");
                     for (int i = 0; i < neededLocal; i++)
                     {
                         Debug.Assert(memRegions[i].Start == regionsLocal[i].Start, $"cDAC: {memRegions[i].Start:x}, DAC: {regionsLocal[i].Start:x}");
@@ -1880,17 +1860,17 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pCount is null)
+            if (pCount.IsNullRef)
                 return HResults.E_POINTER;
-            *pCount = (uint)_regions.Length;
+            pCount.Value = (uint)_regions.Length;
 #if DEBUG
             if (_legacyMemoryEnum is not null)
             {
-                uint countLocal;
-                _legacyMemoryEnum.GetCount(&countLocal);
+                uint countLocal = 0;
+                _legacyMemoryEnum.GetCount(new(ref countLocal));
                 Debug.Assert(countLocal == (uint)_regions.Length);
             }
 #endif
@@ -1898,7 +1878,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface.GetHandleEnum(DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnum(ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1910,7 +1890,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl.GetHandleEnum(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyHandleEnum = legacyOut.Interface;
@@ -1924,13 +1904,13 @@ public sealed unsafe partial class SOSDacImpl
         }
         return hr;
     }
-    int ISOSDacInterface.GetHandleEnumForGC(uint gen, DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnumForGC(uint gen, ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetHandleEnumForTypes([In, MarshalUsing(CountElementName = "count")] uint[] types, uint count, DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnumForTypes([In, MarshalUsing(CountElementName = "count")] uint[] types, uint count, ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1940,7 +1920,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl.GetHandleEnumForTypes(types, count, legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyHandleEnum = legacyOut.Interface;
@@ -1956,19 +1936,19 @@ public sealed unsafe partial class SOSDacImpl
         }
         return hr;
     }
-    int ISOSDacInterface.GetHeapAllocData(uint count, void* data, uint* pNeeded)
+    int ISOSDacInterface.GetHeapAllocData(uint count, nint data, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetHeapAnalyzeData(ClrDataAddress addr, DacpGcHeapAnalyzeData* data)
+    int ISOSDacInterface.GetHeapAnalyzeData(ClrDataAddress addr, NullableByRef<DacpGcHeapAnalyzeData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (addr == 0 || data == null)
+            if (addr == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -1980,10 +1960,11 @@ public sealed unsafe partial class SOSDacImpl
 
             GCHeapData heapData = gc.GetHeapData(addr.ToTargetPointer(_target));
 
-            data->heapAddr = addr;
-            data->internal_root_array = (heapData.InternalRootArray ?? TargetPointer.Null).ToClrDataAddress(_target);
-            data->internal_root_array_index = (heapData.InternalRootArrayIndex ?? default).Value;
-            data->heap_analyze_success = (heapData.HeapAnalyzeSuccess ?? false) ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
+            ref DacpGcHeapAnalyzeData d = ref data.Value;
+            d.heapAddr = addr;
+            d.internal_root_array = (heapData.InternalRootArray ?? TargetPointer.Null).ToClrDataAddress(_target);
+            d.internal_root_array_index = (heapData.InternalRootArrayIndex ?? default).Value;
+            d.heap_analyze_success = (heapData.HeapAnalyzeSuccess ?? false) ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -1994,27 +1975,28 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpGcHeapAnalyzeData dataLocal = default;
-            int hrLocal = _legacyImpl.GetHeapAnalyzeData(addr, &dataLocal);
+            int hrLocal = _legacyImpl.GetHeapAnalyzeData(addr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->heapAddr == dataLocal.heapAddr, $"cDAC: {data->heapAddr:x}, DAC: {dataLocal.heapAddr:x}");
-                Debug.Assert(data->internal_root_array == dataLocal.internal_root_array, $"cDAC: {data->internal_root_array:x}, DAC: {dataLocal.internal_root_array:x}");
-                Debug.Assert(data->internal_root_array_index == dataLocal.internal_root_array_index, $"cDAC: {data->internal_root_array_index}, DAC: {dataLocal.internal_root_array_index}");
-                Debug.Assert(data->heap_analyze_success == dataLocal.heap_analyze_success, $"cDAC: {data->heap_analyze_success}, DAC: {dataLocal.heap_analyze_success}");
+                ref DacpGcHeapAnalyzeData d = ref data.Value;
+                Debug.Assert(d.heapAddr == dataLocal.heapAddr, $"cDAC: {d.heapAddr:x}, DAC: {dataLocal.heapAddr:x}");
+                Debug.Assert(d.internal_root_array == dataLocal.internal_root_array, $"cDAC: {d.internal_root_array:x}, DAC: {dataLocal.internal_root_array:x}");
+                Debug.Assert(d.internal_root_array_index == dataLocal.internal_root_array_index, $"cDAC: {d.internal_root_array_index}, DAC: {dataLocal.internal_root_array_index}");
+                Debug.Assert(d.heap_analyze_success == dataLocal.heap_analyze_success, $"cDAC: {d.heap_analyze_success}, DAC: {dataLocal.heap_analyze_success}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetHeapAnalyzeStaticData(DacpGcHeapAnalyzeData* data)
+    int ISOSDacInterface.GetHeapAnalyzeStaticData(NullableByRef<DacpGcHeapAnalyzeData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -2027,10 +2009,11 @@ public sealed unsafe partial class SOSDacImpl
             // For workstation GC, use GetHeapData()
             GCHeapData heapData = gc.GetHeapData();
 
-            data->heapAddr = 0; // Not applicable for static data
-            data->internal_root_array = (heapData.InternalRootArray ?? TargetPointer.Null).ToClrDataAddress(_target);
-            data->internal_root_array_index = (heapData.InternalRootArrayIndex ?? default).Value;
-            data->heap_analyze_success = (heapData.HeapAnalyzeSuccess ?? false) ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
+            ref DacpGcHeapAnalyzeData d = ref data.Value;
+            d.heapAddr = 0; // Not applicable for static data
+            d.internal_root_array = (heapData.InternalRootArray ?? TargetPointer.Null).ToClrDataAddress(_target);
+            d.internal_root_array_index = (heapData.InternalRootArrayIndex ?? default).Value;
+            d.heap_analyze_success = (heapData.HeapAnalyzeSuccess ?? false) ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -2041,57 +2024,59 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpGcHeapAnalyzeData dataLocal = default;
-            int hrLocal = _legacyImpl.GetHeapAnalyzeStaticData(&dataLocal);
+            int hrLocal = _legacyImpl.GetHeapAnalyzeStaticData(new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->heapAddr == dataLocal.heapAddr, $"cDAC: {data->heapAddr:x}, DAC: {dataLocal.heapAddr:x}");
-                Debug.Assert(data->internal_root_array == dataLocal.internal_root_array, $"cDAC: {data->internal_root_array:x}, DAC: {dataLocal.internal_root_array:x}");
-                Debug.Assert(data->internal_root_array_index == dataLocal.internal_root_array_index, $"cDAC: {data->internal_root_array_index}, DAC: {dataLocal.internal_root_array_index}");
-                Debug.Assert(data->heap_analyze_success == dataLocal.heap_analyze_success, $"cDAC: {data->heap_analyze_success}, DAC: {dataLocal.heap_analyze_success}");
+                ref DacpGcHeapAnalyzeData d = ref data.Value;
+                Debug.Assert(d.heapAddr == dataLocal.heapAddr, $"cDAC: {d.heapAddr:x}, DAC: {dataLocal.heapAddr:x}");
+                Debug.Assert(d.internal_root_array == dataLocal.internal_root_array, $"cDAC: {d.internal_root_array:x}, DAC: {dataLocal.internal_root_array:x}");
+                Debug.Assert(d.internal_root_array_index == dataLocal.internal_root_array_index, $"cDAC: {d.internal_root_array_index}, DAC: {dataLocal.internal_root_array_index}");
+                Debug.Assert(d.heap_analyze_success == dataLocal.heap_analyze_success, $"cDAC: {d.heap_analyze_success}, DAC: {dataLocal.heap_analyze_success}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetHeapSegmentData(ClrDataAddress seg, DacpHeapSegmentData* data)
+    int ISOSDacInterface.GetHeapSegmentData(ClrDataAddress seg, NullableByRef<DacpHeapSegmentData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (seg == 0 || data == null)
+            if (seg == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
             string[] gcIdentifiers = gc.GetGCIdentifiers();
             GCHeapSegmentData segmentData = gc.GetHeapSegmentData(seg.ToTargetPointer(_target));
 
-            data->segmentAddr = seg;
-            data->allocated = segmentData.Allocated.ToClrDataAddress(_target);
-            data->committed = segmentData.Committed.ToClrDataAddress(_target);
-            data->reserved = segmentData.Reserved.ToClrDataAddress(_target);
-            data->used = segmentData.Used.ToClrDataAddress(_target);
-            data->mem = segmentData.Mem.ToClrDataAddress(_target);
-            data->next = segmentData.Next.ToClrDataAddress(_target);
-            data->gc_heap = segmentData.Heap.ToClrDataAddress(_target);
-            data->flags = (nuint)segmentData.Flags.Value;
-            data->background_allocated = segmentData.BackgroundAllocated.ToClrDataAddress(_target);
+            ref DacpHeapSegmentData d = ref data.Value;
+            d.segmentAddr = seg;
+            d.allocated = segmentData.Allocated.ToClrDataAddress(_target);
+            d.committed = segmentData.Committed.ToClrDataAddress(_target);
+            d.reserved = segmentData.Reserved.ToClrDataAddress(_target);
+            d.used = segmentData.Used.ToClrDataAddress(_target);
+            d.mem = segmentData.Mem.ToClrDataAddress(_target);
+            d.next = segmentData.Next.ToClrDataAddress(_target);
+            d.gc_heap = segmentData.Heap.ToClrDataAddress(_target);
+            d.flags = (nuint)segmentData.Flags.Value;
+            d.background_allocated = segmentData.BackgroundAllocated.ToClrDataAddress(_target);
 
             // TODO: Compute highAllocMark - need to determine if this is the ephemeral segment
             // and get the allocation mark from the appropriate heap data
             // For now, use allocated as a fallback (similar to non-ephemeral segments in legacy code)
-            data->highAllocMark = data->allocated;
+            d.highAllocMark = d.allocated;
 
             GCHeapData heapData = gcIdentifiers.Contains(GCIdentifiers.Server) ? gc.GetHeapData(segmentData.Heap) : gc.GetHeapData();
             if (seg.ToTargetPointer(_target) == heapData.EphemeralHeapSegment)
             {
-                data->highAllocMark = heapData.AllocAllocated.ToClrDataAddress(_target);
+                d.highAllocMark = heapData.AllocAllocated.ToClrDataAddress(_target);
             }
             else
             {
-                data->highAllocMark = data->allocated;
+                d.highAllocMark = d.allocated;
             }
         }
         catch (System.Exception ex)
@@ -2103,21 +2088,22 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpHeapSegmentData dataLocal = default;
-            int hrLocal = _legacyImpl.GetHeapSegmentData(seg, &dataLocal);
+            int hrLocal = _legacyImpl.GetHeapSegmentData(seg, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->segmentAddr == dataLocal.segmentAddr, $"segmentAddr - cDAC: {data->segmentAddr:x}, DAC: {dataLocal.segmentAddr:x}");
-                Debug.Assert(data->allocated == dataLocal.allocated, $"allocated - cDAC: {data->allocated:x}, DAC: {dataLocal.allocated:x}");
-                Debug.Assert(data->committed == dataLocal.committed, $"committed - cDAC: {data->committed:x}, DAC: {dataLocal.committed:x}");
-                Debug.Assert(data->reserved == dataLocal.reserved, $"reserved - cDAC: {data->reserved:x}, DAC: {dataLocal.reserved:x}");
-                Debug.Assert(data->used == dataLocal.used, $"used - cDAC: {data->used:x}, DAC: {dataLocal.used:x}");
-                Debug.Assert(data->mem == dataLocal.mem, $"mem - cDAC: {data->mem:x}, DAC: {dataLocal.mem:x}");
-                Debug.Assert(data->next == dataLocal.next, $"next - cDAC: {data->next:x}, DAC: {dataLocal.next:x}");
-                Debug.Assert(data->gc_heap == dataLocal.gc_heap, $"gc_heap - cDAC: {data->gc_heap:x}, DAC: {dataLocal.gc_heap:x}");
-                Debug.Assert(data->highAllocMark == dataLocal.highAllocMark, $"highAllocMark - cDAC: {data->highAllocMark:x}, DAC: {dataLocal.highAllocMark:x}");
-                Debug.Assert(data->flags == dataLocal.flags, $"flags - cDAC: {data->flags:x}, DAC: {dataLocal.flags:x}");
-                Debug.Assert(data->background_allocated == dataLocal.background_allocated, $"background_allocated - cDAC: {data->background_allocated:x}, DAC: {dataLocal.background_allocated:x}");
+                ref DacpHeapSegmentData d = ref data.Value;
+                Debug.Assert(d.segmentAddr == dataLocal.segmentAddr, $"segmentAddr - cDAC: {d.segmentAddr:x}, DAC: {dataLocal.segmentAddr:x}");
+                Debug.Assert(d.allocated == dataLocal.allocated, $"allocated - cDAC: {d.allocated:x}, DAC: {dataLocal.allocated:x}");
+                Debug.Assert(d.committed == dataLocal.committed, $"committed - cDAC: {d.committed:x}, DAC: {dataLocal.committed:x}");
+                Debug.Assert(d.reserved == dataLocal.reserved, $"reserved - cDAC: {d.reserved:x}, DAC: {dataLocal.reserved:x}");
+                Debug.Assert(d.used == dataLocal.used, $"used - cDAC: {d.used:x}, DAC: {dataLocal.used:x}");
+                Debug.Assert(d.mem == dataLocal.mem, $"mem - cDAC: {d.mem:x}, DAC: {dataLocal.mem:x}");
+                Debug.Assert(d.next == dataLocal.next, $"next - cDAC: {d.next:x}, DAC: {dataLocal.next:x}");
+                Debug.Assert(d.gc_heap == dataLocal.gc_heap, $"gc_heap - cDAC: {d.gc_heap:x}, DAC: {dataLocal.gc_heap:x}");
+                Debug.Assert(d.highAllocMark == dataLocal.highAllocMark, $"highAllocMark - cDAC: {d.highAllocMark:x}, DAC: {dataLocal.highAllocMark:x}");
+                Debug.Assert(d.flags == dataLocal.flags, $"flags - cDAC: {d.flags:x}, DAC: {dataLocal.flags:x}");
+                Debug.Assert(d.background_allocated == dataLocal.background_allocated, $"background_allocated - cDAC: {d.background_allocated:x}, DAC: {dataLocal.background_allocated:x}");
             }
         }
 #endif
@@ -2125,7 +2111,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetHillClimbingLogEntry(ClrDataAddress addr, void* data)
+    int ISOSDacInterface.GetHillClimbingLogEntry(ClrDataAddress addr, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // This API is not implemented by the legacy DAC
@@ -2141,20 +2127,20 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetILForModule(ClrDataAddress moduleAddr, int rva, ClrDataAddress* il)
+    int ISOSDacInterface.GetILForModule(ClrDataAddress moduleAddr, int rva, NullableByRef<ClrDataAddress> il)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (moduleAddr == 0 || il == null)
+            if (moduleAddr == 0 || il.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.ILoader loader = _target.Contracts.Loader;
             TargetPointer module = moduleAddr.ToTargetPointer(_target);
             Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromModulePtr(module);
             TargetPointer peAssemblyPtr = loader.GetPEAssembly(moduleHandle);
-            *il = loader.GetILAddr(peAssemblyPtr, rva).ToClrDataAddress(_target);
+            il.Value = loader.GetILAddr(peAssemblyPtr, rva).ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -2163,18 +2149,18 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress ilLocal;
-            int hrLocal = _legacyImpl.GetILForModule(moduleAddr, rva, &ilLocal);
+            ClrDataAddress ilLocal = 0;
+            int hrLocal = _legacyImpl.GetILForModule(moduleAddr, rva, new(ref ilLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*il == ilLocal, $"cDAC: {*il:x}, DAC: {ilLocal:x}");
+                Debug.Assert(il.Value == ilLocal, $"cDAC: {il.Value:x}, DAC: {ilLocal:x}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetJitHelperFunctionName(ClrDataAddress ip, uint count, byte* name, uint* pNeeded)
+    int ISOSDacInterface.GetJitHelperFunctionName(ClrDataAddress ip, uint count, Span<byte> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2184,11 +2170,10 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             uint needed = 0;
-            OutputBufferHelpers.CopyUtf8StringToBuffer(name, count, &needed, symbolName);
-            if (needed > count && name != null)
+            OutputBufferHelpers.CopyUtf8StringToBuffer(name, new(ref needed), symbolName);
+            if (needed > count && !name.IsNull())
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
-            if (pNeeded != null)
-                *pNeeded = needed;
+            pNeeded.TrySet(needed);
         }
         catch (System.Exception ex)
         {
@@ -2197,44 +2182,40 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            byte[]? nameLocal = name != null && count > 0 ? new byte[count] : null;
-            uint neededLocal;
-            int hrLocal;
-            fixed (byte* ptr = nameLocal)
-            {
-                hrLocal = _legacyImpl.GetJitHelperFunctionName(ip, count, ptr, &neededLocal);
-            }
+            byte[]? nameLocal = !name.IsNull() && count > 0 ? new byte[count] : null;
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetJitHelperFunctionName(ip, count, nameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(name == null || new ReadOnlySpan<byte>(name, (int)neededLocal).SequenceEqual(nameLocal!.AsSpan(0, (int)neededLocal)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(name.IsNull() || name.Slice(0, (int)neededLocal).SequenceEqual(nameLocal!.AsSpan(0, (int)neededLocal)));
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetJitManagerList(uint count, DacpJitManagerInfo* managers, uint* pNeeded)
+    int ISOSDacInterface.GetJitManagerList(uint count, Span<DacpJitManagerInfo> managers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (managers is not null)
+            if (!managers.IsNull())
             {
                 if (count >= 1)
                 {
-                    *managers = default;
+                    managers[0] = default;
                     Contracts.JitManagerInfo jitManagerInfo = _target.Contracts.ExecutionManager.GetJitManagerInfo(JitManagerKind.EE)!.Value;
-                    managers->managerAddr = jitManagerInfo.ManagerAddress.ToClrDataAddress(_target);
-                    managers->codeType = jitManagerInfo.CodeType;
-                    managers->ptrHeapList = jitManagerInfo.HeapListAddress.ToClrDataAddress(_target);
+                    managers[0].managerAddr = jitManagerInfo.ManagerAddress.ToClrDataAddress(_target);
+                    managers[0].codeType = jitManagerInfo.CodeType;
+                    managers[0].ptrHeapList = jitManagerInfo.HeapListAddress.ToClrDataAddress(_target);
                 }
             }
-            else if (pNeeded is not null)
+            else
             {
-                *pNeeded = 1;
+                pNeeded.TrySet(1);
             }
         }
         catch (System.Exception ex)
@@ -2244,26 +2225,26 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            if (managers is not null)
+            if (!managers.IsNull())
             {
                 DacpJitManagerInfo managerLocal = default;
-                int hrLocal = _legacyImpl.GetJitManagerList(count, &managerLocal, null);
+                int hrLocal = _legacyImpl.GetJitManagerList(count, MemoryMarshal.CreateSpan(ref managerLocal, 1), default);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK && count >= 1)
                 {
-                    Debug.Assert(managers->managerAddr == managerLocal.managerAddr);
-                    Debug.Assert(managers->codeType == managerLocal.codeType);
-                    Debug.Assert(managers->ptrHeapList == managerLocal.ptrHeapList);
+                    Debug.Assert(managers[0].managerAddr == managerLocal.managerAddr);
+                    Debug.Assert(managers[0].codeType == managerLocal.codeType);
+                    Debug.Assert(managers[0].ptrHeapList == managerLocal.ptrHeapList);
                 }
             }
             else
             {
-                uint neededLocal;
-                int hrLocal = _legacyImpl.GetJitManagerList(0, null, &neededLocal);
+                uint neededLocal = 0;
+                int hrLocal = _legacyImpl.GetJitManagerList(0, default, new(ref neededLocal));
                 Debug.ValidateHResult(hr, hrLocal);
-                if (hr == HResults.S_OK && pNeeded is not null)
+                if (hr == HResults.S_OK && !pNeeded.IsNullRef)
                 {
-                    Debug.Assert(*pNeeded == neededLocal);
+                    Debug.Assert(pNeeded.Value == neededLocal);
                 }
             }
         }
@@ -2295,13 +2276,13 @@ public sealed unsafe partial class SOSDacImpl
             : _target.ReadPointer(pThunk + 2);
     }
 
-    int ISOSDacInterface.GetJumpThunkTarget(void* ctx, ClrDataAddress* targetIP, ClrDataAddress* targetMD)
+    unsafe int ISOSDacInterface.GetJumpThunkTarget(nint ctx, NullableByRef<ClrDataAddress> targetIP, NullableByRef<ClrDataAddress> targetMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ctx == null || targetIP == null || targetMD == null)
+            if (ctx == 0 || targetIP.IsNullRef || targetMD.IsNullRef)
                 throw new ArgumentException();
             // API is implemented for x64 only
             if (_target.Contracts.RuntimeInfo.GetTargetArchitecture() != RuntimeInfoArchitecture.X64)
@@ -2310,13 +2291,13 @@ public sealed unsafe partial class SOSDacImpl
             IPlatformAgnosticContext context = IPlatformAgnosticContext.GetContextForPlatform(_target);
 
             // Context is not stored in the target, but in our own process
-            context.FillFromBuffer(new Span<byte>(ctx, (int)context.Size));
+            context.FillFromBuffer(new Span<byte>((void*)ctx, (int)context.Size));
             TargetPointer pThunk = context.InstructionPointer.AsTargetPointer;
 
             if (IsJumpRel64(pThunk))
             {
-                *targetMD = 0;
-                *targetIP = DecodeJump64(pThunk).ToClrDataAddress(_target);
+                targetMD.Value = 0;
+                targetIP.Value = DecodeJump64(pThunk).ToClrDataAddress(_target);
             }
             else
             {
@@ -2332,21 +2313,21 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress targetIPLocal;
-            ClrDataAddress targetMDLocal;
-            int hrLocal = _legacyImpl.GetJumpThunkTarget(ctx, &targetIPLocal, &targetMDLocal);
+            ClrDataAddress targetIPLocal = 0;
+            ClrDataAddress targetMDLocal = 0;
+            int hrLocal = _legacyImpl.GetJumpThunkTarget(ctx, new(ref targetIPLocal), new(ref targetMDLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*targetIP == targetIPLocal, $"cDAC: {*targetIP:x}, DAC: {targetIPLocal:x}");
-                Debug.Assert(*targetMD == targetMDLocal, $"cDAC: {*targetMD:x}, DAC: {targetMDLocal:x}");
+                Debug.Assert(targetIP.Value == targetIPLocal, $"cDAC: {targetIP.Value:x}, DAC: {targetIPLocal:x}");
+                Debug.Assert(targetMD.Value == targetMDLocal, $"cDAC: {targetMD.Value:x}, DAC: {targetMDLocal:x}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescData(ClrDataAddress addr, ClrDataAddress ip, DacpMethodDescData* data, uint cRevertedRejitVersions, DacpReJitData* rgRevertedRejitData, uint* pcNeededRevertedRejitData)
+    int ISOSDacInterface.GetMethodDescData(ClrDataAddress addr, ClrDataAddress ip, NullableByRef<DacpMethodDescData> data, uint cRevertedRejitVersions, Span<DacpReJitData> rgRevertedRejitData, NullableByRef<uint> pcNeededRevertedRejitData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2354,9 +2335,9 @@ public sealed unsafe partial class SOSDacImpl
         {
             if (addr == 0)
                 throw new ArgumentException();
-            if (cRevertedRejitVersions != 0 && rgRevertedRejitData == null)
+            if (cRevertedRejitVersions != 0 && rgRevertedRejitData.IsNull())
                 throw new ArgumentException();
-            if (rgRevertedRejitData != null && pcNeededRevertedRejitData == null)
+            if (!rgRevertedRejitData.IsNull() && pcNeededRevertedRejitData.IsNullRef)
                 // If you're asking for reverted rejit data, you'd better ask for the number of
                 // elements we return
                 throw new ArgumentException();
@@ -2367,14 +2348,11 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.ICodeVersions nativeCodeContract = _target.Contracts.CodeVersions;
             Contracts.IReJIT rejitContract = _target.Contracts.ReJIT;
 
-            if (rgRevertedRejitData != null)
+            if (!rgRevertedRejitData.IsNull())
             {
-                NativeMemory.Clear(rgRevertedRejitData, (nuint)(sizeof(DacpReJitData) * cRevertedRejitVersions));
+                rgRevertedRejitData.Clear();
             }
-            if (pcNeededRevertedRejitData != null)
-            {
-                *pcNeededRevertedRejitData = 0;
-            }
+            pcNeededRevertedRejitData.TrySet(0);
 
             NativeCodeVersionHandle requestedNativeCodeVersion;
             NativeCodeVersionHandle? activeNativeCodeVersion = null;
@@ -2388,9 +2366,10 @@ public sealed unsafe partial class SOSDacImpl
                 activeNativeCodeVersion = requestedNativeCodeVersion;
             }
 
-            data->requestedIP = ip;
-            data->bIsDynamic = rtsContract.IsDynamicMethod(methodDescHandle) ? 1 : 0;
-            data->wSlotNumber = rtsContract.GetSlotNumber(methodDescHandle);
+            ref DacpMethodDescData d = ref data.Value;
+            d.requestedIP = ip;
+            d.bIsDynamic = rtsContract.IsDynamicMethod(methodDescHandle) ? 1 : 0;
+            d.wSlotNumber = rtsContract.GetSlotNumber(methodDescHandle);
             TargetCodePointer nativeCodeAddr = TargetCodePointer.Null;
             if (requestedNativeCodeVersion.Valid)
             {
@@ -2398,28 +2377,28 @@ public sealed unsafe partial class SOSDacImpl
             }
             if (nativeCodeAddr != TargetCodePointer.Null)
             {
-                data->bHasNativeCode = 1;
-                data->NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCodeAddr).ToAddress(_target).ToClrDataAddress(_target);
+                d.bHasNativeCode = 1;
+                d.NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCodeAddr).ToAddress(_target).ToClrDataAddress(_target);
             }
             else
             {
-                data->bHasNativeCode = 0;
-                data->NativeCodeAddr = 0xffffffff_fffffffful;
+                d.bHasNativeCode = 0;
+                d.NativeCodeAddr = 0xffffffff_fffffffful;
             }
             if (rtsContract.HasNativeCodeSlot(methodDescHandle))
             {
-                data->AddressOfNativeCodeSlot = rtsContract.GetAddressOfNativeCodeSlot(methodDescHandle).ToClrDataAddress(_target);
+                d.AddressOfNativeCodeSlot = rtsContract.GetAddressOfNativeCodeSlot(methodDescHandle).ToClrDataAddress(_target);
             }
             else
             {
-                data->AddressOfNativeCodeSlot = 0;
+                d.AddressOfNativeCodeSlot = 0;
             }
-            data->MDToken = rtsContract.GetMethodToken(methodDescHandle);
-            data->MethodDescPtr = addr;
+            d.MDToken = rtsContract.GetMethodToken(methodDescHandle);
+            d.MethodDescPtr = addr;
             TargetPointer methodTableAddr = rtsContract.GetMethodTable(methodDescHandle);
-            data->MethodTablePtr = methodTableAddr.ToClrDataAddress(_target);
+            d.MethodTablePtr = methodTableAddr.ToClrDataAddress(_target);
             ITypeHandle typeHandle = rtsContract.GetTypeHandle(methodTableAddr);
-            data->ModulePtr = rtsContract.GetModule(typeHandle).ToClrDataAddress(_target);
+            d.ModulePtr = rtsContract.GetModule(typeHandle).ToClrDataAddress(_target);
 
             // If rejit info is appropriate, get the following:
             //     * ReJitInfo for the current, active version of the method
@@ -2445,31 +2424,28 @@ public sealed unsafe partial class SOSDacImpl
                 CopyNativeCodeVersionToReJitData(
                     activeNativeCodeVersion.Value,
                     activeNativeCodeVersion.Value,
-                    &data->rejitDataCurrent);
+                    ref d.rejitDataCurrent);
 
                 // Requested ReJitInfo
-                Debug.Assert(data->rejitDataRequested.rejitID == 0);
+                Debug.Assert(d.rejitDataRequested.rejitID == 0);
                 if (ip != 0 && requestedNativeCodeVersion.Valid)
                 {
                     CopyNativeCodeVersionToReJitData(
                         requestedNativeCodeVersion,
                         activeNativeCodeVersion.Value,
-                        &data->rejitDataRequested);
+                        ref d.rejitDataRequested);
                 }
 
                 // Total number of jitted rejit versions
                 int cJittedRejitVersions = rejitContract.GetRejitIds(_target, methodDescHandle.Address).Count();
-                data->cJittedRejitVersions = (uint)cJittedRejitVersions;
+                d.cJittedRejitVersions = (uint)cJittedRejitVersions;
 
                 // Reverted ReJitInfos
-                if (rgRevertedRejitData == null)
+                if (rgRevertedRejitData.IsNull())
                 {
                     // No reverted rejit versions will be returned, but maybe caller wants a
                     // count of all versions
-                    if (pcNeededRevertedRejitData != null)
-                    {
-                        *pcNeededRevertedRejitData = data->cJittedRejitVersions;
-                    }
+                    pcNeededRevertedRejitData.TrySet(d.cJittedRejitVersions);
                 }
                 else
                 {
@@ -2498,20 +2474,17 @@ public sealed unsafe partial class SOSDacImpl
                         CopyNativeCodeVersionToReJitData(
                             activeRejitChild,
                             activeNativeCodeVersion.Value,
-                            &rgRevertedRejitData[iRejitDataReverted]);
+                            ref rgRevertedRejitData[(int)iRejitDataReverted]);
 
                         iRejitDataReverted++;
                     }
                     // We already checked that pcNeededRevertedRejitData != NULL because rgRevertedRejitData != NULL
-                    *pcNeededRevertedRejitData = iRejitDataReverted;
+                    pcNeededRevertedRejitData.Value = iRejitDataReverted;
                 }
             }
             catch (global::System.Exception)
             {
-                if (pcNeededRevertedRejitData != null)
-                {
-                    *pcNeededRevertedRejitData = 0;
-                }
+                pcNeededRevertedRejitData.TrySet(0);
             }
 
             // HAVE_GCCOVER
@@ -2520,14 +2493,14 @@ public sealed unsafe partial class SOSDacImpl
                 // TargetPointer.Null if GCCover information is not available.
                 // In certain minidumps, we won't save the GCCover information.
                 // (it would be unwise to do so, it is heavy and not a customer scenario).
-                data->GCStressCodeCopy = nativeCodeContract.GetGCStressCodeCopy(requestedNativeCodeVersion).ToClrDataAddress(_target);
+                d.GCStressCodeCopy = nativeCodeContract.GetGCStressCodeCopy(requestedNativeCodeVersion).ToClrDataAddress(_target);
             }
 
             // Unlike the legacy implementation, the cDAC does not currently populate
             // data->managedDynamicMethodObject. This field is unused in both SOS and CLRMD
             // and would require accessing CorLib bound managed fields which the cDAC does not
             // currently support. However, it must remain in the return type for compatibility.
-            data->managedDynamicMethodObject = 0;
+            d.managedDynamicMethodObject = 0;
         }
         catch (global::System.Exception ex)
         {
@@ -2539,55 +2512,53 @@ public sealed unsafe partial class SOSDacImpl
         {
             DacpMethodDescData dataLocal = default;
             DacpReJitData[]? rgRevertedRejitDataLocal = null;
-            if (rgRevertedRejitData != null)
+            if (!rgRevertedRejitData.IsNull())
             {
                 rgRevertedRejitDataLocal = new DacpReJitData[cRevertedRejitVersions];
             }
             uint cNeededRevertedRejitDataLocal = 0;
-            uint* pcNeededRevertedRejitDataLocal = null;
-            if (pcNeededRevertedRejitData != null)
-            {
-                pcNeededRevertedRejitDataLocal = &cNeededRevertedRejitDataLocal;
-            }
-            int hrLocal;
-            fixed (DacpReJitData* rgRevertedRejitDataLocalPtr = rgRevertedRejitDataLocal)
-            {
-                hrLocal = _legacyImpl.GetMethodDescData(addr, ip, &dataLocal, cRevertedRejitVersions, rgRevertedRejitDataLocalPtr, pcNeededRevertedRejitDataLocal);
-            }
+            int hrLocal = _legacyImpl.GetMethodDescData(
+                addr,
+                ip,
+                new(ref dataLocal),
+                cRevertedRejitVersions,
+                rgRevertedRejitDataLocal,
+                pcNeededRevertedRejitData.IsNullRef ? default : new(ref cNeededRevertedRejitDataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->bHasNativeCode == dataLocal.bHasNativeCode, $"cDAC: {data->bHasNativeCode}, DAC: {dataLocal.bHasNativeCode}");
-                Debug.Assert(data->bIsDynamic == dataLocal.bIsDynamic, $"cDAC: {data->bIsDynamic}, DAC: {dataLocal.bIsDynamic}");
-                Debug.Assert(data->wSlotNumber == dataLocal.wSlotNumber, $"cDAC: {data->wSlotNumber}, DAC: {dataLocal.wSlotNumber}");
-                Debug.Assert(data->NativeCodeAddr == dataLocal.NativeCodeAddr, $"cDAC: {data->NativeCodeAddr:x}, DAC: {dataLocal.NativeCodeAddr:x}");
-                Debug.Assert(data->AddressOfNativeCodeSlot == dataLocal.AddressOfNativeCodeSlot, $"cDAC: {data->AddressOfNativeCodeSlot:x}, DAC: {dataLocal.AddressOfNativeCodeSlot:x}");
-                Debug.Assert(data->MethodDescPtr == dataLocal.MethodDescPtr, $"cDAC: {data->MethodDescPtr:x}, DAC: {dataLocal.MethodDescPtr:x}");
-                Debug.Assert(data->MethodTablePtr == dataLocal.MethodTablePtr, $"cDAC: {data->MethodTablePtr:x}, DAC: {dataLocal.MethodTablePtr:x}");
-                Debug.Assert(data->ModulePtr == dataLocal.ModulePtr, $"cDAC: {data->ModulePtr:x}, DAC: {dataLocal.ModulePtr:x}");
-                Debug.Assert(data->MDToken == dataLocal.MDToken, $"cDAC: {data->MDToken:x}, DAC: {dataLocal.MDToken:x}");
-                Debug.Assert(data->GCInfo == dataLocal.GCInfo, $"cDAC: {data->GCInfo:x}, DAC: {dataLocal.GCInfo:x}");
-                Debug.Assert(data->GCStressCodeCopy == dataLocal.GCStressCodeCopy, $"cDAC: {data->GCStressCodeCopy:x}, DAC: {dataLocal.GCStressCodeCopy:x}");
+                ref DacpMethodDescData d = ref data.Value;
+                Debug.Assert(d.bHasNativeCode == dataLocal.bHasNativeCode, $"cDAC: {d.bHasNativeCode}, DAC: {dataLocal.bHasNativeCode}");
+                Debug.Assert(d.bIsDynamic == dataLocal.bIsDynamic, $"cDAC: {d.bIsDynamic}, DAC: {dataLocal.bIsDynamic}");
+                Debug.Assert(d.wSlotNumber == dataLocal.wSlotNumber, $"cDAC: {d.wSlotNumber}, DAC: {dataLocal.wSlotNumber}");
+                Debug.Assert(d.NativeCodeAddr == dataLocal.NativeCodeAddr, $"cDAC: {d.NativeCodeAddr:x}, DAC: {dataLocal.NativeCodeAddr:x}");
+                Debug.Assert(d.AddressOfNativeCodeSlot == dataLocal.AddressOfNativeCodeSlot, $"cDAC: {d.AddressOfNativeCodeSlot:x}, DAC: {dataLocal.AddressOfNativeCodeSlot:x}");
+                Debug.Assert(d.MethodDescPtr == dataLocal.MethodDescPtr, $"cDAC: {d.MethodDescPtr:x}, DAC: {dataLocal.MethodDescPtr:x}");
+                Debug.Assert(d.MethodTablePtr == dataLocal.MethodTablePtr, $"cDAC: {d.MethodTablePtr:x}, DAC: {dataLocal.MethodTablePtr:x}");
+                Debug.Assert(d.ModulePtr == dataLocal.ModulePtr, $"cDAC: {d.ModulePtr:x}, DAC: {dataLocal.ModulePtr:x}");
+                Debug.Assert(d.MDToken == dataLocal.MDToken, $"cDAC: {d.MDToken:x}, DAC: {dataLocal.MDToken:x}");
+                Debug.Assert(d.GCInfo == dataLocal.GCInfo, $"cDAC: {d.GCInfo:x}, DAC: {dataLocal.GCInfo:x}");
+                Debug.Assert(d.GCStressCodeCopy == dataLocal.GCStressCodeCopy, $"cDAC: {d.GCStressCodeCopy:x}, DAC: {dataLocal.GCStressCodeCopy:x}");
                 // managedDynamicMethodObject is not currently populated by the cDAC API and may differ from legacyImpl.
-                Debug.Assert(data->managedDynamicMethodObject == 0);
-                Debug.Assert(data->requestedIP == dataLocal.requestedIP, $"cDAC: {data->requestedIP:x}, DAC: {dataLocal.requestedIP:x}");
-                Debug.Assert(data->cJittedRejitVersions == dataLocal.cJittedRejitVersions, $"cDAC: {data->cJittedRejitVersions}, DAC: {dataLocal.cJittedRejitVersions}");
+                Debug.Assert(d.managedDynamicMethodObject == 0);
+                Debug.Assert(d.requestedIP == dataLocal.requestedIP, $"cDAC: {d.requestedIP:x}, DAC: {dataLocal.requestedIP:x}");
+                Debug.Assert(d.cJittedRejitVersions == dataLocal.cJittedRejitVersions, $"cDAC: {d.cJittedRejitVersions}, DAC: {dataLocal.cJittedRejitVersions}");
 
                 // rejitDataCurrent
-                Debug.Assert(data->rejitDataCurrent.rejitID == dataLocal.rejitDataCurrent.rejitID, $"cDAC: {data->rejitDataCurrent.rejitID}, DAC: {dataLocal.rejitDataCurrent.rejitID}");
-                Debug.Assert(data->rejitDataCurrent.NativeCodeAddr == dataLocal.rejitDataCurrent.NativeCodeAddr, $"cDAC: {data->rejitDataCurrent.NativeCodeAddr:x}, DAC: {dataLocal.rejitDataCurrent.NativeCodeAddr:x}");
-                Debug.Assert(data->rejitDataCurrent.flags == dataLocal.rejitDataCurrent.flags, $"cDAC: {data->rejitDataCurrent.flags}, DAC: {dataLocal.rejitDataCurrent.flags}");
+                Debug.Assert(d.rejitDataCurrent.rejitID == dataLocal.rejitDataCurrent.rejitID, $"cDAC: {d.rejitDataCurrent.rejitID}, DAC: {dataLocal.rejitDataCurrent.rejitID}");
+                Debug.Assert(d.rejitDataCurrent.NativeCodeAddr == dataLocal.rejitDataCurrent.NativeCodeAddr, $"cDAC: {d.rejitDataCurrent.NativeCodeAddr:x}, DAC: {dataLocal.rejitDataCurrent.NativeCodeAddr:x}");
+                Debug.Assert(d.rejitDataCurrent.flags == dataLocal.rejitDataCurrent.flags, $"cDAC: {d.rejitDataCurrent.flags}, DAC: {dataLocal.rejitDataCurrent.flags}");
 
                 // rejitDataRequested
-                Debug.Assert(data->rejitDataRequested.rejitID == dataLocal.rejitDataRequested.rejitID, $"cDAC: {data->rejitDataRequested.rejitID}, DAC: {dataLocal.rejitDataRequested.rejitID}");
-                Debug.Assert(data->rejitDataRequested.NativeCodeAddr == dataLocal.rejitDataRequested.NativeCodeAddr, $"cDAC: {data->rejitDataRequested.NativeCodeAddr:x}, DAC: {dataLocal.rejitDataRequested.NativeCodeAddr:x}");
-                Debug.Assert(data->rejitDataRequested.flags == dataLocal.rejitDataRequested.flags, $"cDAC: {data->rejitDataRequested.flags}, DAC: {dataLocal.rejitDataRequested.flags}");
+                Debug.Assert(d.rejitDataRequested.rejitID == dataLocal.rejitDataRequested.rejitID, $"cDAC: {d.rejitDataRequested.rejitID}, DAC: {dataLocal.rejitDataRequested.rejitID}");
+                Debug.Assert(d.rejitDataRequested.NativeCodeAddr == dataLocal.rejitDataRequested.NativeCodeAddr, $"cDAC: {d.rejitDataRequested.NativeCodeAddr:x}, DAC: {dataLocal.rejitDataRequested.NativeCodeAddr:x}");
+                Debug.Assert(d.rejitDataRequested.flags == dataLocal.rejitDataRequested.flags, $"cDAC: {d.rejitDataRequested.flags}, DAC: {dataLocal.rejitDataRequested.flags}");
 
                 // rgRevertedRejitData
-                if (rgRevertedRejitData != null && rgRevertedRejitDataLocal != null)
+                if (!rgRevertedRejitData.IsNull() && rgRevertedRejitDataLocal != null)
                 {
-                    Debug.Assert(cNeededRevertedRejitDataLocal == *pcNeededRevertedRejitData, $"cDAC: {*pcNeededRevertedRejitData}, DAC: {cNeededRevertedRejitDataLocal}");
-                    for (ulong i = 0; i < cNeededRevertedRejitDataLocal; i++)
+                    Debug.Assert(cNeededRevertedRejitDataLocal == pcNeededRevertedRejitData.Value, $"cDAC: {pcNeededRevertedRejitData.Value}, DAC: {cNeededRevertedRejitDataLocal}");
+                    for (int i = 0; i < (int)cNeededRevertedRejitDataLocal; i++)
                     {
                         Debug.Assert(rgRevertedRejitData[i].rejitID == rgRevertedRejitDataLocal[i].rejitID, $"cDAC: {rgRevertedRejitData[i].rejitID}, DAC: {rgRevertedRejitDataLocal[i].rejitID}");
                         Debug.Assert(rgRevertedRejitData[i].NativeCodeAddr == rgRevertedRejitDataLocal[i].NativeCodeAddr, $"cDAC: {rgRevertedRejitData[i].NativeCodeAddr:x}, DAC: {rgRevertedRejitDataLocal[i].NativeCodeAddr:x}");
@@ -2603,7 +2574,7 @@ public sealed unsafe partial class SOSDacImpl
     private void CopyNativeCodeVersionToReJitData(
         NativeCodeVersionHandle nativeCodeVersion,
         NativeCodeVersionHandle activeNativeCodeVersion,
-        DacpReJitData* pReJitData)
+        ref DacpReJitData reJitData)
     {
         ICodeVersions cv = _target.Contracts.CodeVersions;
         IReJIT rejit = _target.Contracts.ReJIT;
@@ -2611,20 +2582,20 @@ public sealed unsafe partial class SOSDacImpl
         ILCodeVersionHandle ilCodeVersion = cv.GetILCodeVersion(nativeCodeVersion);
 
         TargetCodePointer nativeCode = cv.GetNativeCode(nativeCodeVersion);
-        pReJitData->NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCode).Value;
+        reJitData.NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCode).Value;
         if (cv.GetSource(ilCodeVersion) != CodeVersionSource.ReJIT)
         {
-            pReJitData->rejitID = 0;
-            pReJitData->flags = DacpReJitData.Flags.kActive;
+            reJitData.rejitID = 0;
+            reJitData.flags = DacpReJitData.Flags.kActive;
             return;
         }
 
-        pReJitData->rejitID = rejit.GetRejitId(ilCodeVersion).Value;
+        reJitData.rejitID = rejit.GetRejitId(ilCodeVersion).Value;
 
         if (nativeCodeVersion.CodeVersionNodeAddress != activeNativeCodeVersion.CodeVersionNodeAddress ||
             nativeCodeVersion.MethodDescAddress != activeNativeCodeVersion.MethodDescAddress)
         {
-            pReJitData->flags = DacpReJitData.Flags.kReverted;
+            reJitData.flags = DacpReJitData.Flags.kReverted;
         }
         else
         {
@@ -2645,17 +2616,17 @@ public sealed unsafe partial class SOSDacImpl
                     Debug.Fail("Unknown RejitState. cDAC should be updated to understand this new state.");
                     break;
             }
-            pReJitData->flags = flags;
+            reJitData.flags = flags;
         }
     }
 
-    int ISOSDacInterface.GetMethodDescFromToken(ClrDataAddress moduleAddr, uint token, ClrDataAddress* methodDesc)
+    int ISOSDacInterface.GetMethodDescFromToken(ClrDataAddress moduleAddr, uint token, NullableByRef<ClrDataAddress> methodDesc)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (moduleAddr == 0 || methodDesc == null)
+            if (moduleAddr == 0 || methodDesc.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.ILoader loader = _target.Contracts.Loader;
@@ -2664,16 +2635,16 @@ public sealed unsafe partial class SOSDacImpl
             switch ((EcmaMetadataUtils.TokenType)(token & EcmaMetadataUtils.TokenTypeMask))
             {
                 case EcmaMetadataUtils.TokenType.mdtFieldDef:
-                    *methodDesc = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.FieldDefToDesc, token, out var _).ToClrDataAddress(_target);
+                    methodDesc.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.FieldDefToDesc, token, out var _).ToClrDataAddress(_target);
                     break;
                 case EcmaMetadataUtils.TokenType.mdtMethodDef:
-                    *methodDesc = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.MethodDefToDesc, token, out var _).ToClrDataAddress(_target);
+                    methodDesc.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.MethodDefToDesc, token, out var _).ToClrDataAddress(_target);
                     break;
                 case EcmaMetadataUtils.TokenType.mdtTypeDef:
-                    *methodDesc = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeDefToMethodTable, token, out var _).ToClrDataAddress(_target);
+                    methodDesc.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeDefToMethodTable, token, out var _).ToClrDataAddress(_target);
                     break;
                 case EcmaMetadataUtils.TokenType.mdtTypeRef:
-                    *methodDesc = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeRefToMethodTable, token, out var _).ToClrDataAddress(_target);
+                    methodDesc.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeRefToMethodTable, token, out var _).ToClrDataAddress(_target);
                     break;
                 default:
                     throw new ArgumentException();
@@ -2686,23 +2657,22 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress methodDescLocal;
-            int hrLocal = _legacyImpl.GetMethodDescFromToken(moduleAddr, token, &methodDescLocal);
+            ClrDataAddress methodDescLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodDescFromToken(moduleAddr, token, new(ref methodDescLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*methodDesc == methodDescLocal, $"cDAC: {*methodDesc:x}, DAC: {methodDescLocal:x}");
+                Debug.Assert(methodDesc.Value == methodDescLocal, $"cDAC: {methodDesc.Value:x}, DAC: {methodDescLocal:x}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescName(ClrDataAddress addr, uint count, char* name, uint* pNeeded)
+    int ISOSDacInterface.GetMethodDescName(ClrDataAddress addr, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
-        if (pNeeded != null)
-            *pNeeded = 0;
+        pNeeded.TrySet(0);
         try
         {
             if (addr == 0)
@@ -2758,7 +2728,7 @@ public sealed unsafe partial class SOSDacImpl
 
             if (hr == HResults.S_OK)
             {
-                OutputBufferHelpers.CopyStringToBuffer(name, count, pNeeded, stringBuilder.ToString());
+                OutputBufferHelpers.CopyStringToBuffer(name, pNeeded, stringBuilder.ToString());
             }
         }
         catch (System.Exception ex)
@@ -2770,30 +2740,26 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] nameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = nameLocal)
-            {
-                hrLocal = _legacyImpl.GetMethodDescName(addr, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodDescName(addr, count, nameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(name == null || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(name)), $"cDAC: {new string(name)}, DAC: {new string(nameLocal, 0, (int)neededLocal - 1)}");
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(name.IsNull() || new ReadOnlySpan<char>(nameLocal, 0, (int)neededLocal - 1).SequenceEqual(name.Slice(0, name.IndexOf('\0'))), $"cDAC: {new string(name.Slice(0, name.IndexOf('\0')))}, DAC: {new string(nameLocal, 0, (int)neededLocal - 1)}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, ClrDataAddress* ppMD)
+    int ISOSDacInterface.GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, NullableByRef<ClrDataAddress> ppMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (frameAddr == 0 || ppMD is null)
+            if (frameAddr == 0 || ppMD.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.IStackWalk stackWalkContract = _target.Contracts.StackWalk;
@@ -2802,7 +2768,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDescPtr); // validation
-            *ppMD = methodDescPtr.ToClrDataAddress(_target);
+            ppMD.Value = methodDescPtr.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -2811,26 +2777,26 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress ppMDLocal;
-            int hrLocal = _legacyImpl.GetMethodDescPtrFromFrame(frameAddr, &ppMDLocal);
+            ClrDataAddress ppMDLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodDescPtrFromFrame(frameAddr, new(ref ppMDLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*ppMD == ppMDLocal);
+                Debug.Assert(ppMD.Value == ppMDLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescPtrFromIP(ClrDataAddress ip, ClrDataAddress* ppMD)
+    int ISOSDacInterface.GetMethodDescPtrFromIP(ClrDataAddress ip, NullableByRef<ClrDataAddress> ppMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.E_NOTIMPL;
 
         try
         {
-            if (ip == 0 || ppMD == null)
+            if (ip == 0 || ppMD.IsNullRef)
                 throw new ArgumentException();
             IExecutionManager executionManager = _target.Contracts.ExecutionManager;
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -2847,7 +2813,7 @@ public sealed unsafe partial class SOSDacImpl
                 // if validation fails, should return E_INVALIDARG
                 rts.GetMethodDescHandle(methodDescAddr);
 
-                *ppMD = methodDescAddr.ToClrDataAddress(_target);
+                ppMD.Value = methodDescAddr.ToClrDataAddress(_target);
                 hr = HResults.S_OK;
             }
             catch (System.Exception)
@@ -2863,33 +2829,33 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress ppMDLocal;
-            int hrLocal = _legacyImpl.GetMethodDescPtrFromIP(ip, &ppMDLocal);
+            ClrDataAddress ppMDLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodDescPtrFromIP(ip, new(ref ppMDLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*ppMD == ppMDLocal);
+                Debug.Assert(ppMD.Value == ppMDLocal);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodDescTransparencyData(ClrDataAddress methodDesc, DacpMethodDescTransparencyData* data)
+    int ISOSDacInterface.GetMethodDescTransparencyData(ClrDataAddress methodDesc, NullableByRef<DacpMethodDescTransparencyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodDesc == 0 || data is null)
+            if (methodDesc == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             // Called for validation
             GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDesc.ToTargetPointer(_target));
 
             // Zero memory
-            *data = default;
+            data.Value = default;
         }
         catch (System.Exception ex)
         {
@@ -2899,13 +2865,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableData(ClrDataAddress mt, DacpMethodTableData* data)
+    int ISOSDacInterface.GetMethodTableData(ClrDataAddress mt, NullableByRef<DacpMethodTableData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (mt == 0 || data == null)
+            if (mt == 0 || data.IsNullRef)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle methodTable = GetValidatedTypeHandle(contract, mt.ToTargetPointer(_target));
@@ -2939,7 +2905,7 @@ public sealed unsafe partial class SOSDacImpl
                 result.bIsShared = 0;
                 result.bIsDynamic = contract.IsDynamicStatics(methodTable) ? 1 : 0;
             }
-            *data = result;
+            data.Value = result;
         }
         catch (System.Exception ex)
         {
@@ -2949,46 +2915,48 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpMethodTableData dataLocal;
-            int hrLocal = _legacyImpl.GetMethodTableData(mt, &dataLocal);
+            DacpMethodTableData dataLocal = default;
+            int hrLocal = _legacyImpl.GetMethodTableData(mt, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->module == dataLocal.module);
-                Debug.Assert(data->klass == dataLocal.klass);
-                Debug.Assert(data->parentMethodTable == dataLocal.parentMethodTable);
-                Debug.Assert(data->wNumInterfaces == dataLocal.wNumInterfaces);
-                Debug.Assert(data->wNumMethods == dataLocal.wNumMethods);
-                Debug.Assert(data->wNumVtableSlots == dataLocal.wNumVtableSlots);
-                Debug.Assert(data->wNumVirtuals == dataLocal.wNumVirtuals);
-                Debug.Assert(data->cl == dataLocal.cl);
-                Debug.Assert(data->dwAttrClass == dataLocal.dwAttrClass);
-                Debug.Assert(data->bContainsGCPointers == dataLocal.bContainsGCPointers);
-                Debug.Assert(data->bIsShared == dataLocal.bIsShared);
-                Debug.Assert(data->bIsDynamic == dataLocal.bIsDynamic);
+                ref DacpMethodTableData d = ref data.Value;
+                Debug.Assert(d.module == dataLocal.module);
+                Debug.Assert(d.klass == dataLocal.klass);
+                Debug.Assert(d.parentMethodTable == dataLocal.parentMethodTable);
+                Debug.Assert(d.wNumInterfaces == dataLocal.wNumInterfaces);
+                Debug.Assert(d.wNumMethods == dataLocal.wNumMethods);
+                Debug.Assert(d.wNumVtableSlots == dataLocal.wNumVtableSlots);
+                Debug.Assert(d.wNumVirtuals == dataLocal.wNumVirtuals);
+                Debug.Assert(d.cl == dataLocal.cl);
+                Debug.Assert(d.dwAttrClass == dataLocal.dwAttrClass);
+                Debug.Assert(d.bContainsGCPointers == dataLocal.bContainsGCPointers);
+                Debug.Assert(d.bIsShared == dataLocal.bIsShared);
+                Debug.Assert(d.bIsDynamic == dataLocal.bIsDynamic);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodTableFieldData(ClrDataAddress mt, DacpMethodTableFieldData* data)
+    int ISOSDacInterface.GetMethodTableFieldData(ClrDataAddress mt, NullableByRef<DacpMethodTableFieldData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (mt == 0 || data == null)
+            if (mt == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             TargetPointer mtAddress = mt.ToTargetPointer(_target);
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, mtAddress);
-            data->FirstField = rtsContract.GetFieldDescList(typeHandle).FirstOrDefault().ToClrDataAddress(_target);
-            data->wNumInstanceFields = rtsContract.GetNumInstanceFields(typeHandle);
-            data->wNumStaticFields = rtsContract.GetNumStaticFields(typeHandle);
-            data->wNumThreadStaticFields = rtsContract.GetNumThreadStaticFields(typeHandle);
-            data->wContextStaticsSize = 0;
-            data->wContextStaticOffset = 0;
+            ref DacpMethodTableFieldData d = ref data.Value;
+            d.FirstField = rtsContract.GetFieldDescList(typeHandle).FirstOrDefault().ToClrDataAddress(_target);
+            d.wNumInstanceFields = rtsContract.GetNumInstanceFields(typeHandle);
+            d.wNumStaticFields = rtsContract.GetNumStaticFields(typeHandle);
+            d.wNumThreadStaticFields = rtsContract.GetNumThreadStaticFields(typeHandle);
+            d.wContextStaticsSize = 0;
+            d.wContextStaticOffset = 0;
         }
         catch (System.Exception ex)
         {
@@ -2999,32 +2967,33 @@ public sealed unsafe partial class SOSDacImpl
             if (_legacyImpl is not null)
             {
                 DacpMethodTableFieldData mtFieldDataLocal = default;
-                int hrLocal = _legacyImpl.GetMethodTableFieldData(mt, &mtFieldDataLocal);
+                int hrLocal = _legacyImpl.GetMethodTableFieldData(mt, new(ref mtFieldDataLocal));
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
                 {
-                    Debug.Assert(data->wNumInstanceFields == mtFieldDataLocal.wNumInstanceFields);
-                    Debug.Assert(data->wNumStaticFields == mtFieldDataLocal.wNumStaticFields);
-                    Debug.Assert(data->wNumThreadStaticFields == mtFieldDataLocal.wNumThreadStaticFields);
-                    Debug.Assert(data->wContextStaticOffset == mtFieldDataLocal.wContextStaticOffset);
-                    Debug.Assert(data->wContextStaticsSize == mtFieldDataLocal.wContextStaticsSize);
+                    ref DacpMethodTableFieldData d = ref data.Value;
+                    Debug.Assert(d.wNumInstanceFields == mtFieldDataLocal.wNumInstanceFields);
+                    Debug.Assert(d.wNumStaticFields == mtFieldDataLocal.wNumStaticFields);
+                    Debug.Assert(d.wNumThreadStaticFields == mtFieldDataLocal.wNumThreadStaticFields);
+                    Debug.Assert(d.wContextStaticOffset == mtFieldDataLocal.wContextStaticOffset);
+                    Debug.Assert(d.wContextStaticsSize == mtFieldDataLocal.wContextStaticsSize);
                 }
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodTableForEEClass(ClrDataAddress eeClassReallyCanonMT, ClrDataAddress* value)
+    int ISOSDacInterface.GetMethodTableForEEClass(ClrDataAddress eeClassReallyCanonMT, NullableByRef<ClrDataAddress> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (eeClassReallyCanonMT == 0 || value == null)
+            if (eeClassReallyCanonMT == 0 || value.IsNullRef)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle methodTableHandle = GetValidatedTypeHandle(contract, eeClassReallyCanonMT.ToTargetPointer(_target));
-            *value = methodTableHandle.Address.ToClrDataAddress(_target);
+            value.Value = methodTableHandle.Address.ToClrDataAddress(_target);
         }
         catch (global::System.Exception ex)
         {
@@ -3034,17 +3003,17 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress valueLocal;
-            int hrLocal = _legacyImpl.GetMethodTableForEEClass(eeClassReallyCanonMT, &valueLocal);
+            ClrDataAddress valueLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodTableForEEClass(eeClassReallyCanonMT, new(ref valueLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*value == valueLocal);
+                Debug.Assert(value.Value == valueLocal);
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableName(ClrDataAddress mt, uint count, char* mtName, uint* pNeeded)
+    int ISOSDacInterface.GetMethodTableName(ClrDataAddress mt, uint count, Span<char> mtName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3057,7 +3026,7 @@ public sealed unsafe partial class SOSDacImpl
             ITypeHandle methodTableHandle = GetValidatedTypeHandle(typeSystemContract, mt.ToTargetPointer(_target, overrideCheck: true));
             if (typeSystemContract.IsFreeObjectMethodTable(methodTableHandle))
             {
-                OutputBufferHelpers.CopyStringToBuffer(mtName, count, pNeeded, "Free");
+                OutputBufferHelpers.CopyStringToBuffer(mtName, pNeeded, "Free");
             }
             else
             {
@@ -3065,7 +3034,7 @@ public sealed unsafe partial class SOSDacImpl
                 Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromModulePtr(modulePointer);
                 if (!loader.TryGetLoadedImageContents(moduleHandle, out _, out _, out _))
                 {
-                    OutputBufferHelpers.CopyStringToBuffer(mtName, count, pNeeded, "<Unloaded Type>");
+                    OutputBufferHelpers.CopyStringToBuffer(mtName, pNeeded, "<Unloaded Type>");
                 }
                 else
                 {
@@ -3083,7 +3052,7 @@ public sealed unsafe partial class SOSDacImpl
                             methodTableName.Append(fallbackName);
                         }
                     }
-                    OutputBufferHelpers.CopyStringToBuffer(mtName, count, pNeeded, methodTableName.ToString());
+                    OutputBufferHelpers.CopyStringToBuffer(mtName, pNeeded, methodTableName.ToString());
                 }
             }
 
@@ -3097,24 +3066,20 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] mtNameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = mtNameLocal)
-            {
-                hrLocal = _legacyImpl.GetMethodTableName(mt, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodTableName(mt, count, mtNameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(mtName == null || new ReadOnlySpan<char>(mtNameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(mtName)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(mtName.IsNull() || new ReadOnlySpan<char>(mtNameLocal, 0, (int)neededLocal - 1).SequenceEqual(mtName.Slice(0, mtName.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableSlot(ClrDataAddress mt, uint slot, ClrDataAddress* value)
+    int ISOSDacInterface.GetMethodTableSlot(ClrDataAddress mt, uint slot, NullableByRef<ClrDataAddress> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3123,7 +3088,7 @@ public sealed unsafe partial class SOSDacImpl
 
         try
         {
-            if (mt == 0 || value == null)
+            if (mt == 0 || value.IsNullRef)
                 throw new ArgumentException();
 
             TargetPointer methodTable = mt.ToTargetPointer(_target);
@@ -3133,8 +3098,8 @@ public sealed unsafe partial class SOSDacImpl
 
             if (slot < vtableSlots)
             {
-                *value = rts.GetSlot(methodTableHandle, slot).ToClrDataAddress(_target);
-                if (*value == 0)
+                value.Value = rts.GetSlot(methodTableHandle, slot).ToClrDataAddress(_target);
+                if (value.Value == 0)
                 {
                     hr = HResults.S_FALSE;
                 }
@@ -3147,8 +3112,8 @@ public sealed unsafe partial class SOSDacImpl
                     MethodDescHandle mdHandle = rts.GetMethodDescHandle(mdAddr);
                     if (rts.GetSlotNumber(mdHandle) == slot)
                     {
-                        *value = rts.GetMethodEntryPointIfExists(mdHandle).ToClrDataAddress(_target);
-                        if (*value == 0)
+                        value.Value = rts.GetMethodEntryPointIfExists(mdHandle).ToClrDataAddress(_target);
+                        if (value.Value == 0)
                         {
                             hr = HResults.S_FALSE;
                         }
@@ -3169,15 +3134,13 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            int hrLocal;
-            ClrDataAddress valueLocal;
-
-            hrLocal = _legacyImpl.GetMethodTableSlot(mt, slot, &valueLocal);
+            ClrDataAddress valueLocal = 0;
+            int hrLocal = _legacyImpl.GetMethodTableSlot(mt, slot, new(ref valueLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*value == valueLocal, $"cDAC: {*value:x}, DAC: {valueLocal:x}");
+                Debug.Assert(value.Value == valueLocal, $"cDAC: {value.Value:x}, DAC: {valueLocal:x}");
             }
         }
 #endif
@@ -3185,20 +3148,20 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableTransparencyData(ClrDataAddress mt, DacpMethodTableTransparencyData* data)
+    int ISOSDacInterface.GetMethodTableTransparencyData(ClrDataAddress mt, NullableByRef<DacpMethodTableTransparencyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (mt == 0 || data is null)
+            if (mt == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             // Called for validation
             GetValidatedTypeHandle(_target.Contracts.RuntimeTypeSystem, mt.ToTargetPointer(_target));
 
             // Zero memory
-            *data = default;
+            data.Value = default;
         }
         catch (System.Exception ex)
         {
@@ -3208,7 +3171,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetModule(ClrDataAddress addr, DacComNullableByRef<IXCLRDataModule> mod)
+    int ISOSDacInterface.GetModule(ClrDataAddress addr, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (addr == 0 || mod.IsNullRef)
@@ -3218,7 +3181,7 @@ public sealed unsafe partial class SOSDacImpl
         IXCLRDataModule? legacyModule = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataModule> legacyOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataModule> legacyOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetModule(addr, legacyOut);
             if (hrLocal >= 0)
                 legacyModule = legacyOut.Interface;
@@ -3232,57 +3195,58 @@ public sealed unsafe partial class SOSDacImpl
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface.GetModuleData(ClrDataAddress moduleAddr, DacpModuleData* data)
+    int ISOSDacInterface.GetModuleData(ClrDataAddress moduleAddr, NullableByRef<DacpModuleData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (moduleAddr == 0 || data == null)
+            if (moduleAddr == 0 || data.IsNullRef)
                 throw new ArgumentException();
             Contracts.ILoader contract = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = contract.GetModuleHandleFromModulePtr(moduleAddr.ToTargetPointer(_target));
 
-            data->Address = moduleAddr;
-            data->PEAssembly = moduleAddr; // Module address in .NET 9+ - correspondingly, SOS-DAC APIs for PE assemblies expect a module address
-            data->Assembly = contract.GetAssembly(handle).ToClrDataAddress(_target);
+            ref DacpModuleData d = ref data.Value;
+            d.Address = moduleAddr;
+            d.PEAssembly = moduleAddr; // Module address in .NET 9+ - correspondingly, SOS-DAC APIs for PE assemblies expect a module address
+            d.Assembly = contract.GetAssembly(handle).ToClrDataAddress(_target);
 
             Contracts.ModuleFlags flags = contract.GetFlags(handle);
             bool isReflectionEmit = flags.HasFlag(Contracts.ModuleFlags.ReflectionEmit);
-            data->isReflection = (uint)(isReflectionEmit ? 1 : 0);
-            data->isPEFile = (uint)(isReflectionEmit ? 0 : 1);      // ReflectionEmit module means it is not a PE file
-            data->dwTransientFlags = (uint)(flags & Contracts.ModuleFlags.EditAndContinue) != 0 ? (uint)DacpModuleData.TransientFlags.IsEditAndContinue : 0;
+            d.isReflection = (uint)(isReflectionEmit ? 1 : 0);
+            d.isPEFile = (uint)(isReflectionEmit ? 0 : 1);      // ReflectionEmit module means it is not a PE file
+            d.dwTransientFlags = (uint)(flags & Contracts.ModuleFlags.EditAndContinue) != 0 ? (uint)DacpModuleData.TransientFlags.IsEditAndContinue : 0;
 
-            data->ilBase = contract.GetILBase(handle).ToClrDataAddress(_target);
+            d.ilBase = contract.GetILBase(handle).ToClrDataAddress(_target);
 
             try
             {
                 TargetSpan readOnlyMetadata = _target.Contracts.EcmaMetadata.GetReadOnlyMetadataAddress(handle);
-                data->metadataStart = readOnlyMetadata.Address.Value;
-                data->metadataSize = readOnlyMetadata.Size;
+                d.metadataStart = readOnlyMetadata.Address.Value;
+                d.metadataSize = readOnlyMetadata.Size;
             }
             catch (System.Exception)
             {
                 // if we are unable to read the metadata, to match the DAC behavior
                 // set metadataStart and metadataSize to 0
-                data->metadataStart = 0;
-                data->metadataSize = 0;
+                d.metadataStart = 0;
+                d.metadataSize = 0;
             }
 
-            data->LoaderAllocator = contract.GetLoaderAllocator(handle).ToClrDataAddress(_target);
+            d.LoaderAllocator = contract.GetLoaderAllocator(handle).ToClrDataAddress(_target);
 
-            data->FieldDefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.FieldDefToDesc).ToClrDataAddress(_target);
-            data->ManifestModuleReferencesMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.ManifestModuleReferences).ToClrDataAddress(_target);
-            data->MemberRefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.MemberRefToDesc).ToClrDataAddress(_target);
-            data->MethodDefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.MethodDefToDesc).ToClrDataAddress(_target);
-            data->TypeDefToMethodTableMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.TypeDefToMethodTable).ToClrDataAddress(_target);
-            data->TypeRefToMethodTableMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.TypeRefToMethodTable).ToClrDataAddress(_target);
+            d.FieldDefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.FieldDefToDesc).ToClrDataAddress(_target);
+            d.ManifestModuleReferencesMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.ManifestModuleReferences).ToClrDataAddress(_target);
+            d.MemberRefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.MemberRefToDesc).ToClrDataAddress(_target);
+            d.MethodDefToDescMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.MethodDefToDesc).ToClrDataAddress(_target);
+            d.TypeDefToMethodTableMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.TypeDefToMethodTable).ToClrDataAddress(_target);
+            d.TypeRefToMethodTableMap = contract.GetModuleLookupMapBase(handle, ModuleLookupMapKind.TypeRefToMethodTable).ToClrDataAddress(_target);
 
             // Always 0 - .NET no longer has these concepts
-            data->dwModuleID = 0;
-            data->dwBaseClassIndex = 0;
-            data->dwModuleIndex = 0;
-            data->ThunkHeap = 0;
+            d.dwModuleID = 0;
+            d.dwBaseClassIndex = 0;
+            d.dwModuleIndex = 0;
+            d.ThunkHeap = 0;
         }
         catch (global::System.Exception e)
         {
@@ -3292,52 +3256,53 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpModuleData dataLocal;
-            int hrLocal = _legacyImpl.GetModuleData(moduleAddr, &dataLocal);
+            DacpModuleData dataLocal = default;
+            int hrLocal = _legacyImpl.GetModuleData(moduleAddr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->Address == dataLocal.Address);
-                Debug.Assert(data->PEAssembly == dataLocal.PEAssembly);
-                Debug.Assert(data->Assembly == dataLocal.Assembly);
-                Debug.Assert(data->isReflection == dataLocal.isReflection);
-                Debug.Assert(data->isPEFile == dataLocal.isPEFile);
-                Debug.Assert(data->dwTransientFlags == dataLocal.dwTransientFlags);
-                Debug.Assert(data->ilBase == dataLocal.ilBase);
-                Debug.Assert(data->metadataStart == dataLocal.metadataStart);
-                Debug.Assert(data->metadataSize == dataLocal.metadataSize);
-                Debug.Assert(data->LoaderAllocator == dataLocal.LoaderAllocator);
-                Debug.Assert(data->ThunkHeap == dataLocal.ThunkHeap);
-                Debug.Assert(data->FieldDefToDescMap == dataLocal.FieldDefToDescMap);
-                Debug.Assert(data->ManifestModuleReferencesMap == dataLocal.ManifestModuleReferencesMap);
-                Debug.Assert(data->MemberRefToDescMap == dataLocal.MemberRefToDescMap);
-                Debug.Assert(data->MethodDefToDescMap == dataLocal.MethodDefToDescMap);
-                Debug.Assert(data->TypeDefToMethodTableMap == dataLocal.TypeDefToMethodTableMap);
-                Debug.Assert(data->TypeRefToMethodTableMap == dataLocal.TypeRefToMethodTableMap);
-                Debug.Assert(data->dwModuleID == dataLocal.dwModuleID);
-                Debug.Assert(data->dwBaseClassIndex == dataLocal.dwBaseClassIndex);
-                Debug.Assert(data->dwModuleIndex == dataLocal.dwModuleIndex);
+                ref DacpModuleData d = ref data.Value;
+                Debug.Assert(d.Address == dataLocal.Address);
+                Debug.Assert(d.PEAssembly == dataLocal.PEAssembly);
+                Debug.Assert(d.Assembly == dataLocal.Assembly);
+                Debug.Assert(d.isReflection == dataLocal.isReflection);
+                Debug.Assert(d.isPEFile == dataLocal.isPEFile);
+                Debug.Assert(d.dwTransientFlags == dataLocal.dwTransientFlags);
+                Debug.Assert(d.ilBase == dataLocal.ilBase);
+                Debug.Assert(d.metadataStart == dataLocal.metadataStart);
+                Debug.Assert(d.metadataSize == dataLocal.metadataSize);
+                Debug.Assert(d.LoaderAllocator == dataLocal.LoaderAllocator);
+                Debug.Assert(d.ThunkHeap == dataLocal.ThunkHeap);
+                Debug.Assert(d.FieldDefToDescMap == dataLocal.FieldDefToDescMap);
+                Debug.Assert(d.ManifestModuleReferencesMap == dataLocal.ManifestModuleReferencesMap);
+                Debug.Assert(d.MemberRefToDescMap == dataLocal.MemberRefToDescMap);
+                Debug.Assert(d.MethodDefToDescMap == dataLocal.MethodDefToDescMap);
+                Debug.Assert(d.TypeDefToMethodTableMap == dataLocal.TypeDefToMethodTableMap);
+                Debug.Assert(d.TypeRefToMethodTableMap == dataLocal.TypeRefToMethodTableMap);
+                Debug.Assert(d.dwModuleID == dataLocal.dwModuleID);
+                Debug.Assert(d.dwBaseClassIndex == dataLocal.dwBaseClassIndex);
+                Debug.Assert(d.dwModuleIndex == dataLocal.dwModuleIndex);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetNestedExceptionData(ClrDataAddress exception, ClrDataAddress* exceptionObject, ClrDataAddress* nextNestedException)
+    int ISOSDacInterface.GetNestedExceptionData(ClrDataAddress exception, NullableByRef<ClrDataAddress> exceptionObject, NullableByRef<ClrDataAddress> nextNestedException)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (exception == 0 || exceptionObject == null || nextNestedException == null)
+            if (exception == 0 || exceptionObject.IsNullRef || nextNestedException.IsNullRef)
                 throw new ArgumentException();
             Contracts.IException contract = _target.Contracts.Exception;
             TargetPointer exceptionObjectLocal = contract.GetNestedExceptionInfo(
                 exception.ToTargetPointer(_target),
                 out TargetPointer nextNestedExceptionLocal,
                 out _);
-            *exceptionObject = exceptionObjectLocal.ToClrDataAddress(_target);
-            *nextNestedException = nextNestedExceptionLocal.Value;
+            exceptionObject.Value = exceptionObjectLocal.ToClrDataAddress(_target);
+            nextNestedException.Value = nextNestedExceptionLocal.Value;
         }
         catch (global::System.Exception ex)
         {
@@ -3347,21 +3312,21 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress exceptionObjectLocal;
-            ClrDataAddress nextNestedExceptionLocal;
-            int hrLocal = _legacyImpl.GetNestedExceptionData(exception, &exceptionObjectLocal, &nextNestedExceptionLocal);
+            ClrDataAddress exceptionObjectLocal = 0;
+            ClrDataAddress nextNestedExceptionLocal = 0;
+            int hrLocal = _legacyImpl.GetNestedExceptionData(exception, new(ref exceptionObjectLocal), new(ref nextNestedExceptionLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*exceptionObject == exceptionObjectLocal);
-                Debug.Assert(*nextNestedException == nextNestedExceptionLocal);
+                Debug.Assert(exceptionObject.Value == exceptionObjectLocal);
+                Debug.Assert(nextNestedException.Value == nextNestedExceptionLocal);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectClassName(ClrDataAddress obj, uint count, char* className, uint* pNeeded)
+    int ISOSDacInterface.GetObjectClassName(ClrDataAddress obj, uint count, Span<char> className, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3380,14 +3345,14 @@ public sealed unsafe partial class SOSDacImpl
             TargetPointer modulePointer = rts.GetModule(typeHandle);
             if (modulePointer == TargetPointer.Null)
             {
-                OutputBufferHelpers.CopyStringToBuffer(className, count, pNeeded, "<Unloaded Type>");
+                OutputBufferHelpers.CopyStringToBuffer(className, pNeeded, "<Unloaded Type>");
             }
             else
             {
                 Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromModulePtr(modulePointer);
                 if (!loader.TryGetLoadedImageContents(moduleHandle, out _, out _, out _))
                 {
-                    OutputBufferHelpers.CopyStringToBuffer(className, count, pNeeded, "<Unloaded Type>");
+                    OutputBufferHelpers.CopyStringToBuffer(className, pNeeded, "<Unloaded Type>");
                 }
                 else
                 {
@@ -3405,7 +3370,7 @@ public sealed unsafe partial class SOSDacImpl
                             classNameBuilder.Append(fallbackName);
                         }
                     }
-                    OutputBufferHelpers.CopyStringToBuffer(className, count, pNeeded, classNameBuilder.ToString());
+                    OutputBufferHelpers.CopyStringToBuffer(className, pNeeded, classNameBuilder.ToString());
                 }
             }
         }
@@ -3418,30 +3383,26 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] classNameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = classNameLocal)
-            {
-                hrLocal = _legacyImpl.GetObjectClassName(obj, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetObjectClassName(obj, count, classNameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(className == null || new ReadOnlySpan<char>(classNameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(className)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(className.IsNull() || new ReadOnlySpan<char>(classNameLocal, 0, (int)neededLocal - 1).SequenceEqual(className.Slice(0, className.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectData(ClrDataAddress objAddr, DacpObjectData* data)
+    int ISOSDacInterface.GetObjectData(ClrDataAddress objAddr, NullableByRef<DacpObjectData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (objAddr == 0 || data == null)
+            if (objAddr == 0 || data.IsNullRef)
                 throw new ArgumentException();
             Contracts.IObject objectContract = _target.Contracts.Object;
             Contracts.IRuntimeTypeSystem runtimeTypeSystemContract = _target.Contracts.RuntimeTypeSystem;
@@ -3450,49 +3411,50 @@ public sealed unsafe partial class SOSDacImpl
             TargetPointer mt = objectContract.GetMethodTableAddress(objPtr);
             ITypeHandle handle = GetValidatedTypeHandle(runtimeTypeSystemContract, mt);
 
-            data->MethodTable = mt.ToClrDataAddress(_target);
-            data->Size = runtimeTypeSystemContract.GetBaseSize(handle);
-            data->dwComponentSize = runtimeTypeSystemContract.GetComponentSize(handle);
+            ref DacpObjectData d = ref data.Value;
+            d.MethodTable = mt.ToClrDataAddress(_target);
+            d.Size = runtimeTypeSystemContract.GetBaseSize(handle);
+            d.dwComponentSize = runtimeTypeSystemContract.GetComponentSize(handle);
 
             if (runtimeTypeSystemContract.IsFreeObjectMethodTable(handle))
             {
-                data->ObjectType = DacpObjectType.OBJ_FREE;
+                d.ObjectType = DacpObjectType.OBJ_FREE;
 
                 // Free objects have their component count explicitly set at the same offset as that for arrays
                 // Update the size to include those components
                 Target.TypeInfo arrayTypeInfo = _target.GetTypeInfo(DataType.Array);
                 ulong numComponentsOffset = (ulong)arrayTypeInfo.Fields[Constants.FieldNames.Array.NumComponents].Offset;
-                data->Size += _target.Read<uint>(objAddr + numComponentsOffset) * data->dwComponentSize;
+                d.Size += _target.Read<uint>(objAddr + numComponentsOffset) * d.dwComponentSize;
             }
             else if (mt == runtimeTypeSystemContract.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.String))
             {
-                data->ObjectType = DacpObjectType.OBJ_STRING;
+                d.ObjectType = DacpObjectType.OBJ_STRING;
 
                 // Update the size to include the string character components
-                data->Size += (uint)objectContract.GetStringValue(objPtr).Length * data->dwComponentSize;
+                d.Size += (uint)objectContract.GetStringValue(objPtr).Length * d.dwComponentSize;
             }
             else if (mt == runtimeTypeSystemContract.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Object))
             {
-                data->ObjectType = DacpObjectType.OBJ_OBJECT;
+                d.ObjectType = DacpObjectType.OBJ_OBJECT;
             }
             else if (runtimeTypeSystemContract.IsArray(handle, out uint rank))
             {
-                data->ObjectType = DacpObjectType.OBJ_ARRAY;
-                data->dwRank = rank;
+                d.ObjectType = DacpObjectType.OBJ_ARRAY;
+                d.dwRank = rank;
 
                 TargetPointer arrayData = objectContract.GetArrayData(objPtr, out uint numComponents, out TargetPointer boundsStart, out TargetPointer lowerBounds, out _, out _);
-                data->ArrayDataPtr = arrayData.ToClrDataAddress(_target);
-                data->dwNumComponents = numComponents;
-                data->ArrayBoundsPtr = boundsStart.ToClrDataAddress(_target);
-                data->ArrayLowerBoundsPtr = lowerBounds.ToClrDataAddress(_target);
+                d.ArrayDataPtr = arrayData.ToClrDataAddress(_target);
+                d.dwNumComponents = numComponents;
+                d.ArrayBoundsPtr = boundsStart.ToClrDataAddress(_target);
+                d.ArrayLowerBoundsPtr = lowerBounds.ToClrDataAddress(_target);
 
                 // Update the size to include the array components
-                data->Size += numComponents * data->dwComponentSize;
+                d.Size += numComponents * d.dwComponentSize;
 
                 // Get the type of the array elements
                 ITypeHandle element = GetValidatedTypeParam(runtimeTypeSystemContract, handle);
-                data->ElementTypeHandle = element.Address.Value;
-                data->ElementType = (uint)runtimeTypeSystemContract.GetSignatureCorElementType(element);
+                d.ElementTypeHandle = element.Address.Value;
+                d.ElementType = (uint)runtimeTypeSystemContract.GetSignatureCorElementType(element);
 
                 // Validate the element type handles for arrays of arrays
                 while (runtimeTypeSystemContract.IsArray(element, out _))
@@ -3502,15 +3464,15 @@ public sealed unsafe partial class SOSDacImpl
             }
             else
             {
-                data->ObjectType = DacpObjectType.OBJ_OTHER;
+                d.ObjectType = DacpObjectType.OBJ_OTHER;
             }
 
             // Populate COM data if this is a COM object
             if (_target.Contracts.FeatureFlags.IsEnabled(Contracts.RuntimeFeature.COMInterop)
                 && objectContract.GetBuiltInComData(objPtr, out TargetPointer rcw, out TargetPointer ccw, out _))
             {
-                data->RCW = rcw & ~(_rcwMask);
-                data->CCW = ccw;
+                d.RCW = rcw & ~(_rcwMask);
+                d.CCW = ccw;
             }
 
         }
@@ -3522,41 +3484,42 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpObjectData dataLocal;
-            int hrLocal = _legacyImpl.GetObjectData(objAddr, &dataLocal);
+            DacpObjectData dataLocal = default;
+            int hrLocal = _legacyImpl.GetObjectData(objAddr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->MethodTable == dataLocal.MethodTable);
-                Debug.Assert(data->ObjectType == dataLocal.ObjectType);
-                Debug.Assert(data->Size == dataLocal.Size);
-                Debug.Assert(data->ElementTypeHandle == dataLocal.ElementTypeHandle);
-                Debug.Assert(data->ElementType == dataLocal.ElementType);
-                Debug.Assert(data->dwRank == dataLocal.dwRank);
-                Debug.Assert(data->dwNumComponents == dataLocal.dwNumComponents);
-                Debug.Assert(data->dwComponentSize == dataLocal.dwComponentSize);
-                Debug.Assert(data->ArrayDataPtr == dataLocal.ArrayDataPtr);
-                Debug.Assert(data->ArrayBoundsPtr == dataLocal.ArrayBoundsPtr);
-                Debug.Assert(data->ArrayLowerBoundsPtr == dataLocal.ArrayLowerBoundsPtr);
-                Debug.Assert(data->RCW == dataLocal.RCW);
-                Debug.Assert(data->CCW == dataLocal.CCW);
+                ref DacpObjectData d = ref data.Value;
+                Debug.Assert(d.MethodTable == dataLocal.MethodTable);
+                Debug.Assert(d.ObjectType == dataLocal.ObjectType);
+                Debug.Assert(d.Size == dataLocal.Size);
+                Debug.Assert(d.ElementTypeHandle == dataLocal.ElementTypeHandle);
+                Debug.Assert(d.ElementType == dataLocal.ElementType);
+                Debug.Assert(d.dwRank == dataLocal.dwRank);
+                Debug.Assert(d.dwNumComponents == dataLocal.dwNumComponents);
+                Debug.Assert(d.dwComponentSize == dataLocal.dwComponentSize);
+                Debug.Assert(d.ArrayDataPtr == dataLocal.ArrayDataPtr);
+                Debug.Assert(d.ArrayBoundsPtr == dataLocal.ArrayBoundsPtr);
+                Debug.Assert(d.ArrayLowerBoundsPtr == dataLocal.ArrayLowerBoundsPtr);
+                Debug.Assert(d.RCW == dataLocal.RCW);
+                Debug.Assert(d.CCW == dataLocal.CCW);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectStringData(ClrDataAddress obj, uint count, char* stringData, uint* pNeeded)
+    int ISOSDacInterface.GetObjectStringData(ClrDataAddress obj, uint count, Span<char> stringData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (obj == 0 || (stringData == null && pNeeded == null) || (stringData is not null && count <= 0))
+            if (obj == 0 || (stringData.IsNull() && pNeeded.IsNullRef) || (!stringData.IsNull() && count <= 0))
                 throw new ArgumentException();
             Contracts.IObject contract = _target.Contracts.Object;
             string str = contract.GetStringValue(obj.ToTargetPointer(_target));
-            OutputBufferHelpers.CopyStringToBuffer(stringData, count, pNeeded, str);
+            OutputBufferHelpers.CopyStringToBuffer(stringData, pNeeded, str);
         }
         catch (System.Exception ex)
         {
@@ -3566,26 +3529,25 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            char[] stringDataLocal = new char[count];
+            char[]? stringDataLocal = stringData.IsNull() ? null : new char[count];
             uint neededLocal = 0;
-            int hrLocal;
-            fixed (char* ptr = stringDataLocal)
-            {
-                // Invoke the legacy DAC under the same argument contract the caller gave the cDAC:
-                // only pass an output buffer when the caller did, and only request the size-out when
-                // the caller did. This keeps the HRESULT comparison apples-to-apples.
-                char* stringDataArg = stringData is null ? null : ptr;
-                uint* pNeededArg = pNeeded is null ? null : &neededLocal;
-                hrLocal = _legacyImpl.GetObjectStringData(obj, count, stringDataArg, pNeededArg);
-            }
+            // Invoke the legacy DAC under the same argument contract the caller gave the cDAC:
+            // only pass an output buffer when the caller did, and only request the size-out when
+            // the caller did. This keeps the HRESULT comparison apples-to-apples.
+            int hrLocal = _legacyImpl.GetObjectStringData(obj, count, stringDataLocal, pNeeded.IsNullRef ? default : new(ref neededLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
                 // Compare against the legacy buffer using the cDAC string length: neededLocal is only
                 // populated when a size-out was requested from the legacy DAC (mirroring the caller).
-                Debug.Assert(stringData == null || new ReadOnlySpan<char>(stringDataLocal, 0, new string(stringData).Length).SequenceEqual(new string(stringData)));
+                if (!stringData.IsNull())
+                {
+                    int len = stringData.IndexOf('\0');
+                    if (len < 0) len = stringData.Length;
+                    Debug.Assert(new ReadOnlySpan<char>(stringDataLocal, 0, len).SequenceEqual(stringData.Slice(0, len)));
+                }
             }
         }
 #endif
@@ -3593,13 +3555,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetOOMData(ClrDataAddress oomAddr, DacpOomData* data)
+    int ISOSDacInterface.GetOOMData(ClrDataAddress oomAddr, NullableByRef<DacpOomData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (oomAddr == 0 || data == null)
+            if (oomAddr == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -3611,13 +3573,14 @@ public sealed unsafe partial class SOSDacImpl
 
             GCOomData oomData = gc.GetOomData(oomAddr.ToTargetPointer(_target));
 
-            data->reason = oomData.Reason;
-            data->alloc_size = oomData.AllocSize.Value;
-            data->available_pagefile_mb = oomData.AvailablePagefileMB.Value;
-            data->gc_index = oomData.GCIndex.Value;
-            data->fgm = oomData.Fgm;
-            data->size = oomData.Size.Value;
-            data->loh_p = oomData.LohP ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
+            ref DacpOomData d = ref data.Value;
+            d.reason = oomData.Reason;
+            d.alloc_size = oomData.AllocSize.Value;
+            d.available_pagefile_mb = oomData.AvailablePagefileMB.Value;
+            d.gc_index = oomData.GCIndex.Value;
+            d.fgm = oomData.Fgm;
+            d.size = oomData.Size.Value;
+            d.loh_p = oomData.LohP ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -3627,31 +3590,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpOomData dataLocal;
-            int hrLocal = _legacyImpl.GetOOMData(oomAddr, &dataLocal);
+            DacpOomData dataLocal = default;
+            int hrLocal = _legacyImpl.GetOOMData(oomAddr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->reason == dataLocal.reason, $"cDAC: {data->reason}, DAC: {dataLocal.reason}");
-                Debug.Assert(data->alloc_size == dataLocal.alloc_size, $"cDAC: {data->alloc_size}, DAC: {dataLocal.alloc_size}");
-                Debug.Assert(data->available_pagefile_mb == dataLocal.available_pagefile_mb, $"cDAC: {data->available_pagefile_mb}, DAC: {dataLocal.available_pagefile_mb}");
-                Debug.Assert(data->gc_index == dataLocal.gc_index, $"cDAC: {data->gc_index}, DAC: {dataLocal.gc_index}");
-                Debug.Assert(data->fgm == dataLocal.fgm, $"cDAC: {data->fgm}, DAC: {dataLocal.fgm}");
-                Debug.Assert(data->size == dataLocal.size, $"cDAC: {data->size}, DAC: {dataLocal.size}");
-                Debug.Assert(data->loh_p == dataLocal.loh_p, $"cDAC: {data->loh_p}, DAC: {dataLocal.loh_p}");
+                ref DacpOomData d = ref data.Value;
+                Debug.Assert(d.reason == dataLocal.reason, $"cDAC: {d.reason}, DAC: {dataLocal.reason}");
+                Debug.Assert(d.alloc_size == dataLocal.alloc_size, $"cDAC: {d.alloc_size}, DAC: {dataLocal.alloc_size}");
+                Debug.Assert(d.available_pagefile_mb == dataLocal.available_pagefile_mb, $"cDAC: {d.available_pagefile_mb}, DAC: {dataLocal.available_pagefile_mb}");
+                Debug.Assert(d.gc_index == dataLocal.gc_index, $"cDAC: {d.gc_index}, DAC: {dataLocal.gc_index}");
+                Debug.Assert(d.fgm == dataLocal.fgm, $"cDAC: {d.fgm}, DAC: {dataLocal.fgm}");
+                Debug.Assert(d.size == dataLocal.size, $"cDAC: {d.size}, DAC: {dataLocal.size}");
+                Debug.Assert(d.loh_p == dataLocal.loh_p, $"cDAC: {d.loh_p}, DAC: {dataLocal.loh_p}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetOOMStaticData(DacpOomData* data)
+    int ISOSDacInterface.GetOOMStaticData(NullableByRef<DacpOomData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -3662,13 +3626,14 @@ public sealed unsafe partial class SOSDacImpl
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
             GCOomData oomData = gc.GetOomData();
 
-            data->reason = oomData.Reason;
-            data->alloc_size = oomData.AllocSize.Value;
-            data->available_pagefile_mb = oomData.AvailablePagefileMB.Value;
-            data->gc_index = oomData.GCIndex.Value;
-            data->fgm = oomData.Fgm;
-            data->size = oomData.Size.Value;
-            data->loh_p = oomData.LohP ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
+            ref DacpOomData d = ref data.Value;
+            d.reason = oomData.Reason;
+            d.alloc_size = oomData.AllocSize.Value;
+            d.available_pagefile_mb = oomData.AvailablePagefileMB.Value;
+            d.gc_index = oomData.GCIndex.Value;
+            d.fgm = oomData.Fgm;
+            d.size = oomData.Size.Value;
+            d.loh_p = oomData.LohP ? (int)Interop.BOOL.TRUE : (int)Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -3678,31 +3643,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpOomData dataLocal;
-            int hrLocal = _legacyImpl.GetOOMStaticData(&dataLocal);
+            DacpOomData dataLocal = default;
+            int hrLocal = _legacyImpl.GetOOMStaticData(new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->reason == dataLocal.reason, $"cDAC: {data->reason}, DAC: {dataLocal.reason}");
-                Debug.Assert(data->alloc_size == dataLocal.alloc_size, $"cDAC: {data->alloc_size}, DAC: {dataLocal.alloc_size}");
-                Debug.Assert(data->available_pagefile_mb == dataLocal.available_pagefile_mb, $"cDAC: {data->available_pagefile_mb}, DAC: {dataLocal.available_pagefile_mb}");
-                Debug.Assert(data->gc_index == dataLocal.gc_index, $"cDAC: {data->gc_index}, DAC: {dataLocal.gc_index}");
-                Debug.Assert(data->fgm == dataLocal.fgm, $"cDAC: {data->fgm}, DAC: {dataLocal.fgm}");
-                Debug.Assert(data->size == dataLocal.size, $"cDAC: {data->size}, DAC: {dataLocal.size}");
-                Debug.Assert(data->loh_p == dataLocal.loh_p, $"cDAC: {data->loh_p}, DAC: {dataLocal.loh_p}");
+                ref DacpOomData d = ref data.Value;
+                Debug.Assert(d.reason == dataLocal.reason, $"cDAC: {d.reason}, DAC: {dataLocal.reason}");
+                Debug.Assert(d.alloc_size == dataLocal.alloc_size, $"cDAC: {d.alloc_size}, DAC: {dataLocal.alloc_size}");
+                Debug.Assert(d.available_pagefile_mb == dataLocal.available_pagefile_mb, $"cDAC: {d.available_pagefile_mb}, DAC: {dataLocal.available_pagefile_mb}");
+                Debug.Assert(d.gc_index == dataLocal.gc_index, $"cDAC: {d.gc_index}, DAC: {dataLocal.gc_index}");
+                Debug.Assert(d.fgm == dataLocal.fgm, $"cDAC: {d.fgm}, DAC: {dataLocal.fgm}");
+                Debug.Assert(d.size == dataLocal.size, $"cDAC: {d.size}, DAC: {dataLocal.size}");
+                Debug.Assert(d.loh_p == dataLocal.loh_p, $"cDAC: {d.loh_p}, DAC: {dataLocal.loh_p}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetPEFileBase(ClrDataAddress addr, ClrDataAddress* peBase)
+    int ISOSDacInterface.GetPEFileBase(ClrDataAddress addr, NullableByRef<ClrDataAddress> peBase)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (addr == 0 || peBase == null)
+            if (addr == 0 || peBase.IsNullRef)
                 throw new ArgumentException();
             Contracts.ILoader contract = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = contract.GetModuleHandleFromModulePtr(addr.ToTargetPointer(_target));
@@ -3710,11 +3676,11 @@ public sealed unsafe partial class SOSDacImpl
 
             if (!flags.HasFlag(Contracts.ModuleFlags.ReflectionEmit))
             {
-                *peBase = contract.GetILBase(handle).ToClrDataAddress(_target);
+                peBase.Value = contract.GetILBase(handle).ToClrDataAddress(_target);
             }
             else
             {
-                *peBase = 0;
+                peBase.Value = 0;
             }
         }
         catch (System.Exception ex)
@@ -3725,23 +3691,23 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress peBaseLocal;
-            int hrLocal = _legacyImpl.GetPEFileBase(addr, &peBaseLocal);
+            ClrDataAddress peBaseLocal = 0;
+            int hrLocal = _legacyImpl.GetPEFileBase(addr, new(ref peBaseLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*peBase == peBaseLocal);
+                Debug.Assert(peBase.Value == peBaseLocal);
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetPEFileName(ClrDataAddress addr, uint count, char* fileName, uint* pNeeded)
+    int ISOSDacInterface.GetPEFileName(ClrDataAddress addr, uint count, Span<char> fileName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (addr == 0 || (fileName == null && pNeeded == null) || (fileName is not null && count <= 0))
+            if (addr == 0 || (fileName.IsNull() && pNeeded.IsNullRef) || (!fileName.IsNull() && count <= 0))
                 throw new ArgumentException();
 
             Contracts.ILoader contract = _target.Contracts.Loader;
@@ -3756,7 +3722,7 @@ public sealed unsafe partial class SOSDacImpl
                     throw new NotImplementedException();
             }
 
-            OutputBufferHelpers.CopyStringToBuffer(fileName, count, pNeeded, path);
+            OutputBufferHelpers.CopyStringToBuffer(fileName, pNeeded, path);
         }
         catch (System.Exception ex)
         {
@@ -3767,24 +3733,20 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] fileNameLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = fileNameLocal)
-            {
-                hrLocal = _legacyImpl.GetPEFileName(addr, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetPEFileName(addr, count, fileNameLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pNeeded == null || *pNeeded == neededLocal);
-                Debug.Assert(fileName == null || new ReadOnlySpan<char>(fileNameLocal, 0, (int)neededLocal - 1).SequenceEqual(new string(fileName)));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(fileName.IsNull() || new ReadOnlySpan<char>(fileNameLocal, 0, (int)neededLocal - 1).SequenceEqual(fileName.Slice(0, fileName.IndexOf('\0'))));
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetPrivateBinPaths(ClrDataAddress appDomain, int count, char* paths, uint* pNeeded)
+    int ISOSDacInterface.GetPrivateBinPaths(ClrDataAddress appDomain, int count, Span<char> paths, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -3800,32 +3762,33 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetRCWData(ClrDataAddress addr, DacpRCWData* data)
+    int ISOSDacInterface.GetRCWData(ClrDataAddress addr, NullableByRef<DacpRCWData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (addr == 0 || data is null)
+            if (addr == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             IBuiltInCOM builtInCom = _target.Contracts.BuiltInCOM; // E_NOTIMPL if not defined (non-Windows)
-            *data = default;
+            ref DacpRCWData d = ref data.Value;
+            d = default;
             TargetPointer rcwPtr = addr.ToTargetPointer(_target);
             Contracts.RCWData rcwData = builtInCom.GetRCWData(rcwPtr);
 
-            data->identityPointer = rcwData.IdentityPointer.ToClrDataAddress(_target);
-            data->unknownPointer = rcwData.UnknownPointer.ToClrDataAddress(_target);
-            data->managedObject = rcwData.ManagedObject.ToClrDataAddress(_target);
-            data->vtablePtr = rcwData.VTablePtr.ToClrDataAddress(_target);
-            data->creatorThread = rcwData.CreatorThread.ToClrDataAddress(_target);
-            data->ctxCookie = rcwData.CtxCookie.ToClrDataAddress(_target);
-            data->refCount = (int)rcwData.RefCount;
-            data->interfaceCount = builtInCom.GetRCWInterfaces(rcwPtr).Count();
-            data->isAggregated = rcwData.IsAggregated ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->isContained = rcwData.IsContained ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->isFreeThreaded = rcwData.IsFreeThreaded ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            data->isDisconnected = rcwData.IsDisconnected ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.identityPointer = rcwData.IdentityPointer.ToClrDataAddress(_target);
+            d.unknownPointer = rcwData.UnknownPointer.ToClrDataAddress(_target);
+            d.managedObject = rcwData.ManagedObject.ToClrDataAddress(_target);
+            d.vtablePtr = rcwData.VTablePtr.ToClrDataAddress(_target);
+            d.creatorThread = rcwData.CreatorThread.ToClrDataAddress(_target);
+            d.ctxCookie = rcwData.CtxCookie.ToClrDataAddress(_target);
+            d.refCount = (int)rcwData.RefCount;
+            d.interfaceCount = builtInCom.GetRCWInterfaces(rcwPtr).Count();
+            d.isAggregated = rcwData.IsAggregated ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.isContained = rcwData.IsContained ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.isFreeThreaded = rcwData.IsFreeThreaded ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            d.isDisconnected = rcwData.IsDisconnected ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -3835,30 +3798,31 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpRCWData dataLocal;
-            int hrLocal = _legacyImpl.GetRCWData(addr, &dataLocal);
+            DacpRCWData dataLocal = default;
+            int hrLocal = _legacyImpl.GetRCWData(addr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->identityPointer == dataLocal.identityPointer, $"cDAC: {data->identityPointer:x}, DAC: {dataLocal.identityPointer:x}");
-                Debug.Assert(data->unknownPointer == dataLocal.unknownPointer, $"cDAC: {data->unknownPointer:x}, DAC: {dataLocal.unknownPointer:x}");
-                Debug.Assert(data->managedObject == dataLocal.managedObject, $"cDAC: {data->managedObject:x}, DAC: {dataLocal.managedObject:x}");
-                Debug.Assert(data->vtablePtr == dataLocal.vtablePtr, $"cDAC: {data->vtablePtr:x}, DAC: {dataLocal.vtablePtr:x}");
-                Debug.Assert(data->creatorThread == dataLocal.creatorThread, $"cDAC: {data->creatorThread:x}, DAC: {dataLocal.creatorThread:x}");
-                Debug.Assert(data->ctxCookie == dataLocal.ctxCookie, $"cDAC: {data->ctxCookie:x}, DAC: {dataLocal.ctxCookie:x}");
-                Debug.Assert(data->refCount == dataLocal.refCount, $"cDAC: {data->refCount}, DAC: {dataLocal.refCount}");
-                Debug.Assert(data->interfaceCount == dataLocal.interfaceCount, $"cDAC: {data->interfaceCount}, DAC: {dataLocal.interfaceCount}");
-                Debug.Assert(data->isAggregated == dataLocal.isAggregated, $"cDAC: {data->isAggregated}, DAC: {dataLocal.isAggregated}");
-                Debug.Assert(data->isContained == dataLocal.isContained, $"cDAC: {data->isContained}, DAC: {dataLocal.isContained}");
-                Debug.Assert(data->isFreeThreaded == dataLocal.isFreeThreaded, $"cDAC: {data->isFreeThreaded}, DAC: {dataLocal.isFreeThreaded}");
-                Debug.Assert(data->isDisconnected == dataLocal.isDisconnected, $"cDAC: {data->isDisconnected}, DAC: {dataLocal.isDisconnected}");
+                ref DacpRCWData d = ref data.Value;
+                Debug.Assert(d.identityPointer == dataLocal.identityPointer, $"cDAC: {d.identityPointer:x}, DAC: {dataLocal.identityPointer:x}");
+                Debug.Assert(d.unknownPointer == dataLocal.unknownPointer, $"cDAC: {d.unknownPointer:x}, DAC: {dataLocal.unknownPointer:x}");
+                Debug.Assert(d.managedObject == dataLocal.managedObject, $"cDAC: {d.managedObject:x}, DAC: {dataLocal.managedObject:x}");
+                Debug.Assert(d.vtablePtr == dataLocal.vtablePtr, $"cDAC: {d.vtablePtr:x}, DAC: {dataLocal.vtablePtr:x}");
+                Debug.Assert(d.creatorThread == dataLocal.creatorThread, $"cDAC: {d.creatorThread:x}, DAC: {dataLocal.creatorThread:x}");
+                Debug.Assert(d.ctxCookie == dataLocal.ctxCookie, $"cDAC: {d.ctxCookie:x}, DAC: {dataLocal.ctxCookie:x}");
+                Debug.Assert(d.refCount == dataLocal.refCount, $"cDAC: {d.refCount}, DAC: {dataLocal.refCount}");
+                Debug.Assert(d.interfaceCount == dataLocal.interfaceCount, $"cDAC: {d.interfaceCount}, DAC: {dataLocal.interfaceCount}");
+                Debug.Assert(d.isAggregated == dataLocal.isAggregated, $"cDAC: {d.isAggregated}, DAC: {dataLocal.isAggregated}");
+                Debug.Assert(d.isContained == dataLocal.isContained, $"cDAC: {d.isContained}, DAC: {dataLocal.isContained}");
+                Debug.Assert(d.isFreeThreaded == dataLocal.isFreeThreaded, $"cDAC: {d.isFreeThreaded}, DAC: {dataLocal.isFreeThreaded}");
+                Debug.Assert(d.isDisconnected == dataLocal.isDisconnected, $"cDAC: {d.isDisconnected}, DAC: {dataLocal.isDisconnected}");
             }
         }
 #endif
 
         return hr;
     }
-    int ISOSDacInterface.GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, uint* pNeeded)
+    int ISOSDacInterface.GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3876,15 +3840,15 @@ public sealed unsafe partial class SOSDacImpl
 
             if (interfaces == null)
             {
-                if (pNeeded == null)
+                if (pNeeded.IsNullRef)
                 {
                     throw new ArgumentException();
                 }
                 else
                 {
-                    *pNeeded = (uint)entries.Count();
+                    pNeeded.Value = (uint)entries.Count();
 #if DEBUG
-                    numWritten = (int)*pNeeded;
+                    numWritten = (int)pNeeded.Value;
 #endif
                 }
             }
@@ -3908,8 +3872,7 @@ public sealed unsafe partial class SOSDacImpl
                     itemIndex++;
                 }
 
-                if (pNeeded != null)
-                    *pNeeded = itemIndex;
+                pNeeded.TrySet(itemIndex);
 #if DEBUG
                 numWritten = (int)itemIndex;
 #endif
@@ -3924,9 +3887,8 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             uint pNeededLocal = 0;
-            int hrLocal;
             DacpCOMInterfacePointerData[]? interfacesLocal = interfaces != null ? new DacpCOMInterfacePointerData[count] : null;
-            hrLocal = _legacyImpl.GetRCWInterfaces(rcw, count, interfacesLocal, pNeeded == null && interfacesLocal == null ? null : &pNeededLocal);
+            int hrLocal = _legacyImpl.GetRCWInterfaces(rcw, count, interfacesLocal, pNeeded.IsNullRef && interfacesLocal == null ? default : new(ref pNeededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
@@ -3946,13 +3908,13 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetRegisterName(int regName, uint count, char* buffer, uint* pNeeded)
+    int ISOSDacInterface.GetRegisterName(int regName, uint count, Span<char> buffer, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (buffer is null && pNeeded is null)
+            if (buffer.IsNull() && pNeeded.IsNullRef)
                 throw new NullReferenceException();
 
             string[] regs = _target.Contracts.RuntimeInfo.GetTargetArchitecture() switch
@@ -3976,12 +3938,11 @@ public sealed unsafe partial class SOSDacImpl
             string name = callerFrame ? $"caller.{regs[regIndex]}" : regs[regIndex];
 
             uint needed = (uint)(name.Length + 1);
-            if (pNeeded is not null)
-                *pNeeded = needed;
+            pNeeded.TrySet(needed);
 
-            if (buffer is not null)
+            if (!buffer.IsNull())
             {
-                OutputBufferHelpers.CopyStringToBuffer(buffer, count, neededBufferSize: null, name);
+                OutputBufferHelpers.CopyStringToBuffer(buffer, NullableByRef<uint>.Null, name);
 
                 if (count < needed)
                     hr = HResults.S_FALSE;
@@ -3996,17 +3957,13 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             char[] bufferLocal = new char[count];
-            uint neededLocal;
-            int hrLocal;
-            fixed (char* ptr = bufferLocal)
-            {
-                hrLocal = _legacyImpl.GetRegisterName(regName, count, ptr, &neededLocal);
-            }
+            uint neededLocal = 0;
+            int hrLocal = _legacyImpl.GetRegisterName(regName, count, bufferLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(pNeeded is null || *pNeeded == neededLocal);
-                Debug.Assert(buffer is null || new ReadOnlySpan<char>(bufferLocal, 0, (int)Math.Min(count, neededLocal)).SequenceEqual(new ReadOnlySpan<char>(buffer, (int)Math.Min(count, neededLocal))));
+                Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == neededLocal);
+                Debug.Assert(buffer.IsNull() || new ReadOnlySpan<char>(bufferLocal, 0, (int)Math.Min(count, neededLocal)).SequenceEqual(buffer.Slice(0, (int)Math.Min(count, neededLocal))));
             }
         }
 #endif
@@ -4063,27 +4020,22 @@ public sealed unsafe partial class SOSDacImpl
         "T3", "T4", "T5", "T6",
     ];
 
-    int ISOSDacInterface.GetStackLimits(ClrDataAddress threadPtr, ClrDataAddress* lower, ClrDataAddress* upper, ClrDataAddress* fp)
+    int ISOSDacInterface.GetStackLimits(ClrDataAddress threadPtr, NullableByRef<ClrDataAddress> lower, NullableByRef<ClrDataAddress> upper, NullableByRef<ClrDataAddress> fp)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (threadPtr == 0 || (lower == null && upper == null && fp == null))
+            if (threadPtr == 0 || (lower.IsNullRef && upper.IsNullRef && fp.IsNullRef))
                 throw new ArgumentException();
 
             Contracts.IThread contract = _target.Contracts.Thread;
             TargetPointer stackBase, stackLimit, frameAddress;
             contract.GetStackLimitData(threadPtr.ToTargetPointer(_target), out stackBase, out stackLimit, out frameAddress);
 
-            if (lower != null)
-                *lower = stackBase.ToClrDataAddress(_target);
-
-            if (upper != null)
-                *upper = stackLimit.ToClrDataAddress(_target);
-
-            if (fp != null)
-                *fp = frameAddress.ToClrDataAddress(_target);
+            lower.TrySet(stackBase.ToClrDataAddress(_target));
+            upper.TrySet(stackLimit.ToClrDataAddress(_target));
+            fp.TrySet(frameAddress.ToClrDataAddress(_target));
         }
         catch (global::System.Exception ex)
         {
@@ -4093,14 +4045,14 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress lowerLocal, upperLocal, fpLocal;
-            int hrLocal = _legacyImpl.GetStackLimits(threadPtr, &lowerLocal, &upperLocal, &fpLocal);
+            ClrDataAddress lowerLocal = 0, upperLocal = 0, fpLocal = 0;
+            int hrLocal = _legacyImpl.GetStackLimits(threadPtr, new(ref lowerLocal), new(ref upperLocal), new(ref fpLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(lower == null || *lower == lowerLocal, $"cDAC: {*lower:x}, DAC: {lowerLocal:x}");
-                Debug.Assert(upper == null || *upper == upperLocal, $"cDAC: {*upper:x}, DAC: {upperLocal:x}");
-                Debug.Assert(fp == null || *fp == fpLocal, $"cDAC: {*fp:x}, DAC: {fpLocal:x}");
+                Debug.Assert(lower.IsNullRef || lower.Value == lowerLocal, $"cDAC: {lower.Value:x}, DAC: {lowerLocal:x}");
+                Debug.Assert(upper.IsNullRef || upper.Value == upperLocal, $"cDAC: {upper.Value:x}, DAC: {upperLocal:x}");
+                Debug.Assert(fp.IsNullRef || fp.Value == fpLocal, $"cDAC: {fp.Value:x}, DAC: {fpLocal:x}");
             }
         }
 #endif
@@ -4108,7 +4060,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSStackRefEnum : ISOSStackRefEnum
+    internal sealed partial class SOSStackRefEnum : ISOSStackRefEnum
     {
         private readonly Lock _apiLock;
         private readonly SOSStackRefData[] _refs;
@@ -4120,13 +4072,13 @@ public sealed unsafe partial class SOSDacImpl
             _refs = refs;
         }
 
-        int ISOSStackRefEnum.Next(uint count, SOSStackRefData[] refs, uint* pFetched)
+        int ISOSStackRefEnum.Next(uint count, SOSStackRefData[] refs, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pFetched is null || refs is null)
+                if (pFetched.IsNullRef || refs is null)
                     throw new NullReferenceException();
 
                 count = Math.Min(count, (uint)refs.Length);
@@ -4134,7 +4086,7 @@ public sealed unsafe partial class SOSDacImpl
                 while (written < count && _index < _refs.Length)
                     refs[written++] = _refs[(int)_index++];
 
-                *pFetched = written;
+                pFetched.Value = written;
                 // COMPAT: S_FALSE means more items remain, S_OK means enumeration is complete.
                 // This is the inverse of the standard COM IEnumXxx convention, but matches
                 // the legacy DAC behavior (see SOSHandleEnum.Next).
@@ -4148,7 +4100,7 @@ public sealed unsafe partial class SOSDacImpl
             return hr;
         }
 
-        int ISOSStackRefEnum.EnumerateErrors(DacComNullableByRef<ISOSStackRefErrorEnum> ppEnum)
+        int ISOSStackRefEnum.EnumerateErrors(ComNullableByRef<ISOSStackRefErrorEnum> ppEnum)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             return HResults.E_NOTIMPL;
@@ -4168,16 +4120,16 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pCount is null) return HResults.E_POINTER;
-            *pCount = (uint)_refs.Length;
+            if (pCount.IsNullRef) return HResults.E_POINTER;
+            pCount.Value = (uint)_refs.Length;
             return HResults.S_OK;
         }
     }
 
-    int ISOSDacInterface.GetStackReferences(int osThreadID, DacComNullableByRef<ISOSStackRefEnum> ppEnum)
+    int ISOSDacInterface.GetStackReferences(int osThreadID, ComNullableByRef<ISOSStackRefEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4242,14 +4194,14 @@ public sealed unsafe partial class SOSDacImpl
             // Validate that the legacy DAC produces the same HResult.
             // We pass isNullRef: false to request actual enumeration, but we don't
             // compare individual refs — that's done by cdacstress.cpp at runtime.
-            int hrLocal = _legacyImpl.GetStackReferences(osThreadID, new DacComNullableByRef<ISOSStackRefEnum>(isNullRef: false));
+            int hrLocal = _legacyImpl.GetStackReferences(osThreadID, new ComNullableByRef<ISOSStackRefEnum>(isNullRef: false));
             Debug.ValidateHResult(hr, hrLocal);
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetStressLogAddress(ClrDataAddress* stressLog)
+    int ISOSDacInterface.GetStressLogAddress(NullableByRef<ClrDataAddress> stressLog)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ulong stressLogAddress = _target.ReadGlobalPointer(Constants.Globals.StressLog);
@@ -4257,24 +4209,25 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress legacyStressLog;
-            Debug.Assert(HResults.S_OK == _legacyImpl.GetStressLogAddress(&legacyStressLog));
+            ClrDataAddress legacyStressLog = 0;
+            Debug.Assert(HResults.S_OK == _legacyImpl.GetStressLogAddress(new(ref legacyStressLog)));
             Debug.Assert(legacyStressLog == stressLogAddress);
         }
 #endif
-        *stressLog = stressLogAddress;
+        stressLog.Value = stressLogAddress;
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface.GetSyncBlockCleanupData(ClrDataAddress addr, DacpSyncBlockCleanupData* data)
+    int ISOSDacInterface.GetSyncBlockCleanupData(ClrDataAddress addr, NullableByRef<DacpSyncBlockCleanupData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
-            *data = default;
+            ref DacpSyncBlockCleanupData d = ref data.Value;
+            d = default;
 
             ISyncBlock syncBlockContract = _target.Contracts.SyncBlock;
             TargetPointer syncBlockPtr;
@@ -4289,13 +4242,13 @@ public sealed unsafe partial class SOSDacImpl
 
             if (syncBlockPtr != TargetPointer.Null)
             {
-                data->SyncBlockPointer = syncBlockPtr.ToClrDataAddress(_target);
-                data->nextSyncBlock = syncBlockContract.GetNextSyncBlock(syncBlockPtr).ToClrDataAddress(_target);
+                d.SyncBlockPointer = syncBlockPtr.ToClrDataAddress(_target);
+                d.nextSyncBlock = syncBlockContract.GetNextSyncBlock(syncBlockPtr).ToClrDataAddress(_target);
                 if (syncBlockContract.GetBuiltInComData(syncBlockPtr, out TargetPointer rcw, out TargetPointer ccw, out TargetPointer ccf))
                 {
-                    data->blockRCW = rcw.ToClrDataAddress(_target);
-                    data->blockClassFactory = ccf.ToClrDataAddress(_target);
-                    data->blockCCW = ccw.ToClrDataAddress(_target);
+                    d.blockRCW = rcw.ToClrDataAddress(_target);
+                    d.blockClassFactory = ccf.ToClrDataAddress(_target);
+                    d.blockCCW = ccw.ToClrDataAddress(_target);
                 }
             }
 
@@ -4311,66 +4264,68 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpSyncBlockCleanupData dataLocal;
-            int hrLocal = _legacyImpl.GetSyncBlockCleanupData(addr, &dataLocal);
+            DacpSyncBlockCleanupData dataLocal = default;
+            int hrLocal = _legacyImpl.GetSyncBlockCleanupData(addr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->SyncBlockPointer == dataLocal.SyncBlockPointer, $"cDAC: {data->SyncBlockPointer:x}, DAC: {dataLocal.SyncBlockPointer:x}");
-                Debug.Assert(data->nextSyncBlock == dataLocal.nextSyncBlock, $"cDAC: {data->nextSyncBlock:x}, DAC: {dataLocal.nextSyncBlock:x}");
-                Debug.Assert(data->blockRCW == dataLocal.blockRCW, $"cDAC: {data->blockRCW:x}, DAC: {dataLocal.blockRCW:x}");
-                Debug.Assert(data->blockClassFactory == dataLocal.blockClassFactory, $"cDAC: {data->blockClassFactory:x}, DAC: {dataLocal.blockClassFactory:x}");
-                Debug.Assert(data->blockCCW == dataLocal.blockCCW, $"cDAC: {data->blockCCW:x}, DAC: {dataLocal.blockCCW:x}");
+                ref DacpSyncBlockCleanupData d = ref data.Value;
+                Debug.Assert(d.SyncBlockPointer == dataLocal.SyncBlockPointer, $"cDAC: {d.SyncBlockPointer:x}, DAC: {dataLocal.SyncBlockPointer:x}");
+                Debug.Assert(d.nextSyncBlock == dataLocal.nextSyncBlock, $"cDAC: {d.nextSyncBlock:x}, DAC: {dataLocal.nextSyncBlock:x}");
+                Debug.Assert(d.blockRCW == dataLocal.blockRCW, $"cDAC: {d.blockRCW:x}, DAC: {dataLocal.blockRCW:x}");
+                Debug.Assert(d.blockClassFactory == dataLocal.blockClassFactory, $"cDAC: {d.blockClassFactory:x}, DAC: {dataLocal.blockClassFactory:x}");
+                Debug.Assert(d.blockCCW == dataLocal.blockCCW, $"cDAC: {d.blockCCW:x}, DAC: {dataLocal.blockCCW:x}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetSyncBlockData(uint number, DacpSyncBlockData* data)
+    int ISOSDacInterface.GetSyncBlockData(uint number, NullableByRef<DacpSyncBlockData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
-            *data = default;
-            data->bFree = Interop.BOOL.TRUE;
+            ref DacpSyncBlockData d = ref data.Value;
+            d = default;
+            d.bFree = Interop.BOOL.TRUE;
 
             ISyncBlock syncBlock = _target.Contracts.SyncBlock;
             uint syncBlockCount = syncBlock.GetSyncBlockCount();
-            data->SyncBlockCount = syncBlockCount;
+            d.SyncBlockCount = syncBlockCount;
             if (syncBlockCount > 0 && number <= syncBlockCount)
             {
-                data->bFree = syncBlock.IsSyncBlockFree(number) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-                if (data->bFree == Interop.BOOL.FALSE)
+                d.bFree = syncBlock.IsSyncBlockFree(number) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                if (d.bFree == Interop.BOOL.FALSE)
                 {
                     TargetPointer obj = syncBlock.GetSyncBlockObject(number);
-                    data->Object = obj.ToClrDataAddress(_target);
+                    d.Object = obj.ToClrDataAddress(_target);
                     if (syncBlock.GetSyncBlock(number) is TargetPointer syncBlockAddr && syncBlockAddr != TargetPointer.Null)
                     {
-                        data->SyncBlockPointer = syncBlockAddr.ToClrDataAddress(_target);
+                        d.SyncBlockPointer = syncBlockAddr.ToClrDataAddress(_target);
                         if (syncBlock.GetBuiltInComData(syncBlockAddr, out TargetPointer rcw, out TargetPointer ccw, out TargetPointer ccf))
                         {
-                            data->COMFlags = (rcw & ~(_rcwMask)) != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasRCW : 0;
-                            data->COMFlags |= ccw != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasCCW : 0;
-                            data->COMFlags |= ccf != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasCCF : 0;
+                            d.COMFlags = (rcw & ~(_rcwMask)) != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasRCW : 0;
+                            d.COMFlags |= ccw != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasCCW : 0;
+                            d.COMFlags |= ccf != TargetPointer.Null ? (uint)DacpSyncBlockData.COMFlagsEnum.HasCCF : 0;
                         }
                         bool monitorHeld = syncBlock.TryGetLockInfo(syncBlockAddr, out uint owningThreadId, out uint recursion);
-                        data->MonitorHeld = monitorHeld ? (uint)1 : 0;
+                        d.MonitorHeld = monitorHeld ? (uint)1 : 0;
                         if (monitorHeld)
                         {
-                            data->Recursion = recursion + 1;
+                            d.Recursion = recursion + 1;
                             IThread thread = _target.Contracts.Thread;
                             TargetPointer threadPtr = thread.IdToThread(owningThreadId);
-                            data->HoldingThread = threadPtr.ToClrDataAddress(_target);
+                            d.HoldingThread = threadPtr.ToClrDataAddress(_target);
                         }
 
                         TargetPointer appDomain = _target.Contracts.Loader.GetAppDomain();
-                        data->appDomainPtr = appDomain.ToClrDataAddress(_target);
+                        d.appDomainPtr = appDomain.ToClrDataAddress(_target);
 
-                        data->AdditionalThreadCount = syncBlock.GetAdditionalThreadCount(syncBlockAddr);
+                        d.AdditionalThreadCount = syncBlock.GetAdditionalThreadCount(syncBlockAddr);
 
                     }
                 }
@@ -4383,31 +4338,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpSyncBlockData dataLocal;
-            int hrLocal = _legacyImpl.GetSyncBlockData(number, &dataLocal);
+            DacpSyncBlockData dataLocal = default;
+            int hrLocal = _legacyImpl.GetSyncBlockData(number, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->Object == dataLocal.Object, $"cDAC: {data->Object:x}, DAC: {dataLocal.Object:x}");
-                Debug.Assert(data->bFree == dataLocal.bFree, $"cDAC: {data->bFree}, DAC: {dataLocal.bFree}");
-                Debug.Assert(data->SyncBlockPointer == dataLocal.SyncBlockPointer, $"cDAC: {data->SyncBlockPointer:x}, DAC: {dataLocal.SyncBlockPointer:x}");
-                Debug.Assert(data->COMFlags == dataLocal.COMFlags, $"cDAC: {data->COMFlags}, DAC: {dataLocal.COMFlags}");
-                Debug.Assert(data->MonitorHeld == dataLocal.MonitorHeld, $"cDAC: {data->MonitorHeld}, DAC: {dataLocal.MonitorHeld}");
-                if (data->MonitorHeld != 0)
+                ref DacpSyncBlockData d = ref data.Value;
+                Debug.Assert(d.Object == dataLocal.Object, $"cDAC: {d.Object:x}, DAC: {dataLocal.Object:x}");
+                Debug.Assert(d.bFree == dataLocal.bFree, $"cDAC: {d.bFree}, DAC: {dataLocal.bFree}");
+                Debug.Assert(d.SyncBlockPointer == dataLocal.SyncBlockPointer, $"cDAC: {d.SyncBlockPointer:x}, DAC: {dataLocal.SyncBlockPointer:x}");
+                Debug.Assert(d.COMFlags == dataLocal.COMFlags, $"cDAC: {d.COMFlags}, DAC: {dataLocal.COMFlags}");
+                Debug.Assert(d.MonitorHeld == dataLocal.MonitorHeld, $"cDAC: {d.MonitorHeld}, DAC: {dataLocal.MonitorHeld}");
+                if (d.MonitorHeld != 0)
                 {
-                    Debug.Assert(data->Recursion == dataLocal.Recursion, $"cDAC: {data->Recursion}, DAC: {dataLocal.Recursion}");
-                    Debug.Assert(data->HoldingThread == dataLocal.HoldingThread, $"cDAC: {data->HoldingThread:x}, DAC: {dataLocal.HoldingThread:x}");
+                    Debug.Assert(d.Recursion == dataLocal.Recursion, $"cDAC: {d.Recursion}, DAC: {dataLocal.Recursion}");
+                    Debug.Assert(d.HoldingThread == dataLocal.HoldingThread, $"cDAC: {d.HoldingThread:x}, DAC: {dataLocal.HoldingThread:x}");
                 }
-                Debug.Assert(data->AdditionalThreadCount == dataLocal.AdditionalThreadCount, $"cDAC: {data->AdditionalThreadCount}, DAC: {dataLocal.AdditionalThreadCount}");
-                Debug.Assert(data->appDomainPtr == dataLocal.appDomainPtr, $"cDAC: {data->appDomainPtr:x}, DAC: {dataLocal.appDomainPtr:x}");
-                Debug.Assert(data->SyncBlockCount == dataLocal.SyncBlockCount, $"cDAC: {data->SyncBlockCount}, DAC: {dataLocal.SyncBlockCount}");
+                Debug.Assert(d.AdditionalThreadCount == dataLocal.AdditionalThreadCount, $"cDAC: {d.AdditionalThreadCount}, DAC: {dataLocal.AdditionalThreadCount}");
+                Debug.Assert(d.appDomainPtr == dataLocal.appDomainPtr, $"cDAC: {d.appDomainPtr:x}, DAC: {dataLocal.appDomainPtr:x}");
+                Debug.Assert(d.SyncBlockCount == dataLocal.SyncBlockCount, $"cDAC: {d.SyncBlockCount}, DAC: {dataLocal.SyncBlockCount}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadAllocData(ClrDataAddress thread, DacpAllocData* data)
+    int ISOSDacInterface.GetThreadAllocData(ClrDataAddress thread, NullableByRef<DacpAllocData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4415,13 +4371,13 @@ public sealed unsafe partial class SOSDacImpl
         {
             if (thread == 0)
                 throw new ArgumentException();
-            if (data is null)
+            if (data.IsNullRef)
                 throw new NullReferenceException();
 
             Contracts.IThread contract = _target.Contracts.Thread;
             contract.GetThreadAllocContext(thread.ToTargetPointer(_target), out long allocBytes, out long allocBytesLoh);
-            data->allocBytes = (ClrDataAddress)(ulong)allocBytes;
-            data->allocBytesLoh = (ClrDataAddress)(ulong)allocBytesLoh;
+            data.Value.allocBytes = (ClrDataAddress)(ulong)allocBytes;
+            data.Value.allocBytesLoh = (ClrDataAddress)(ulong)allocBytesLoh;
         }
         catch (global::System.Exception ex)
         {
@@ -4432,46 +4388,47 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl is not null)
         {
             DacpAllocData dataLocal = default;
-            int hrLocal = _legacyImpl.GetThreadAllocData(thread, &dataLocal);
+            int hrLocal = _legacyImpl.GetThreadAllocData(thread, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->allocBytes == dataLocal.allocBytes, $"cDAC: {data->allocBytes:x}, DAC: {dataLocal.allocBytes:x}");
-                Debug.Assert(data->allocBytesLoh == dataLocal.allocBytesLoh, $"cDAC: {data->allocBytesLoh:x}, DAC: {dataLocal.allocBytesLoh:x}");
+                Debug.Assert(data.Value.allocBytes == dataLocal.allocBytes, $"cDAC: {data.Value.allocBytes:x}, DAC: {dataLocal.allocBytes:x}");
+                Debug.Assert(data.Value.allocBytesLoh == dataLocal.allocBytesLoh, $"cDAC: {data.Value.allocBytesLoh:x}, DAC: {dataLocal.allocBytesLoh:x}");
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadData(ClrDataAddress thread, DacpThreadData* data)
+    int ISOSDacInterface.GetThreadData(ClrDataAddress thread, NullableByRef<DacpThreadData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (thread == 0 || data == null)
+            if (thread == 0 || data.IsNullRef)
                 throw new ArgumentException();
             Contracts.IThread contract = _target.Contracts.Thread;
             Contracts.ThreadData threadData = contract.GetThreadData(thread.ToTargetPointer(_target));
-            data->corThreadId = (int)threadData.Id;
-            data->osThreadId = (int)threadData.OSId.Value;
-            data->state = (int)threadData.State;
-            data->preemptiveGCDisabled = (uint)(threadData.PreemptiveGCDisabled ? 1 : 0);
-            data->allocContextPtr = threadData.AllocContextPointer.ToClrDataAddress(_target);
-            data->allocContextLimit = threadData.AllocContextLimit.ToClrDataAddress(_target);
-            data->fiberData = 0;    // Always set to 0 - fibers are no longer supported
+            ref DacpThreadData d = ref data.Value;
+            d.corThreadId = (int)threadData.Id;
+            d.osThreadId = (int)threadData.OSId.Value;
+            d.state = (int)threadData.State;
+            d.preemptiveGCDisabled = (uint)(threadData.PreemptiveGCDisabled ? 1 : 0);
+            d.allocContextPtr = threadData.AllocContextPointer.ToClrDataAddress(_target);
+            d.allocContextLimit = threadData.AllocContextLimit.ToClrDataAddress(_target);
+            d.fiberData = 0;    // Always set to 0 - fibers are no longer supported
 
             TargetPointer appDomain = _target.Contracts.Loader.GetAppDomain();
-            data->context = appDomain.ToClrDataAddress(_target);
-            data->domain = appDomain.ToClrDataAddress(_target);
+            d.context = appDomain.ToClrDataAddress(_target);
+            d.domain = appDomain.ToClrDataAddress(_target);
 
-            data->lockCount = -1;   // Always set to -1 - lock count was .NET Framework and no longer needed
-            data->pFrame = threadData.Frame.ToClrDataAddress(_target);
-            data->firstNestedException = threadData.FirstNestedException.ToClrDataAddress(_target);
-            data->teb = 0;    // TEB is no longer provided by the DAC - consumers should look it up from the OS thread ID
-            data->lastThrownObjectHandle = threadData.LastThrownObjectHandle.ToClrDataAddress(_target);
-            data->nextThread = threadData.NextThread.ToClrDataAddress(_target);
+            d.lockCount = -1;   // Always set to -1 - lock count was .NET Framework and no longer needed
+            d.pFrame = threadData.Frame.ToClrDataAddress(_target);
+            d.firstNestedException = threadData.FirstNestedException.ToClrDataAddress(_target);
+            d.teb = 0;    // TEB is no longer provided by the DAC - consumers should look it up from the OS thread ID
+            d.lastThrownObjectHandle = threadData.LastThrownObjectHandle.ToClrDataAddress(_target);
+            d.nextThread = threadData.NextThread.ToClrDataAddress(_target);
         }
         catch (global::System.Exception ex)
         {
@@ -4481,45 +4438,46 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpThreadData dataLocal;
-            int hrLocal = _legacyImpl.GetThreadData(thread, &dataLocal);
+            DacpThreadData dataLocal = default;
+            int hrLocal = _legacyImpl.GetThreadData(thread, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->corThreadId == dataLocal.corThreadId, $"cDAC: {data->corThreadId}, DAC: {dataLocal.corThreadId}");
-                Debug.Assert(data->osThreadId == dataLocal.osThreadId, $"cDAC: {data->osThreadId}, DAC: {dataLocal.osThreadId}");
+                ref DacpThreadData d = ref data.Value;
+                Debug.Assert(d.corThreadId == dataLocal.corThreadId, $"cDAC: {d.corThreadId}, DAC: {dataLocal.corThreadId}");
+                Debug.Assert(d.osThreadId == dataLocal.osThreadId, $"cDAC: {d.osThreadId}, DAC: {dataLocal.osThreadId}");
                 // The cDAC exposes only the subset of Thread::m_State bits wrapped by the
                 // ThreadState contract enum; mask the legacy raw state the same way before comparing.
                 int wrappedStateMask = 0;
                 foreach (Contracts.ThreadState stateFlag in Enum.GetValues<Contracts.ThreadState>())
                     wrappedStateMask |= (int)stateFlag;
-                Debug.Assert(data->state == (dataLocal.state & wrappedStateMask), $"cDAC: {data->state}, DAC: {dataLocal.state & wrappedStateMask}");
-                Debug.Assert(data->preemptiveGCDisabled == dataLocal.preemptiveGCDisabled, $"cDAC: {data->preemptiveGCDisabled}, DAC: {dataLocal.preemptiveGCDisabled}");
-                Debug.Assert(data->allocContextPtr == dataLocal.allocContextPtr, $"cDAC: {data->allocContextPtr:x}, DAC: {dataLocal.allocContextPtr:x}");
-                Debug.Assert(data->allocContextLimit == dataLocal.allocContextLimit, $"cDAC: {data->allocContextLimit:x}, DAC: {dataLocal.allocContextLimit:x}");
-                Debug.Assert(data->fiberData == dataLocal.fiberData, $"cDAC: {data->fiberData:x}, DAC: {dataLocal.fiberData:x}");
-                Debug.Assert(data->context == dataLocal.context, $"cDAC: {data->context:x}, DAC: {dataLocal.context:x}");
-                Debug.Assert(data->domain == dataLocal.domain, $"cDAC: {data->domain:x}, DAC: {dataLocal.domain:x}");
-                Debug.Assert(data->lockCount == dataLocal.lockCount, $"cDAC: {data->lockCount}, DAC: {dataLocal.lockCount}");
-                Debug.Assert(data->pFrame == dataLocal.pFrame, $"cDAC: {data->pFrame:x}, DAC: {dataLocal.pFrame:x}");
-                Debug.Assert(data->firstNestedException == dataLocal.firstNestedException, $"cDAC: {data->firstNestedException:x}, DAC: {dataLocal.firstNestedException:x}");
-                Debug.Assert(data->lastThrownObjectHandle == dataLocal.lastThrownObjectHandle, $"cDAC: {data->lastThrownObjectHandle:x}, DAC: {dataLocal.lastThrownObjectHandle:x}");
-                Debug.Assert(data->nextThread == dataLocal.nextThread, $"cDAC: {data->nextThread:x}, DAC: {dataLocal.nextThread:x}");
+                Debug.Assert(d.state == (dataLocal.state & wrappedStateMask), $"cDAC: {d.state}, DAC: {dataLocal.state & wrappedStateMask}");
+                Debug.Assert(d.preemptiveGCDisabled == dataLocal.preemptiveGCDisabled, $"cDAC: {d.preemptiveGCDisabled}, DAC: {dataLocal.preemptiveGCDisabled}");
+                Debug.Assert(d.allocContextPtr == dataLocal.allocContextPtr, $"cDAC: {d.allocContextPtr:x}, DAC: {dataLocal.allocContextPtr:x}");
+                Debug.Assert(d.allocContextLimit == dataLocal.allocContextLimit, $"cDAC: {d.allocContextLimit:x}, DAC: {dataLocal.allocContextLimit:x}");
+                Debug.Assert(d.fiberData == dataLocal.fiberData, $"cDAC: {d.fiberData:x}, DAC: {dataLocal.fiberData:x}");
+                Debug.Assert(d.context == dataLocal.context, $"cDAC: {d.context:x}, DAC: {dataLocal.context:x}");
+                Debug.Assert(d.domain == dataLocal.domain, $"cDAC: {d.domain:x}, DAC: {dataLocal.domain:x}");
+                Debug.Assert(d.lockCount == dataLocal.lockCount, $"cDAC: {d.lockCount}, DAC: {dataLocal.lockCount}");
+                Debug.Assert(d.pFrame == dataLocal.pFrame, $"cDAC: {d.pFrame:x}, DAC: {dataLocal.pFrame:x}");
+                Debug.Assert(d.firstNestedException == dataLocal.firstNestedException, $"cDAC: {d.firstNestedException:x}, DAC: {dataLocal.firstNestedException:x}");
+                Debug.Assert(d.lastThrownObjectHandle == dataLocal.lastThrownObjectHandle, $"cDAC: {d.lastThrownObjectHandle:x}, DAC: {dataLocal.lastThrownObjectHandle:x}");
+                Debug.Assert(d.nextThread == dataLocal.nextThread, $"cDAC: {d.nextThread:x}, DAC: {dataLocal.nextThread:x}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetThreadFromThinlockID(uint thinLockId, ClrDataAddress* pThread)
+    int ISOSDacInterface.GetThreadFromThinlockID(uint thinLockId, NullableByRef<ClrDataAddress> pThread)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pThread == null)
+            if (pThread.IsNullRef)
                 throw new ArgumentException();
             TargetPointer threadPtr = _target.Contracts.Thread.IdToThread(thinLockId);
-            *pThread = threadPtr.ToClrDataAddress(_target);
+            pThread.Value = threadPtr.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -4528,18 +4486,18 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress pThreadLocal;
-            int hrLocal = _legacyImpl.GetThreadFromThinlockID(thinLockId, &pThreadLocal);
+            ClrDataAddress pThreadLocal = 0;
+            int hrLocal = _legacyImpl.GetThreadFromThinlockID(thinLockId, new(ref pThreadLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pThread == pThreadLocal);
+                Debug.Assert(pThread.Value == pThreadLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetThreadLocalModuleData(ClrDataAddress thread, uint index, void* data)
+    int ISOSDacInterface.GetThreadLocalModuleData(ClrDataAddress thread, uint index, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // CoreCLR does not use thread local modules anymore
@@ -4556,7 +4514,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadpoolData(void* data)
+    int ISOSDacInterface.GetThreadpoolData(nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // This API is not implemented by the legacy DAC
@@ -4573,28 +4531,29 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadStoreData(DacpThreadStoreData* data)
+    int ISOSDacInterface.GetThreadStoreData(NullableByRef<DacpThreadStoreData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
             Contracts.IThread thread = _target.Contracts.Thread;
             Contracts.ThreadStoreData threadStoreData = thread.GetThreadStoreData();
-            data->threadCount = threadStoreData.ThreadCount;
-            data->firstThread = threadStoreData.FirstThread.ToClrDataAddress(_target);
-            data->finalizerThread = threadStoreData.FinalizerThread.ToClrDataAddress(_target);
-            data->gcThread = threadStoreData.GCThread.ToClrDataAddress(_target);
+            ref DacpThreadStoreData d = ref data.Value;
+            d.threadCount = threadStoreData.ThreadCount;
+            d.firstThread = threadStoreData.FirstThread.ToClrDataAddress(_target);
+            d.finalizerThread = threadStoreData.FinalizerThread.ToClrDataAddress(_target);
+            d.gcThread = threadStoreData.GCThread.ToClrDataAddress(_target);
 
             Contracts.ThreadStoreCounts threadCounts = thread.GetThreadCounts();
-            data->unstartedThreadCount = threadCounts.UnstartedThreadCount;
-            data->backgroundThreadCount = threadCounts.BackgroundThreadCount;
-            data->pendingThreadCount = threadCounts.PendingThreadCount;
-            data->deadThreadCount = threadCounts.DeadThreadCount;
+            d.unstartedThreadCount = threadCounts.UnstartedThreadCount;
+            d.backgroundThreadCount = threadCounts.BackgroundThreadCount;
+            d.pendingThreadCount = threadCounts.PendingThreadCount;
+            d.deadThreadCount = threadCounts.DeadThreadCount;
 
-            data->fHostConfig = 0; // Always 0 for non-Framework
+            d.fHostConfig = 0; // Always 0 for non-Framework
         }
         catch (global::System.Exception ex)
         {
@@ -4604,38 +4563,39 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpThreadStoreData dataLocal;
-            int hrLocal = _legacyImpl.GetThreadStoreData(&dataLocal);
+            DacpThreadStoreData dataLocal = default;
+            int hrLocal = _legacyImpl.GetThreadStoreData(new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(data->threadCount == dataLocal.threadCount);
-                Debug.Assert(data->firstThread == dataLocal.firstThread);
-                Debug.Assert(data->finalizerThread == dataLocal.finalizerThread);
-                Debug.Assert(data->gcThread == dataLocal.gcThread);
-                Debug.Assert(data->unstartedThreadCount == dataLocal.unstartedThreadCount);
-                Debug.Assert(data->backgroundThreadCount == dataLocal.backgroundThreadCount);
-                Debug.Assert(data->pendingThreadCount == dataLocal.pendingThreadCount);
-                Debug.Assert(data->deadThreadCount == dataLocal.deadThreadCount);
-                Debug.Assert(data->fHostConfig == dataLocal.fHostConfig);
+                ref DacpThreadStoreData d = ref data.Value;
+                Debug.Assert(d.threadCount == dataLocal.threadCount);
+                Debug.Assert(d.firstThread == dataLocal.firstThread);
+                Debug.Assert(d.finalizerThread == dataLocal.finalizerThread);
+                Debug.Assert(d.gcThread == dataLocal.gcThread);
+                Debug.Assert(d.unstartedThreadCount == dataLocal.unstartedThreadCount);
+                Debug.Assert(d.backgroundThreadCount == dataLocal.backgroundThreadCount);
+                Debug.Assert(d.pendingThreadCount == dataLocal.pendingThreadCount);
+                Debug.Assert(d.deadThreadCount == dataLocal.deadThreadCount);
+                Debug.Assert(d.fHostConfig == dataLocal.fHostConfig);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetTLSIndex(uint* pIndex)
+    int ISOSDacInterface.GetTLSIndex(NullableByRef<uint> pIndex)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pIndex == null)
+            if (pIndex.IsNullRef)
                 throw new ArgumentException();
             uint TlsIndexBase = _target.Read<uint>(_target.ReadGlobalPointer(Constants.Globals.TlsIndexBase));
             uint OffsetOfCurrentThreadInfo = _target.Read<uint>(_target.ReadGlobalPointer(Constants.Globals.OffsetOfCurrentThreadInfo));
             uint CombinedTlsIndex = TlsIndexBase + (OffsetOfCurrentThreadInfo << 16) + 0x80000000;
-            *pIndex = CombinedTlsIndex;
+            pIndex.Value = CombinedTlsIndex;
         }
         catch (System.Exception ex)
         {
@@ -4644,31 +4604,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint indexLocal;
-            int hrLocal = _legacyImpl.GetTLSIndex(&indexLocal);
+            uint indexLocal = 0;
+            int hrLocal = _legacyImpl.GetTLSIndex(new(ref indexLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*pIndex == indexLocal);
+                Debug.Assert(pIndex.Value == indexLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetUsefulGlobals(DacpUsefulGlobalsData* data)
+    int ISOSDacInterface.GetUsefulGlobals(NullableByRef<DacpUsefulGlobalsData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
+            ref DacpUsefulGlobalsData d = ref data.Value;
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
-            data->ArrayMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Array).ToClrDataAddress(_target);
-            data->StringMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.String).ToClrDataAddress(_target);
-            data->ObjectMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Object).ToClrDataAddress(_target);
-            data->ExceptionMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Exception).ToClrDataAddress(_target);
-            data->FreeMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Free).ToClrDataAddress(_target);
+            d.ArrayMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Array).ToClrDataAddress(_target);
+            d.StringMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.String).ToClrDataAddress(_target);
+            d.ObjectMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Object).ToClrDataAddress(_target);
+            d.ExceptionMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Exception).ToClrDataAddress(_target);
+            d.FreeMethodTable = rts.GetWellKnownMethodTable(Contracts.WellKnownMethodTable.Free).ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -4677,18 +4638,15 @@ public sealed unsafe partial class SOSDacImpl
             // There are some scenarios where SOS can call GetUsefulGlobals before the globals are initialized,
             // in these cases set the method table pointers to 0 and assert that the legacy DAC returns the same
             // uninitialized values.
-            data->ArrayMethodTable = 0;
-            data->StringMethodTable = 0;
-            data->ObjectMethodTable = 0;
-            data->ExceptionMethodTable = 0;
-            data->FreeMethodTable = 0;
+            if (!data.IsNullRef)
+                data.Value = default;
         }
 
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            DacpUsefulGlobalsData dataLocal;
-            int hrLocal = _legacyImpl.GetUsefulGlobals(&dataLocal);
+            DacpUsefulGlobalsData dataLocal = default;
+            int hrLocal = _legacyImpl.GetUsefulGlobals(new(ref dataLocal));
             // SOS can call GetUsefulGlobals before the global pointers are initialized.
             // In the DAC, this behavior depends on the compiler.
             // MSVC builds: the DAC global table is a compile time constant and the DAC will return successfully.
@@ -4697,18 +4655,19 @@ public sealed unsafe partial class SOSDacImpl
             // As long as the returned data matches, it should be fine.
             if (hr == HResults.S_OK || hrLocal == HResults.S_OK)
             {
-                Debug.Assert(data->ArrayMethodTable == dataLocal.ArrayMethodTable);
-                Debug.Assert(data->StringMethodTable == dataLocal.StringMethodTable);
-                Debug.Assert(data->ObjectMethodTable == dataLocal.ObjectMethodTable);
-                Debug.Assert(data->ExceptionMethodTable == dataLocal.ExceptionMethodTable);
-                Debug.Assert(data->FreeMethodTable == dataLocal.FreeMethodTable);
+                ref DacpUsefulGlobalsData d = ref data.Value;
+                Debug.Assert(d.ArrayMethodTable == dataLocal.ArrayMethodTable);
+                Debug.Assert(d.StringMethodTable == dataLocal.StringMethodTable);
+                Debug.Assert(d.ObjectMethodTable == dataLocal.ObjectMethodTable);
+                Debug.Assert(d.ExceptionMethodTable == dataLocal.ExceptionMethodTable);
+                Debug.Assert(d.FreeMethodTable == dataLocal.FreeMethodTable);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetWorkRequestData(ClrDataAddress addrWorkRequest, void* data)
+    int ISOSDacInterface.GetWorkRequestData(ClrDataAddress addrWorkRequest, nint data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // This API is not implemented by the legacy DAC
@@ -4742,7 +4701,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     [UnmanagedCallersOnly]
-    private static int TraverseEHInfoCallback(uint clauseIndex, uint totalClauses, DACEHInfo* pEHInfo, void* expectedEhInfo)
+    private static unsafe int TraverseEHInfoCallback(uint clauseIndex, uint totalClauses, DACEHInfo* pEHInfo, void* expectedEhInfo)
     {
         var expected = (TraverseEhInfoExpected)GCHandle.FromIntPtr((nint)expectedEhInfo).Target!;
         Debug.Assert(clauseIndex < totalClauses, $"Invalid clause index {clauseIndex} of {totalClauses}");
@@ -4775,7 +4734,7 @@ public sealed unsafe partial class SOSDacImpl
         return 1; // Return non-zero to continue enumeration
     }
 #endif
-    int ISOSDacInterface.TraverseEHInfo(ClrDataAddress ip, delegate* unmanaged<uint, uint, DACEHInfo*, void*, int> pCallback, void* token)
+    unsafe int ISOSDacInterface.TraverseEHInfo(ClrDataAddress ip, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4787,7 +4746,7 @@ public sealed unsafe partial class SOSDacImpl
 
         try
         {
-            if (ip == 0 || pCallback == null)
+            if (ip == 0 || pCallback == 0)
             {
                 throw new ArgumentException();
             }
@@ -4800,6 +4759,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
             }
 
+            delegate* unmanaged<uint, uint, DACEHInfo*, void*, int> callback = (delegate* unmanaged<uint, uint, DACEHInfo*, void*, int>)pCallback;
             List<ExceptionClauseInfo> exceptionClauses = executionManager.GetExceptionClauses(codeBlockHandle);
             uint numClauses = (uint)exceptionClauses.Count;
             for (uint i = 0; i < numClauses; i++)
@@ -4828,7 +4788,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
                 clausesLocal.Add(ehInfo);
 #endif
-                if (pCallback(i, numClauses, &ehInfo, token) == 0)
+                if (callback(i, numClauses, &ehInfo, (void*)token) == 0)
                 {
                     lastIndex = i;
                     throw Marshal.GetExceptionForHR(E_ABORT)!;
@@ -4847,10 +4807,10 @@ public sealed unsafe partial class SOSDacImpl
             GCHandle expectedHandle = GCHandle.Alloc(expected);
             try
             {
-                void* tokenDebug = GCHandle.ToIntPtr(expectedHandle).ToPointer();
+                nint tokenDebug = GCHandle.ToIntPtr(expectedHandle);
                 delegate* unmanaged<uint, uint, DACEHInfo*, void*, int> callbackDebugPtr = &TraverseEHInfoCallback;
 
-                int hrLocal = _legacyImpl.TraverseEHInfo(ip, callbackDebugPtr, tokenDebug);
+                int hrLocal = _legacyImpl.TraverseEHInfo(ip, (nint)callbackDebugPtr, tokenDebug);
                 Debug.ValidateHResult(hr, hrLocal, HResultValidationMode.Exact);
             }
             finally
@@ -4881,7 +4841,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 #endif
 
-    private int TraverseLoaderHeapCore(TargetPointer loaderHeapAddr, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
+    private unsafe int TraverseLoaderHeapCore(TargetPointer loaderHeapAddr, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
     {
         int hr = HResults.S_OK;
 #if DEBUG
@@ -4927,16 +4887,16 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
+    unsafe int ISOSDacInterface.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), pCallback);
+        int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), (delegate* unmanaged<ulong, nuint, Interop.BOOL, void>)pCallback);
 #if DEBUG
         if (_legacyImpl is not null)
         {
             int cdacCount = DebugTraverseLoaderHeapBlocks.Count;
             delegate* unmanaged<ulong, nuint, Interop.BOOL, void> debugCallbackPtr = &TraverseLoaderHeapDebugCallback;
-            int hrLocal = _legacyImpl.TraverseLoaderHeap(loaderHeapAddr, debugCallbackPtr);
+            int hrLocal = _legacyImpl.TraverseLoaderHeap(loaderHeapAddr, (nint)debugCallbackPtr);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
@@ -4952,7 +4912,7 @@ public sealed unsafe partial class SOSDacImpl
 
 #if DEBUG
     [UnmanagedCallersOnly]
-    private static void TraverseModuleMapCallback(uint index, ulong moduleAddr, void* expectedElements)
+    private static unsafe void TraverseModuleMapCallback(uint index, ulong moduleAddr, void* expectedElements)
     {
         var expectedElementsDict = (Dictionary<ulong, uint>)GCHandle.FromIntPtr((nint)expectedElements).Target!;
         if (expectedElementsDict.TryGetValue(moduleAddr, out uint expectedIndex) && expectedIndex == index)
@@ -4965,7 +4925,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 #endif
-    int ISOSDacInterface.TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, delegate* unmanaged<uint, ulong, void*, void> pCallback, void* token)
+    unsafe int ISOSDacInterface.TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4989,10 +4949,11 @@ public sealed unsafe partial class SOSDacImpl
                 default:
                     throw new ArgumentException();
             }
+            delegate* unmanaged<uint, ulong, void*, void> callback = (delegate* unmanaged<uint, ulong, void*, void>)pCallback;
             foreach ((TargetPointer element, uint metadataToken) in elements)
             {
                 // Call the callback with each element
-                pCallback(EcmaMetadataUtils.GetRowId(metadataToken), element.ToClrDataAddress(_target).Value, token);
+                callback(EcmaMetadataUtils.GetRowId(metadataToken), element.ToClrDataAddress(_target).Value, (void*)token);
             }
         }
         catch (System.Exception ex)
@@ -5004,20 +4965,20 @@ public sealed unsafe partial class SOSDacImpl
         {
             Dictionary<ulong, uint> expectedElements = elements.ToDictionary(tuple => tuple.Address.ToClrDataAddress(_target).Value, tuple => EcmaMetadataUtils.GetRowId(tuple.Index));
             expectedElements.Add(default, 0);
-            void* tokenDebug = GCHandle.ToIntPtr(GCHandle.Alloc(expectedElements)).ToPointer();
+            nint tokenDebug = GCHandle.ToIntPtr(GCHandle.Alloc(expectedElements));
             delegate* unmanaged<uint, ulong, void*, void> callbackDebugPtr = &TraverseModuleMapCallback;
 
-            int hrLocal = _legacyImpl.TraverseModuleMap(mmt, moduleAddr, callbackDebugPtr, tokenDebug);
+            int hrLocal = _legacyImpl.TraverseModuleMap(mmt, moduleAddr, (nint)callbackDebugPtr, tokenDebug);
             Debug.ValidateHResult(hr, hrLocal);
             Debug.Assert(expectedElements[default] == elements.Count(), $"cDAC: {elements.Count()} elements, DAC: {expectedElements[default]} elements");
-            GCHandle.FromIntPtr((nint)tokenDebug).Free();
+            GCHandle.FromIntPtr(tokenDebug).Free();
         }
 #endif
         return hr;
     }
 #if DEBUG
     [UnmanagedCallersOnly]
-    private static Interop.BOOL TraverseRCWCleanupListCallback(ulong rcwAddr, ulong ctx, ulong staThread, Interop.BOOL isFreeThreaded, void* expectedElements)
+    private static unsafe Interop.BOOL TraverseRCWCleanupListCallback(ulong rcwAddr, ulong ctx, ulong staThread, Interop.BOOL isFreeThreaded, void* expectedElements)
     {
         var expectedElementsDict = (Dictionary<ulong, ulong>)GCHandle.FromIntPtr((nint)expectedElements).Target!;
         if (expectedElementsDict.TryGetValue(rcwAddr, out ulong expectedCtx) && expectedCtx == ctx)
@@ -5031,28 +4992,29 @@ public sealed unsafe partial class SOSDacImpl
         return Interop.BOOL.TRUE;
     }
 #endif
-    int ISOSDacInterface.TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, delegate* unmanaged<ulong, ulong, ulong, Interop.BOOL, void*, Interop.BOOL> pCallback, void* token)
+    unsafe int ISOSDacInterface.TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         IEnumerable<Contracts.RCWCleanupInfo> cleanupInfos = Enumerable.Empty<Contracts.RCWCleanupInfo>();
         try
         {
-            if (pCallback is null)
+            if (pCallback == 0)
                 throw new ArgumentException();
 
             Contracts.IBuiltInCOM contract = _target.Contracts.BuiltInCOM; // E_NOTIMPL if not defined (non-Windows)
             TargetPointer listPtr = cleanupListPtr.ToTargetPointer(_target);
 
+            delegate* unmanaged<ulong, ulong, ulong, Interop.BOOL, void*, Interop.BOOL> callback = (delegate* unmanaged<ulong, ulong, ulong, Interop.BOOL, void*, Interop.BOOL>)pCallback;
             cleanupInfos = contract.GetRCWCleanupList(listPtr);
             foreach (Contracts.RCWCleanupInfo info in cleanupInfos)
             {
-                pCallback(
+                callback(
                     info.RCW.ToClrDataAddress(_target).Value,
                     info.Context.ToClrDataAddress(_target).Value,
                     info.STAThread.ToClrDataAddress(_target).Value,
                     info.IsFreeThreaded ? Interop.BOOL.TRUE : Interop.BOOL.FALSE,
-                    token);
+                    (void*)token);
             }
         }
         catch (System.Exception ex)
@@ -5065,10 +5027,10 @@ public sealed unsafe partial class SOSDacImpl
             Dictionary<ulong, ulong> expectedElements = cleanupInfos.ToDictionary(info => info.RCW.ToClrDataAddress(_target).Value, info => info.Context.ToClrDataAddress(_target).Value);
             expectedElements.Add(default, 0);
             GCHandle expectedElementsHandle = GCHandle.Alloc(expectedElements);
-            void* tokenDebug = GCHandle.ToIntPtr(expectedElementsHandle).ToPointer();
+            nint tokenDebug = GCHandle.ToIntPtr(expectedElementsHandle);
             delegate* unmanaged<ulong, ulong, ulong, Interop.BOOL, void*, Interop.BOOL> callbackDebugPtr = &TraverseRCWCleanupListCallback;
 
-            int hrLocal = _legacyImpl.TraverseRCWCleanupList(cleanupListPtr, callbackDebugPtr, tokenDebug);
+            int hrLocal = _legacyImpl.TraverseRCWCleanupList(cleanupListPtr, (nint)callbackDebugPtr, tokenDebug);
             Debug.ValidateHResult(hr, hrLocal);
             Debug.Assert(expectedElements[default] == (ulong)cleanupInfos.Count(), $"cDAC: {cleanupInfos.Count()} elements, DAC: {expectedElements[default]} elements");
             expectedElementsHandle.Free();
@@ -5076,14 +5038,14 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
+    unsafe int ISOSDacInterface.TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
             // Native DAC only validates pAppDomain here; traversal always uses the global loader allocator.
-            if (pAppDomain == 0 || pCallback is null)
+            if (pAppDomain == 0 || pCallback == 0)
                 throw new ArgumentException();
 
             Contracts.ILoader loader = _target.Contracts.Loader;
@@ -5102,7 +5064,7 @@ public sealed unsafe partial class SOSDacImpl
 
             if (heaps.TryGetValue(heapKey, out TargetPointer heap) && heap != TargetPointer.Null)
             {
-                hr = TraverseLoaderHeapCore(heap, pCallback);
+                hr = TraverseLoaderHeapCore(heap, (delegate* unmanaged<ulong, nuint, Interop.BOOL, void>)pCallback);
             }
         }
         catch (System.Exception ex)
@@ -5115,7 +5077,7 @@ public sealed unsafe partial class SOSDacImpl
         {
             int cdacCount = DebugTraverseLoaderHeapBlocks.Count;
             delegate* unmanaged<ulong, nuint, Interop.BOOL, void> debugCallbackPtr = &TraverseLoaderHeapDebugCallback;
-            int hrLocal = _legacyImpl.TraverseVirtCallStubHeap(pAppDomain, heaptype, debugCallbackPtr);
+            int hrLocal = _legacyImpl.TraverseVirtCallStubHeap(pAppDomain, heaptype, (nint)debugCallbackPtr);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
@@ -5131,21 +5093,22 @@ public sealed unsafe partial class SOSDacImpl
 #endregion ISOSDacInterface
 
     #region ISOSDacInterface2
-    int ISOSDacInterface2.GetObjectExceptionData(ClrDataAddress objectAddress, DacpExceptionObjectData* data)
+    int ISOSDacInterface2.GetObjectExceptionData(ClrDataAddress objectAddress, NullableByRef<DacpExceptionObjectData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
         {
             Contracts.IException contract = _target.Contracts.Exception;
             Contracts.ExceptionData exceptionData = contract.GetExceptionData(objectAddress.ToTargetPointer(_target));
-            data->Message = exceptionData.Message.ToClrDataAddress(_target);
-            data->InnerException = exceptionData.InnerException.ToClrDataAddress(_target);
-            data->StackTrace = exceptionData.StackTrace.ToClrDataAddress(_target);
-            data->WatsonBuckets = exceptionData.WatsonBuckets.ToClrDataAddress(_target);
-            data->StackTraceString = exceptionData.StackTraceString.ToClrDataAddress(_target);
-            data->RemoteStackTraceString = exceptionData.RemoteStackTraceString.ToClrDataAddress(_target);
-            data->HResult = exceptionData.HResult;
-            data->XCode = exceptionData.XCode;
+            ref DacpExceptionObjectData d = ref data.Value;
+            d.Message = exceptionData.Message.ToClrDataAddress(_target);
+            d.InnerException = exceptionData.InnerException.ToClrDataAddress(_target);
+            d.StackTrace = exceptionData.StackTrace.ToClrDataAddress(_target);
+            d.WatsonBuckets = exceptionData.WatsonBuckets.ToClrDataAddress(_target);
+            d.StackTraceString = exceptionData.StackTraceString.ToClrDataAddress(_target);
+            d.RemoteStackTraceString = exceptionData.RemoteStackTraceString.ToClrDataAddress(_target);
+            d.HResult = exceptionData.HResult;
+            d.XCode = exceptionData.XCode;
         }
         catch (System.Exception ex)
         {
@@ -5155,16 +5118,16 @@ public sealed unsafe partial class SOSDacImpl
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface2.IsRCWDCOMProxy(ClrDataAddress rcwAddress, int* inDCOMProxy)
+    int ISOSDacInterface2.IsRCWDCOMProxy(ClrDataAddress rcwAddress, NullableByRef<int> inDCOMProxy)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (inDCOMProxy == null)
+            if (inDCOMProxy.IsNullRef)
                 throw new NullReferenceException(); // HResults.E_POINTER;
 
-            *inDCOMProxy = (int)Interop.BOOL.FALSE;
+            inDCOMProxy.Value = (int)Interop.BOOL.FALSE;
 
             if (!_target.Contracts.FeatureFlags.IsEnabled(Contracts.RuntimeFeature.COMInterop))
             {
@@ -5179,12 +5142,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl2 is not null)
         {
-            int inDCOMProxyLocal;
-            int hrLocal = _legacyImpl2.IsRCWDCOMProxy(rcwAddress, &inDCOMProxyLocal);
+            int inDCOMProxyLocal = 0;
+            int hrLocal = _legacyImpl2.IsRCWDCOMProxy(rcwAddress, new(ref inDCOMProxyLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*inDCOMProxy == inDCOMProxyLocal);
+                Debug.Assert(inDCOMProxy.Value == inDCOMProxyLocal);
             }
         }
 #endif
@@ -5193,14 +5156,14 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface2
 
     #region ISOSDacInterface3
-    int ISOSDacInterface3.GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, DacpGCInterestingInfoData* data)
+    int ISOSDacInterface3.GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, NullableByRef<DacpGCInterestingInfoData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (interestingInfoAddr == 0 || data == null)
+            if (interestingInfoAddr == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -5213,7 +5176,7 @@ public sealed unsafe partial class SOSDacImpl
             // For server GC, use GetHeapData(TargetPointer heap)
             GCHeapData heapData = gc.GetHeapData(interestingInfoAddr.ToTargetPointer(_target));
 
-            PopulateGCInterestingInfoData(heapData, data);
+            PopulateGCInterestingInfoData(heapData, ref data.Value);
         }
         catch (System.Exception ex)
         {
@@ -5224,11 +5187,11 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl3 is not null)
         {
             DacpGCInterestingInfoData dataLocal = default;
-            int hrLocal = _legacyImpl3.GetGCInterestingInfoData(interestingInfoAddr, &dataLocal);
+            int hrLocal = _legacyImpl3.GetGCInterestingInfoData(interestingInfoAddr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                VerifyGCInterestingInfoData(data, &dataLocal);
+                VerifyGCInterestingInfoData(ref data.Value, ref dataLocal);
             }
         }
 #endif
@@ -5236,14 +5199,14 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface3.GetGCInterestingInfoStaticData(DacpGCInterestingInfoData* data)
+    int ISOSDacInterface3.GetGCInterestingInfoStaticData(NullableByRef<DacpGCInterestingInfoData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (data == null)
+            if (data.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -5256,7 +5219,7 @@ public sealed unsafe partial class SOSDacImpl
             // For workstation GC, use GetHeapData()
             GCHeapData heapData = gc.GetHeapData();
 
-            PopulateGCInterestingInfoData(heapData, data);
+            PopulateGCInterestingInfoData(heapData, ref data.Value);
         }
         catch (System.Exception ex)
         {
@@ -5267,11 +5230,11 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl3 is not null)
         {
             DacpGCInterestingInfoData dataLocal = default;
-            int hrLocal = _legacyImpl3.GetGCInterestingInfoStaticData(&dataLocal);
+            int hrLocal = _legacyImpl3.GetGCInterestingInfoStaticData(new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                VerifyGCInterestingInfoData(data, &dataLocal);
+                VerifyGCInterestingInfoData(ref data.Value, ref dataLocal);
             }
         }
 #endif
@@ -5279,9 +5242,9 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    private static void PopulateGCInterestingInfoData(GCHeapData heapData, DacpGCInterestingInfoData* data)
+    private static void PopulateGCInterestingInfoData(GCHeapData heapData, ref DacpGCInterestingInfoData data)
     {
-        *data = default;
+        data = default;
 
         // The DacpGCInterestingInfoData struct hardcodes platform sized ints.
         // This is problematic for new cross-bit scenarios.
@@ -5289,76 +5252,75 @@ public sealed unsafe partial class SOSDacImpl
 
         // Copy interesting data points
         for (int i = 0; i < Math.Min(GCConstants.DAC_NUM_GC_DATA_POINTS, heapData.InterestingData.Count); i++)
-            data->interestingDataPoints[i] = (nuint)heapData.InterestingData[i].Value;
+            data.interestingDataPoints[i] = (nuint)heapData.InterestingData[i].Value;
 
         // Copy compact reasons
         for (int i = 0; i < Math.Min(GCConstants.DAC_MAX_COMPACT_REASONS_COUNT, heapData.CompactReasons.Count); i++)
-            data->compactReasons[i] = (nuint)heapData.CompactReasons[i].Value;
+            data.compactReasons[i] = (nuint)heapData.CompactReasons[i].Value;
 
         // Copy expand mechanisms
         for (int i = 0; i < Math.Min(GCConstants.DAC_MAX_EXPAND_MECHANISMS_COUNT, heapData.ExpandMechanisms.Count); i++)
-            data->expandMechanisms[i] = (nuint)heapData.ExpandMechanisms[i].Value;
+            data.expandMechanisms[i] = (nuint)heapData.ExpandMechanisms[i].Value;
 
         // Copy interesting mechanism bits
         for (int i = 0; i < Math.Min(GCConstants.DAC_MAX_GC_MECHANISM_BITS_COUNT, heapData.InterestingMechanismBits.Count); i++)
-            data->bitMechanisms[i] = (nuint)heapData.InterestingMechanismBits[i].Value;
+            data.bitMechanisms[i] = (nuint)heapData.InterestingMechanismBits[i].Value;
     }
 
 #if DEBUG
-    private static void VerifyGCInterestingInfoData(DacpGCInterestingInfoData* cdacData, DacpGCInterestingInfoData* legacyData)
+    private static void VerifyGCInterestingInfoData(ref DacpGCInterestingInfoData cdacData, ref DacpGCInterestingInfoData legacyData)
     {
         // Compare interesting data points array
         for (int i = 0; i < GCConstants.DAC_NUM_GC_DATA_POINTS; i++)
         {
-            Debug.Assert(cdacData->interestingDataPoints[i] == legacyData->interestingDataPoints[i],
-                $"interestingDataPoints[{i}] - cDAC: {cdacData->interestingDataPoints[i]}, DAC: {legacyData->interestingDataPoints[i]}");
+            Debug.Assert(cdacData.interestingDataPoints[i] == legacyData.interestingDataPoints[i],
+                $"interestingDataPoints[{i}] - cDAC: {cdacData.interestingDataPoints[i]}, DAC: {legacyData.interestingDataPoints[i]}");
         }
 
         // Compare compact reasons array
         for (int i = 0; i < GCConstants.DAC_MAX_COMPACT_REASONS_COUNT; i++)
         {
-            Debug.Assert(cdacData->compactReasons[i] == legacyData->compactReasons[i],
-                $"compactReasons[{i}] - cDAC: {cdacData->compactReasons[i]}, DAC: {legacyData->compactReasons[i]}");
+            Debug.Assert(cdacData.compactReasons[i] == legacyData.compactReasons[i],
+                $"compactReasons[{i}] - cDAC: {cdacData.compactReasons[i]}, DAC: {legacyData.compactReasons[i]}");
         }
 
         // Compare expand mechanisms array
         for (int i = 0; i < GCConstants.DAC_MAX_EXPAND_MECHANISMS_COUNT; i++)
         {
-            Debug.Assert(cdacData->expandMechanisms[i] == legacyData->expandMechanisms[i],
-                $"expandMechanisms[{i}] - cDAC: {cdacData->expandMechanisms[i]}, DAC: {legacyData->expandMechanisms[i]}");
+            Debug.Assert(cdacData.expandMechanisms[i] == legacyData.expandMechanisms[i],
+                $"expandMechanisms[{i}] - cDAC: {cdacData.expandMechanisms[i]}, DAC: {legacyData.expandMechanisms[i]}");
         }
 
         // Compare bit mechanisms array
         for (int i = 0; i < GCConstants.DAC_MAX_GC_MECHANISM_BITS_COUNT; i++)
         {
-            Debug.Assert(cdacData->bitMechanisms[i] == legacyData->bitMechanisms[i],
-                $"bitMechanisms[{i}] - cDAC: {cdacData->bitMechanisms[i]}, DAC: {legacyData->bitMechanisms[i]}");
+            Debug.Assert(cdacData.bitMechanisms[i] == legacyData.bitMechanisms[i],
+                $"bitMechanisms[{i}] - cDAC: {cdacData.bitMechanisms[i]}, DAC: {legacyData.bitMechanisms[i]}");
         }
 
         // Compare global mechanisms array
         for (int i = 0; i < GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT; i++)
         {
-            Debug.Assert(cdacData->globalMechanisms[i] == legacyData->globalMechanisms[i],
-                $"globalMechanisms[{i}] - cDAC: {cdacData->globalMechanisms[i]}, DAC: {legacyData->globalMechanisms[i]}");
+            Debug.Assert(cdacData.globalMechanisms[i] == legacyData.globalMechanisms[i],
+                $"globalMechanisms[{i}] - cDAC: {cdacData.globalMechanisms[i]}, DAC: {legacyData.globalMechanisms[i]}");
         }
     }
 #endif
 
-    int ISOSDacInterface3.GetGCGlobalMechanisms(nuint* globalMechanisms)
+    int ISOSDacInterface3.GetGCGlobalMechanisms(NullableByRef<DacpGCInterestingInfoData.GlobalMechanismsArray> globalMechanisms)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (globalMechanisms == null)
+            if (globalMechanisms.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
             IReadOnlyList<TargetNUInt> globalMechanismsData = gc.GetGlobalMechanisms();
 
             // Clear the array
-            for (int i = 0; i < GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT; i++)
-                globalMechanisms[i] = 0;
+            globalMechanisms.Value = default;
 
             // Copy global mechanisms data
             for (int i = 0; i < Math.Min(GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT, globalMechanismsData.Count); i++)
@@ -5366,7 +5328,7 @@ public sealed unsafe partial class SOSDacImpl
                 // This API hardcodes platform sized ints in the struct
                 // This is problematic for new cross-bit scenarios.
                 // If the target platform is 64-bits but the cDAC/SOS is 32-bits, the values will be truncated.
-                globalMechanisms[i] = (nuint)globalMechanismsData[i].Value;
+                globalMechanisms.Value[i] = (nuint)globalMechanismsData[i].Value;
             }
         }
         catch (System.Exception ex)
@@ -5377,18 +5339,15 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl3 is not null)
         {
-            nuint[] globalMechanismsLocal = new nuint[GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT];
-            fixed (nuint* pLocal = globalMechanismsLocal)
+            DacpGCInterestingInfoData.GlobalMechanismsArray globalMechanismsLocal = default;
+            int hrLocal = _legacyImpl3.GetGCGlobalMechanisms(new(ref globalMechanismsLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr == HResults.S_OK)
             {
-                int hrLocal = _legacyImpl3.GetGCGlobalMechanisms(pLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr == HResults.S_OK)
+                for (int i = 0; i < GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT; i++)
                 {
-                    for (int i = 0; i < GCConstants.DAC_MAX_GLOBAL_GC_MECHANISMS_COUNT; i++)
-                    {
-                        Debug.Assert(globalMechanisms[i] == globalMechanismsLocal[i],
-                            $"globalMechanisms[{i}] - cDAC: {globalMechanisms[i]}, DAC: {globalMechanismsLocal[i]}");
-                    }
+                    Debug.Assert(globalMechanisms.Value[i] == globalMechanismsLocal[i],
+                        $"globalMechanisms[{i}] - cDAC: {globalMechanisms.Value[i]}, DAC: {globalMechanismsLocal[i]}");
                 }
             }
         }
@@ -5399,7 +5358,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface3
 
     #region ISOSDacInterface4
-    int ISOSDacInterface4.GetClrNotification(ClrDataAddress[] arguments, int count, int* pNeeded)
+    int ISOSDacInterface4.GetClrNotification(ClrDataAddress[] arguments, int count, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5407,7 +5366,7 @@ public sealed unsafe partial class SOSDacImpl
         uint MaxClrNotificationArgs = maxArgs ?? 0;
         try
         {
-            *pNeeded = (int)MaxClrNotificationArgs;
+            pNeeded.Value = (int)MaxClrNotificationArgs;
             TargetPointer basePtr = _target.ReadGlobalPointer(Constants.Globals.ClrNotificationArguments);
             if (_target.ReadNUInt(basePtr).Value == 0)
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
@@ -5425,12 +5384,12 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl4 is not null)
         {
             ClrDataAddress[] argumentsLocal = new ClrDataAddress[count];
-            int neededLocal;
-            int hrLocal = _legacyImpl4.GetClrNotification(argumentsLocal, count, &neededLocal);
+            int neededLocal = 0;
+            int hrLocal = _legacyImpl4.GetClrNotification(argumentsLocal, count, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pNeeded == neededLocal);
+                Debug.Assert(pNeeded.Value == neededLocal);
                 for (int i = 0; i < count && i < MaxClrNotificationArgs; i++)
                 {
                     Debug.Assert(arguments[i] == argumentsLocal[i]);
@@ -5448,18 +5407,18 @@ public sealed unsafe partial class SOSDacImpl
         int rejitId,
         [In, MarshalUsing(CountElementName = nameof(cNativeCodeAddrs)), Out] DacpTieredVersionData[]? nativeCodeAddrs,
         int cNativeCodeAddrs,
-        int* pcNativeCodeAddrs)
+        NullableByRef<int> pcNativeCodeAddrs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodDesc == 0 || cNativeCodeAddrs == 0 || pcNativeCodeAddrs == null || nativeCodeAddrs is null)
+            if (methodDesc == 0 || cNativeCodeAddrs == 0 || pcNativeCodeAddrs.IsNullRef || nativeCodeAddrs is null)
             {
                 throw new ArgumentException();
             }
 
-            *pcNativeCodeAddrs = 0;
+            pcNativeCodeAddrs.Value = 0;
 
             ILoader loader = _target.Contracts.Loader;
             ICodeVersions codeVersions = _target.Contracts.CodeVersions;
@@ -5539,7 +5498,7 @@ public sealed unsafe partial class SOSDacImpl
                 }
             }
 
-            *pcNativeCodeAddrs = count;
+            pcNativeCodeAddrs.Value = count;
         }
         catch (NotImplementedException)
         {
@@ -5554,15 +5513,15 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl5 is not null)
         {
             var legacyBuffer = new DacpTieredVersionData[cNativeCodeAddrs];
-            int legacyCount;
-            int hrLocal = _legacyImpl5.GetTieredVersions(methodDesc, rejitId, legacyBuffer, cNativeCodeAddrs, &legacyCount);
+            int legacyCount = 0;
+            int hrLocal = _legacyImpl5.GetTieredVersions(methodDesc, rejitId, legacyBuffer, cNativeCodeAddrs, new(ref legacyCount));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*pcNativeCodeAddrs == legacyCount, $"cDAC count: {*pcNativeCodeAddrs}, DAC count: {legacyCount}");
+                Debug.Assert(pcNativeCodeAddrs.Value == legacyCount, $"cDAC count: {pcNativeCodeAddrs.Value}, DAC count: {legacyCount}");
                 if (nativeCodeAddrs is not null)
                 {
-                    for (int i = 0; i < *pcNativeCodeAddrs; i++)
+                    for (int i = 0; i < pcNativeCodeAddrs.Value; i++)
                     {
                         Debug.Assert(nativeCodeAddrs[i].nativeCodeAddr == legacyBuffer[i].nativeCodeAddr,
                             $"[{i}] cDAC nativeCodeAddr: 0x{(ulong)nativeCodeAddrs[i].nativeCodeAddr:x}, DAC: 0x{(ulong)legacyBuffer[i].nativeCodeAddr:x}");
@@ -5580,13 +5539,13 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface5
 
     #region ISOSDacInterface6
-    int ISOSDacInterface6.GetMethodTableCollectibleData(ClrDataAddress mt, DacpMethodTableCollectibleData* data)
+    int ISOSDacInterface6.GetMethodTableCollectibleData(ClrDataAddress mt, NullableByRef<DacpMethodTableCollectibleData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (mt == 0 || data == null)
+            if (mt == 0 || data.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
@@ -5600,9 +5559,9 @@ public sealed unsafe partial class SOSDacImpl
                 Contracts.ModuleHandle moduleHandle = loaderContract.GetModuleHandleFromModulePtr(modulePtr);
                 TargetPointer loaderAllocator = loaderContract.GetLoaderAllocator(moduleHandle);
                 TargetPointer loaderAllocatorHandle = loaderContract.GetObjectHandle(loaderAllocator);
-                data->LoaderAllocatorObjectHandle = loaderAllocatorHandle.ToClrDataAddress(_target);
+                data.Value.LoaderAllocatorObjectHandle = loaderAllocatorHandle.ToClrDataAddress(_target);
             }
-            data->bCollectible = isCollectible ? 1 : 0;
+            data.Value.bCollectible = isCollectible ? 1 : 0;
         }
         catch (System.Exception ex)
         {
@@ -5611,13 +5570,13 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl6 is not null)
         {
-            DacpMethodTableCollectibleData dataLocal;
-            int hrLocal = _legacyImpl6.GetMethodTableCollectibleData(mt, &dataLocal);
+            DacpMethodTableCollectibleData dataLocal = default;
+            int hrLocal = _legacyImpl6.GetMethodTableCollectibleData(mt, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert((data->bCollectible == 0) == (dataLocal.bCollectible == 0), $"cDAC: {data->bCollectible}, DAC: {dataLocal.bCollectible}");
-                Debug.Assert(data->LoaderAllocatorObjectHandle == dataLocal.LoaderAllocatorObjectHandle, $"cDAC: {data->LoaderAllocatorObjectHandle:x}, DAC: {dataLocal.LoaderAllocatorObjectHandle:x}");
+                Debug.Assert((data.Value.bCollectible == 0) == (dataLocal.bCollectible == 0), $"cDAC: {data.Value.bCollectible}, DAC: {dataLocal.bCollectible}");
+                Debug.Assert(data.Value.LoaderAllocatorObjectHandle == dataLocal.LoaderAllocatorObjectHandle, $"cDAC: {data.Value.LoaderAllocatorObjectHandle:x}, DAC: {dataLocal.LoaderAllocatorObjectHandle:x}");
             }
         }
 #endif
@@ -5626,13 +5585,13 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface6
 
     #region ISOSDacInterface7
-    int ISOSDacInterface7.GetPendingReJITID(ClrDataAddress methodDesc, int* pRejitId)
+    int ISOSDacInterface7.GetPendingReJITID(ClrDataAddress methodDesc, NullableByRef<int> pRejitId)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodDesc == 0 || pRejitId == null)
+            if (methodDesc == 0 || pRejitId.IsNullRef)
                 throw new ArgumentException();
             Contracts.IReJIT rejitContract = _target.Contracts.ReJIT;
             Contracts.ICodeVersions codeVersionsContract = _target.Contracts.CodeVersions;
@@ -5645,7 +5604,7 @@ public sealed unsafe partial class SOSDacImpl
             }
             else if (rejitContract.GetRejitState(activeILCodeVersion) == Contracts.RejitState.Requested)
             {
-                *pRejitId = (int)rejitContract.GetRejitId(activeILCodeVersion).Value;
+                pRejitId.Value = (int)rejitContract.GetRejitId(activeILCodeVersion).Value;
             }
             else
             {
@@ -5659,25 +5618,25 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl7 is not null)
         {
-            int rejitIdLocal;
-            int hrLocal = _legacyImpl7.GetPendingReJITID(methodDesc, &rejitIdLocal);
+            int rejitIdLocal = 0;
+            int hrLocal = _legacyImpl7.GetPendingReJITID(methodDesc, new(ref rejitIdLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pRejitId == rejitIdLocal);
+                Debug.Assert(pRejitId.Value == rejitIdLocal);
             }
         }
 
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetReJITInformation(ClrDataAddress methodDesc, int rejitId, DacpReJitData2* pRejitData)
+    int ISOSDacInterface7.GetReJITInformation(ClrDataAddress methodDesc, int rejitId, NullableByRef<DacpReJitData2> pRejitData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodDesc == 0 || pRejitData == null || rejitId < 0)
+            if (methodDesc == 0 || pRejitData.IsNullRef || rejitId < 0)
                 throw new ArgumentException();
             ICodeVersions cv = _target.Contracts.CodeVersions;
             IReJIT rejitContract = _target.Contracts.ReJIT;
@@ -5690,28 +5649,29 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
             else
             {
-                pRejitData->rejitID = (uint)rejitId;
+                ref DacpReJitData2 rejitData = ref pRejitData.Value;
+                rejitData.rejitID = (uint)rejitId;
                 switch (rejitContract.GetRejitState(ilCodeVersion))
                 {
                     case RejitState.Requested:
-                        pRejitData->flags = DacpReJitData2.Flags.kRequested;
+                        rejitData.flags = DacpReJitData2.Flags.kRequested;
                         break;
                     case RejitState.Active:
-                        pRejitData->flags = DacpReJitData2.Flags.kActive;
+                        rejitData.flags = DacpReJitData2.Flags.kActive;
                         break;
                     case RejitState.Unknown:
-                        pRejitData->flags = DacpReJitData2.Flags.kUnknown;
+                        rejitData.flags = DacpReJitData2.Flags.kUnknown;
                         break;
                     default:
                         Debug.Fail("Unknown SharedRejitInfo state.  cDAC should be updated to understand this new state.");
-                        pRejitData->flags = DacpReJitData2.Flags.kUnknown;
+                        rejitData.flags = DacpReJitData2.Flags.kUnknown;
                         break;
                 }
-                pRejitData->il = cv.GetIL(ilCodeVersion).ToClrDataAddress(_target);
+                rejitData.il = cv.GetIL(ilCodeVersion).ToClrDataAddress(_target);
                 if (ilCodeVersion.IsExplicit)
-                    pRejitData->ilCodeVersionNodePtr = ilCodeVersion.ILCodeVersionNode.ToClrDataAddress(_target);
+                    rejitData.ilCodeVersionNodePtr = ilCodeVersion.ILCodeVersionNode.ToClrDataAddress(_target);
                 else
-                    pRejitData->ilCodeVersionNodePtr = 0;
+                    rejitData.ilCodeVersionNodePtr = 0;
             }
         }
         catch (System.Exception ex)
@@ -5721,31 +5681,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl7 is not null)
         {
-            DacpReJitData2 rejitDataLocal;
-            int hrLocal = _legacyImpl7.GetReJITInformation(methodDesc, rejitId, &rejitDataLocal);
+            DacpReJitData2 rejitDataLocal = default;
+            int hrLocal = _legacyImpl7.GetReJITInformation(methodDesc, rejitId, new(ref rejitDataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pRejitData->rejitID == rejitDataLocal.rejitID);
-                Debug.Assert(pRejitData->il == rejitDataLocal.il);
-                Debug.Assert(pRejitData->flags == rejitDataLocal.flags);
-                Debug.Assert(pRejitData->ilCodeVersionNodePtr == rejitDataLocal.ilCodeVersionNodePtr);
+                Debug.Assert(pRejitData.Value.rejitID == rejitDataLocal.rejitID);
+                Debug.Assert(pRejitData.Value.il == rejitDataLocal.il);
+                Debug.Assert(pRejitData.Value.flags == rejitDataLocal.flags);
+                Debug.Assert(pRejitData.Value.ilCodeVersionNodePtr == rejitDataLocal.ilCodeVersionNodePtr);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetProfilerModifiedILInformation(ClrDataAddress methodDesc, DacpProfilerILData* pILData)
+    int ISOSDacInterface7.GetProfilerModifiedILInformation(ClrDataAddress methodDesc, NullableByRef<DacpProfilerILData> pILData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodDesc == 0 || pILData == null)
+            if (methodDesc == 0 || pILData.IsNullRef)
                 throw new ArgumentException();
-            pILData->type = DacpProfilerILData.ModificationType.Unmodified;
-            pILData->rejitID = 0;
-            pILData->il = 0;
+            ref DacpProfilerILData ilData = ref pILData.Value;
+            ilData.type = DacpProfilerILData.ModificationType.Unmodified;
+            ilData.rejitID = 0;
+            ilData.il = 0;
 
             Contracts.IReJIT rejit = _target.Contracts.ReJIT;
             Contracts.ICodeVersions cv = _target.Contracts.CodeVersions;
@@ -5765,15 +5726,15 @@ public sealed unsafe partial class SOSDacImpl
             // rejit in progress or rejit applied?
             if ((rejit.GetRejitState(activeILCodeVersion) != RejitState.Active || !cv.HasDefaultIL(activeILCodeVersion)) && cv.GetSource(activeILCodeVersion) == CodeVersionSource.ReJIT)
             {
-                pILData->type = DacpProfilerILData.ModificationType.ReJITModified;
-                pILData->rejitID = (uint)rejit.GetRejitId(activeILCodeVersion).Value;
+                ilData.type = DacpProfilerILData.ModificationType.ReJITModified;
+                ilData.rejitID = (uint)rejit.GetRejitId(activeILCodeVersion).Value;
             }
 
             TargetPointer il = loader.GetDynamicIL(moduleHandle, token);
             if (il != 0)
             {
-                pILData->type = DacpProfilerILData.ModificationType.ILModified;
-                pILData->il = il.ToClrDataAddress(_target);
+                ilData.type = DacpProfilerILData.ModificationType.ILModified;
+                ilData.il = il.ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -5783,28 +5744,28 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl7 is not null)
         {
-            DacpProfilerILData ilDataLocal;
-            int hrLocal = _legacyImpl7.GetProfilerModifiedILInformation(methodDesc, &ilDataLocal);
+            DacpProfilerILData ilDataLocal = default;
+            int hrLocal = _legacyImpl7.GetProfilerModifiedILInformation(methodDesc, new(ref ilDataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pILData->type == ilDataLocal.type, $"cDAC: {pILData->type}, DAC: {ilDataLocal.type}");
-                Debug.Assert(pILData->rejitID == ilDataLocal.rejitID, $"cDAC: {pILData->rejitID}, DAC: {ilDataLocal.rejitID}");
-                Debug.Assert(pILData->il == ilDataLocal.il, $"cDAC: {pILData->il:x}, DAC: {ilDataLocal.il:x}");
+                Debug.Assert(pILData.Value.type == ilDataLocal.type, $"cDAC: {pILData.Value.type}, DAC: {ilDataLocal.type}");
+                Debug.Assert(pILData.Value.rejitID == ilDataLocal.rejitID, $"cDAC: {pILData.Value.rejitID}, DAC: {ilDataLocal.rejitID}");
+                Debug.Assert(pILData.Value.il == ilDataLocal.il, $"cDAC: {pILData.Value.il:x}, DAC: {ilDataLocal.il:x}");
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, ClrDataAddress* methodDescs, int cMethodDescs, int* pcMethodDescs)
+    int ISOSDacInterface7.GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, Span<ClrDataAddress> methodDescs, int cMethodDescs, NullableByRef<int> pcMethodDescs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (mod == 0 || methodDescs == null || cMethodDescs == 0 || pcMethodDescs == null)
+            if (mod == 0 || methodDescs.IsNull() || cMethodDescs == 0 || pcMethodDescs.IsNullRef)
                 throw new ArgumentException();
-            *pcMethodDescs = 0;
+            pcMethodDescs.Value = 0;
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             Contracts.IReJIT rejit = _target.Contracts.ReJIT;
@@ -5815,7 +5776,7 @@ public sealed unsafe partial class SOSDacImpl
             // iterate through typedef to method table map
             foreach ((TargetPointer ptr, _) in loader.EnumerateModuleLookupMap(moduleHandle, ModuleLookupMapKind.TypeDefToMethodTable))
             {
-                if (*pcMethodDescs >= cMethodDescs)
+                if (pcMethodDescs.Value >= cMethodDescs)
                     break;
                 ITypeHandle typeHandle = rts.GetTypeHandle(ptr);
                 foreach (TargetPointer md in rts.GetIntroducedMethodDescs(typeHandle))
@@ -5832,10 +5793,10 @@ public sealed unsafe partial class SOSDacImpl
                         loader.GetDynamicIL(moduleHandle, token) != 0) &&
                         cv.GetSource(activeILCodeVersion) == CodeVersionSource.ReJIT)
                     {
-                        methodDescs[*pcMethodDescs] = md.ToClrDataAddress(_target);
-                        (*pcMethodDescs)++;
+                        methodDescs[pcMethodDescs.Value] = md.ToClrDataAddress(_target);
+                        pcMethodDescs.Value++;
                     }
-                    if (*pcMethodDescs >= cMethodDescs)
+                    if (pcMethodDescs.Value >= cMethodDescs)
                         break;
                 }
             }
@@ -5848,17 +5809,13 @@ public sealed unsafe partial class SOSDacImpl
         if (_legacyImpl7 is not null)
         {
             ClrDataAddress[] methodDescsLocal = new ClrDataAddress[cMethodDescs];
-            int pcMethodDescsLocal;
-            int hrLocal;
-            fixed (ClrDataAddress* ptr = methodDescsLocal)
-            {
-                hrLocal = _legacyImpl7.GetMethodsWithProfilerModifiedIL(mod, ptr, cMethodDescs, &pcMethodDescsLocal);
-            }
+            int pcMethodDescsLocal = 0;
+            int hrLocal = _legacyImpl7.GetMethodsWithProfilerModifiedIL(mod, methodDescsLocal, cMethodDescs, new(ref pcMethodDescsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pcMethodDescs == pcMethodDescsLocal, $"cDAC: {*pcMethodDescs}, DAC: {pcMethodDescsLocal}");
-                for (int i = 0; i < *pcMethodDescs; i++)
+                Debug.Assert(pcMethodDescs.Value == pcMethodDescsLocal, $"cDAC: {pcMethodDescs.Value}, DAC: {pcMethodDescsLocal}");
+                for (int i = 0; i < pcMethodDescs.Value; i++)
                 {
                     Debug.Assert(methodDescs[i] == methodDescsLocal[i], $"cDAC: {methodDescs[i]:x}, DAC: {methodDescsLocal[i]:x}");
                 }
@@ -5870,13 +5827,13 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface7
 
     #region ISOSDacInterface8
-    int ISOSDacInterface8.GetNumberGenerations(uint* pGenerations)
+    int ISOSDacInterface8.GetNumberGenerations(NullableByRef<uint> pGenerations)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pGenerations is null)
+            if (pGenerations.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -5884,7 +5841,7 @@ public sealed unsafe partial class SOSDacImpl
             GCHeapData heapData = gcIdentifiers.Contains(GCIdentifiers.Server)
                 ? gc.GetHeapData(gc.GetGCHeaps().First())
                 : gc.GetHeapData();
-            *pGenerations = (uint)heapData.GenerationTable.Count;
+            pGenerations.Value = (uint)heapData.GenerationTable.Count;
         }
         catch (System.Exception ex)
         {
@@ -5894,25 +5851,25 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            uint pGenerationsLocal;
-            int hrLocal = _legacyImpl8.GetNumberGenerations(&pGenerationsLocal);
+            uint pGenerationsLocal = 0;
+            int hrLocal = _legacyImpl8.GetNumberGenerations(new(ref pGenerationsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pGenerations == pGenerationsLocal);
+                Debug.Assert(pGenerations.Value == pGenerationsLocal);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface8.GetGenerationTable(uint cGenerations, DacpGenerationData* pGenerationData, uint* pNeeded)
+    int ISOSDacInterface8.GetGenerationTable(uint cGenerations, Span<DacpGenerationData> pGenerationData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (cGenerations > 0 && pGenerationData is null)
+            if (cGenerations > 0 && pGenerationData.IsNull())
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -5923,8 +5880,7 @@ public sealed unsafe partial class SOSDacImpl
             GCHeapData heapData = gc.GetHeapData();
             uint totalGenerationCount = (uint)heapData.GenerationTable.Count;
 
-            if (pNeeded is not null)
-                *pNeeded = totalGenerationCount;
+            pNeeded.TrySet(totalGenerationCount);
 
             if (cGenerations < totalGenerationCount)
             {
@@ -5950,25 +5906,22 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            uint pNeededLocal;
+            uint pNeededLocal = 0;
             DacpGenerationData[]? genDataLocal = cGenerations > 0 ? new DacpGenerationData[cGenerations] : null;
-            fixed (DacpGenerationData* pGenDataLocal = genDataLocal)
+            int hrLocal = _legacyImpl8.GetGenerationTable(cGenerations, genDataLocal, new(ref pNeededLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (!pNeeded.IsNullRef)
             {
-                int hrLocal = _legacyImpl8.GetGenerationTable(cGenerations, pGenDataLocal, &pNeededLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (pNeeded is not null)
+                Debug.Assert(pNeeded.Value == pNeededLocal);
+            }
+            if (hr == HResults.S_OK && !pGenerationData.IsNull())
+            {
+                for (int i = 0; i < (int)pNeededLocal; i++)
                 {
-                    Debug.Assert(*pNeeded == pNeededLocal);
-                }
-                if (hr == HResults.S_OK && pGenerationData is not null)
-                {
-                    for (int i = 0; i < (int)pNeededLocal; i++)
-                    {
-                        Debug.Assert(pGenDataLocal[i].start_segment == pGenerationData[i].start_segment);
-                        Debug.Assert(pGenDataLocal[i].allocation_start == pGenerationData[i].allocation_start);
-                        Debug.Assert(pGenDataLocal[i].allocContextPtr == pGenerationData[i].allocContextPtr);
-                        Debug.Assert(pGenDataLocal[i].allocContextLimit == pGenerationData[i].allocContextLimit);
-                    }
+                    Debug.Assert(genDataLocal![i].start_segment == pGenerationData[i].start_segment);
+                    Debug.Assert(genDataLocal[i].allocation_start == pGenerationData[i].allocation_start);
+                    Debug.Assert(genDataLocal[i].allocContextPtr == pGenerationData[i].allocContextPtr);
+                    Debug.Assert(genDataLocal[i].allocContextLimit == pGenerationData[i].allocContextLimit);
                 }
             }
         }
@@ -5976,13 +5929,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetFinalizationFillPointers(uint cFillPointers, ClrDataAddress* pFinalizationFillPointers, uint* pNeeded)
+    int ISOSDacInterface8.GetFinalizationFillPointers(uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (cFillPointers > 0 && pFinalizationFillPointers is null)
+            if (cFillPointers > 0 && pFinalizationFillPointers.IsNull())
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -5993,8 +5946,7 @@ public sealed unsafe partial class SOSDacImpl
             GCHeapData heapData = gc.GetHeapData();
             uint numFillPointers = (uint)heapData.FillPointers.Count;
 
-            if (pNeeded is not null)
-                *pNeeded = numFillPointers;
+            pNeeded.TrySet(numFillPointers);
 
             if (cFillPointers < numFillPointers)
             {
@@ -6016,22 +5968,19 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            uint pNeededLocal;
+            uint pNeededLocal = 0;
             ClrDataAddress[]? fillPointersLocal = cFillPointers > 0 ? new ClrDataAddress[cFillPointers] : null;
-            fixed (ClrDataAddress* pFillPointersLocal = fillPointersLocal)
+            int hrLocal = _legacyImpl8.GetFinalizationFillPointers(cFillPointers, fillPointersLocal, new(ref pNeededLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (!pNeeded.IsNullRef)
             {
-                int hrLocal = _legacyImpl8.GetFinalizationFillPointers(cFillPointers, pFillPointersLocal, &pNeededLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (pNeeded is not null)
+                Debug.Assert(pNeeded.Value == pNeededLocal);
+            }
+            if (hr == HResults.S_OK && !pFinalizationFillPointers.IsNull())
+            {
+                for (int i = 0; i < (int)pNeededLocal; i++)
                 {
-                    Debug.Assert(*pNeeded == pNeededLocal);
-                }
-                if (hr == HResults.S_OK && pFinalizationFillPointers is not null)
-                {
-                    for (int i = 0; i < (int)pNeededLocal; i++)
-                    {
-                        Debug.Assert(pFillPointersLocal[i] == pFinalizationFillPointers[i]);
-                    }
+                    Debug.Assert(fillPointersLocal![i] == pFinalizationFillPointers[i]);
                 }
             }
         }
@@ -6039,13 +5988,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, DacpGenerationData* pGenerationData, uint* pNeeded)
+    int ISOSDacInterface8.GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, Span<DacpGenerationData> pGenerationData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (heapAddr == 0 || (cGenerations > 0 && pGenerationData is null))
+            if (heapAddr == 0 || (cGenerations > 0 && pGenerationData.IsNull()))
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -6056,8 +6005,7 @@ public sealed unsafe partial class SOSDacImpl
             GCHeapData heapData = gc.GetHeapData(heapAddr.ToTargetPointer(_target));
             uint totalGenerationCount = (uint)heapData.GenerationTable.Count;
 
-            if (pNeeded is not null)
-                *pNeeded = totalGenerationCount;
+            pNeeded.TrySet(totalGenerationCount);
 
             if (cGenerations < totalGenerationCount)
             {
@@ -6083,25 +6031,22 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            uint pNeededLocal;
+            uint pNeededLocal = 0;
             DacpGenerationData[]? genDataLocal = cGenerations > 0 ? new DacpGenerationData[cGenerations] : null;
-            fixed (DacpGenerationData* pGenDataLocal = genDataLocal)
+            int hrLocal = _legacyImpl8.GetGenerationTableSvr(heapAddr, cGenerations, genDataLocal, new(ref pNeededLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (!pNeeded.IsNullRef)
             {
-                int hrLocal = _legacyImpl8.GetGenerationTableSvr(heapAddr, cGenerations, pGenDataLocal, &pNeededLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (pNeeded is not null)
+                Debug.Assert(pNeeded.Value == pNeededLocal);
+            }
+            if (hr == HResults.S_OK && !pGenerationData.IsNull())
+            {
+                for (int i = 0; i < (int)pNeededLocal; i++)
                 {
-                    Debug.Assert(*pNeeded == pNeededLocal);
-                }
-                if (hr == HResults.S_OK && pGenerationData is not null)
-                {
-                    for (int i = 0; i < (int)pNeededLocal; i++)
-                    {
-                        Debug.Assert(pGenDataLocal[i].start_segment == pGenerationData[i].start_segment);
-                        Debug.Assert(pGenDataLocal[i].allocation_start == pGenerationData[i].allocation_start);
-                        Debug.Assert(pGenDataLocal[i].allocContextPtr == pGenerationData[i].allocContextPtr);
-                        Debug.Assert(pGenDataLocal[i].allocContextLimit == pGenerationData[i].allocContextLimit);
-                    }
+                    Debug.Assert(genDataLocal![i].start_segment == pGenerationData[i].start_segment);
+                    Debug.Assert(genDataLocal[i].allocation_start == pGenerationData[i].allocation_start);
+                    Debug.Assert(genDataLocal[i].allocContextPtr == pGenerationData[i].allocContextPtr);
+                    Debug.Assert(genDataLocal[i].allocContextLimit == pGenerationData[i].allocContextLimit);
                 }
             }
         }
@@ -6109,13 +6054,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, ClrDataAddress* pFinalizationFillPointers, uint* pNeeded)
+    int ISOSDacInterface8.GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (heapAddr == 0 || (cFillPointers > 0 && pFinalizationFillPointers is null))
+            if (heapAddr == 0 || (cFillPointers > 0 && pFinalizationFillPointers.IsNull()))
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
@@ -6126,8 +6071,7 @@ public sealed unsafe partial class SOSDacImpl
             GCHeapData heapData = gc.GetHeapData(heapAddr.ToTargetPointer(_target));
             uint numFillPointers = (uint)heapData.FillPointers.Count;
 
-            if (pNeeded is not null)
-                *pNeeded = numFillPointers;
+            pNeeded.TrySet(numFillPointers);
 
             if (cFillPointers < numFillPointers)
             {
@@ -6149,23 +6093,20 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            uint pNeededLocal;
+            uint pNeededLocal = 0;
             ClrDataAddress[]? fillPointersLocal = cFillPointers > 0 ? new ClrDataAddress[cFillPointers] : null;
-            fixed (ClrDataAddress* pFillPointersLocal = fillPointersLocal)
+            int hrLocal = _legacyImpl8.GetFinalizationFillPointersSvr(heapAddr, cFillPointers, fillPointersLocal, new(ref pNeededLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (!pNeeded.IsNullRef)
             {
-                int hrLocal = _legacyImpl8.GetFinalizationFillPointersSvr(heapAddr, cFillPointers, pFillPointersLocal, &pNeededLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (pNeeded is not null)
+                Debug.Assert(pNeeded.Value == pNeededLocal);
+            }
+            if (hr == HResults.S_OK && !pFinalizationFillPointers.IsNull())
+            {
+                int fillPointersToCompare = (int)Math.Min(cFillPointers, pNeededLocal);
+                for (int i = 0; i < fillPointersToCompare; i++)
                 {
-                    Debug.Assert(*pNeeded == pNeededLocal);
-                }
-                if (hr == HResults.S_OK && pFinalizationFillPointers is not null)
-                {
-                    int fillPointersToCompare = (int)Math.Min(cFillPointers, pNeededLocal);
-                    for (int i = 0; i < fillPointersToCompare; i++)
-                    {
-                        Debug.Assert(pFillPointersLocal[i] == pFinalizationFillPointers[i]);
-                    }
+                    Debug.Assert(fillPointersLocal![i] == pFinalizationFillPointers[i]);
                 }
             }
         }
@@ -6173,13 +6114,13 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetAssemblyLoadContext(ClrDataAddress methodTable, ClrDataAddress* assemblyLoadContext)
+    int ISOSDacInterface8.GetAssemblyLoadContext(ClrDataAddress methodTable, NullableByRef<ClrDataAddress> assemblyLoadContext)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (methodTable == 0 || assemblyLoadContext == null)
+            if (methodTable == 0 || assemblyLoadContext.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
@@ -6187,7 +6128,7 @@ public sealed unsafe partial class SOSDacImpl
             ITypeHandle methodTableHandle = rtsContract.GetTypeHandle(methodTable.ToTargetPointer(_target));
             Contracts.ModuleHandle moduleHandle = loaderContract.GetModuleHandleFromModulePtr(rtsContract.GetModule(methodTableHandle));
             TargetPointer alc = loaderContract.GetAssemblyLoadContext(moduleHandle);
-            *assemblyLoadContext = alc.ToClrDataAddress(_target);
+            assemblyLoadContext.Value = alc.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -6196,12 +6137,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl8 is not null)
         {
-            ClrDataAddress assemblyLoadContextLocal;
-            int hrLocal = _legacyImpl8.GetAssemblyLoadContext(methodTable, &assemblyLoadContextLocal);
+            ClrDataAddress assemblyLoadContextLocal = 0;
+            int hrLocal = _legacyImpl8.GetAssemblyLoadContext(methodTable, new(ref assemblyLoadContextLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*assemblyLoadContext == assemblyLoadContextLocal);
+                Debug.Assert(assemblyLoadContext.Value == assemblyLoadContextLocal);
             }
         }
 #endif
@@ -6226,7 +6167,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface9
 
     #region ISOSDacInterface10
-    int ISOSDacInterface10.GetObjectComWrappersData(ClrDataAddress objAddr, ClrDataAddress* rcw, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? mowList, uint* pNeeded)
+    int ISOSDacInterface10.GetObjectComWrappersData(ClrDataAddress objAddr, NullableByRef<ClrDataAddress> rcw, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? mowList, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -6235,11 +6176,8 @@ public sealed unsafe partial class SOSDacImpl
             if (objAddr == 0 || (count > 0 && mowList == null))
                 throw new ArgumentException();
 
-            if (pNeeded != null)
-                *pNeeded = 0;
-
-            if (rcw != null)
-                *rcw = 0;
+            pNeeded.TrySet(0);
+            rcw.TrySet(0);
 
             Contracts.IComWrappers comWrappersContract = _target.Contracts.ComWrappers;
             TargetPointer objPtr = objAddr.ToTargetPointer(_target);
@@ -6247,8 +6185,7 @@ public sealed unsafe partial class SOSDacImpl
             TargetPointer rcwObj = comWrappersContract.GetComWrappersRCWForObject(objPtr);
             if (rcwObj != TargetPointer.Null)
             {
-                if (rcw != null)
-                    *rcw = rcwObj.ToClrDataAddress(_target) | _rcwMask;
+                rcw.TrySet(rcwObj.ToClrDataAddress(_target) | _rcwMask);
                 hr = HResults.S_OK;
             }
 
@@ -6257,8 +6194,7 @@ public sealed unsafe partial class SOSDacImpl
                 hr = HResults.S_OK;
             if (mows.Count > 0)
             {
-                if (pNeeded != null)
-                    *pNeeded = (uint)mows.Count;
+                pNeeded.TrySet((uint)mows.Count);
 
                 if (count < (uint)mows.Count)
                     hr = HResults.S_FALSE;
@@ -6280,14 +6216,14 @@ public sealed unsafe partial class SOSDacImpl
             ClrDataAddress rcwLocal = 0;
             uint neededLocal = 0;
             ClrDataAddress[]? mowListLocal =  count > 0 ? new ClrDataAddress[count] : null;
-            int hrLocal = _legacyImpl10.GetObjectComWrappersData(objAddr, rcw == null ? null : &rcwLocal, count, mowListLocal, &neededLocal);
+            int hrLocal = _legacyImpl10.GetObjectComWrappersData(objAddr, rcw.IsNullRef ? default : new(ref rcwLocal), count, mowListLocal, new(ref neededLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                if (rcw != null)
-                    Debug.Assert(*rcw == rcwLocal);
-                if (pNeeded != null)
-                    Debug.Assert(*pNeeded == neededLocal);
+                if (!rcw.IsNullRef)
+                    Debug.Assert(rcw.Value == rcwLocal);
+                if (!pNeeded.IsNullRef)
+                    Debug.Assert(pNeeded.Value == neededLocal);
                 if (mowList != null)
                 {
                     for (int i = 0; i < (int)neededLocal && i < count; i++)
@@ -6300,7 +6236,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface10.IsComWrappersCCW(ClrDataAddress ccw, Interop.BOOL* isComWrappersCCW)
+    int ISOSDacInterface10.IsComWrappersCCW(ClrDataAddress ccw, NullableByRef<Interop.BOOL> isComWrappersCCW)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6310,10 +6246,10 @@ public sealed unsafe partial class SOSDacImpl
             if (ccw == 0)
                 throw new ArgumentException();
 
-            if (isComWrappersCCW != null)
+            if (!isComWrappersCCW.IsNullRef)
             {
                 TargetPointer ccwPtr = comWrappersContract.GetManagedObjectWrapperFromCCW(ccw.ToTargetPointer(_target));
-                *isComWrappersCCW = (ccwPtr != TargetPointer.Null) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                isComWrappersCCW.Value = (ccwPtr != TargetPointer.Null) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
                 hr = (ccwPtr != TargetPointer.Null) ? HResults.S_OK : HResults.S_FALSE;
             }
         }
@@ -6324,18 +6260,18 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl10 is not null)
         {
-            Interop.BOOL isComWrappersCCWLocal;
-            int hrLocal = _legacyImpl10.IsComWrappersCCW(ccw, &isComWrappersCCWLocal);
+            Interop.BOOL isComWrappersCCWLocal = default;
+            int hrLocal = _legacyImpl10.IsComWrappersCCW(ccw, new(ref isComWrappersCCWLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*isComWrappersCCW == isComWrappersCCWLocal);
+                Debug.Assert(isComWrappersCCW.Value == isComWrappersCCWLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface10.GetComWrappersCCWData(ClrDataAddress ccw, ClrDataAddress* managedObject, int* refCount)
+    int ISOSDacInterface10.GetComWrappersCCWData(ClrDataAddress ccw, NullableByRef<ClrDataAddress> managedObject, NullableByRef<int> refCount)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6349,14 +6285,14 @@ public sealed unsafe partial class SOSDacImpl
             if (managedObjectPtr == TargetPointer.Null)
                 throw new ArgumentException();
 
-            if (managedObject != null)
+            if (!managedObject.IsNullRef)
             {
-                *managedObject = 0;
-                *managedObject = comWrappersContract.GetComWrappersObjectFromMOW(managedObjectPtr).ToClrDataAddress(_target);
+                managedObject.Value = 0;
+                managedObject.Value = comWrappersContract.GetComWrappersObjectFromMOW(managedObjectPtr).ToClrDataAddress(_target);
             }
 
-            if (refCount != null)
-                *refCount = (int)comWrappersContract.GetMOWReferenceCount(managedObjectPtr);
+            if (!refCount.IsNullRef)
+                refCount.Value = (int)comWrappersContract.GetMOWReferenceCount(managedObjectPtr);
         }
         catch (System.Exception ex)
         {
@@ -6365,22 +6301,22 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl10 is not null)
         {
-            ClrDataAddress managedObjectLocal;
-            int refCountLocal;
-            int hrLocal = _legacyImpl10.GetComWrappersCCWData(ccw, &managedObjectLocal, &refCountLocal);
+            ClrDataAddress managedObjectLocal = 0;
+            int refCountLocal = 0;
+            int hrLocal = _legacyImpl10.GetComWrappersCCWData(ccw, new(ref managedObjectLocal), new(ref refCountLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                if (managedObject != null)
-                    Debug.Assert(*managedObject == managedObjectLocal);
-                if (refCount != null)
-                    Debug.Assert(*refCount == refCountLocal);
+                if (!managedObject.IsNullRef)
+                    Debug.Assert(managedObject.Value == managedObjectLocal);
+                if (!refCount.IsNullRef)
+                    Debug.Assert(refCount.Value == refCountLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface10.IsComWrappersRCW(ClrDataAddress rcw, Interop.BOOL* isComWrappersRCW)
+    int ISOSDacInterface10.IsComWrappersRCW(ClrDataAddress rcw, NullableByRef<Interop.BOOL> isComWrappersRCW)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6389,16 +6325,16 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IComWrappers comWrappersContract = _target.Contracts.ComWrappers;
             if (rcw == 0)
                 throw new ArgumentException();
-            else if (isComWrappersRCW != null)
+            else if (!isComWrappersRCW.IsNullRef)
             {
                 if ((rcw & _rcwMask) == 0)
-                    *isComWrappersRCW = Interop.BOOL.FALSE;
+                    isComWrappersRCW.Value = Interop.BOOL.FALSE;
                 else
                 {
                     TargetPointer rcwPtr = rcw.ToTargetPointer(_target) & ~_rcwMask;
-                    *isComWrappersRCW = comWrappersContract.IsComWrappersRCW(rcwPtr) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                    isComWrappersRCW.Value = comWrappersContract.IsComWrappersRCW(rcwPtr) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
                 }
-                hr = (*isComWrappersRCW != Interop.BOOL.FALSE) ? HResults.S_OK : HResults.S_FALSE;
+                hr = (isComWrappersRCW.Value != Interop.BOOL.FALSE) ? HResults.S_OK : HResults.S_FALSE;
             }
         }
         catch (System.Exception ex)
@@ -6408,32 +6344,32 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl10 is not null)
         {
-            Interop.BOOL isComWrappersRCWLocal;
-            int hrLocal = _legacyImpl10.IsComWrappersRCW(rcw, &isComWrappersRCWLocal);
+            Interop.BOOL isComWrappersRCWLocal = default;
+            int hrLocal = _legacyImpl10.IsComWrappersRCW(rcw, new(ref isComWrappersRCWLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*isComWrappersRCW == isComWrappersRCWLocal);
+                Debug.Assert(isComWrappersRCW.Value == isComWrappersRCWLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface10.GetComWrappersRCWData(ClrDataAddress rcw, ClrDataAddress* identity)
+    int ISOSDacInterface10.GetComWrappersRCWData(ClrDataAddress rcw, NullableByRef<ClrDataAddress> identity)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
             Contracts.IComWrappers comWrappersContract = _target.Contracts.ComWrappers;
-            if (rcw == 0 || identity == null)
+            if (rcw == 0 || identity.IsNullRef)
                 throw new ArgumentException();
             else if ((rcw & _rcwMask) == 0)
-                *identity = 0;
+                identity.Value = 0;
             else
             {
                 TargetPointer identityPtr = comWrappersContract.GetComWrappersIdentity(rcw.ToTargetPointer(_target) & ~_rcwMask);
-                *identity = identityPtr.ToClrDataAddress(_target);
+                identity.Value = identityPtr.ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -6443,12 +6379,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl10 is not null)
         {
-            ClrDataAddress identityLocal;
-            int hrLocal = _legacyImpl10.GetComWrappersRCWData(rcw, &identityLocal);
+            ClrDataAddress identityLocal = 0;
+            int hrLocal = _legacyImpl10.GetComWrappersRCWData(rcw, new(ref identityLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*identity == identityLocal);
+                Debug.Assert(identity.Value == identityLocal);
             }
         }
 #endif
@@ -6457,17 +6393,17 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface10
 
     #region ISOSDacInterface11
-    int ISOSDacInterface11.IsTrackedType(ClrDataAddress objAddr, Interop.BOOL* isTrackedType, Interop.BOOL* hasTaggedMemory)
+    int ISOSDacInterface11.IsTrackedType(ClrDataAddress objAddr, NullableByRef<Interop.BOOL> isTrackedType, NullableByRef<Interop.BOOL> hasTaggedMemory)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (objAddr == 0 || isTrackedType == null || hasTaggedMemory == null)
+            if (objAddr == 0 || isTrackedType.IsNullRef || hasTaggedMemory.IsNullRef)
                 throw new ArgumentException();
 
-            *isTrackedType = Interop.BOOL.FALSE;
-            *hasTaggedMemory = Interop.BOOL.FALSE;
+            isTrackedType.Value = Interop.BOOL.FALSE;
+            hasTaggedMemory.Value = Interop.BOOL.FALSE;
 
             TargetPointer objPtr = objAddr.ToTargetPointer(_target);
             Contracts.IObject objectContract = _target.Contracts.Object;
@@ -6479,15 +6415,15 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle mtHandle = GetValidatedTypeHandle(rtsContract, mt);
             if (rtsContract.IsTrackedReferenceWithFinalizer(mtHandle))
-                *isTrackedType = Interop.BOOL.TRUE;
+                isTrackedType.Value = Interop.BOOL.TRUE;
 
-            hr = (*isTrackedType == Interop.BOOL.TRUE) ? HResults.S_OK : HResults.S_FALSE;
+            hr = (isTrackedType.Value == Interop.BOOL.TRUE) ? HResults.S_OK : HResults.S_FALSE;
 
             if (_target.Contracts.TryGetContract<IObjectiveCMarshal>(out IObjectiveCMarshal? objcContract))
             {
                 TargetPointer taggedMemoryPtr = objcContract.GetTaggedMemory(objPtr, out _);
                 if (taggedMemoryPtr != TargetPointer.Null)
-                    *hasTaggedMemory = Interop.BOOL.TRUE;
+                    hasTaggedMemory.Value = Interop.BOOL.TRUE;
             }
         }
         catch (System.Exception ex)
@@ -6497,31 +6433,31 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl11 is not null)
         {
-            Interop.BOOL isTrackedTypeLocal;
-            Interop.BOOL hasTaggedMemoryLocal;
-            int hrLocal = _legacyImpl11.IsTrackedType(objAddr, &isTrackedTypeLocal, &hasTaggedMemoryLocal);
+            Interop.BOOL isTrackedTypeLocal = default;
+            Interop.BOOL hasTaggedMemoryLocal = default;
+            int hrLocal = _legacyImpl11.IsTrackedType(objAddr, new(ref isTrackedTypeLocal), new(ref hasTaggedMemoryLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*isTrackedType == isTrackedTypeLocal);
-                Debug.Assert(*hasTaggedMemory == hasTaggedMemoryLocal);
+                Debug.Assert(isTrackedType.Value == isTrackedTypeLocal);
+                Debug.Assert(hasTaggedMemory.Value == hasTaggedMemoryLocal);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface11.GetTaggedMemory(ClrDataAddress objAddr, ClrDataAddress* taggedMemory, nuint* taggedMemorySizeInBytes)
+    int ISOSDacInterface11.GetTaggedMemory(ClrDataAddress objAddr, NullableByRef<ClrDataAddress> taggedMemory, NullableByRef<nuint> taggedMemorySizeInBytes)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
         try
         {
-            if (objAddr == 0 || taggedMemory == null || taggedMemorySizeInBytes == null)
+            if (objAddr == 0 || taggedMemory.IsNullRef || taggedMemorySizeInBytes.IsNullRef)
                 throw new ArgumentException();
 
-            *taggedMemory = 0;
-            *taggedMemorySizeInBytes = 0;
+            taggedMemory.Value = 0;
+            taggedMemorySizeInBytes.Value = 0;
 
             TargetPointer objPtr = objAddr.ToTargetPointer(_target);
             if (_target.Contracts.TryGetContract<IObjectiveCMarshal>(out IObjectiveCMarshal? objcContract))
@@ -6529,8 +6465,8 @@ public sealed unsafe partial class SOSDacImpl
                 TargetPointer taggedMemoryPtr = objcContract.GetTaggedMemory(objPtr, out TargetNUInt taggedMemorySizeNUInt);
                 if (taggedMemoryPtr != TargetPointer.Null)
                 {
-                    *taggedMemory = taggedMemoryPtr.ToClrDataAddress(_target);
-                    *taggedMemorySizeInBytes = (nuint)taggedMemorySizeNUInt.Value;
+                    taggedMemory.Value = taggedMemoryPtr.ToClrDataAddress(_target);
+                    taggedMemorySizeInBytes.Value = (nuint)taggedMemorySizeNUInt.Value;
                     hr = HResults.S_OK;
                 }
             }
@@ -6542,14 +6478,14 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl11 is not null)
         {
-            ClrDataAddress taggedMemoryLocal;
-            nuint taggedMemorySizeInBytesLocal;
-            int hrLocal = _legacyImpl11.GetTaggedMemory(objAddr, &taggedMemoryLocal, &taggedMemorySizeInBytesLocal);
+            ClrDataAddress taggedMemoryLocal = 0;
+            nuint taggedMemorySizeInBytesLocal = 0;
+            int hrLocal = _legacyImpl11.GetTaggedMemory(objAddr, new(ref taggedMemoryLocal), new(ref taggedMemorySizeInBytesLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*taggedMemory == taggedMemoryLocal);
-                Debug.Assert(*taggedMemorySizeInBytes == taggedMemorySizeInBytesLocal);
+                Debug.Assert(taggedMemory.Value == taggedMemoryLocal);
+                Debug.Assert(taggedMemorySizeInBytes.Value == taggedMemorySizeInBytesLocal);
             }
         }
 #endif
@@ -6558,19 +6494,19 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface11
 
     #region ISOSDacInterface12
-    int ISOSDacInterface12.GetGlobalAllocationContext(ClrDataAddress* allocPtr, ClrDataAddress* allocLimit)
+    int ISOSDacInterface12.GetGlobalAllocationContext(NullableByRef<ClrDataAddress> allocPtr, NullableByRef<ClrDataAddress> allocLimit)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (allocPtr == null || allocLimit == null)
+            if (allocPtr.IsNullRef || allocLimit.IsNullRef)
                 throw new ArgumentException();
 
             Contracts.IGC gcContract = _target.Contracts.GC;
             gcContract.GetGlobalAllocationContext(out TargetPointer pointer, out TargetPointer limit);
-            *allocPtr = pointer.ToClrDataAddress(_target);
-            *allocLimit = limit.ToClrDataAddress(_target);
+            allocPtr.Value = pointer.ToClrDataAddress(_target);
+            allocLimit.Value = limit.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -6582,12 +6518,12 @@ public sealed unsafe partial class SOSDacImpl
         {
             ClrDataAddress allocPtrLocal = default;
             ClrDataAddress allocLimitLocal = default;
-            int hrLocal = _legacyImpl12.GetGlobalAllocationContext(&allocPtrLocal, &allocLimitLocal);
+            int hrLocal = _legacyImpl12.GetGlobalAllocationContext(new(ref allocPtrLocal), new(ref allocLimitLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*allocPtr == allocPtrLocal);
-                Debug.Assert(*allocLimit == allocLimitLocal);
+                Debug.Assert(allocPtr.Value == allocPtrLocal);
+                Debug.Assert(allocLimit.Value == allocLimitLocal);
             }
         }
 #endif
@@ -6597,16 +6533,16 @@ public sealed unsafe partial class SOSDacImpl
 
     #region ISOSDacInterface13
 
-    int ISOSDacInterface13.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
+    unsafe int ISOSDacInterface13.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), pCallback);
+        int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), (delegate* unmanaged<ulong, nuint, Interop.BOOL, void>)pCallback);
 #if DEBUG
         if (_legacyImpl13 is not null)
         {
             int cdacCount = DebugTraverseLoaderHeapBlocks.Count;
             delegate* unmanaged<ulong, nuint, Interop.BOOL, void> debugCallbackPtr = &TraverseLoaderHeapDebugCallback;
-            int hrLocal = _legacyImpl13.TraverseLoaderHeap(loaderHeapAddr, kind, debugCallbackPtr);
+            int hrLocal = _legacyImpl13.TraverseLoaderHeap(loaderHeapAddr, kind, (nint)debugCallbackPtr);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
@@ -6619,18 +6555,18 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface13.GetDomainLoaderAllocator(ClrDataAddress domainAddress, ClrDataAddress* pLoaderAllocator)
+    int ISOSDacInterface13.GetDomainLoaderAllocator(ClrDataAddress domainAddress, NullableByRef<ClrDataAddress> pLoaderAllocator)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pLoaderAllocator == null)
+            if (pLoaderAllocator.IsNullRef)
                 throw new ArgumentException();
 
             if (domainAddress == 0)
             {
-                *pLoaderAllocator = 0;
+                pLoaderAllocator.Value = 0;
                 hr = HResults.S_FALSE;
             }
             else
@@ -6638,7 +6574,7 @@ public sealed unsafe partial class SOSDacImpl
                 // The one and only app domain uses the global loader allocator
                 Contracts.ILoader contract = _target.Contracts.Loader;
                 TargetPointer globalLoaderAllocator = contract.GetGlobalLoaderAllocator();
-                *pLoaderAllocator = globalLoaderAllocator.ToClrDataAddress(_target);
+                pLoaderAllocator.Value = globalLoaderAllocator.ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -6649,12 +6585,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl13 is not null)
         {
-            ClrDataAddress pLoaderAllocatorLocal;
-            int hrLocal = _legacyImpl13.GetDomainLoaderAllocator(domainAddress, &pLoaderAllocatorLocal);
+            ClrDataAddress pLoaderAllocatorLocal = 0;
+            int hrLocal = _legacyImpl13.GetDomainLoaderAllocator(domainAddress, new(ref pLoaderAllocatorLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(*pLoaderAllocator == pLoaderAllocatorLocal);
+                Debug.Assert(pLoaderAllocator.Value == pLoaderAllocatorLocal);
             }
         }
 #endif
@@ -6714,7 +6650,7 @@ public sealed unsafe partial class SOSDacImpl
         return _filteredHeapNameEntries;
     }
 
-    int ISOSDacInterface13.GetLoaderAllocatorHeapNames(int count, char** ppNames, int* pNeeded)
+    int ISOSDacInterface13.GetLoaderAllocatorHeapNames(int count, Span<nint> ppNames, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6723,14 +6659,13 @@ public sealed unsafe partial class SOSDacImpl
             var filteredEntries = GetFilteredHeapNameEntries();
             int loaderHeapCount = filteredEntries.Length;
 
-            if (pNeeded != null)
-                *pNeeded = loaderHeapCount;
+            pNeeded.TrySet(loaderHeapCount);
 
-            if (ppNames != null)
+            if (!ppNames.IsNull())
             {
                 int fillCount = Math.Min(count, loaderHeapCount);
                 for (int i = 0; i < fillCount; i++)
-                    ppNames[i] = (char*)filteredEntries[i].AnsiPtr;
+                    ppNames[i] = filteredEntries[i].AnsiPtr;
             }
 
             if (count < loaderHeapCount)
@@ -6744,18 +6679,18 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl13 is not null)
         {
-            int pNeededLocal;
-            _legacyImpl13.GetLoaderAllocatorHeapNames(0, null, &pNeededLocal);
-            Debug.Assert(pNeeded is null || *pNeeded == pNeededLocal, $"cDAC needed: {(pNeeded != null ? *pNeeded : -1)}, DAC needed: {pNeededLocal}");
-            if (hr >= 0 && ppNames != null && pNeededLocal > 0)
+            int pNeededLocal = 0;
+            _legacyImpl13.GetLoaderAllocatorHeapNames(0, default, new(ref pNeededLocal));
+            Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == pNeededLocal, $"cDAC needed: {(!pNeeded.IsNullRef ? pNeeded.Value : -1)}, DAC needed: {pNeededLocal}");
+            if (hr >= 0 && !ppNames.IsNull() && pNeededLocal > 0)
             {
-                char** ppNamesLocal = stackalloc char*[pNeededLocal];
-                _legacyImpl13.GetLoaderAllocatorHeapNames(pNeededLocal, ppNamesLocal, null);
+                Span<nint> ppNamesLocal = stackalloc nint[pNeededLocal];
+                _legacyImpl13.GetLoaderAllocatorHeapNames(pNeededLocal, ppNamesLocal, default);
                 int compareCount = Math.Min(count, pNeededLocal);
                 for (int i = 0; i < compareCount; i++)
                 {
-                    string cdacName = Marshal.PtrToStringAnsi((nint)ppNames[i])!;
-                    string dacName = Marshal.PtrToStringAnsi((nint)ppNamesLocal[i])!;
+                    string cdacName = Marshal.PtrToStringAnsi(ppNames[i])!;
+                    string dacName = Marshal.PtrToStringAnsi(ppNamesLocal[i])!;
                     Debug.Assert(cdacName == dacName, $"HeapName[{i}] - cDAC: {cdacName}, DAC: {dacName}");
                 }
             }
@@ -6763,7 +6698,8 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface13.GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, ClrDataAddress* pLoaderHeaps, /*LoaderHeapKind*/ int* pKinds, int* pNeeded)
+
+    int ISOSDacInterface13.GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, Span<ClrDataAddress> pLoaderHeaps, Span<int> pKinds, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6776,10 +6712,9 @@ public sealed unsafe partial class SOSDacImpl
             var filteredEntries = GetFilteredHeapNameEntries();
             int loaderHeapCount = filteredEntries.Length;
 
-            if (pNeeded != null)
-                *pNeeded = loaderHeapCount;
+            pNeeded.TrySet(loaderHeapCount);
 
-            if (pLoaderHeaps != null)
+            if (!pLoaderHeaps.IsNull())
             {
                 if (count < loaderHeapCount)
                 {
@@ -6802,14 +6737,14 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl13 is not null)
         {
-            int pNeededLocal;
-            int hrLocal = _legacyImpl13.GetLoaderAllocatorHeaps(loaderAllocator, 0, null, null, &pNeededLocal);
-            Debug.Assert(pNeeded is null || *pNeeded == pNeededLocal, $"cDAC needed: {(pNeeded != null ? *pNeeded : -1)}, DAC needed: {pNeededLocal}");
-            if (hr >= 0 && pLoaderHeaps != null && pNeededLocal > 0)
+            int pNeededLocal = 0;
+            int hrLocal = _legacyImpl13.GetLoaderAllocatorHeaps(loaderAllocator, 0, default, default, new(ref pNeededLocal));
+            Debug.Assert(pNeeded.IsNullRef || pNeeded.Value == pNeededLocal, $"cDAC needed: {(!pNeeded.IsNullRef ? pNeeded.Value : -1)}, DAC needed: {pNeededLocal}");
+            if (hr >= 0 && !pLoaderHeaps.IsNull() && pNeededLocal > 0)
             {
-                ClrDataAddress* pLoaderHeapsLocal = stackalloc ClrDataAddress[pNeededLocal];
-                int* pKindsLocal = stackalloc int[pNeededLocal];
-                hrLocal = _legacyImpl13.GetLoaderAllocatorHeaps(loaderAllocator, pNeededLocal, pLoaderHeapsLocal, pKindsLocal, null);
+                Span<ClrDataAddress> pLoaderHeapsLocal = stackalloc ClrDataAddress[pNeededLocal];
+                Span<int> pKindsLocal = stackalloc int[pNeededLocal];
+                hrLocal = _legacyImpl13.GetLoaderAllocatorHeaps(loaderAllocator, pNeededLocal, pLoaderHeapsLocal, pKindsLocal, default);
                 Debug.Assert(hrLocal == hr, $"cDAC: {hr:x}, DAC: {hrLocal:x}");
                 if (hrLocal >= 0)
                 {
@@ -6825,7 +6760,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface13.GetHandleTableMemoryRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetHandleTableMemoryRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6836,7 +6771,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetHandleTableMemoryRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6851,7 +6786,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface13.GetGCBookkeepingMemoryRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetGCBookkeepingMemoryRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6862,7 +6797,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetGCBookkeepingMemoryRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6877,7 +6812,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface13.GetGCFreeRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetGCFreeRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6888,7 +6823,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetGCFreeRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6919,23 +6854,23 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface13
 
     #region ISOSDacInterface14
-    int ISOSDacInterface14.GetStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress* nonGCStaticsAddress, ClrDataAddress* GCStaticsAddress)
+    int ISOSDacInterface14.GetStaticBaseAddress(ClrDataAddress methodTable, NullableByRef<ClrDataAddress> nonGCStaticsAddress, NullableByRef<ClrDataAddress> GCStaticsAddress)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (nonGCStaticsAddress == null && GCStaticsAddress == null)
+            if (nonGCStaticsAddress.IsNullRef && GCStaticsAddress.IsNullRef)
                 throw new NullReferenceException();
             if (methodTable == 0)
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
-            if (GCStaticsAddress != null)
-                *GCStaticsAddress = rtsContract.GetGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
-            if (nonGCStaticsAddress != null)
-                *nonGCStaticsAddress = rtsContract.GetNonGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
+            if (!GCStaticsAddress.IsNullRef)
+                GCStaticsAddress.Value = rtsContract.GetGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
+            if (!nonGCStaticsAddress.IsNullRef)
+                nonGCStaticsAddress.Value = rtsContract.GetNonGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
         {
@@ -6944,28 +6879,28 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl14 is not null)
         {
-            ClrDataAddress nonGCStaticsAddressLocal;
-            ClrDataAddress GCStaticsAddressLocal;
-            int hrLocal = _legacyImpl14.GetStaticBaseAddress(methodTable, &nonGCStaticsAddressLocal, &GCStaticsAddressLocal);
+            ClrDataAddress nonGCStaticsAddressLocal = 0;
+            ClrDataAddress GCStaticsAddressLocal = 0;
+            int hrLocal = _legacyImpl14.GetStaticBaseAddress(methodTable, new(ref nonGCStaticsAddressLocal), new(ref GCStaticsAddressLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                if (GCStaticsAddress != null)
-                    Debug.Assert(*GCStaticsAddress == GCStaticsAddressLocal);
-                if (nonGCStaticsAddress != null)
-                    Debug.Assert(*nonGCStaticsAddress == nonGCStaticsAddressLocal);
+                if (!GCStaticsAddress.IsNullRef)
+                    Debug.Assert(GCStaticsAddress.Value == GCStaticsAddressLocal);
+                if (!nonGCStaticsAddress.IsNullRef)
+                    Debug.Assert(nonGCStaticsAddress.Value == nonGCStaticsAddressLocal);
             }
         }
 #endif
         return hr;
     }
-    int ISOSDacInterface14.GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, ClrDataAddress* nonGCStaticsAddress, ClrDataAddress* GCStaticsAddress)
+    int ISOSDacInterface14.GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, NullableByRef<ClrDataAddress> nonGCStaticsAddress, NullableByRef<ClrDataAddress> GCStaticsAddress)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (nonGCStaticsAddress == null && GCStaticsAddress == null)
+            if (nonGCStaticsAddress.IsNullRef && GCStaticsAddress.IsNullRef)
                 throw new NullReferenceException();
             if (methodTable == 0 || thread == 0)
                 throw new ArgumentException();
@@ -6977,17 +6912,15 @@ public sealed unsafe partial class SOSDacImpl
             ushort numThreadStaticFields = rtsContract.GetNumThreadStaticFields(typeHandle);
             if (numThreadStaticFields == 0)
             {
-                if (GCStaticsAddress != null)
-                    *GCStaticsAddress = 0;
-                if (nonGCStaticsAddress != null)
-                    *nonGCStaticsAddress = 0;
+                GCStaticsAddress.TrySet(0);
+                nonGCStaticsAddress.TrySet(0);
             }
             else
             {
-                if (GCStaticsAddress != null)
-                    *GCStaticsAddress = rtsContract.GetGCThreadStaticsBasePointer(typeHandle, threadPtr).ToClrDataAddress(_target);
-                if (nonGCStaticsAddress != null)
-                    *nonGCStaticsAddress = rtsContract.GetNonGCThreadStaticsBasePointer(typeHandle, threadPtr).ToClrDataAddress(_target);
+                if (!GCStaticsAddress.IsNullRef)
+                    GCStaticsAddress.Value = rtsContract.GetGCThreadStaticsBasePointer(typeHandle, threadPtr).ToClrDataAddress(_target);
+                if (!nonGCStaticsAddress.IsNullRef)
+                    nonGCStaticsAddress.Value = rtsContract.GetNonGCThreadStaticsBasePointer(typeHandle, threadPtr).ToClrDataAddress(_target);
             }
         }
         catch (System.Exception ex)
@@ -6999,23 +6932,21 @@ public sealed unsafe partial class SOSDacImpl
         {
             ClrDataAddress nonGCStaticsAddressLocal = default;
             ClrDataAddress GCStaticsAddressLocal = default;
-            ClrDataAddress* nonGCStaticsAddressOrNull = nonGCStaticsAddress != null ? &nonGCStaticsAddressLocal : null;
-            ClrDataAddress* gcStaticsAddressOrNull = GCStaticsAddress != null ? &GCStaticsAddressLocal : null;
-            int hrLocal = _legacyImpl14.GetThreadStaticBaseAddress(methodTable, thread, nonGCStaticsAddressOrNull, gcStaticsAddressOrNull);
+            int hrLocal = _legacyImpl14.GetThreadStaticBaseAddress(methodTable, thread, nonGCStaticsAddress.IsNullRef ? default : new(ref nonGCStaticsAddressLocal), GCStaticsAddress.IsNullRef ? default : new(ref GCStaticsAddressLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                if (nonGCStaticsAddress != null)
-                    Debug.Assert(*nonGCStaticsAddress == nonGCStaticsAddressLocal);
-                if (GCStaticsAddress != null)
-                    Debug.Assert(*GCStaticsAddress == GCStaticsAddressLocal);
+                if (!nonGCStaticsAddress.IsNullRef)
+                    Debug.Assert(nonGCStaticsAddress.Value == nonGCStaticsAddressLocal);
+                if (!GCStaticsAddress.IsNullRef)
+                    Debug.Assert(GCStaticsAddress.Value == GCStaticsAddressLocal);
             }
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface14.GetMethodTableInitializationFlags(ClrDataAddress methodTable, MethodTableInitializationFlags* initializationStatus)
+    int ISOSDacInterface14.GetMethodTableInitializationFlags(ClrDataAddress methodTable, NullableByRef<MethodTableInitializationFlags> initializationStatus)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7023,16 +6954,16 @@ public sealed unsafe partial class SOSDacImpl
         {
             if (methodTable == 0)
                 throw new ArgumentException();
-            if (initializationStatus == null)
+            if (initializationStatus.IsNullRef)
                 throw new NullReferenceException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle methodTableHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
-            *initializationStatus = (MethodTableInitializationFlags)0;
+            initializationStatus.Value = (MethodTableInitializationFlags)0;
             if (rtsContract.IsClassInited(methodTableHandle))
-                *initializationStatus = MethodTableInitializationFlags.MethodTableInitialized;
+                initializationStatus.Value = MethodTableInitializationFlags.MethodTableInitialized;
             if (rtsContract.IsInitError(methodTableHandle))
-                *initializationStatus |= MethodTableInitializationFlags.MethodTableInitializationFailed;
+                initializationStatus.Value |= MethodTableInitializationFlags.MethodTableInitializationFailed;
         }
         catch (System.Exception ex)
         {
@@ -7041,12 +6972,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl14 is not null)
         {
-            MethodTableInitializationFlags initializationStatusLocal;
-            int hrLocal = _legacyImpl14.GetMethodTableInitializationFlags(methodTable, &initializationStatusLocal);
+            MethodTableInitializationFlags initializationStatusLocal = default;
+            int hrLocal = _legacyImpl14.GetMethodTableInitializationFlags(methodTable, new(ref initializationStatusLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*initializationStatus == initializationStatusLocal);
+                Debug.Assert(initializationStatus.Value == initializationStatusLocal);
             }
         }
 #endif
@@ -7057,7 +6988,7 @@ public sealed unsafe partial class SOSDacImpl
 
     #region ISOSDacInterface15
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSMethodEnum : ISOSMethodEnum
+    internal sealed partial class SOSMethodEnum : ISOSMethodEnum
     {
         private readonly Lock _apiLock;
         private readonly Target _target;
@@ -7144,13 +7075,13 @@ public sealed unsafe partial class SOSDacImpl
             }
         }
 
-        int ISOSMethodEnum.Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, uint* pNeeded)
+        int ISOSMethodEnum.Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pNeeded is null)
+                if (pNeeded.IsNullRef)
                     throw new NullReferenceException();
                 if (values is null)
                     throw new NullReferenceException();
@@ -7161,7 +7092,7 @@ public sealed unsafe partial class SOSDacImpl
                     values[i++] = _methods[(int)_iteratorIndex++];
                 }
 
-                *pNeeded = i;
+                pNeeded.Value = i;
 
                 hr = i < count ? HResults.S_FALSE : HResults.S_OK;
             }
@@ -7174,14 +7105,14 @@ public sealed unsafe partial class SOSDacImpl
             if (_legacyMethodEnum is not null)
             {
                 SOSMethodData[] valuesLocal = new SOSMethodData[count];
-                uint neededLocal;
-                int hrLocal = _legacyMethodEnum.Next(count, valuesLocal, &neededLocal);
+                uint neededLocal = 0;
+                int hrLocal = _legacyMethodEnum.Next(count, valuesLocal, new(ref neededLocal));
 
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK || hr == HResults.S_FALSE)
                 {
-                    Debug.Assert(*pNeeded == neededLocal, $"cDAC: {*pNeeded}, DAC: {neededLocal}");
-                    for (uint i = 0; i < *pNeeded; i++)
+                    Debug.Assert(pNeeded.Value == neededLocal, $"cDAC: {pNeeded.Value}, DAC: {neededLocal}");
+                    for (uint i = 0; i < pNeeded.Value; i++)
                     {
                         Debug.Assert(values[i].MethodDesc == valuesLocal[i].MethodDesc, $"cDAC: {values[i].MethodDesc:x}, DAC: {valuesLocal[i].MethodDesc:x}");
                         Debug.Assert(values[i].DefiningMethodTable == valuesLocal[i].DefiningMethodTable, $"cDAC: {values[i].DefiningMethodTable:x}, DAC: {valuesLocal[i].DefiningMethodTable:x}");
@@ -7217,23 +7148,23 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pCount == null)
+                if (pCount.IsNullRef)
                     throw new NullReferenceException();
 #if DEBUG
                 if (_legacyMethodEnum is not null)
                 {
-                    uint countLocal;
-                    _legacyMethodEnum.GetCount(&countLocal);
+                    uint countLocal = 0;
+                    _legacyMethodEnum.GetCount(new(ref countLocal));
                     Debug.Assert(countLocal == (uint)_methods.Count);
                 }
 #endif
-                *pCount = (uint)_methods.Count;
+                pCount.Value = (uint)_methods.Count;
             }
             catch (System.Exception ex)
             {
@@ -7243,7 +7174,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface15.GetMethodTableSlotEnumerator(ClrDataAddress mt, DacComNullableByRef<ISOSMethodEnum> enumerator)
+    int ISOSDacInterface15.GetMethodTableSlotEnumerator(ClrDataAddress mt, ComNullableByRef<ISOSMethodEnum> enumerator)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7260,7 +7191,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl15 is not null)
             {
-                DacComNullableByRef<ISOSMethodEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMethodEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl15.GetMethodTableSlotEnumerator(mt, legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMethodEnum = legacyOut.Interface;
@@ -7279,24 +7210,24 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface15
 
     #region ISOSDacInterface16
-    int ISOSDacInterface16.GetGCDynamicAdaptationMode(int* pDynamicAdaptationMode)
+    int ISOSDacInterface16.GetGCDynamicAdaptationMode(NullableByRef<int> pDynamicAdaptationMode)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (pDynamicAdaptationMode == null)
+            if (pDynamicAdaptationMode.IsNullRef)
                 throw new ArgumentException();
 
             IGC gc = _target.Contracts.GC;
             if (gc.TryGetGCDynamicAdaptationMode(out int mode))
             {
-                *pDynamicAdaptationMode = mode;
+                pDynamicAdaptationMode.Value = mode;
             }
             else
             {
-                *pDynamicAdaptationMode = -1;
+                pDynamicAdaptationMode.Value = -1;
                 hr = HResults.S_FALSE;
             }
         }
@@ -7308,12 +7239,12 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
         if (_legacyImpl16 is not null)
         {
-            int dynamicAdaptationModeLocal;
-            int hrLocal = _legacyImpl16.GetGCDynamicAdaptationMode(&dynamicAdaptationModeLocal);
+            int dynamicAdaptationModeLocal = 0;
+            int hrLocal = _legacyImpl16.GetGCDynamicAdaptationMode(new(ref dynamicAdaptationModeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
             {
-                Debug.Assert(pDynamicAdaptationMode == null || *pDynamicAdaptationMode == dynamicAdaptationModeLocal);
+                Debug.Assert(pDynamicAdaptationMode.IsNullRef || pDynamicAdaptationMode.Value == dynamicAdaptationModeLocal);
             }
         }
 #endif
@@ -7324,7 +7255,7 @@ public sealed unsafe partial class SOSDacImpl
     #region ISOSDacInterface17
 
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSStressLogThreadEnum : ISOSStressLogThreadEnum
+    internal sealed partial class SOSStressLogThreadEnum : ISOSStressLogThreadEnum
     {
         private readonly Lock _apiLock;
         private readonly SOSThreadStressLogData[] _threads;
@@ -7336,22 +7267,22 @@ public sealed unsafe partial class SOSDacImpl
             _threads = threads;
         }
 
-        int ISOSStressLogThreadEnum.Next(uint count, SOSThreadStressLogData[] values, uint* pFetched)
+        int ISOSStressLogThreadEnum.Next(uint count, SOSThreadStressLogData[] values, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pFetched is null || values is null)
+                if (pFetched.IsNullRef || values is null)
                     throw new NullReferenceException();
 
-                *pFetched = 0;
+                pFetched.Value = 0;
                 count = Math.Min(count, (uint)values.Length);
                 uint written = 0;
                 while (written < count && _index < _threads.Length)
                     values[written++] = _threads[(int)_index++];
 
-                *pFetched = written;
+                pFetched.Value = written;
                 hr = written < count ? HResults.S_FALSE : HResults.S_OK;
             }
             catch (System.Exception ex)
@@ -7376,17 +7307,17 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pCount is null) return HResults.E_POINTER;
-            *pCount = (uint)_threads.Length;
+            if (pCount.IsNullRef) return HResults.E_POINTER;
+            pCount.Value = (uint)_threads.Length;
             return HResults.S_OK;
         }
     }
 
     [GeneratedComClass]
-    internal sealed unsafe partial class SOSStressLogMsgEnum : ISOSStressLogMsgEnum
+    internal sealed partial class SOSStressLogMsgEnum : ISOSStressLogMsgEnum
     {
         private readonly Lock _apiLock;
         private readonly Target _target;
@@ -7402,16 +7333,16 @@ public sealed unsafe partial class SOSDacImpl
             _messages = messages.ToArray();
         }
 
-        int ISOSStressLogMsgEnum.Next(uint count, SOSStressMsgData[] values, uint* pFetched)
+        int ISOSStressLogMsgEnum.Next(uint count, SOSStressMsgData[] values, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
             try
             {
-                if (pFetched is null || values is null)
+                if (pFetched.IsNullRef || values is null)
                     throw new NullReferenceException();
 
-                *pFetched = 0;
+                pFetched.Value = 0;
                 count = Math.Min(count, (uint)values.Length);
                 _lastBatchStart = _index;
                 uint written = 0;
@@ -7430,7 +7361,7 @@ public sealed unsafe partial class SOSDacImpl
                 }
 
                 _lastBatchCount = written;
-                *pFetched = written;
+                pFetched.Value = written;
                 hr = written < count ? HResults.S_FALSE : HResults.S_OK;
             }
             catch (System.Exception ex)
@@ -7441,13 +7372,13 @@ public sealed unsafe partial class SOSDacImpl
             return hr;
         }
 
-        int ISOSStressLogMsgEnum.GetArguments(uint messageIndex, uint argCount, ClrDataAddress[] args, uint* pFetched)
+        int ISOSStressLogMsgEnum.GetArguments(uint messageIndex, uint argCount, ClrDataAddress[] args, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pFetched is null || args is null)
+            if (pFetched.IsNullRef || args is null)
                 return HResults.E_POINTER;
 
-            *pFetched = 0;
+            pFetched.Value = 0;
 
             if (messageIndex >= _lastBatchCount)
                 return HResults.E_INVALIDARG;
@@ -7459,7 +7390,7 @@ public sealed unsafe partial class SOSDacImpl
             for (uint i = 0; i < toFetch; i++)
                 args[i] = msg.Args[(int)i].ToClrDataAddress(_target);
 
-            *pFetched = toFetch;
+            pFetched.Value = toFetch;
             return toFetch < argCount ? HResults.S_FALSE : HResults.S_OK;
         }
 
@@ -7479,39 +7410,40 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(uint* pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
-            if (pCount is null) return HResults.E_POINTER;
-            *pCount = (uint)_messages.Length;
+            if (pCount.IsNullRef) return HResults.E_POINTER;
+            pCount.Value = (uint)_messages.Length;
             return HResults.S_OK;
         }
     }
 
-    int ISOSDacInterface17.GetStressLogData(SOSStressLogData* data)
+    int ISOSDacInterface17.GetStressLogData(NullableByRef<SOSStressLogData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (data is null)
+            if (data.IsNullRef)
                 return HResults.E_POINTER;
 
-            *data = default;
+            ref SOSStressLogData d = ref data.Value;
+            d = default;
 
             Contracts.IStressLog stressLogContract = _target.Contracts.StressLog;
             if (!stressLogContract.HasStressLog())
                 return HResults.S_FALSE;
 
             Contracts.StressLogData logData = stressLogContract.GetStressLogData();
-            data->LoggedFacilities = logData.LoggedFacilities;
-            data->Level = logData.Level;
-            data->MaxSizePerThread = logData.MaxSizePerThread;
-            data->MaxSizeTotal = logData.MaxSizeTotal;
-            data->TotalChunks = logData.TotalChunks;
-            data->TickFrequency = logData.TickFrequency;
-            data->StartTimestamp = logData.StartTimestamp;
-            data->StartTime = logData.StartTime;
+            d.LoggedFacilities = logData.LoggedFacilities;
+            d.Level = logData.Level;
+            d.MaxSizePerThread = logData.MaxSizePerThread;
+            d.MaxSizeTotal = logData.MaxSizeTotal;
+            d.TotalChunks = logData.TotalChunks;
+            d.TickFrequency = logData.TickFrequency;
+            d.StartTimestamp = logData.StartTimestamp;
+            d.StartTime = logData.StartTime;
         }
         catch (System.Exception ex)
         {
@@ -7521,7 +7453,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface17.GetStressLogThreadEnumerator(DacComNullableByRef<ISOSStressLogThreadEnum> ppEnum)
+    int ISOSDacInterface17.GetStressLogThreadEnumerator(ComNullableByRef<ISOSStressLogThreadEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7552,7 +7484,7 @@ public sealed unsafe partial class SOSDacImpl
 
     int ISOSDacInterface17.GetStressLogMessageEnumerator(
         ClrDataAddress threadStressLogAddress,
-        DacComNullableByRef<ISOSStressLogMsgEnum> ppEnum)
+        ComNullableByRef<ISOSStressLogMsgEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7574,7 +7506,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface17.GetStressLogMemoryRanges(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface17.GetStressLogMemoryRanges(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7607,18 +7539,18 @@ public sealed unsafe partial class SOSDacImpl
 
     #endregion ISOSDacInterface17
 
-    int ISOSDacInterface18.GetGCInfoHeader(ClrDataAddress ip, SOSGCInfoHeader* header)
+    int ISOSDacInterface18.GetGCInfoHeader(ClrDataAddress ip, NullableByRef<SOSGCInfoHeader> header)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (header is null)
+            if (header.IsNullRef)
                 return HResults.E_POINTER;
-            if (header->SizeOf < (uint)sizeof(SOSGCInfoHeader))
+            if (header.Value.SizeOf < (uint)Unsafe.SizeOf<SOSGCInfoHeader>())
                 return HResults.E_INVALIDARG;
 
-            *header = new SOSGCInfoHeader { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
+            header.Value = new SOSGCInfoHeader { SizeOf = (uint)Unsafe.SizeOf<SOSGCInfoHeader>() };
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             GCInfoHeader info = gcInfo.GetHeader(handle);
             if (info.PSPSym is { Base: not SpecialSlotBase.CallerStackPointer }
@@ -7627,9 +7559,9 @@ public sealed unsafe partial class SOSDacImpl
 
             // Interface18 special slots are caller-SP-relative; other GS cookie bases are reported through Interface19.
             SpecialSlot? gsCookie = info.GSCookie is { Base: SpecialSlotBase.CallerStackPointer } ? info.GSCookie : null;
-            *header = new SOSGCInfoHeader
+            header.Value = new SOSGCInfoHeader
             {
-                SizeOf = (uint)sizeof(SOSGCInfoHeader),
+                SizeOf = (uint)Unsafe.SizeOf<SOSGCInfoHeader>(),
                 GcInfoVersion = info.Version,
                 CodeSize = info.CodeSize,
                 PrologSize = info.PrologSize,
@@ -7663,15 +7595,15 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoInterruptibleRanges(
-        ClrDataAddress ip, uint count, SOSCodeRange[]? ranges, uint* pNeeded)
+        ClrDataAddress ip, uint count, SOSCodeRange[]? ranges, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pNeeded is null)
+            if (pNeeded.IsNullRef)
                 return HResults.E_POINTER;
-            *pNeeded = 0;
+            pNeeded.Value = 0;
             if (count > (uint)(ranges?.Length ?? 0))
                 return HResults.E_INVALIDARG;
 
@@ -7681,8 +7613,8 @@ public sealed unsafe partial class SOSDacImpl
             // Interface18 has a separate safe-point table; those are not interruptible regions.
             if (handle is Contracts.GCInfoHelpers.X86.X86GCInfo { Header.Interruptible: false })
                 info = Array.Empty<InterruptibleRange>();
-            *pNeeded = (uint)info.Count;
-            if (count < *pNeeded)
+            pNeeded.Value = (uint)info.Count;
+            if (count < pNeeded.Value)
                 return HResults.S_FALSE;
 
             Span<SOSCodeRange> output = ranges.AsSpan();
@@ -7705,22 +7637,22 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoSafePoints(
-        ClrDataAddress ip, uint count, uint[]? offsets, uint* pNeeded)
+        ClrDataAddress ip, uint count, uint[]? offsets, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pNeeded is null)
+            if (pNeeded.IsNullRef)
                 return HResults.E_POINTER;
-            *pNeeded = 0;
+            pNeeded.Value = 0;
             if (count > (uint)(offsets?.Length ?? 0))
                 return HResults.E_INVALIDARG;
 
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             IReadOnlyList<uint> info = gcInfo.GetSafePoints(handle);
-            *pNeeded = (uint)info.Count;
-            if (count < *pNeeded)
+            pNeeded.Value = (uint)info.Count;
+            if (count < pNeeded.Value)
                 return HResults.S_FALSE;
 
             Span<uint> output = offsets.AsSpan();
@@ -7738,22 +7670,22 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoSlotLifetimes(
-        ClrDataAddress ip, uint count, SOSGCSlotLifetime[]? lifetimes, uint* pNeeded)
+        ClrDataAddress ip, uint count, SOSGCSlotLifetime[]? lifetimes, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pNeeded is null)
+            if (pNeeded.IsNullRef)
                 return HResults.E_POINTER;
-            *pNeeded = 0;
+            pNeeded.Value = 0;
             if (count > (uint)(lifetimes?.Length ?? 0))
                 return HResults.E_INVALIDARG;
 
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             IReadOnlyList<GCSlotLifetime> info = gcInfo.GetSlotLifetimes(handle);
-            *pNeeded = (uint)info.Count;
-            if (count < *pNeeded)
+            pNeeded.Value = (uint)info.Count;
+            if (count < pNeeded.Value)
                 return HResults.S_FALSE;
 
             Span<SOSGCSlotLifetime> output = lifetimes.AsSpan();
@@ -7787,23 +7719,23 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface19.GetGCInfoX86Header(ClrDataAddress ip, SOSGCInfoX86Header* header)
+    int ISOSDacInterface19.GetGCInfoX86Header(ClrDataAddress ip, NullableByRef<SOSGCInfoX86Header> header)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
         {
-            if (header is null)
+            if (header.IsNullRef)
                 return HResults.E_POINTER;
-            if (header->SizeOf < (uint)sizeof(SOSGCInfoX86Header))
+            if (header.Value.SizeOf < (uint)Unsafe.SizeOf<SOSGCInfoX86Header>())
                 return HResults.E_INVALIDARG;
-            *header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header) };
+            header.Value = new() { SizeOf = (uint)Unsafe.SizeOf<SOSGCInfoX86Header>() };
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             X86GCInfoHeader info = gcInfo.GetX86Header(handle);
             GCInfoHeader commonInfo = gcInfo.GetHeader(handle);
             SpecialSlot? gsCookie = commonInfo.GSCookie;
-            *header = new()
+            header.Value = new()
             {
-                SizeOf = (uint)sizeof(SOSGCInfoX86Header),
+                SizeOf = (uint)Unsafe.SizeOf<SOSGCInfoX86Header>(),
                 EpilogSize = info.EpilogSize,
                 EpilogCount = info.EpilogCount,
                 SavedRegisters = info.SavedRegisters,
@@ -7841,20 +7773,20 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface19.GetGCInfoX86Epilogs(ClrDataAddress ip, uint count, uint[]? offsets, uint* pNeeded)
+    int ISOSDacInterface19.GetGCInfoX86Epilogs(ClrDataAddress ip, uint count, uint[]? offsets, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
         {
-            if (pNeeded is null)
+            if (pNeeded.IsNullRef)
                 return HResults.E_POINTER;
-            *pNeeded = 0;
+            pNeeded.Value = 0;
             if (count > (uint)(offsets?.Length ?? 0))
                 return HResults.E_INVALIDARG;
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             IReadOnlyList<uint> info = gcInfo.GetX86Epilogs(handle);
-            *pNeeded = (uint)info.Count;
-            if (count < *pNeeded)
+            pNeeded.Value = (uint)info.Count;
+            if (count < pNeeded.Value)
                 return HResults.S_FALSE;
             Span<uint> output = offsets.AsSpan();
             for (int i = 0; i < info.Count; i++)
@@ -7872,20 +7804,20 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface19.GetGCInfoX86Transitions(
-        ClrDataAddress ip, uint count, SOSGCInfoX86Transition[]? transitions, uint* pNeeded)
+        ClrDataAddress ip, uint count, SOSGCInfoX86Transition[]? transitions, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
         {
-            if (pNeeded is null)
+            if (pNeeded.IsNullRef)
                 return HResults.E_POINTER;
-            *pNeeded = 0;
+            pNeeded.Value = 0;
             if (count > (uint)(transitions?.Length ?? 0))
                 return HResults.E_INVALIDARG;
             (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
             IReadOnlyList<X86GCTransition> info = gcInfo.GetX86Transitions(handle);
-            *pNeeded = (uint)info.Count;
-            if (count < *pNeeded)
+            pNeeded.Value = (uint)info.Count;
+            if (count < pNeeded.Value)
                 return HResults.S_FALSE;
             Span<SOSGCInfoX86Transition> output = transitions.AsSpan();
             for (int i = 0; i < info.Count; i++)

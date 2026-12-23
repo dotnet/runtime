@@ -3,6 +3,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Threading;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
@@ -10,7 +11,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionState
+public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
 {
     private readonly Lock _apiLock;
     private readonly Target _target;
@@ -41,18 +42,18 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataExceptionState.GetFlags(uint* flags)
+    int IXCLRDataExceptionState.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (flags is null)
+            if (flags.IsNullRef)
                 throw new ArgumentNullException(nameof(flags));
 
-            *flags = _flags;
+            flags.Value = _flags;
             if (_previousExInfoAddress != TargetPointer.Null)
-                *flags |= (uint)CLRDataExceptionStateFlag.CLRDATA_EXCEPTION_NESTED;
+                flags.Value |= (uint)CLRDataExceptionStateFlag.CLRDATA_EXCEPTION_NESTED;
         }
         catch (System.Exception ex)
         {
@@ -61,18 +62,18 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint legacyFlags;
-            int hrLocal = _legacyImpl.GetFlags(&legacyFlags);
+            uint legacyFlags = 0;
+            int hrLocal = _legacyImpl.GetFlags(new(ref legacyFlags));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*flags == legacyFlags, $"cDAC flags: {*flags:x}, DAC flags: {legacyFlags:x}");
+                Debug.Assert(flags.Value == legacyFlags, $"cDAC flags: {flags.Value:x}, DAC flags: {legacyFlags:x}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetPrevious(DacComNullableByRef<IXCLRDataExceptionState> exState)
+    int IXCLRDataExceptionState.GetPrevious(ComNullableByRef<IXCLRDataExceptionState> exState)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -80,7 +81,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataExceptionState> legacyPreviousOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataExceptionState> legacyPreviousOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetPrevious(legacyPreviousOut);
             legacyPrevious = legacyPreviousOut.Interface;
         }
@@ -122,7 +123,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataExceptionState.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -130,7 +131,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataValue> legacyValueOut = new(value.IsNullRef);
+            ComNullableByRef<IXCLRDataValue> legacyValueOut = new(value.IsNullRef);
             hrLocal = _legacyImpl.GetManagedObject(legacyValueOut);
             legacyValue = legacyValueOut.Interface;
         }
@@ -185,21 +186,21 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetBaseType(/*CLRDataBaseExceptionType*/ uint* type)
+    int IXCLRDataExceptionState.GetBaseType(/*CLRDataBaseExceptionType*/ NullableByRef<uint> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataExceptionState.GetCode(uint* code)
+    int IXCLRDataExceptionState.GetCode(NullableByRef<uint> code)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataExceptionState.GetString(uint bufLen, uint* strLen, char* str)
+    int IXCLRDataExceptionState.GetString(uint bufLen, NullableByRef<uint> strLen, Span<char> str)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -209,28 +210,21 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
             ExceptionData exceptionData = _target.Contracts.Exception.GetExceptionData(exceptionObject);
             if (exceptionData.Message == TargetPointer.Null)
             {
-                if (strLen is not null)
-                {
-                    *strLen = 0;
-                }
+                strLen.TrySet(0);
 
                 if (bufLen >= 1)
                 {
-                    if (str is null)
-                    {
+                    if (str.IsNull())
                         hr = HResults.E_INVALIDARG;
-                    }
                     else
-                    {
                         str[0] = '\0';
-                    }
                 }
             }
             else
             {
                 string message = _target.Contracts.Object.GetStringValue(exceptionData.Message);
-                OutputBufferHelpers.CopyStringToBuffer(str, bufLen, strLen, message);
-                if (str is not null && bufLen < (uint)(message.Length + 1))
+                OutputBufferHelpers.CopyStringToBuffer(str, strLen, message);
+                if (!str.IsNull() && bufLen < (uint)(message.Length + 1))
                     hr = HResults.S_FALSE;
             }
         }
@@ -242,18 +236,14 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         if (_legacyImpl is not null)
         {
             char[] strLocal = new char[Math.Max((int)bufLen, 1)];
-            uint legacyStrLen;
-            int hrLocal;
-            fixed (char* strLocalPtr = strLocal)
-            {
-                hrLocal = _legacyImpl.GetString(bufLen, &legacyStrLen, str is null ? null : strLocalPtr);
-            }
+            uint legacyStrLen = 0;
+            int hrLocal = _legacyImpl.GetString(bufLen, new(ref legacyStrLen), str.IsNull() ? default : strLocal.AsSpan(0, (int)bufLen));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
             {
-                Debug.Assert(strLen == null || *strLen == legacyStrLen);
+                Debug.Assert(strLen.IsNullRef || strLen.Value == legacyStrLen);
                 int cmpLen = Math.Min((int)legacyStrLen, (int)bufLen) - 1;
-                Debug.Assert(str == null || cmpLen <= 0 || new ReadOnlySpan<char>(strLocal, 0, cmpLen).SequenceEqual(new ReadOnlySpan<char>(str, cmpLen)));
+                Debug.Assert(str.IsNull() || cmpLen <= 0 || strLocal.AsSpan(0, cmpLen).SequenceEqual(str.Slice(0, cmpLen)));
             }
         }
 #endif
@@ -261,16 +251,16 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    int IXCLRDataExceptionState.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataExceptionState.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.E_INVALIDARG;
 
         if (reqCode == (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION)
         {
-            if (inBufferSize == 0 && inBuffer is null && outBufferSize == sizeof(uint) && outBuffer is not null)
+            if (inBufferSize == 0 && inBuffer.IsNull() && outBufferSize == sizeof(uint) && !outBuffer.IsNull())
             {
-                *(uint*)outBuffer = 2;
+                MemoryMarshal.Write(outBuffer, 2u);
                 hr = HResults.S_OK;
             }
         }
@@ -278,24 +268,21 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         if (_legacyImpl is not null)
         {
             byte[] localBuffer = new byte[(int)outBufferSize];
-            fixed (byte* localOutBuffer = localBuffer)
+            int hrLocal = _legacyImpl.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localBuffer);
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr == HResults.S_OK && reqCode == (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION)
             {
-                int hrLocal = _legacyImpl.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localOutBuffer);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr == HResults.S_OK && reqCode == (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION)
-                {
-                    Debug.Assert(outBufferSize == sizeof(uint) && outBuffer is not null);
-                    uint legacyRevision = *(uint*)localOutBuffer;
-                    uint revision = *(uint*)outBuffer;
-                    Debug.Assert(revision == legacyRevision);
-                }
+                Debug.Assert(outBufferSize == sizeof(uint) && !outBuffer.IsNull());
+                uint legacyRevision = MemoryMarshal.Read<uint>(localBuffer);
+                uint revision = MemoryMarshal.Read<uint>(outBuffer);
+                Debug.Assert(revision == legacyRevision);
             }
         }
 #endif
         return hr;
     }
 
-    int IXCLRDataExceptionState.IsSameState(EXCEPTION_RECORD64* exRecord, uint contextSize, byte* cxRecord)
+    int IXCLRDataExceptionState.IsSameState(NullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, exRecord);
@@ -309,7 +296,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    int IXCLRDataExceptionState.IsSameState2(uint flags, EXCEPTION_RECORD64* exRecord, uint contextSize, byte* cxRecord)
+    int IXCLRDataExceptionState.IsSameState2(uint flags, NullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = IsSameState2(flags, exRecord);
@@ -323,7 +310,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    private int IsSameState2(uint flags, EXCEPTION_RECORD64* exRecord)
+    private int IsSameState2(uint flags, NullableByRef<EXCEPTION_RECORD64> exRecord)
     {
         int hr = HResults.S_FALSE;
         try
@@ -338,7 +325,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
             }
             else
             {
-                if (exRecord is null)
+                if (exRecord.IsNullRef)
                     throw new NullReferenceException();
 
                 TargetPointer exceptionRecord;
@@ -358,8 +345,8 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
                     exceptionRecord + (ulong)(sizeof(uint) * 2 + _target.PointerSize));
                 TargetPointer requestedAddress = new(
                     _target.PointerSize == sizeof(ulong)
-                        ? exRecord->ExceptionAddress
-                        : (uint)exRecord->ExceptionAddress);
+                        ? exRecord.Value.ExceptionAddress
+                        : (uint)exRecord.Value.ExceptionAddress);
 
                 if (exceptionAddress == requestedAddress)
                     hr = HResults.S_OK;
@@ -373,7 +360,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetTask(DacComNullableByRef<IXCLRDataTask> task)
+    int IXCLRDataExceptionState.GetTask(ComNullableByRef<IXCLRDataTask> task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -381,7 +368,7 @@ public sealed unsafe partial class ClrDataExceptionState : IXCLRDataExceptionSta
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetTask(legacyTaskOut);
             legacyTask = legacyTaskOut.Interface;
         }

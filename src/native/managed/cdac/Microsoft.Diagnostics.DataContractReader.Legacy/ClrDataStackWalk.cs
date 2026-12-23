@@ -13,7 +13,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
+public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
 {
     private readonly Lock _apiLock;
     private readonly TargetPointer _threadAddr;
@@ -82,7 +82,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         _currentFrameIsValid = MoveNextLegacyVisible();
     }
 
-    int IXCLRDataStackWalk.GetContext(uint contextFlags, uint contextBufSize, uint* contextSize, [MarshalUsing(CountElementName = "contextBufSize"), Out] byte[] contextBuf)
+    int IXCLRDataStackWalk.GetContext(uint contextFlags, uint contextBufSize, NullableByRef<uint> contextSize, [MarshalUsing(CountElementName = "contextBufSize"), Out] byte[] contextBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -95,10 +95,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
             if (context.Length > contextBufSize)
                 hr = HResults.E_INVALIDARG;
 
-            if (contextSize is not null)
-            {
-                *contextSize = (uint)context.Length;
-            }
+            contextSize.TrySet((uint)context.Length);
 
             context.CopyTo(contextBuf);
         }
@@ -112,7 +109,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         if (_legacyImpl is not null)
         {
             byte[] localContextBuf = new byte[contextBufSize];
-            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, null, localContextBuf);
+            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, NullableByRef<uint>.Null, localContextBuf);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -130,7 +127,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         return hr;
     }
 
-    int IXCLRDataStackWalk.GetFrame(DacComNullableByRef<IXCLRDataFrame> frame)
+    int IXCLRDataStackWalk.GetFrame(ComNullableByRef<IXCLRDataFrame> frame)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -139,7 +136,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         IXCLRDataFrame? legacyFrame = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataFrame> legacyFrameOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataFrame> legacyFrameOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetFrame(legacyFrameOut);
             if (hrLocal >= 0)
                 legacyFrame = legacyFrameOut.Interface;
@@ -162,7 +159,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
 
         return hr;
     }
-    int IXCLRDataStackWalk.GetFrameType(CLRDataSimpleFrameType* simpleType, CLRDataDetailedFrameType* detailedType)
+    int IXCLRDataStackWalk.GetFrameType(NullableByRef<CLRDataSimpleFrameType> simpleType, NullableByRef<CLRDataDetailedFrameType> detailedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -171,22 +168,16 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
             if (_currentFrameIsValid)
             {
                 IStackDataFrameHandle dataFrame = _dataFrames.Current;
-                if (simpleType is not null)
+                simpleType.TrySet(dataFrame.State switch
                 {
-                    *simpleType = dataFrame.State switch
-                    {
-                        StackWalkState.Frameless => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_MANAGED_METHOD,
-                        StackWalkState.Frame or StackWalkState.SkippedFrame => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_RUNTIME_UNMANAGED_CODE,
-                        _ => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_UNRECOGNIZED,
-                    };
-                }
+                    StackWalkState.Frameless => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_MANAGED_METHOD,
+                    StackWalkState.Frame or StackWalkState.SkippedFrame => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_RUNTIME_UNMANAGED_CODE,
+                    _ => CLRDataSimpleFrameType.CLRDATA_SIMPFRAME_UNRECOGNIZED,
+                });
 
-                if (detailedType is not null)
-                {
-                    *detailedType = dataFrame.IsExceptionFrame
-                        ? CLRDataDetailedFrameType.CLRDATA_DETFRAME_EXCEPTION_FILTER
-                        : CLRDataDetailedFrameType.CLRDATA_DETFRAME_UNRECOGNIZED;
-                }
+                detailedType.TrySet(dataFrame.IsExceptionFrame
+                    ? CLRDataDetailedFrameType.CLRDATA_DETFRAME_EXCEPTION_FILTER
+                    : CLRDataDetailedFrameType.CLRDATA_DETFRAME_UNRECOGNIZED);
             }
             else
             {
@@ -203,27 +194,27 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         {
             CLRDataSimpleFrameType simpleTypeLocal = 0;
             CLRDataDetailedFrameType detailedTypeLocal = 0;
-            int hrLocal = _legacyImpl.GetFrameType(&simpleTypeLocal, &detailedTypeLocal);
+            int hrLocal = _legacyImpl.GetFrameType(new(ref simpleTypeLocal), new(ref detailedTypeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                if (simpleType is not null)
-                    Debug.Assert(*simpleType == simpleTypeLocal, $"cDAC: {*simpleType:x}, DAC: {simpleTypeLocal:x}");
-                if (detailedType is not null)
-                    Debug.Assert(*detailedType == detailedTypeLocal, $"cDAC: {*detailedType:x}, DAC: {detailedTypeLocal:x}");
+                if (!simpleType.IsNullRef)
+                    Debug.Assert(simpleType.Value == simpleTypeLocal, $"cDAC: {simpleType.Value:x}, DAC: {simpleTypeLocal:x}");
+                if (!detailedType.IsNullRef)
+                    Debug.Assert(detailedType.Value == detailedTypeLocal, $"cDAC: {detailedType.Value:x}, DAC: {detailedTypeLocal:x}");
             }
         }
 #endif
 
         return hr;
     }
-    int IXCLRDataStackWalk.GetStackSizeSkipped(ulong* stackSizeSkipped)
+    int IXCLRDataStackWalk.GetStackSizeSkipped(NullableByRef<ulong> stackSizeSkipped)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *stackSizeSkipped = _stackSizeSkipped;
+            stackSizeSkipped.Value = _stackSizeSkipped;
         }
         catch (System.Exception ex)
         {
@@ -234,12 +225,10 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         if (_legacyImpl is not null)
         {
             ulong stackSizeSkippedLocal = 0;
-            int hrLocal = _legacyImpl.GetStackSizeSkipped(stackSizeSkipped is null ? null : &stackSizeSkippedLocal);
+            int hrLocal = _legacyImpl.GetStackSizeSkipped(stackSizeSkipped.IsNullRef ? NullableByRef<ulong>.Null : new(ref stackSizeSkippedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-            {
-                Debug.Assert(*stackSizeSkipped == stackSizeSkippedLocal, $"cDAC: {*stackSizeSkipped:x}, DAC: {stackSizeSkippedLocal:x}");
-            }
+                Debug.Assert(stackSizeSkipped.Value == stackSizeSkippedLocal, $"cDAC: {stackSizeSkipped.Value:x}, DAC: {stackSizeSkippedLocal:x}");
         }
 #endif
 
@@ -273,7 +262,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
 
         return hr;
     }
-    int IXCLRDataStackWalk.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataStackWalk.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         const uint DACSTACKPRIV_REQUEST_FRAME_DATA = 0xf0000000;
@@ -284,18 +273,18 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
             switch (reqCode)
             {
                 case (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION:
-                    if (inBufferSize != 0 || inBuffer != null || outBufferSize != sizeof(uint) || outBuffer == null)
+                    if (inBufferSize != 0 || !inBuffer.IsNull() || outBufferSize != sizeof(uint) || outBuffer.IsNull())
                         throw new ArgumentException("Invalid buffer parameters for CLRDATA_REQUEST_REVISION");
-                    *(uint*)outBuffer = 1;
+                    MemoryMarshal.Write(outBuffer, 1u);
                     hr = HResults.S_OK;
                     break;
                 case (uint)CLRDataStackWalkRequest.CLRDATA_STACK_WALK_REQUEST_SET_FIRST_FRAME:
-                    if (inBufferSize != sizeof(uint) || inBuffer == null || outBufferSize != 0)
+                    if (inBufferSize != sizeof(uint) || inBuffer.IsNull() || outBufferSize != 0)
                         throw new ArgumentException("Invalid buffer parameters for CLRDATA_STACK_WALK_REQUEST_SET_FIRST_FRAME");
                     hr = HResults.S_OK; // no-op for the case where we use this
                     break;
                 case DACSTACKPRIV_REQUEST_FRAME_DATA:
-                    if (inBufferSize != 0 || inBuffer != null || outBufferSize != sizeof(ulong) || outBuffer == null)
+                    if (inBufferSize != 0 || !inBuffer.IsNull() || outBufferSize != sizeof(ulong) || outBuffer.IsNull())
                         throw new ArgumentException("Invalid buffer parameters for DACSTACKPRIV_REQUEST_FRAME_DATA");
                     if (!_currentFrameIsValid)
                         throw new ArgumentException("Invalid frame");
@@ -303,7 +292,7 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
                     IStackWalk sw = _target.Contracts.StackWalk;
                     IStackDataFrameHandle frameData = _dataFrames.Current;
                     TargetPointer frameAddr = sw.GetFrameAddress(frameData);
-                    *(ulong*)outBuffer = frameAddr.ToClrDataAddress(_target);
+                    MemoryMarshal.Write(outBuffer, frameAddr.ToClrDataAddress(_target));
                     hr = HResults.S_OK;
                     break;
                 default:
@@ -319,13 +308,10 @@ public sealed unsafe partial class ClrDataStackWalk : IXCLRDataStackWalk
         if (_legacyImpl is not null)
         {
             byte[] localOutBuffer = new byte[(int)outBufferSize];
-            fixed (byte* localOutBufferPtr = localOutBuffer)
-            {
-                int hrLocal = _legacyImpl.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localOutBufferPtr);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>(outBuffer, (int)outBufferSize).SequenceEqual(localOutBuffer));
-            }
+            int hrLocal = _legacyImpl.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localOutBuffer);
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr == HResults.S_OK)
+                Debug.Assert(outBuffer.SequenceEqual(localOutBuffer));
         }
 #endif
         return hr;

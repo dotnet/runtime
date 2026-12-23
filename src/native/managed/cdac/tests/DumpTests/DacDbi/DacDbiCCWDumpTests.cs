@@ -64,8 +64,8 @@ public class DacDbiCCWDumpTests : DumpTestBase
 
         (TargetPointer ccw, TargetPointer interfacePointer) = FindBuiltInComCcwWithInterface();
 
-        ulong resultHandle;
-        int hr = dbi.GetObjectForCCW(interfacePointer.Value, &resultHandle);
+        ulong resultHandle = default;
+        int hr = dbi.GetObjectForCCW(interfacePointer.Value, new(ref resultHandle));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(builtInCOM.GetObjectHandle(ccw).Value, resultHandle);

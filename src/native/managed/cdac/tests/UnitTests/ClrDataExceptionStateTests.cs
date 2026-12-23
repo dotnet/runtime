@@ -122,8 +122,8 @@ public unsafe class ExceptionStateTests
 
     private static void AssertFlags(IXCLRDataExceptionState exceptionState, uint expectedFlags)
     {
-        uint flags;
-        int hr = exceptionState.GetFlags(&flags);
+        uint flags = 0;
+        int hr = exceptionState.GetFlags(new(ref flags));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(expectedFlags, flags);
     }
@@ -131,12 +131,8 @@ public unsafe class ExceptionStateTests
     private static (int Hr, uint StrLen, char[] Buffer) CallGetString(IXCLRDataExceptionState exceptionState, uint bufLen)
     {
         char[] buffer = new char[bufLen];
-        uint strLen;
-        int hr;
-        fixed (char* str = buffer)
-        {
-            hr = exceptionState.GetString(bufLen, &strLen, str);
-        }
+        uint strLen = 0;
+        int hr = exceptionState.GetString(bufLen, new(ref strLen), buffer);
         return (hr, strLen, buffer);
     }
 
@@ -256,32 +252,32 @@ public unsafe class ExceptionStateTests
             TargetPointer.Null,
             null,
             new());
-        DacComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
 
         int hr = exceptionState.GetManagedObject(value);
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.NotNull(value.Interface);
 
-        uint flags;
-        Assert.Equal(HResults.S_OK, value.Interface.GetFlags(&flags));
+        uint flags = 0;
+        Assert.Equal(HResults.S_OK, value.Interface.GetFlags(new(ref flags)));
         Assert.Equal((uint)ClrDataValueFlag.DEFAULT, flags);
 
-        ClrDataAddress address;
-        Assert.Equal(HResults.S_OK, value.Interface.GetAddress(&address));
+        ClrDataAddress address = 0;
+        Assert.Equal(HResults.S_OK, value.Interface.GetAddress(new(ref address)));
         Assert.Equal(s_exceptionObjectAddress.ToClrDataAddress(target), address);
 
-        ulong size;
-        Assert.Equal(HResults.S_OK, value.Interface.GetSize(&size));
+        ulong size = 0;
+        Assert.Equal(HResults.S_OK, value.Interface.GetSize(new(ref size)));
         Assert.Equal(ExceptionObjectSize, size);
 
-        uint locationFlags;
-        ClrDataAddress location;
-        Assert.Equal(HResults.S_OK, value.Interface.GetLocationByIndex(0, &locationFlags, &location));
+        uint locationFlags = 0;
+        ClrDataAddress location = 0;
+        Assert.Equal(HResults.S_OK, value.Interface.GetLocationByIndex(0, new(ref locationFlags), new(ref location)));
         Assert.Equal(ClrDataVLocFlag.CLRDATA_VLOC_MEMORY, locationFlags);
         Assert.Equal(s_exceptionObjectAddress.ToClrDataAddress(target), location);
 
-        DacComNullableByRef<IXCLRDataTypeInstance> type = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeInstance> type = new(isNullRef: false);
         Assert.Equal(HResults.S_OK, value.Interface.GetType(type));
         Assert.NotNull(type.Interface);
     }
@@ -302,7 +298,7 @@ public unsafe class ExceptionStateTests
             TargetPointer.Null,
             null,
             new());
-        DacComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
 
         int hr = exceptionState.GetManagedObject(value);
 
@@ -322,7 +318,7 @@ public unsafe class ExceptionStateTests
             TargetPointer.Null,
             null,
             new());
-        DacComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
 
         int hr = exceptionState.GetManagedObject(value);
 
@@ -345,7 +341,7 @@ public unsafe class ExceptionStateTests
             TargetPointer.Null,
             null,
             new());
-        DacComNullableByRef<IXCLRDataValue> value = new(isNullRef: true);
+        ComNullableByRef<IXCLRDataValue> value = new(isNullRef: true);
 
         int hr = exceptionState.GetManagedObject(value);
 
@@ -395,10 +391,8 @@ public unsafe class ExceptionStateTests
             TargetPointer.Null, thrownObjectHandle, TargetPointer.Null, null, new());
 
         uint bufferSize = 256;
-        char* str = null;
-        uint strLen;
-        int hr;
-        hr = exceptionState.GetString(bufferSize, &strLen, str);
+        uint strLen = 0;
+        int hr = exceptionState.GetString(bufferSize, new(ref strLen), default);
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
@@ -436,11 +430,8 @@ public unsafe class ExceptionStateTests
             new());
 
         byte[] outBuffer = new byte[8];
-        fixed (byte* outPtr = outBuffer)
-        {
-            int hr = exceptionState.Request(reqCode, inBufferSize, null, outBufferSize, outPtr);
-            Assert.Equal(HResults.E_INVALIDARG, hr);
-        }
+        int hr = exceptionState.Request(reqCode, inBufferSize, default, outBufferSize, outBuffer.AsSpan(0, (int)outBufferSize));
+        Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
     [Fact]
@@ -459,11 +450,13 @@ public unsafe class ExceptionStateTests
         byte inByte = 0;
         uint outBufferSize = sizeof(uint);
         byte[] outBuffer = new byte[outBufferSize];
-        fixed (byte* outPtr = outBuffer)
-        {
-            int hr = exceptionState.Request((uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION, 0, &inByte, outBufferSize, outPtr);
-            Assert.Equal(HResults.E_INVALIDARG, hr);
-        }
+        int hr = exceptionState.Request(
+            (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION,
+            0,
+            System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref inByte, 0),
+            outBufferSize,
+            outBuffer);
+        Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
     [Fact]
@@ -481,12 +474,9 @@ public unsafe class ExceptionStateTests
 
         uint outBufferSize = sizeof(uint);
         byte[] outBuffer = new byte[outBufferSize];
-        fixed (byte* outPtr = outBuffer)
-        {
-            int hr = exceptionState.Request((uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION, 0, null, outBufferSize, outPtr);
-            Assert.Equal(HResults.S_OK, hr);
-            Assert.Equal(2u, *(uint*)outPtr);
-        }
+        int hr = exceptionState.Request((uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION, 0, default, outBufferSize, outBuffer);
+        Assert.Equal(HResults.S_OK, hr);
+        Assert.Equal(2u, System.Runtime.InteropServices.MemoryMarshal.Read<uint>(outBuffer));
     }
 
     [Fact]
@@ -502,7 +492,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        DacComNullableByRef<IXCLRDataTask> task = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTask> task = new(isNullRef: false);
         int hr = exceptionState.GetTask(task);
         Assert.Equal(HResults.S_OK, hr);
         Assert.NotNull(task.Interface);
@@ -516,7 +506,7 @@ public unsafe class ExceptionStateTests
         IXCLRDataExceptionState exceptionState = CreateExceptionStateWithRecord(arch, exceptionAddress);
         EXCEPTION_RECORD64 inputRecord = new() { ExceptionAddress = exceptionAddress };
 
-        int hr = exceptionState.IsSameState(&inputRecord, 0, null);
+        int hr = exceptionState.IsSameState(new(ref inputRecord), 0, default);
 
         Assert.Equal(HResults.S_OK, hr);
     }
@@ -529,7 +519,7 @@ public unsafe class ExceptionStateTests
         IXCLRDataExceptionState exceptionState = CreateExceptionStateWithRecord(arch, exceptionAddress);
         EXCEPTION_RECORD64 inputRecord = new() { ExceptionAddress = exceptionAddress + 1 };
 
-        int hr = exceptionState.IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, &inputRecord, 0, null);
+        int hr = exceptionState.IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, new(ref inputRecord), 0, default);
 
         Assert.Equal(HResults.S_FALSE, hr);
     }
@@ -540,12 +530,12 @@ public unsafe class ExceptionStateTests
     {
         const ulong exceptionAddress = 0x1234_5678;
         IXCLRDataExceptionState exceptionState = CreateExceptionStateWithRecord(arch, exceptionAddress, hasPreviousExceptionInfo: true);
-        DacComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
         Assert.Equal(HResults.S_OK, exceptionState.GetPrevious(previous));
         Assert.NotNull(previous.Interface);
         EXCEPTION_RECORD64 inputRecord = new() { ExceptionAddress = exceptionAddress };
 
-        int hr = previous.Interface.IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, &inputRecord, 0, null);
+        int hr = previous.Interface.IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, new(ref inputRecord), 0, default);
 
         Assert.Equal(HResults.S_OK, hr);
     }
@@ -565,7 +555,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        int hr = exceptionState.IsSameState2(flags, null, 0, null);
+        int hr = exceptionState.IsSameState2(flags, NullableByRef<EXCEPTION_RECORD64>.Null, 0, default);
 
         Assert.Equal(flags == (uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_FIRST_CHANCE ? HResults.S_OK : HResults.S_FALSE, hr);
     }
@@ -585,7 +575,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        int hr = exceptionState.IsSameState2(flags, null, 0, null);
+        int hr = exceptionState.IsSameState2(flags, NullableByRef<EXCEPTION_RECORD64>.Null, 0, default);
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -600,7 +590,7 @@ public unsafe class ExceptionStateTests
             thrownObjectHandle: new TargetPointer(0x2000),
             firstNestedException: new TargetPointer(0x3000));
 
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetCurrentExceptionState(exception);
 
         Assert.Equal(HResults.S_OK, hr);
@@ -619,7 +609,7 @@ public unsafe class ExceptionStateTests
             thrownObjectHandle: new TargetPointer(0x2000),
             firstNestedException: TargetPointer.Null);
 
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetCurrentExceptionState(exception);
 
         Assert.Equal(HResults.S_OK, hr);
@@ -638,7 +628,7 @@ public unsafe class ExceptionStateTests
             thrownObjectHandle: TargetPointer.Null,
             firstNestedException: TargetPointer.Null);
 
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetCurrentExceptionState(exception);
 
         Assert.Equal(HResults.COR_E_INVALIDCAST, hr);
@@ -658,7 +648,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        DacComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
         int hr = exceptionState.GetPrevious(previous);
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Null(previous.Interface);
@@ -690,7 +680,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        DacComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
         int hr = exceptionState.GetPrevious(previous);
         Assert.Equal(HResults.S_OK, hr);
         Assert.NotNull(previous.Interface);
@@ -727,7 +717,7 @@ public unsafe class ExceptionStateTests
             null,
             new());
 
-        DacComNullableByRef<IXCLRDataExceptionState> first = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> first = new(isNullRef: false);
         int hr1 = exceptionState.GetPrevious(first);
         Assert.Equal(HResults.S_OK, hr1);
         Assert.NotNull(first.Interface);
@@ -735,14 +725,14 @@ public unsafe class ExceptionStateTests
         AssertFlags(first.Interface,
             (uint)CLRDataExceptionStateFlag.CLRDATA_EXCEPTION_DEFAULT | (uint)CLRDataExceptionStateFlag.CLRDATA_EXCEPTION_NESTED);
 
-        DacComNullableByRef<IXCLRDataExceptionState> second = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> second = new(isNullRef: false);
         int hr2 = first.Interface.GetPrevious(second);
         Assert.Equal(HResults.S_OK, hr2);
         Assert.NotNull(second.Interface);
 
         AssertFlags(second.Interface, (uint)CLRDataExceptionStateFlag.CLRDATA_EXCEPTION_DEFAULT);
 
-        DacComNullableByRef<IXCLRDataExceptionState> third = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> third = new(isNullRef: false);
         int hr3 = second.Interface.GetPrevious(third);
         Assert.Equal(HResults.S_FALSE, hr3);
         Assert.Null(third.Interface);
@@ -823,7 +813,7 @@ public unsafe class ExceptionStateTests
             thrownObjectHandle: TargetPointer.Null,
             firstNestedException: TargetPointer.Null,
             lastThrownObjectHandle: TargetPointer.Null);
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetLastExceptionState(exception);
 
         Assert.Equal(HResults.COR_E_INVALIDCAST, hr);
@@ -835,7 +825,7 @@ public unsafe class ExceptionStateTests
     public void GetLastExceptionState_WithException(MockTarget.Architecture arch)
     {
         (IXCLRDataTask task, string expectedMessage) = CreateTargetWithLastException(arch, firstNestedException: TargetPointer.Null);
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetLastExceptionState(exception);
 
         Assert.Equal(HResults.S_OK, hr);
@@ -852,7 +842,7 @@ public unsafe class ExceptionStateTests
     public void GetLastExceptionState_NoPreviousExceptionInfo(MockTarget.Architecture arch)
     {
         (IXCLRDataTask task, string expectedMessage) = CreateTargetWithLastException(arch, firstNestedException: new TargetPointer(0x3000));
-        DacComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> exception = new(isNullRef: false);
         int hr = task.GetLastExceptionState(exception);
 
         Assert.Equal(HResults.S_OK, hr);
@@ -866,7 +856,7 @@ public unsafe class ExceptionStateTests
         Assert.Equal(HResults.S_OK, hrStr);
         Assert.Equal(expectedMessage, new string(buffer, 0, expectedMessage.Length));
 
-        DacComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataExceptionState> previous = new(isNullRef: false);
         int hrPrev = exception.Interface.GetPrevious(previous);
         Assert.Equal(HResults.S_FALSE, hrPrev);
         Assert.Null(previous.Interface);

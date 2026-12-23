@@ -13,7 +13,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefinition
+public sealed partial class ClrDataTypeDefinition : IXCLRDataTypeDefinition
 {
     private readonly Lock _apiLock;
     private readonly Target _target;
@@ -38,24 +38,23 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataTypeDefinition.GetModule(DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataTypeDefinition.GetModule(ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.StartEnumMethodDefinitions(ulong* handle)
+    int IXCLRDataTypeDefinition.StartEnumMethodDefinitions(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumMethodDefinition(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
+    int IXCLRDataTypeDefinition.EnumMethodDefinition(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -69,17 +68,16 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.StartEnumMethodDefinitionsByName(char* name, uint flags, ulong* handle)
+    int IXCLRDataTypeDefinition.StartEnumMethodDefinitionsByName(string? name, uint flags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumMethodDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> method)
+    int IXCLRDataTypeDefinition.EnumMethodDefinitionByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodDefinition> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -93,24 +91,23 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetMethodDefinitionByToken(uint token, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
+    int IXCLRDataTypeDefinition.GetMethodDefinitionByToken(uint token, ComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.StartEnumInstances(IXCLRDataAppDomain? appDomain, ulong* handle)
+    int IXCLRDataTypeDefinition.StartEnumInstances(IXCLRDataAppDomain? appDomain, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumInstance(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> instance)
+    int IXCLRDataTypeDefinition.EnumInstance(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeInstance> instance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -124,7 +121,7 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetName(uint flags, uint bufLen, uint* nameLen, char* nameBuf)
+    int IXCLRDataTypeDefinition.GetName(uint flags, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -149,8 +146,8 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
                 name = _typeHandle.GetName(_target);
             }
 
-            OutputBufferHelpers.CopyStringToBuffer(nameBuf, bufLen, nameLen, name, out bool truncated);
-            if (nameBuf is not null && truncated)
+            OutputBufferHelpers.CopyStringToBuffer(nameBuf, nameLen, name, out bool truncated);
+            if (!nameBuf.IsNull() && truncated)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.ERROR_INSUFFICIENT_BUFFER)!;
         }
         catch (System.Exception ex)
@@ -163,23 +160,20 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         {
             uint nameLenLocal = 0;
             char[] nameBufLocal = new char[bufLen > 0 ? bufLen : 1];
-            int hrLocal;
-            fixed (char* pNameBufLocal = nameBufLocal)
+            int hrLocal = _legacyImpl.GetName(flags, bufLen, new(ref nameLenLocal), nameBuf.IsNull() ? default : nameBufLocal.AsSpan(0, (int)bufLen));
+
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr >= 0)
             {
-                hrLocal = _legacyImpl.GetName(flags, bufLen, &nameLenLocal, nameBuf is null ? null : pNameBufLocal);
+                if (!nameLen.IsNullRef)
+                    Debug.Assert(nameLenLocal == nameLen.Value, $"cDAC: {nameLen.Value:x}, DAC: {nameLenLocal:x}");
 
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr >= 0)
+                if (!nameBuf.IsEmpty && nameLenLocal > 0)
                 {
-                    if (nameLen is not null)
-                        Debug.Assert(nameLenLocal == *nameLen, $"cDAC: {*nameLen:x}, DAC: {nameLenLocal:x}");
-
-                    if (nameBuf is not null)
-                    {
-                        string dacName = new(pNameBufLocal);
-                        string cdacName = new(nameBuf);
-                        Debug.Assert(dacName == cdacName, $"cDAC: {cdacName}, DAC: {dacName}");
-                    }
+                    int cmpLen = Math.Min((int)nameLenLocal - 1, nameBuf.Length);
+                    string dacName = new(nameBufLocal, 0, cmpLen);
+                    string cdacName = new(nameBuf.Slice(0, cmpLen));
+                    Debug.Assert(dacName == cdacName, $"cDAC: {cdacName}, DAC: {dacName}");
                 }
             }
         }
@@ -188,22 +182,21 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return hr;
     }
 
-    int IXCLRDataTypeDefinition.GetTokenAndScope(uint* token, DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataTypeDefinition.GetTokenAndScope(NullableByRef<uint> token, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (token is not null)
-                *token = _token;
+            token.TrySet(_token);
 
             if (!mod.IsNullRef)
             {
                 IXCLRDataModule? legacyMod = null;
                 if (_legacyImpl is not null)
                 {
-                    DacComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
-                    int hrLegacy = _legacyImpl.GetTokenAndScope(null, legacyModOut);
+                    ComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
+                    int hrLegacy = _legacyImpl.GetTokenAndScope(NullableByRef<uint>.Null, legacyModOut);
                     if (hrLegacy >= 0)
                         legacyMod = legacyModOut.Interface;
                 }
@@ -219,33 +212,33 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            bool validateToken = token is not null;
+            bool validateToken = !token.IsNullRef;
             uint tokenLocal = 0;
-            DacComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: mod.IsNullRef);
-            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? &tokenLocal : null, legacyModOut);
+            ComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: mod.IsNullRef);
+            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? new(ref tokenLocal) : NullableByRef<uint>.Null, legacyModOut);
 
             Debug.ValidateHResult(hr, hrLocal);
             if (validateToken && hr >= 0)
-                Debug.Assert(tokenLocal == *token, $"cDAC: {*token:x}, DAC: {tokenLocal:x}");
+                Debug.Assert(tokenLocal == token.Value, $"cDAC: {token.Value:x}, DAC: {tokenLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataTypeDefinition.GetCorElementType(uint* type)
+    int IXCLRDataTypeDefinition.GetCorElementType(NullableByRef<uint> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (type is null)
+            if (type.IsNullRef)
                 throw new NullReferenceException();
 
             if (_typeHandle is null)
                 throw new NotImplementedException();
 
-            *type = (uint)_target.Contracts.RuntimeTypeSystem.GetInternalCorElementType(_typeHandle);
+            type.Value = (uint)_target.Contracts.RuntimeTypeSystem.GetInternalCorElementType(_typeHandle);
         }
         catch (System.Exception ex)
         {
@@ -256,18 +249,18 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         if (_legacyImpl is not null)
         {
             uint typeLocal = 0;
-            int hrLocal = _legacyImpl.GetCorElementType(type is null ? null : &typeLocal);
+            int hrLocal = _legacyImpl.GetCorElementType(type.IsNullRef ? NullableByRef<uint>.Null : new(ref typeLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert(typeLocal == *type, $"cDAC: {*type:x}, DAC: {typeLocal:x}");
+                Debug.Assert(typeLocal == type.Value, $"cDAC: {type.Value:x}, DAC: {typeLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataTypeDefinition.GetFlags(uint* flags)
+    int IXCLRDataTypeDefinition.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -281,45 +274,44 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataTypeDefinition.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetArrayRank(uint* rank)
+    int IXCLRDataTypeDefinition.GetArrayRank(NullableByRef<uint> rank)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetBase(DacComNullableByRef<IXCLRDataTypeDefinition> @base)
+    int IXCLRDataTypeDefinition.GetBase(ComNullableByRef<IXCLRDataTypeDefinition> @base)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetNumFields(uint flags, uint* numFields)
+    int IXCLRDataTypeDefinition.GetNumFields(uint flags, NullableByRef<uint> numFields)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.StartEnumFields(uint flags, ulong* handle)
+    int IXCLRDataTypeDefinition.StartEnumFields(uint flags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumField(ulong* handle, uint nameBufLen, uint* nameLen, char* nameBuf, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags, uint* token)
+    int IXCLRDataTypeDefinition.EnumField(NullableByRef<ulong> handle, uint nameBufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -333,17 +325,16 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.StartEnumFieldsByName(char* name, uint nameFlags, uint fieldFlags, ulong* handle)
+    int IXCLRDataTypeDefinition.StartEnumFieldsByName(string? name, uint nameFlags, uint fieldFlags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumFieldByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags, uint* token)
+    int IXCLRDataTypeDefinition.EnumFieldByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -357,14 +348,14 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetFieldByToken(uint token, uint nameBufLen, uint* nameLen, char* nameBuf, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags)
+    int IXCLRDataTypeDefinition.GetFieldByToken(uint token, uint nameBufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetTypeNotification(uint* flags)
+    int IXCLRDataTypeDefinition.GetTypeNotification(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -378,21 +369,21 @@ public sealed unsafe partial class ClrDataTypeDefinition : IXCLRDataTypeDefiniti
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumField2(ulong* handle, uint nameBufLen, uint* nameLen, char* nameBuf, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags, DacComNullableByRef<IXCLRDataModule> tokenScope, uint* token)
+    int IXCLRDataTypeDefinition.EnumField2(NullableByRef<ulong> handle, uint nameBufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags, ComNullableByRef<IXCLRDataModule> tokenScope, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.EnumFieldByName2(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags, DacComNullableByRef<IXCLRDataModule> tokenScope, uint* token)
+    int IXCLRDataTypeDefinition.EnumFieldByName2(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags, ComNullableByRef<IXCLRDataModule> tokenScope, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeDefinition.GetFieldByToken2(IXCLRDataModule? tokenScope, uint token, uint nameBufLen, uint* nameLen, char* nameBuf, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags)
+    int IXCLRDataTypeDefinition.GetFieldByToken2(IXCLRDataModule? tokenScope, uint token, uint nameBufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, ComNullableByRef<IXCLRDataTypeDefinition> type, NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

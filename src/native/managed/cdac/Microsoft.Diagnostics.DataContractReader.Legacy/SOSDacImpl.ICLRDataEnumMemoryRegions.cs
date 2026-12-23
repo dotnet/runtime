@@ -11,20 +11,20 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// Implementation of ICLRDataEnumMemoryRegions interface intended to be passed out to consumers
 /// interacting with the DAC via those COM interfaces.
 /// </summary>
-public sealed unsafe partial class SOSDacImpl : ICLRDataEnumMemoryRegions
+public sealed partial class SOSDacImpl : ICLRDataEnumMemoryRegions
 {
-    int ICLRDataEnumMemoryRegions.EnumMemoryRegions(void* callback, uint miniDumpFlags, CLRDataEnumMemoryFlags clrFlags)
+    int ICLRDataEnumMemoryRegions.EnumMemoryRegions(nint callback, uint miniDumpFlags, CLRDataEnumMemoryFlags clrFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (callback is null)
+        if (callback == 0)
             return HResults.E_INVALIDARG;
 
         try
         {
             // Like the native DAC, ignore the reserved clrFlags argument.
             DumpType dumpType = GetDumpType(miniDumpFlags);
-            MemoryRegionEmitter emitter = new((nint)callback, (uint)_target.PointerSize, dumpType);
+            MemoryRegionEmitter emitter = new(callback, (uint)_target.PointerSize, dumpType);
             return MemoryEnumerator.Enumerate(_target, emitter, dumpType);
         }
         catch (Exception ex)

@@ -58,9 +58,9 @@ public class DacDbiLoaderDumpTests : DumpTestBase
             TargetPointer expectedModulePtr = loader.GetModule(module);
             bool expectedIsLoaded = loader.IsAssemblyLoaded(module);
 
-            ulong resultModule;
-            Interop.BOOL resultIsLoaded;
-            int hr = dbi.GetModuleForAssembly(assemblyPtr.Value, &resultModule, &resultIsLoaded);
+            ulong resultModule = default;
+            Interop.BOOL resultIsLoaded = default;
+            int hr = dbi.GetModuleForAssembly(assemblyPtr.Value, new(ref resultModule), new(ref resultIsLoaded));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.NotEqual(0UL, resultModule);
             Assert.Equal(expectedModulePtr.Value, resultModule);
@@ -79,7 +79,7 @@ public class DacDbiLoaderDumpTests : DumpTestBase
 
         ulong resultModule = ulong.MaxValue;
         Interop.BOOL resultIsLoaded = Interop.BOOL.TRUE;
-        int hr = dbi.GetModuleForAssembly(0, &resultModule, &resultIsLoaded);
+        int hr = dbi.GetModuleForAssembly(0, new(ref resultModule), new(ref resultIsLoaded));
         Assert.NotEqual(System.HResults.S_OK, hr);
         Assert.Equal(0UL, resultModule);
         Assert.Equal(Interop.BOOL.FALSE, resultIsLoaded);
@@ -99,16 +99,16 @@ public class DacDbiLoaderDumpTests : DumpTestBase
             TargetPointer expectedAssemblyPtr = loader.GetAssembly(module);
             TargetPointer modulePtr = loader.GetModule(module);
 
-            ulong resultAssembly;
-            int hr = dbi.GetAssemblyFromModule(modulePtr.Value, &resultAssembly);
+            ulong resultAssembly = default;
+            int hr = dbi.GetAssemblyFromModule(modulePtr.Value, new(ref resultAssembly));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(expectedAssemblyPtr.Value, resultAssembly);
 
             // Roundtrip: feeding the assembly back into GetModuleForAssembly should
             // produce the original module pointer.
-            ulong roundtripModule;
-            Interop.BOOL roundtripIsLoaded;
-            hr = dbi.GetModuleForAssembly(resultAssembly, &roundtripModule, &roundtripIsLoaded);
+            ulong roundtripModule = default;
+            Interop.BOOL roundtripIsLoaded = default;
+            hr = dbi.GetModuleForAssembly(resultAssembly, new(ref roundtripModule), new(ref roundtripIsLoaded));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(modulePtr.Value, roundtripModule);
 
@@ -125,7 +125,7 @@ public class DacDbiLoaderDumpTests : DumpTestBase
         DacDbiImpl dbi = CreateDacDbi();
 
         ulong resultAssembly = ulong.MaxValue;
-        int hr = dbi.GetAssemblyFromModule(0, &resultAssembly);
+        int hr = dbi.GetAssemblyFromModule(0, new(ref resultAssembly));
         Assert.NotEqual(System.HResults.S_OK, hr);
         Assert.Equal(0UL, resultAssembly);
     }
@@ -151,8 +151,8 @@ public class DacDbiLoaderDumpTests : DumpTestBase
         Assert.NotEqual(TargetPointer.Null, modulePtr);
 
         // DacDbi GetTypeHandle should resolve the same token back to the same MethodTable
-        ulong result;
-        int hr = dbi.GetTypeHandle(modulePtr.Value, token, &result);
+        ulong result = default;
+        int hr = dbi.GetTypeHandle(modulePtr.Value, token, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(objectMT.Value, result);
     }
@@ -170,8 +170,8 @@ public class DacDbiLoaderDumpTests : DumpTestBase
         {
             TargetPointer moduleAddr = loader.GetModule(module);
 
-            DacDbiModuleInfo data;
-            int hr = dbi.GetModuleData(moduleAddr, &data);
+            DacDbiModuleInfo data = default;
+            int hr = dbi.GetModuleData(moduleAddr, new(ref data));
             Assert.Equal(System.HResults.S_OK, hr);
 
             Assert.NotEqual(0UL, data.vmAssembly);
@@ -225,8 +225,8 @@ public class DacDbiLoaderDumpTests : DumpTestBase
         {
             TargetPointer moduleAddr = loader.GetModule(module);
 
-            Interop.BOOL isMapped;
-            int hr = dbi.IsModuleMapped(moduleAddr, &isMapped);
+            Interop.BOOL isMapped = default;
+            int hr = dbi.IsModuleMapped(moduleAddr, new(ref isMapped));
 
             Assert.True(hr == System.HResults.S_OK || hr == System.HResults.S_FALSE,
                 $"Expected S_OK or S_FALSE, got 0x{hr:X8}");

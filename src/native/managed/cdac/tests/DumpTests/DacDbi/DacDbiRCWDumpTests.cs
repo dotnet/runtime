@@ -38,8 +38,8 @@ public class DacDbiRCWDumpTests : DumpTestBase
             if (!obj.GetBuiltInComData(objectAddress, out TargetPointer rcw, out _, out _) || rcw == TargetPointer.Null)
                 continue;
 
-            Interop.BOOL result;
-            int hr = dbi.IsRcw(objectAddress.Value, &result);
+            Interop.BOOL result = default;
+            int hr = dbi.IsRcw(objectAddress.Value, new(ref result));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(Interop.BOOL.TRUE, result);
             return;
@@ -68,8 +68,8 @@ public class DacDbiRCWDumpTests : DumpTestBase
             if (rcw != TargetPointer.Null)
                 continue;
 
-            Interop.BOOL result;
-            int hr = dbi.IsRcw(objectAddress.Value, &result);
+            Interop.BOOL result = default;
+            int hr = dbi.IsRcw(objectAddress.Value, new(ref result));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(Interop.BOOL.FALSE, result);
             return;

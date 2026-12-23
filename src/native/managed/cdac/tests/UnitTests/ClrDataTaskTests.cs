@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class ClrDataTaskTests
+public class ClrDataTaskTests
 {
     [Theory]
     [ClassData(typeof(MockTarget.StdArch))]
@@ -37,7 +37,7 @@ public unsafe class ClrDataTaskTests
 
         TargetPointer taskAddress = new TargetPointer(0x5000);
         IXCLRDataTask task = new ClrDataTask(taskAddress, target, legacyImpl: null, new());
-        DacComNullableByRef<IXCLRDataAppDomain> appDomain = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> appDomain = new(isNullRef: false);
         int hr = task.GetCurrentAppDomain(appDomain);
 
         Assert.Equal(HResults.S_OK, hr);
