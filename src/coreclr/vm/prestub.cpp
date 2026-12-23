@@ -1059,8 +1059,8 @@ PCODE MethodDesc::JitCompileCodeLocked(PrepareCodeConfig* pConfig, COR_ILMETHOD_
 #ifdef HAVE_GCCOVER
     // Instrument for coverage before trying to publish this version
     // of the code as the native code, to avoid other threads seeing
-    // partially instrumented methods.
-    if (GCStress<cfg_instr_jit>::IsEnabled())
+    // partially instrumented methods. It patches native instructions, so it does not apply to interpreter bytecode.
+    if (GCStress<cfg_instr_jit>::IsEnabled() && !*pIsInterpreterCode)
     {
         // Do the instrumentation and publish atomically, so that the
         // instrumentation data always matches the published code.
