@@ -107,7 +107,6 @@ private:
     Compiler*      m_compiler;
     CompAllocator  m_allocator;
     SsaRenameState m_renameStack;
-
 };
 
 class IncrementalLiveInBuilder
