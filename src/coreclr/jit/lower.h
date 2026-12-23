@@ -188,7 +188,7 @@ private:
     unsigned   StoreFieldListToNewLocal(ClassLayout* layout, GenTreeFieldList* fieldList);
     void       LowerArgFieldList(CallArg* arg, GenTreeFieldList* fieldList);
 
-    static bool          TryGetStoreLclVarsRegisterCount(Compiler* compiler, GenTree* source, unsigned* regCount);
+    static bool          TryGetStoreLclVarsRegisterCount(GenTree* source, unsigned* regCount);
     static var_types     GetStoreLclVarsRegisterType(GenTree* source, unsigned regIndex);
     static bool          IsDirectReturnRegisterDestination(var_types type, var_types regType);
     static bool          IsReturnRegisterCaptureType(var_types type, var_types regType);
@@ -488,7 +488,6 @@ private:
 #endif
 
     void     WidenSIMD12IfNecessary(GenTreeLclVarCommon* node);
-    bool     CheckMultiRegStoreLclVar(GenTreeLclVar* lclNode, int registerCount);
     GenTree* LowerStoreLoc(GenTreeLclVarCommon* tree);
     void     LowerRotate(GenTree* tree);
     void     LowerShift(GenTreeOp* shift);

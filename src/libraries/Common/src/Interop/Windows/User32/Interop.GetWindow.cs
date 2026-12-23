@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.User32)]
-        public static partial IntPtr GetWindow(IntPtr hWnd, int uCmd);
+        public static unsafe partial IntPtr GetWindow(IntPtr hWnd, int uCmd);
     }
 }

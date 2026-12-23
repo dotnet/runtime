@@ -8,7 +8,14 @@ namespace System.DirectoryServices.Protocols
 {
     public partial class LdapSessionOptions
     {
-        private static void PALCertFreeCRLContext(IntPtr certPtr) => Interop.Ldap.CertFreeCRLContext(certPtr);
+        private static void PALCertFreeCRLContext(IntPtr certPtr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.CertFreeCRLContext(certPtr);
+            }
+        }
 
         [UnsupportedOSPlatform("windows")]
         public string TrustedCertificatesDirectory

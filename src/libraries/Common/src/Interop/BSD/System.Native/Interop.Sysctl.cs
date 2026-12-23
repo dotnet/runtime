@@ -19,83 +19,87 @@ internal static partial class Interop
 
         internal static unsafe void Sysctl(ReadOnlySpan<int> name, ref byte* value, ref uint len, bool allowMissingProcess = false)
         {
-            fixed (int* name_ptr = &MemoryMarshal.GetReference(name))
+            // SAFETY: To be audited
+            unsafe
             {
-                uint name_len = (uint)name.Length;
-                nuint bytesLength = len;
-                int ret;
-                int errno;
-                bool autoSize = (value == null && len == 0);
-                Debug.Assert(!allowMissingProcess || autoSize, "allowMissingProcess requires the auto-size path");
-
-                if (autoSize)
+                fixed (int* name_ptr = &MemoryMarshal.GetReference(name))
                 {
-                    // do one try to see how much data we need
-                    ret = Sysctl(name_ptr, name_len, value, &bytesLength);
-                    if (ret != 0)
+                    uint name_len = (uint)name.Length;
+                    nuint bytesLength = len;
+                    int ret;
+                    int errno;
+                    bool autoSize = (value == null && len == 0);
+                    Debug.Assert(!allowMissingProcess || autoSize, "allowMissingProcess requires the auto-size path");
+
+                    if (autoSize)
                     {
-                        errno = Marshal.GetLastPInvokeError();
-                        if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                        // do one try to see how much data we need
+                        ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                        if (ret != 0)
+                        {
+                            errno = Marshal.GetLastPInvokeError();
+                            if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                            {
+                                len = 0;
+                                return;
+                            }
+
+                            ThrowInvalidSysctlException(name, errno);
+                        }
+
+                        // A process may have disappeared before the size query completed.
+                        if (allowMissingProcess && bytesLength == 0)
                         {
                             len = 0;
                             return;
                         }
 
+                        value = (byte*)NativeMemory.Alloc(bytesLength);
+                    }
+
+                    ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                    errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
+                    while (autoSize && ret != 0 && ConvertErrorPlatformToPal(errno) == Error.ENOMEM)
+                    {
+                        // Do not realloc here: we don't care about
+                        // previous contents, and proper checking of value returned
+                        // will make code more complex.
+                        NativeMemory.Free(value);
+                        value = null;
+                        if ((int)bytesLength == int.MaxValue)
+                        {
+                            throw new OutOfMemoryException();
+                        }
+                        if ((int)bytesLength >= int.MaxValue / 2)
+                        {
+                            bytesLength = int.MaxValue;
+                        }
+                        else
+                        {
+                            bytesLength *= 2;
+                        }
+                        value = (byte*)NativeMemory.Alloc(bytesLength);
+                        ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                        errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
+                    }
+                    if (ret != 0)
+                    {
+                        if (autoSize)
+                        {
+                            NativeMemory.Free(value);
+                            value = null;
+
+                            if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                            {
+                                len = 0;
+                                return;
+                            }
+                        }
                         ThrowInvalidSysctlException(name, errno);
                     }
 
-                    // A process may have disappeared before the size query completed.
-                    if (allowMissingProcess && bytesLength == 0)
-                    {
-                        len = 0;
-                        return;
-                    }
-
-                    value = (byte*)NativeMemory.Alloc(bytesLength);
+                    len = (uint)bytesLength;
                 }
-
-                ret = Sysctl(name_ptr, name_len, value, &bytesLength);
-                errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
-                while (autoSize && ret != 0 && ConvertErrorPlatformToPal(errno) == Error.ENOMEM)
-                {
-                    // Do not realloc here: we don't care about
-                    // previous contents, and proper checking of value returned
-                    // will make code more complex.
-                    NativeMemory.Free(value);
-                    value = null;
-                    if ((int)bytesLength == int.MaxValue)
-                    {
-                        throw new OutOfMemoryException();
-                    }
-                    if ((int)bytesLength >= int.MaxValue / 2)
-                    {
-                        bytesLength = int.MaxValue;
-                    }
-                    else
-                    {
-                        bytesLength *= 2;
-                    }
-                    value = (byte*)NativeMemory.Alloc(bytesLength);
-                    ret = Sysctl(name_ptr, name_len, value, &bytesLength);
-                    errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
-                }
-                if (ret != 0)
-                {
-                    if (autoSize)
-                    {
-                        NativeMemory.Free(value);
-                        value = null;
-
-                        if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
-                        {
-                            len = 0;
-                            return;
-                        }
-                    }
-                    ThrowInvalidSysctlException(name, errno);
-                }
-
-                len = (uint)bytesLength;
             }
 
             static void ThrowInvalidSysctlException(ReadOnlySpan<int> name, nint errno)

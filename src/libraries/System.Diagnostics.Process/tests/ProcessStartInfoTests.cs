@@ -1259,17 +1259,26 @@ namespace System.Diagnostics.Tests
             char* pszOut,
             ref uint pcchOut);
 
-        private static unsafe string GetAssociationString(int flags, int str, string pszAssoc, string pszExtra)
+        private static string GetAssociationString(int flags, int str, string pszAssoc, string pszExtra)
         {
             uint count = 0;
-            int result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, null, ref count);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, null, ref count);
+            }
             if (result != 1)
                 return $"Didn't get expected HRESULT (1) when getting char count. HRESULT was 0x{result:x8}";
 
             string value = new string((char)0, (int)count - 1);
             fixed (char* s = value)
             {
-                result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, s, ref count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = AssocQueryStringW(flags, str, pszAssoc, pszExtra, s, ref count);
+                }
             }
 
             if (result != 0)

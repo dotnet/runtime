@@ -11,6 +11,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetPriorityClass(SafeProcessHandle handle, int priorityClass);
+        internal static unsafe partial bool SetPriorityClass(SafeProcessHandle handle, int priorityClass);
     }
 }

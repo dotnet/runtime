@@ -17,7 +17,6 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
     , oldStackPtrsLife(VarSetOps::MakeEmpty(m_compiler))
 #endif // DEBUG
 {
-    m_compiler->compCurLifeTree = nullptr;
 }
 
 //------------------------------------------------------------------------
@@ -27,8 +26,7 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
 template <bool ForCodeGen>
 void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNum, GenTreeFlags& flags, regNumber reg)
 {
-    LclVarDsc* varDsc           = m_compiler->lvaGetDesc(lclNum);
-    m_compiler->compCurLifeTree = tree;
+    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
     if (!varDsc->lvTracked)
     {
         return;
@@ -99,8 +97,6 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
     unsigned int lclNum = lclVarTree->GetLclNum();
     LclVarDsc*   varDsc = m_compiler->lvaGetDesc(lclNum);
 
-    m_compiler->compCurLifeTree = tree;
-
     // By codegen, a struct may not be TYP_STRUCT, so we have to
     // check lvPromoted, for the case where the fields are being
     // tracked.
@@ -115,22 +111,11 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
 
     if (varDsc->lvTracked)
     {
-        assert(!varDsc->lvPromoted && !lclVarTree->IsMultiRegStoreLclVar());
+        assert(!varDsc->lvPromoted);
         UpdateLifeScalar(tree, lclNum, lclVarTree->gtFlags, ForCodeGen ? tree->GetRegNum() : REG_NA);
     }
     else if (varDsc->lvPromoted)
     {
-        const bool isMultiRegLocal = lclVarTree->IsMultiRegStoreLclVar();
-
-#ifdef DEBUG
-        if (isMultiRegLocal)
-        {
-            // We should never have an indirect reference for a multi-reg.
-            assert(lclVarTree == tree);
-            assert((lclVarTree->gtFlags & GTF_VAR_USEASG) == 0);
-        }
-#endif
-
         const bool isAnyFieldDying = lclVarTree->HasLastUse();
 
         if (isBorn || isAnyFieldDying)
@@ -143,8 +128,6 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
                 assert(fldVarDsc->lvIsStructField);
                 if (!fldVarDsc->lvTracked)
                 {
-                    // multi-reg locals are expected to have all fields tracked so that they are register candidates.
-                    assert(!isMultiRegLocal);
                     continue;
                 }
 
@@ -158,32 +141,8 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
                     continue;
                 }
 
-                // We should never see enregistered fields in a struct local unless
-                // IsMultiRegStoreLclVar() returns true.
-                assert(isMultiRegLocal || !fldVarDsc->lvIsInReg());
-
-                const bool isInReg    = fldVarDsc->lvIsInReg() && (lclVarTree->AsLclVar()->GetRegNumByIdx(i) != REG_NA);
-                const bool isInMemory = !isInReg || fldVarDsc->IsAlwaysAliveInMemory();
-
-                if (isInReg)
-                {
-                    if (isBorn)
-                    {
-                        m_compiler->codeGen->genUpdateVarReg(fldVarDsc, tree, i);
-                    }
-
-                    m_compiler->codeGen->genUpdateRegLife(fldVarDsc, isBorn, isDying DEBUGARG(tree));
-
-#ifdef DEBUG
-                    // If this was marked for spill genProduceReg should already have spilled it.
-                    bool fieldNeedsSpill = ((lclVarTree->gtFlags & GTF_SPILL) != 0) &&
-                                           ((lclVarTree->GetRegSpillFlagByIdx(i) & GTF_SPILL) != 0);
-                    assert(!fieldNeedsSpill);
-#endif
-                }
-
-                if (isInMemory &&
-                    VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcTrkStkPtrLcls, fldVarDsc->lvVarIndex))
+                assert(!fldVarDsc->lvIsInReg());
+                if (VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcTrkStkPtrLcls, fldVarDsc->lvVarIndex))
                 {
                     UpdateLifeBit(m_compiler->codeGen->gcInfo.gcVarPtrSetCur, fldVarDsc, isBorn, isDying);
                 }
@@ -211,11 +170,13 @@ template <bool GeneralLclAddrHandling>
 void TreeLifeUpdater<ForCodeGen>::UpdateLife(GenTree* tree)
 {
     assert(m_compiler->GetCurLVEpoch() == epoch);
-    // TODO-Cleanup: We shouldn't really be calling this more than once
-    if (tree == m_compiler->compCurLifeTree)
+#ifdef DEBUG
+    if (ForCodeGen)
     {
-        return;
+        assert((tree->gtDebugFlags & GTF_DEBUG_NODE_CG_LIFE_UPDATED) == 0);
+        tree->gtDebugFlags |= GTF_DEBUG_NODE_CG_LIFE_UPDATED;
     }
+#endif
 
     // Note that after lowering, we can see indirect uses and definitions of tracked variables.
     if (tree->OperIs(GT_STORE_LCL_VARS))

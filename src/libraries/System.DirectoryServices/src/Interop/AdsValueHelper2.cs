@@ -61,11 +61,22 @@ namespace System.DirectoryServices
 
         public long LowInt64
         {
-            get => (uint)adsvalue.generic.a + (((long)adsvalue.generic.b) << 32);
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (uint)adsvalue.generic.a + (((long)adsvalue.generic.b) << 32);
+                }
+            }
             set
             {
-                adsvalue.generic.a = (int)(value & 0xFFFFFFFF);
-                adsvalue.generic.b = (int)(value >> 32);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    adsvalue.generic.a = (int)(value & 0xFFFFFFFF);
+                    adsvalue.generic.b = (int)(value >> 32);
+                }
             }
         }
 
@@ -73,7 +84,11 @@ namespace System.DirectoryServices
         {
             if (_pinnedHandle.IsAllocated)
             {
-                _pinnedHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pinnedHandle.Free();
+                }
             }
         }
 
@@ -108,130 +123,142 @@ namespace System.DirectoryServices
 
         public object GetValue()
         {
-            switch ((AdsType)adsvalue.dwType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Common for DNS and LDAP.
-                case AdsType.ADSTYPE_UTC_TIME:
-                    {
-                        var st = new SystemTime()
+                switch ((AdsType)adsvalue.dwType)
+                {
+                    // Common for DNS and LDAP.
+                    case AdsType.ADSTYPE_UTC_TIME:
                         {
-                            wYear = LowOfInt(adsvalue.generic.a),
-                            wMonth = HighOfInt(adsvalue.generic.a),
-                            wDayOfWeek = LowOfInt(adsvalue.generic.b),
-                            wDay = HighOfInt(adsvalue.generic.b),
-                            wHour = LowOfInt(adsvalue.generic.c),
-                            wMinute = HighOfInt(adsvalue.generic.c),
-                            wSecond = LowOfInt(adsvalue.generic.d),
-                            wMilliseconds = HighOfInt(adsvalue.generic.d)
-                        };
-
-                        return new DateTime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-                    }
-
-                case AdsType.ADSTYPE_DN_WITH_BINARY:
-                    {
-                        var dnb = new DnWithBinary();
-                        Marshal.PtrToStructure(adsvalue.pointer.value, dnb);
-
-                        byte[] bytes = new byte[dnb.dwLength];
-                        Marshal.Copy(dnb.lpBinaryValue, bytes, 0, dnb.dwLength);
-
-                        var strb = new StringBuilder();
-                        var binaryPart = new StringBuilder();
-                        for (int i = 0; i < bytes.Length; i++)
-                        {
-                            string s = bytes[i].ToString("X", CultureInfo.InvariantCulture);
-                            if (s.Length == 1)
+                            var st = new SystemTime()
                             {
-                                binaryPart.Append('0');
-                            }
+                                wYear = LowOfInt(adsvalue.generic.a),
+                                wMonth = HighOfInt(adsvalue.generic.a),
+                                wDayOfWeek = LowOfInt(adsvalue.generic.b),
+                                wDay = HighOfInt(adsvalue.generic.b),
+                                wHour = LowOfInt(adsvalue.generic.c),
+                                wMinute = HighOfInt(adsvalue.generic.c),
+                                wSecond = LowOfInt(adsvalue.generic.d),
+                                wMilliseconds = HighOfInt(adsvalue.generic.d)
+                            };
 
-                            binaryPart.Append(s);
+                            return new DateTime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
                         }
 
-                        strb.Append("B:");
-                        strb.Append(binaryPart.Length);
-                        strb.Append(':');
-                        strb.Append(binaryPart);
-                        strb.Append(':');
-                        strb.Append(Marshal.PtrToStringUni(dnb.pszDNString));
+                    case AdsType.ADSTYPE_DN_WITH_BINARY:
+                        {
+                            var dnb = new DnWithBinary();
+                            Marshal.PtrToStructure(adsvalue.pointer.value, dnb);
 
-                        return strb.ToString();
-                    }
+                            byte[] bytes = new byte[dnb.dwLength];
+                            Marshal.Copy(dnb.lpBinaryValue, bytes, 0, dnb.dwLength);
 
-                case AdsType.ADSTYPE_DN_WITH_STRING:
-                    {
-                        var dns = new DnWithString();
-                        Marshal.PtrToStructure(adsvalue.pointer.value, dns);
-                        string strValue = Marshal.PtrToStringUni(dns.pszStringValue) ?? string.Empty;
+                            var strb = new StringBuilder();
+                            var binaryPart = new StringBuilder();
+                            for (int i = 0; i < bytes.Length; i++)
+                            {
+                                string s = bytes[i].ToString("X", CultureInfo.InvariantCulture);
+                                if (s.Length == 1)
+                                {
+                                    binaryPart.Append('0');
+                                }
 
-                        return $"S:{strValue.Length}:{strValue}:{Marshal.PtrToStringUni(dns.pszDNString)}";
-                    }
+                                binaryPart.Append(s);
+                            }
 
-                case AdsType.ADSTYPE_DN_STRING:
-                case AdsType.ADSTYPE_CASE_EXACT_STRING:
-                case AdsType.ADSTYPE_CASE_IGNORE_STRING:
-                case AdsType.ADSTYPE_PRINTABLE_STRING:
-                case AdsType.ADSTYPE_NUMERIC_STRING:
-                case AdsType.ADSTYPE_OBJECT_CLASS:
-                    // The value is a String.
-                    return Marshal.PtrToStringUni(adsvalue.pointer.value)!;
+                            strb.Append("B:");
+                            strb.Append(binaryPart.Length);
+                            strb.Append(':');
+                            strb.Append(binaryPart);
+                            strb.Append(':');
+                            strb.Append(Marshal.PtrToStringUni(dnb.pszDNString));
 
-                case AdsType.ADSTYPE_BOOLEAN:
-                    // The value is a bool.
-                    return adsvalue.generic.a != 0;
+                            return strb.ToString();
+                        }
 
-                case AdsType.ADSTYPE_INTEGER:
-                    // The value is an int.
-                    return adsvalue.generic.a;
+                    case AdsType.ADSTYPE_DN_WITH_STRING:
+                        {
+                            var dns = new DnWithString();
+                            Marshal.PtrToStructure(adsvalue.pointer.value, dns);
+                            string strValue = Marshal.PtrToStringUni(dns.pszStringValue) ?? string.Empty;
 
-                case AdsType.ADSTYPE_NT_SECURITY_DESCRIPTOR:
-                case AdsType.ADSTYPE_OCTET_STRING:
-                case AdsType.ADSTYPE_PROV_SPECIFIC:
-                    // The value is a byte[].
-                    int len = adsvalue.octetString.length;
-                    byte[] value = new byte[len];
-                    Marshal.Copy(adsvalue.octetString.value, value, 0, len);
-                    return value;
+                            return $"S:{strValue.Length}:{strValue}:{Marshal.PtrToStringUni(dns.pszDNString)}";
+                        }
 
-                case AdsType.ADSTYPE_INVALID:
-                    throw new InvalidOperationException(SR.DSConvertTypeInvalid);
+                    case AdsType.ADSTYPE_DN_STRING:
+                    case AdsType.ADSTYPE_CASE_EXACT_STRING:
+                    case AdsType.ADSTYPE_CASE_IGNORE_STRING:
+                    case AdsType.ADSTYPE_PRINTABLE_STRING:
+                    case AdsType.ADSTYPE_NUMERIC_STRING:
+                    case AdsType.ADSTYPE_OBJECT_CLASS:
+                        // The value is a String.
+                        return Marshal.PtrToStringUni(adsvalue.pointer.value)!;
 
-                case AdsType.ADSTYPE_LARGE_INTEGER:
-                    return LowInt64;
+                    case AdsType.ADSTYPE_BOOLEAN:
+                        // The value is a bool.
+                        return adsvalue.generic.a != 0;
 
-                // Not used in LDAP
-                case AdsType.ADSTYPE_CASEIGNORE_LIST:
-                case AdsType.ADSTYPE_OCTET_LIST:
-                case AdsType.ADSTYPE_PATH:
-                case AdsType.ADSTYPE_POSTALADDRESS:
-                case AdsType.ADSTYPE_TIMESTAMP:
-                case AdsType.ADSTYPE_NETADDRESS:
-                case AdsType.ADSTYPE_FAXNUMBER:
-                case AdsType.ADSTYPE_EMAIL:
+                    case AdsType.ADSTYPE_INTEGER:
+                        // The value is an int.
+                        return adsvalue.generic.a;
 
-                case AdsType.ADSTYPE_BACKLINK:
-                case AdsType.ADSTYPE_HOLD:
-                case AdsType.ADSTYPE_TYPEDNAME:
-                case AdsType.ADSTYPE_REPLICAPOINTER:
-                case AdsType.ADSTYPE_UNKNOWN:
-                    return new NotImplementedException(SR.Format(SR.DSAdsvalueTypeNYI, "0x" + Convert.ToString(adsvalue.dwType, 16)));
+                    case AdsType.ADSTYPE_NT_SECURITY_DESCRIPTOR:
+                    case AdsType.ADSTYPE_OCTET_STRING:
+                    case AdsType.ADSTYPE_PROV_SPECIFIC:
+                        // The value is a byte[].
+                        int len = adsvalue.octetString.length;
+                        byte[] value = new byte[len];
+                        Marshal.Copy(adsvalue.octetString.value, value, 0, len);
+                        return value;
 
-                default:
-                    return new ArgumentException(SR.Format(SR.DSConvertFailed, "0x" + Convert.ToString(LowInt64, 16), "0x" + Convert.ToString(adsvalue.dwType, 16)));
+                    case AdsType.ADSTYPE_INVALID:
+                        throw new InvalidOperationException(SR.DSConvertTypeInvalid);
+
+                    case AdsType.ADSTYPE_LARGE_INTEGER:
+                        return LowInt64;
+
+                    // Not used in LDAP
+                    case AdsType.ADSTYPE_CASEIGNORE_LIST:
+                    case AdsType.ADSTYPE_OCTET_LIST:
+                    case AdsType.ADSTYPE_PATH:
+                    case AdsType.ADSTYPE_POSTALADDRESS:
+                    case AdsType.ADSTYPE_TIMESTAMP:
+                    case AdsType.ADSTYPE_NETADDRESS:
+                    case AdsType.ADSTYPE_FAXNUMBER:
+                    case AdsType.ADSTYPE_EMAIL:
+
+                    case AdsType.ADSTYPE_BACKLINK:
+                    case AdsType.ADSTYPE_HOLD:
+                    case AdsType.ADSTYPE_TYPEDNAME:
+                    case AdsType.ADSTYPE_REPLICAPOINTER:
+                    case AdsType.ADSTYPE_UNKNOWN:
+                        return new NotImplementedException(SR.Format(SR.DSAdsvalueTypeNYI, "0x" + Convert.ToString(adsvalue.dwType, 16)));
+
+                    default:
+                        return new ArgumentException(SR.Format(SR.DSConvertFailed, "0x" + Convert.ToString(LowInt64, 16), "0x" + Convert.ToString(adsvalue.dwType, 16)));
+                }
             }
         }
 
         public object GetVlvValue()
         {
             var vlv = new AdsVLV();
-            Marshal.PtrToStructure(adsvalue.octetString.value, vlv);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(adsvalue.octetString.value, vlv);
+            }
 
             byte[]? bytes = null;
             if (vlv.contextID != (IntPtr)0 && vlv.contextIDlength != 0)
             {
                 bytes = new byte[vlv.contextIDlength];
-                Marshal.Copy(vlv.contextID, bytes, 0, vlv.contextIDlength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(vlv.contextID, bytes, 0, vlv.contextIDlength);
+                }
             }
 
             return new DirectoryVirtualListView
@@ -244,16 +271,24 @@ namespace System.DirectoryServices
 
         private void SetValue(object managedValue, AdsType adsType)
         {
-            adsvalue = new AdsValue()
+            // SAFETY: To be audited
+            unsafe
             {
-                dwType = (int)adsType
-            };
+                adsvalue = new AdsValue()
+                {
+                    dwType = (int)adsType
+                };
+            }
 
             switch (adsType)
             {
                 case AdsType.ADSTYPE_INTEGER:
-                    adsvalue.generic.a = (int)managedValue;
-                    adsvalue.generic.b = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        adsvalue.generic.a = (int)managedValue;
+                        adsvalue.generic.b = 0;
+                    }
                     break;
                 case AdsType.ADSTYPE_LARGE_INTEGER:
                     LowInt64 = (long)managedValue;
@@ -263,16 +298,24 @@ namespace System.DirectoryServices
                     break;
                 case AdsType.ADSTYPE_CASE_IGNORE_STRING:
                     _pinnedHandle = GCHandle.Alloc(managedValue, GCHandleType.Pinned);
-                    adsvalue.pointer.value = _pinnedHandle.AddrOfPinnedObject();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        adsvalue.pointer.value = _pinnedHandle.AddrOfPinnedObject();
+                    }
                     break;
                 case AdsType.ADSTYPE_PROV_SPECIFIC:
                     byte[] bytes = (byte[])managedValue;
                     // Filling in an ADS_PROV_SPECIFIC struct.
                     // 1st dword (our member a) is DWORD dwLength.
                     // 2nd dword (our member b) is byte *lpValue.
-                    adsvalue.octetString.length = bytes.Length;
-                    _pinnedHandle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-                    adsvalue.octetString.value = _pinnedHandle.AddrOfPinnedObject();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        adsvalue.octetString.length = bytes.Length;
+                        _pinnedHandle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                        adsvalue.octetString.value = _pinnedHandle.AddrOfPinnedObject();
+                    }
                     break;
                 default:
                     throw new NotImplementedException(SR.Format(SR.DSAdsvalueTypeNYI, "0x" + Convert.ToString((int)adsType, 16)));

@@ -22,8 +22,13 @@ namespace System.DirectoryServices.AccountManagement
             IntPtr ppObjPtr = IntPtr.Zero;
             try
             {
-                int hr = Interop.Activeds.ADsOpenObject(path, userName, password, flags, ref iid, out ppObjPtr);
-                ppObject = Marshal.GetObjectForIUnknown(ppObjPtr);
+                int hr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hr = Interop.Activeds.ADsOpenObject(path, userName, password, flags, ref iid, out ppObjPtr);
+                    ppObject = Marshal.GetObjectForIUnknown(ppObjPtr);
+                }
                 return hr;
             }
             catch (EntryPointNotFoundException)
@@ -34,7 +39,11 @@ namespace System.DirectoryServices.AccountManagement
             {
                 if (ppObjPtr != IntPtr.Zero)
                 {
-                    Marshal.Release(ppObjPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(ppObjPtr);
+                    }
                 }
             }
         }

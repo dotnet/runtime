@@ -17,7 +17,7 @@ namespace System.Text
             _codePage = codePage;
         }
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -32,11 +32,15 @@ namespace System.Text
 
             fixed (char* pChar = chars)
             {
-                return WideCharToMultiByte(_codePage, pChar + index, count, null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return WideCharToMultiByte(_codePage, pChar + index, count, null, 0);
+                }
             }
         }
 
-        public override unsafe int GetByteCount(string s)
+        public override int GetByteCount(string s)
         {
             ArgumentNullException.ThrowIfNull(s);
 
@@ -45,11 +49,15 @@ namespace System.Text
 
             fixed (char* pChars = s)
             {
-                return WideCharToMultiByte(_codePage, pChars, s.Length, null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return WideCharToMultiByte(_codePage, pChars, s.Length, null, 0);
+                }
             }
         }
 
-        public override unsafe int GetBytes(string s, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        public override int GetBytes(string s, int charIndex, int charCount, byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(s);
             ArgumentNullException.ThrowIfNull(bytes);
@@ -74,11 +82,15 @@ namespace System.Text
             fixed (char* pChars = s)
             fixed (byte* pBytes = &bytes[0])
             {
-                return WideCharToMultiByte(_codePage, pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return WideCharToMultiByte(_codePage, pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                }
             }
         }
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
             ArgumentNullException.ThrowIfNull(bytes);
@@ -103,11 +115,15 @@ namespace System.Text
             fixed (char* pChars = chars)
             fixed (byte* pBytes = &bytes[0])
             {
-                return WideCharToMultiByte(_codePage, pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return WideCharToMultiByte(_codePage, pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                }
             }
         }
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count)
+        public override int GetCharCount(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -122,11 +138,15 @@ namespace System.Text
 
             fixed (byte* pBytes = bytes)
             {
-                return MultiByteToWideChar(_codePage, pBytes + index, count, null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MultiByteToWideChar(_codePage, pBytes + index, count, null, 0);
+                }
             }
         }
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
             ArgumentNullException.ThrowIfNull(chars);
@@ -149,7 +169,11 @@ namespace System.Text
             fixed (byte* pBytes = bytes)
             fixed (char* pChars = &chars[0])
             {
-                return MultiByteToWideChar(_codePage, pBytes + byteIndex, byteCount, pChars + charIndex, chars.Length - charIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MultiByteToWideChar(_codePage, pBytes + byteIndex, byteCount, pChars + charIndex, chars.Length - charIndex);
+                }
             }
         }
 
@@ -223,7 +247,12 @@ namespace System.Text
 
         internal static unsafe int WideCharToMultiByte(int codePage, char* pChars, int count, byte* pBytes, int byteCount)
         {
-            int result = Interop.Kernel32.WideCharToMultiByte((uint)codePage, 0, pChars, count, pBytes, byteCount, null, null);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.WideCharToMultiByte((uint)codePage, 0, pChars, count, pBytes, byteCount, null, null);
+            }
             if (result <= 0)
                 throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
             return result;
@@ -231,7 +260,12 @@ namespace System.Text
 
         internal static unsafe int MultiByteToWideChar(int codePage, byte* pBytes, int byteCount, char* pChars, int count)
         {
-            int result = Interop.Kernel32.MultiByteToWideChar((uint)codePage, 0, pBytes, byteCount, pChars, count);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.MultiByteToWideChar((uint)codePage, 0, pBytes, byteCount, pChars, count);
+            }
             if (result <= 0)
                 throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
             return result;

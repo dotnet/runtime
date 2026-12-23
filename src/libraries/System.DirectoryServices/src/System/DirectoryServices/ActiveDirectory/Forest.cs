@@ -830,7 +830,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return new DomainController(dcContext, dcName);
         }
 
-        private unsafe ArrayList GetSites()
+        private ArrayList GetSites()
         {
             ArrayList sites = new ArrayList();
             int result = 0;
@@ -849,26 +849,38 @@ namespace System.DirectoryServices.ActiveDirectory
                     HANDLE hDs,
                     PDS_NAME_RESULT* ppSites
                     );*/
-                var dsListSites = (delegate* unmanaged<IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListSitesW");
-                if (dsListSites == null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
-                }
+                    var dsListSites = (delegate* unmanaged<IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListSitesW");
+                    if (dsListSites == null)
+                    {
+                        throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                    }
 
-                result = dsListSites(dsHandle, &sitesPtr);
+                    result = dsListSites(dsHandle, &sitesPtr);
+                }
                 if (result == 0)
                 {
                     try
                     {
                         DsNameResult dsNameResult = new DsNameResult();
-                        Marshal.PtrToStructure(sitesPtr, dsNameResult);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(sitesPtr, dsNameResult);
+                        }
                         IntPtr currentItem = dsNameResult.items;
 
                         for (int i = 0; i < dsNameResult.itemCount; i++)
                         {
                             DsNameResultItem dsNameResultItem = new DsNameResultItem();
 
-                            Marshal.PtrToStructure(currentItem, dsNameResultItem);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(currentItem, dsNameResultItem);
+                            }
                             if (dsNameResultItem.status == NativeMethods.DS_NAME_NO_ERROR)
                             {
                                 string siteName = Utils.GetDNComponents(dsNameResultItem.name!)[0].Value!;
@@ -885,12 +897,16 @@ namespace System.DirectoryServices.ActiveDirectory
                         if (sitesPtr != IntPtr.Zero)
                         {
                             // call DsFreeNameResultW
-                            var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
-                            if (dsFreeNameResultW == null)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                                var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
+                                if (dsFreeNameResultW == null)
+                                {
+                                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                                }
+                                dsFreeNameResultW(sitesPtr);
                             }
-                            dsFreeNameResultW(sitesPtr);
                         }
                     }
                 }
@@ -1062,7 +1078,7 @@ namespace System.DirectoryServices.ActiveDirectory
             }
         }
 
-        private unsafe TrustRelationshipInformationCollection GetTrustsHelper(string? targetForestName)
+        private TrustRelationshipInformationCollection GetTrustsHelper(string? targetForestName)
         {
             string? serverName = null;
             IntPtr domains = (IntPtr)0;
@@ -1082,7 +1098,11 @@ namespace System.DirectoryServices.ActiveDirectory
             {
                 try
                 {
-                    error = Interop.Netapi32.DsEnumerateDomainTrustsW(serverName, Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_PRIMARY | Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_DIRECT_OUTBOUND | Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_DIRECT_INBOUND, out domains, out count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        error = Interop.Netapi32.DsEnumerateDomainTrustsW(serverName, Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_PRIMARY | Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_DIRECT_OUTBOUND | Interop.Netapi32.DS_DOMAINTRUST_FLAG.DS_DOMAIN_DIRECT_INBOUND, out domains, out count);
+                    }
                 }
                 finally
                 {
@@ -1105,7 +1125,12 @@ namespace System.DirectoryServices.ActiveDirectory
                     for (int i = 0; i < count; i++)
                     {
                         addr = IntPtr.Add(domains, i * sizeof(Interop.Netapi32.DS_DOMAIN_TRUSTS));
-                        Interop.Netapi32.DS_DOMAIN_TRUSTS unmanagedTrust = *(Interop.Netapi32.DS_DOMAIN_TRUSTS*)addr;
+                        Interop.Netapi32.DS_DOMAIN_TRUSTS unmanagedTrust;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            unmanagedTrust = *(Interop.Netapi32.DS_DOMAIN_TRUSTS*)addr;
+                        }
 
                         // whether this is the case that a paticular forest trust info is needed
                         if (targetForestName != null)
@@ -1115,9 +1140,21 @@ namespace System.DirectoryServices.ActiveDirectory
                             string? tmpNetBIOSName = null;
 
                             if (unmanagedTrust.DnsDomainName != (IntPtr)0)
-                                tmpDNSName = Marshal.PtrToStringUni(unmanagedTrust.DnsDomainName);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    tmpDNSName = Marshal.PtrToStringUni(unmanagedTrust.DnsDomainName);
+                                }
+                            }
                             if (unmanagedTrust.NetbiosDomainName != (IntPtr)0)
-                                tmpNetBIOSName = Marshal.PtrToStringUni(unmanagedTrust.NetbiosDomainName);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    tmpNetBIOSName = Marshal.PtrToStringUni(unmanagedTrust.NetbiosDomainName);
+                                }
+                            }
 
                             // check whether it is the same target
                             if (tmpDNSName != null && Utils.Compare(targetForestName, tmpDNSName) == 0)
@@ -1146,7 +1183,13 @@ namespace System.DirectoryServices.ActiveDirectory
             finally
             {
                 if (domains != (IntPtr)0)
-                    Interop.Netapi32.NetApiBufferFree(domains);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Netapi32.NetApiBufferFree(domains);
+                    }
+                }
             }
         }
 

@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.User32, EntryPoint = "GetWindowLongW")]
-        public static partial int GetWindowLong(IntPtr hWnd, int uCmd);
+        public static unsafe partial int GetWindowLong(IntPtr hWnd, int uCmd);
     }
 }

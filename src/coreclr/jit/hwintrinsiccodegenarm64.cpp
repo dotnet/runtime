@@ -1880,10 +1880,10 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
 #ifdef DEBUG
                 // Validates that consecutive registers were used properly.
 
-                assert(node->GetMultiRegCount(m_compiler) == (unsigned int)GetEmitter()->insGetSveReg1ListSize(ins));
+                assert(node->GetMultiRegCount() == (unsigned int)GetEmitter()->insGetSveReg1ListSize(ins));
 
                 regNumber argReg = targetReg;
-                for (unsigned int i = 0; i < node->GetMultiRegCount(m_compiler); i++)
+                for (unsigned int i = 0; i < node->GetMultiRegCount(); i++)
                 {
                     assert(argReg == node->GetRegNumByIdx(i));
                     argReg = getNextSIMDRegWithWraparound(argReg);
@@ -2160,6 +2160,7 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                     GenTree*          firstField = fieldList->Uses().GetHead()->GetNode();
                     op2Reg                       = firstField->GetRegNum();
                     INDEBUG(regNumber argReg = op2Reg);
+                    INDEBUG(GenTree* op1Value = intrin.op1->gtSkipReloadOrCopy());
                     for (GenTreeFieldList::Use& use : fieldList->Uses())
                     {
                         regCount++;
@@ -2169,8 +2170,9 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
 
                         // registers should be consecutive
                         assert(argReg == argNode->GetRegNum());
-                        // and they should not interfere with targetReg
-                        assert(targetReg != argReg);
+                        // and copying op1 into targetReg must not change them. LSRA lets targetReg share a
+                        // table register only when that register holds the same local as op1.
+                        assert((targetReg != argReg) || GenTree::Compare(op1Value, argNode->gtSkipReloadOrCopy()));
                         argReg = getNextSIMDRegWithWraparound(argReg);
 #endif
                     }

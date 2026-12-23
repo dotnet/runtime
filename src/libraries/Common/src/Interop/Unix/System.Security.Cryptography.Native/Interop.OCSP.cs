@@ -12,16 +12,16 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_OcspRequestDestroy")]
-        internal static partial void OcspRequestDestroy(IntPtr ocspReq);
+        internal static unsafe partial void OcspRequestDestroy(IntPtr ocspReq);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetOcspRequestDerSize")]
-        internal static partial int GetOcspRequestDerSize(SafeOcspRequestHandle req);
+        internal static unsafe partial int GetOcspRequestDerSize(SafeOcspRequestHandle req);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EncodeOcspRequest")]
-        internal static partial int EncodeOcspRequest(SafeOcspRequestHandle req, byte[] buf);
+        internal static unsafe partial int EncodeOcspRequest(SafeOcspRequestHandle req, byte[] buf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509BuildOcspRequest")]
-        internal static partial SafeOcspRequestHandle X509BuildOcspRequest(IntPtr subject, IntPtr issuer);
+        internal static unsafe partial SafeOcspRequestHandle X509BuildOcspRequest(IntPtr subject, IntPtr issuer);
 
         [LibraryImport(Libraries.CryptoNative)]
         private static unsafe partial int CryptoNative_X509DecodeOcspToExpiration(
@@ -33,7 +33,7 @@ internal static partial class Interop
             int issuersLen,
             ref long expiration);
 
-        internal static unsafe bool X509DecodeOcspToExpiration(
+        internal static bool X509DecodeOcspToExpiration(
             ReadOnlySpan<byte> buf,
             SafeOcspRequestHandle request,
             IntPtr x509Subject,
@@ -46,14 +46,18 @@ internal static partial class Interop
             fixed (byte* pBuf = buf)
             fixed (IntPtr* pIssuers = x509Issuers)
             {
-                ret = CryptoNative_X509DecodeOcspToExpiration(
-                    pBuf,
-                    buf.Length,
-                    request,
-                    x509Subject,
-                    pIssuers,
-                    x509Issuers.Length,
-                    ref timeT);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = CryptoNative_X509DecodeOcspToExpiration(
+                        pBuf,
+                        buf.Length,
+                        request,
+                        x509Subject,
+                        pIssuers,
+                        x509Issuers.Length,
+                        ref timeT);
+                }
             }
 
             if (ret == 1)
@@ -79,17 +83,21 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeOcspResponseHandle CryptoNative_DecodeOcspResponse(ref byte buf, int len);
+        private static unsafe partial SafeOcspResponseHandle CryptoNative_DecodeOcspResponse(ref byte buf, int len);
 
         internal static SafeOcspResponseHandle DecodeOcspResponse(ReadOnlySpan<byte> buf)
         {
-            return CryptoNative_DecodeOcspResponse(
-                ref MemoryMarshal.GetReference(buf),
-                buf.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CryptoNative_DecodeOcspResponse(
+                    ref MemoryMarshal.GetReference(buf),
+                    buf.Length);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_OcspResponseDestroy")]
-        internal static partial void OcspResponseDestroy(IntPtr ocspReq);
+        internal static unsafe partial void OcspResponseDestroy(IntPtr ocspReq);
     }
 }
 
@@ -104,7 +112,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.OcspRequestDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.OcspRequestDestroy(handle);
+            }
             handle = IntPtr.Zero;
             return true;
         }
@@ -119,7 +131,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.OcspResponseDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.OcspResponseDestroy(handle);
+            }
             handle = IntPtr.Zero;
             return true;
         }

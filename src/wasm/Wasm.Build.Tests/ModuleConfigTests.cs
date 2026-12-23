@@ -41,6 +41,28 @@ public class ModuleConfigTests : WasmTemplateTestsBase
         Assert.Equal(expected, result.TestOutput.Where(message => message.StartsWith("ConfigLoaded:", StringComparison.Ordinal)));
     }
 
+    [Theory, TestCategory("no-workload")]
+    [InlineData("null")]
+    [InlineData("undefined")]
+    public async Task ReadyCallbackRejectsWithoutReason(string reason)
+    {
+        const Configuration config = Configuration.Release;
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "ReadyCallbackRejects",
+            extraProperties: "<WasmBuildNative>false</WasmBuildNative><PublishReadyToRun>false</PublishReadyToRun>");
+        ReplaceFile(Path.Combine("wwwroot", "main.js"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "ReadyCallbackRejectsWithoutReason.js"));
+        PublishProject(info, config, new PublishOptions(AssertAppBundle: false));
+
+        await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 1,
+            BrowserQueryString: new NameValueCollection { { "reason", reason } })
+        {
+            ExecuteAfterLoaded = async (_, page) =>
+            {
+                await page.WaitForFunctionAsync("globalThis.exitNotifications !== undefined", options: new() { Timeout = 60_000 });
+                Assert.Empty(await page.EvaluateAsync<int[]>("globalThis.exitNotifications"));
+            }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

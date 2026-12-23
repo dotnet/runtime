@@ -18,7 +18,11 @@ public partial class ConsoleEncoding
             Encoding encoding = Encoding.GetEncoding(0);
             Console.InputEncoding = encoding;
             Assert.Equal(encoding, Console.InputEncoding);
-            Assert.Equal((uint)encoding.CodePage, GetConsoleCP());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal((uint)encoding.CodePage, GetConsoleCP());
+            }
         }).Dispose();
     }
 
@@ -34,7 +38,11 @@ public partial class ConsoleEncoding
 
             Console.InputEncoding = unicodeEncoding;
             Assert.Equal(unicodeEncoding, Console.InputEncoding);
-            Assert.Equal((uint)oldEncoding.CodePage, GetConsoleCP());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal((uint)oldEncoding.CodePage, GetConsoleCP());
+            }
         }).Dispose();
     }
 
@@ -49,14 +57,18 @@ public partial class ConsoleEncoding
                 : Encoding.Latin1;
 
             // use FreeConsole to detach the current console - simulating a process started with the "DETACHED_PROCESS" flag
-            FreeConsole();
+            // SAFETY: To be audited
+            unsafe
+            {
+                FreeConsole();
 
-            // Setting the input encoding should not throw an exception
-            Console.InputEncoding = encoding;
-            // The internal state of Console should have updated, despite the failure to change the console's input encoding
-            Assert.Equal(encoding, Console.InputEncoding);
-            // Operations on the console are no longer valid - GetConsoleCP fails.
-            Assert.Equal(0u, GetConsoleCP());
+                // Setting the input encoding should not throw an exception
+                Console.InputEncoding = encoding;
+                // The internal state of Console should have updated, despite the failure to change the console's input encoding
+                Assert.Equal(encoding, Console.InputEncoding);
+                // Operations on the console are no longer valid - GetConsoleCP fails.
+                Assert.Equal(0u, GetConsoleCP());
+            }
         }).Dispose();
     }
 
@@ -69,7 +81,11 @@ public partial class ConsoleEncoding
             Encoding encoding = Encoding.GetEncoding(0);
             Console.OutputEncoding = encoding;
             Assert.Equal(encoding, Console.OutputEncoding);
-            Assert.Equal((uint)encoding.CodePage, GetConsoleOutputCP());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal((uint)encoding.CodePage, GetConsoleOutputCP());
+            }
         }).Dispose();
     }
 
@@ -85,7 +101,11 @@ public partial class ConsoleEncoding
             Console.OutputEncoding = unicodeEncoding;
             Assert.Equal(unicodeEncoding, Console.OutputEncoding);
 
-            Assert.Equal((uint)oldEncoding.CodePage, GetConsoleOutputCP());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal((uint)oldEncoding.CodePage, GetConsoleOutputCP());
+            }
         }).Dispose();
     }
 
@@ -100,23 +120,27 @@ public partial class ConsoleEncoding
                 : Encoding.Latin1;
 
             // use FreeConsole to detach the current console - simulating a process started with the "DETACHED_PROCESS" flag
-            FreeConsole();
+            // SAFETY: To be audited
+            unsafe
+            {
+                FreeConsole();
 
-            // Setting the output encoding should not throw an exception
-            Console.OutputEncoding = encoding;
-            // The internal state of Console should have updated, despite the failure to change the console's output encoding
-            Assert.Equal(encoding, Console.OutputEncoding);
-            // Operations on the console are no longer valid - GetConsoleOutputCP fails.
-            Assert.Equal(0u, GetConsoleOutputCP());
+                // Setting the output encoding should not throw an exception
+                Console.OutputEncoding = encoding;
+                // The internal state of Console should have updated, despite the failure to change the console's output encoding
+                Assert.Equal(encoding, Console.OutputEncoding);
+                // Operations on the console are no longer valid - GetConsoleOutputCP fails.
+                Assert.Equal(0u, GetConsoleOutputCP());
+            }
         }).Dispose();
     }
 
     [LibraryImport("kernel32.dll")]
-    public static partial uint GetConsoleCP();
+    public static unsafe partial uint GetConsoleCP();
 
     [LibraryImport("kernel32.dll")]
-    public static partial uint GetConsoleOutputCP();
+    public static unsafe partial uint GetConsoleOutputCP();
 
     [LibraryImport("kernel32.dll")]
-    public static partial int FreeConsole();
+    public static unsafe partial int FreeConsole();
 }

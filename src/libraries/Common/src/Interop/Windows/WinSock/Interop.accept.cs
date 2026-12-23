@@ -11,7 +11,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        internal static partial IntPtr accept(
+        internal static unsafe partial IntPtr accept(
             SafeSocketHandle socketHandle,
             Span<byte> socketAddress,
             ref int socketAddressSize);

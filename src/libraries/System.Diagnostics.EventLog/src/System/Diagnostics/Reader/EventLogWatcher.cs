@@ -133,7 +133,11 @@ namespace System.Diagnostics.Eventing.Reader
 
                 if (_eventsBuffer[i] != IntPtr.Zero)
                 {
-                    UnsafeNativeMethods.EvtClose(_eventsBuffer[i]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeNativeMethods.EvtClose(_eventsBuffer[i]);
+                    }
                     _eventsBuffer[i] = IntPtr.Zero;
                 }
             }
@@ -184,14 +188,18 @@ namespace System.Diagnostics.Eventing.Reader
             using (bookmarkHandle)
             {
 
-                _handle = UnsafeNativeMethods.EvtSubscribe(_eventQuery.Session.Handle,
-                    _subscriptionWaitHandle.SafeWaitHandle,
-                    _eventQuery.Path,
-                    _eventQuery.Query,
-                    bookmarkHandle,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    flag);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle = UnsafeNativeMethods.EvtSubscribe(_eventQuery.Session.Handle,
+                        _subscriptionWaitHandle.SafeWaitHandle,
+                        _eventQuery.Path,
+                        _eventQuery.Query,
+                        bookmarkHandle,
+                        IntPtr.Zero,
+                        IntPtr.Zero,
+                        flag);
+                }
             }
 
             IsSubscribing = true;

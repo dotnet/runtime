@@ -24,38 +24,38 @@ internal static partial class Interop
         internal const int SSL_TLSEXT_ERR_NOACK = 3;
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslV2_3Method")]
-        internal static partial IntPtr SslV2_3Method();
+        internal static unsafe partial IntPtr SslV2_3Method();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCreate")]
-        internal static partial SafeSslHandle SslCreate(SafeSslContextHandle ctx);
+        internal static unsafe partial SafeSslHandle SslCreate(SafeSslContextHandle ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetError")]
-        internal static partial SslErrorCode SslGetError(SafeSslHandle ssl, int ret);
+        internal static unsafe partial SslErrorCode SslGetError(SafeSslHandle ssl, int ret);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetQuietShutdown")]
-        internal static partial void SslSetQuietShutdown(SafeSslHandle ssl, int mode);
+        internal static unsafe partial void SslSetQuietShutdown(SafeSslHandle ssl, int mode);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslDestroy")]
-        internal static partial void SslDestroy(IntPtr ssl);
+        internal static unsafe partial void SslDestroy(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetConnectState")]
-        internal static partial void SslSetConnectState(SafeSslHandle ssl);
+        internal static unsafe partial void SslSetConnectState(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetAcceptState")]
-        internal static partial void SslSetAcceptState(SafeSslHandle ssl);
+        internal static unsafe partial void SslSetAcceptState(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetAlpnProtos")]
         internal static unsafe partial int SslSetAlpnProtos(SafeSslHandle ssl, byte* protos, int len);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetVersion")]
-        internal static partial IntPtr SslGetVersion(SafeSslHandle ssl);
+        internal static unsafe partial IntPtr SslGetVersion(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetVersion")]
         internal static unsafe partial byte* SslGetVersion(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetTlsExtHostName", StringMarshalling = StringMarshalling.Utf8)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SslSetTlsExtHostName(SafeSslHandle ssl, string host);
+        internal static unsafe partial bool SslSetTlsExtHostName(SafeSslHandle ssl, string host);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetServerName")]
         internal static unsafe partial byte* SslGetServerName(IntPtr ssl);
@@ -64,35 +64,44 @@ internal static partial class Interop
         internal static unsafe partial int SslSetSession(SafeSslHandle ssl, IntPtr session);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGet0AlpnSelected")]
-        internal static partial void SslGetAlpnSelected(SafeSslHandle ssl, out IntPtr protocol, out int len);
+        internal static unsafe partial void SslGetAlpnSelected(SafeSslHandle ssl, out IntPtr protocol, out int len);
 
-        internal static unsafe ReadOnlySpan<byte> SslGetAlpnSelected(SafeSslHandle ssl)
+        internal static ReadOnlySpan<byte> SslGetAlpnSelected(SafeSslHandle ssl)
         {
             IntPtr protocol;
             int len;
-            SslGetAlpnSelected(ssl, out protocol, out len);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SslGetAlpnSelected(ssl, out protocol, out len);
 
-            if (len == 0)
-                return ReadOnlySpan<byte>.Empty;
+                if (len == 0)
+                    return ReadOnlySpan<byte>.Empty;
 
-            return new ReadOnlySpan<byte>((void*)protocol, len);
+                return new ReadOnlySpan<byte>((void*)protocol, len);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslWrite", SetLastError = true)]
-        internal static partial int SslWrite(SafeSslHandle ssl, ref byte buf, int num, out SslErrorCode error);
+        internal static unsafe partial int SslWrite(SafeSslHandle ssl, ref byte buf, int num, out SslErrorCode error);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslRead", SetLastError = true)]
-        internal static partial int SslRead(SafeSslHandle ssl, ref byte buf, int num, out SslErrorCode error);
+        internal static unsafe partial int SslRead(SafeSslHandle ssl, ref byte buf, int num, out SslErrorCode error);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetDefaultSignatureAlgorithms")]
         private static unsafe partial int GetDefaultSignatureAlgorithms(Span<ushort> algorithms, ref int algorithmCount);
 
-        internal static unsafe ushort[] GetDefaultSignatureAlgorithms()
+        internal static ushort[] GetDefaultSignatureAlgorithms()
         {
             // 256 algorithms should be more than enough for any use case.
             Span<ushort> algorithms = stackalloc ushort[256];
             int algorithmCount = algorithms.Length;
-            int res = GetDefaultSignatureAlgorithms(algorithms, ref algorithmCount);
+            int res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = GetDefaultSignatureAlgorithms(algorithms, ref algorithmCount);
+            }
 
             if (res != 0 || algorithmCount > algorithms.Length)
             {
@@ -103,32 +112,32 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslRenegotiate")]
-        internal static partial int SslRenegotiate(SafeSslHandle ssl, out SslErrorCode error);
+        internal static unsafe partial int SslRenegotiate(SafeSslHandle ssl, out SslErrorCode error);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_IsSslRenegotiatePending")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsSslRenegotiatePending(SafeSslHandle ssl);
+        internal static unsafe partial bool IsSslRenegotiatePending(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslShutdown")]
-        internal static partial int SslShutdown(IntPtr ssl);
+        internal static unsafe partial int SslShutdown(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslShutdown")]
-        internal static partial int SslShutdown(SafeSslHandle ssl);
+        internal static unsafe partial int SslShutdown(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetBio")]
-        internal static partial void SslSetBio(SafeSslHandle ssl, SafeBioHandle rbio, SafeBioHandle wbio);
+        internal static unsafe partial void SslSetBio(SafeSslHandle ssl, SafeBioHandle rbio, SafeBioHandle wbio);
 
         // The OpenSSL shims below report errors via out params + the OpenSSL error
         // queue (SSL_get_error / ERR_get_error); they do not set errno. SetLastError is
         // omitted so we don't pay the marshaller cost of capturing a value no caller reads.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetFd")]
-        internal static partial int SslSetFd(SafeSslHandle ssl, SafeSocketHandle socket);
+        internal static unsafe partial int SslSetFd(SafeSslHandle ssl, SafeSocketHandle socket);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetAcceptMovingWriteBuffer")]
-        internal static partial void SslSetAcceptMovingWriteBuffer(SafeSslHandle ssl);
+        internal static unsafe partial void SslSetAcceptMovingWriteBuffer(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslDoHandshake", SetLastError = true)]
-        internal static partial int SslDoHandshake(SafeSslHandle ssl, out SslErrorCode error, [MarshalAs(UnmanagedType.Bool)] bool processPeer);
+        internal static unsafe partial int SslDoHandshake(SafeSslHandle ssl, out SslErrorCode error, [MarshalAs(UnmanagedType.Bool)] bool processPeer);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslHandshake", SetLastError = true)]
         internal static unsafe partial int SslHandshake(
@@ -167,22 +176,26 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_IsSslStateOK")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsSslStateOK(SafeSslHandle ssl);
+        internal static unsafe partial bool IsSslStateOK(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioWrite")]
-        internal static partial int BioWrite(SafeBioHandle b, ref byte data, int len);
+        internal static unsafe partial int BioWrite(SafeBioHandle b, ref byte data, int len);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioNewManagedSpan")]
-        internal static partial SafeBioHandle BioNewManagedSpan();
+        internal static unsafe partial SafeBioHandle BioNewManagedSpan();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioNewSocketReplay")]
         private static unsafe partial SafeBioHandle BioNewSocketReplay(IntPtr fd, byte* prefix, int prefixLen);
 
-        internal static unsafe SafeBioHandle BioNewSocketReplay(SafeSocketHandle socket, ReadOnlySpan<byte> prefix)
+        internal static SafeBioHandle BioNewSocketReplay(SafeSocketHandle socket, ReadOnlySpan<byte> prefix)
         {
             fixed (byte* pPrefix = prefix)
             {
-                return BioNewSocketReplay(socket.DangerousGetHandle(), pPrefix, prefix.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BioNewSocketReplay(socket.DangerousGetHandle(), pPrefix, prefix.Length);
+                }
             }
         }
 
@@ -208,89 +221,93 @@ internal static partial class Interop
         internal static unsafe partial int BioGetReplayPrefix(SafeBioHandle bio, out byte* prefixPtr, out int prefixLen);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioGetWriteResult")]
-        internal static partial void BioGetWriteResult(SafeBioHandle bio, out int writtenToWindow, out int spillLen);
+        internal static unsafe partial void BioGetWriteResult(SafeBioHandle bio, out int writtenToWindow, out int spillLen);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioDrainSpill")]
         internal static unsafe partial int BioDrainSpill(SafeBioHandle bio, byte* dst, int dstLen);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetPeerCertificate")]
-        internal static partial IntPtr SslGetPeerCertificate(SafeSslHandle ssl);
+        internal static unsafe partial IntPtr SslGetPeerCertificate(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslUpdateOcspStaple")]
-        internal static partial void SslUpdateOcspStaple(SafeSslHandle ssl, IntPtr cert);
+        internal static unsafe partial void SslUpdateOcspStaple(SafeSslHandle ssl, IntPtr cert);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetCertificate")]
-        internal static partial IntPtr SslGetCertificate(SafeSslHandle ssl);
+        internal static unsafe partial IntPtr SslGetCertificate(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetCertificate")]
-        internal static partial IntPtr SslGetCertificate(IntPtr ssl);
+        internal static unsafe partial IntPtr SslGetCertificate(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetPeerCertChain")]
-        private static partial SafeSharedX509StackHandle SslGetPeerCertChain_private(SafeSslHandle ssl);
+        private static unsafe partial SafeSharedX509StackHandle SslGetPeerCertChain_private(SafeSslHandle ssl);
 
         internal static SafeSharedX509StackHandle SslGetPeerCertChain(SafeSslHandle ssl)
         {
-            return SafeInteriorHandle.OpenInteriorHandle(
-                SslGetPeerCertChain_private,
-                ssl);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeInteriorHandle.OpenInteriorHandle(
+                    SslGetPeerCertChain_private,
+                    ssl);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetPeerFinished")]
-        internal static partial int SslGetPeerFinished(SafeSslHandle ssl, IntPtr buf, int count);
+        internal static unsafe partial int SslGetPeerFinished(SafeSslHandle ssl, IntPtr buf, int count);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetFinished")]
-        internal static partial int SslGetFinished(SafeSslHandle ssl, IntPtr buf, int count);
+        internal static unsafe partial int SslGetFinished(SafeSslHandle ssl, IntPtr buf, int count);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionReused")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SslSessionReused(SafeSslHandle ssl);
+        internal static unsafe partial bool SslSessionReused(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionReused")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SslSessionReused(IntPtr ssl);
+        internal static unsafe partial bool SslSessionReused(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetSession")]
-        internal static partial IntPtr SslGetSession(SafeSslHandle ssl);
+        internal static unsafe partial IntPtr SslGetSession(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetSession")]
-        internal static partial IntPtr SslGetSession(IntPtr ssl);
+        internal static unsafe partial IntPtr SslGetSession(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetClientCAList")]
-        private static partial SafeSharedX509NameStackHandle SslGetClientCAList_private(SafeSslHandle ssl);
+        private static unsafe partial SafeSharedX509NameStackHandle SslGetClientCAList_private(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetCurrentCipherId")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SslGetCurrentCipherId(SafeSslHandle ssl, out int cipherId);
+        internal static unsafe partial bool SslGetCurrentCipherId(SafeSslHandle ssl, out int cipherId);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetOpenSslCipherSuiteName")]
         private static unsafe partial byte* GetOpenSslCipherSuiteName(SafeSslHandle ssl, int cipherSuite, out int isTls12OrLower);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetVerifyPeer")]
-        internal static partial void SslSetVerifyPeer(SafeSslHandle ssl, [MarshalAs(UnmanagedType.Bool)] bool failIfNoPeerCert);
+        internal static unsafe partial void SslSetVerifyPeer(SafeSslHandle ssl, [MarshalAs(UnmanagedType.Bool)] bool failIfNoPeerCert);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetRetryVerify")]
-        internal static partial int SslSetRetryVerify(SafeSslHandle ssl);
+        internal static unsafe partial int SslSetRetryVerify(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetData")]
-        internal static partial IntPtr SslGetData(IntPtr ssl);
+        internal static unsafe partial IntPtr SslGetData(IntPtr ssl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetData")]
-        internal static partial int SslSetData(SafeSslHandle ssl, IntPtr data);
+        internal static unsafe partial int SslSetData(SafeSslHandle ssl, IntPtr data);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetData")]
-        internal static partial int SslSetData(IntPtr ssl, IntPtr data);
+        internal static unsafe partial int SslSetData(IntPtr ssl, IntPtr data);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslUseCertificate")]
-        internal static partial int SslUseCertificate(SafeSslHandle ssl, SafeX509Handle certPtr);
+        internal static unsafe partial int SslUseCertificate(SafeSslHandle ssl, SafeX509Handle certPtr);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslUsePrivateKey")]
-        internal static partial int SslUsePrivateKey(SafeSslHandle ssl, SafeEvpPKeyHandle keyPtr);
+        internal static unsafe partial int SslUsePrivateKey(SafeSslHandle ssl, SafeEvpPKeyHandle keyPtr);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetClientCertCallback")]
         internal static unsafe partial void SslSetClientCertCallback(SafeSslHandle ssl, int set);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetPostHandshakeAuth")]
-        internal static partial void SslSetPostHandshakeAuth(SafeSslHandle ssl, int value);
+        internal static unsafe partial void SslSetPostHandshakeAuth(SafeSslHandle ssl, int value);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetSigalgs")]
         internal static unsafe partial int SslSetSigalgs(SafeSslHandle ssl, byte* str);
@@ -306,22 +323,22 @@ internal static partial class Interop
         internal static unsafe partial byte* SessionGetHostname(IntPtr session);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionFree")]
-        internal static partial void SessionFree(IntPtr session);
+        internal static unsafe partial void SessionFree(IntPtr session);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionUpRef")]
-        internal static partial int SessionUpRef(IntPtr session);
+        internal static unsafe partial int SessionUpRef(IntPtr session);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionSetHostname")]
         internal static unsafe partial int SessionSetHostname(IntPtr session, byte* name);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionGetData")]
-        internal static partial IntPtr SslSessionGetData(IntPtr session);
+        internal static unsafe partial IntPtr SslSessionGetData(IntPtr session);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSessionSetData")]
-        internal static partial void SslSessionSetData(IntPtr session, IntPtr val);
+        internal static unsafe partial void SslSessionSetData(IntPtr session, IntPtr val);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslGetSslCtx")]
-        internal static partial IntPtr SslGetSslCtx(IntPtr ssl);
+        internal static unsafe partial IntPtr SslGetSslCtx(IntPtr ssl);
 
         internal static class Capabilities
         {
@@ -364,7 +381,7 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe int SslSetAlpnProtos(SafeSslHandle ssl, List<SslApplicationProtocol> applicationProtocols)
+        internal static int SslSetAlpnProtos(SafeSslHandle ssl, List<SslApplicationProtocol> applicationProtocols)
         {
             int length = GetAlpnProtocolListSerializedLength(applicationProtocols);
             Span<byte> buffer = (uint)length <= 256 ? stackalloc byte[256].Slice(0, length) : new byte[length];
@@ -372,40 +389,52 @@ internal static partial class Interop
             return SslSetAlpnProtos(ssl, buffer);
         }
 
-        internal static unsafe int SslSetAlpnProtos(SafeSslHandle ssl, Span<byte> serializedProtocols)
+        internal static int SslSetAlpnProtos(SafeSslHandle ssl, Span<byte> serializedProtocols)
         {
-            fixed (byte* pBuffer = &MemoryMarshal.GetReference(serializedProtocols))
+            // SAFETY: To be audited
+            unsafe
             {
-                return SslSetAlpnProtos(ssl, pBuffer, serializedProtocols.Length);
+                fixed (byte* pBuffer = &MemoryMarshal.GetReference(serializedProtocols))
+                {
+                    return SslSetAlpnProtos(ssl, pBuffer, serializedProtocols.Length);
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslAddExtraChainCert")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SslAddExtraChainCert(SafeSslHandle ssl, SafeX509Handle x509);
+        internal static unsafe partial bool SslAddExtraChainCert(SafeSslHandle ssl, SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslAddClientCAs")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool SslAddClientCAs(SafeSslHandle ssl, IntPtr* x509s, int count);
 
-        internal static unsafe bool SslAddClientCAs(SafeSslHandle ssl, Span<IntPtr> x509handles)
+        internal static bool SslAddClientCAs(SafeSslHandle ssl, Span<IntPtr> x509handles)
         {
-            fixed (IntPtr* pHandles = &MemoryMarshal.GetReference(x509handles))
+            // SAFETY: To be audited
+            unsafe
             {
-                return SslAddClientCAs(ssl, pHandles, x509handles.Length);
+                fixed (IntPtr* pHandles = &MemoryMarshal.GetReference(x509handles))
+                {
+                    return SslAddClientCAs(ssl, pHandles, x509handles.Length);
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative)]
         private static unsafe partial void CryptoNative_SslStapleOcsp(SafeSslHandle ssl, byte* buf, int len);
 
-        internal static unsafe void SslStapleOcsp(SafeSslHandle ssl, ReadOnlySpan<byte> stapledResponse)
+        internal static void SslStapleOcsp(SafeSslHandle ssl, ReadOnlySpan<byte> stapledResponse)
         {
             Debug.Assert(stapledResponse.Length > 0);
 
             fixed (byte* ptr = stapledResponse)
             {
-                CryptoNative_SslStapleOcsp(ssl, ptr, stapledResponse.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CryptoNative_SslStapleOcsp(ssl, ptr, stapledResponse.Length);
+                }
             }
         }
 
@@ -414,13 +443,22 @@ internal static partial class Interop
             // send pre-computed list of intermediates.
             for (int i = 0; i < chain.Count; i++)
             {
-                SafeX509Handle dupCertHandle = Crypto.X509UpRef(chain[i].Handle);
-                Crypto.CheckValidOpenSslHandle(dupCertHandle);
-                if (!SslAddExtraChainCert(ssl, dupCertHandle))
+                SafeX509Handle dupCertHandle;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Crypto.ErrClearError();
-                    dupCertHandle.Dispose(); // we still own the safe handle; clean it up
-                    return false;
+                    dupCertHandle = Crypto.X509UpRef(chain[i].Handle);
+                }
+                Crypto.CheckValidOpenSslHandle(dupCertHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!SslAddExtraChainCert(ssl, dupCertHandle))
+                    {
+                        Crypto.ErrClearError();
+                        dupCertHandle.Dispose(); // we still own the safe handle; clean it up
+                        return false;
+                    }
                 }
 
                 // CryptoNative_SslAddExtraChainCert is SSL_ctrl(ssl, SSL_CTRL_CHAIN_CERT, 1, ...) --
@@ -439,9 +477,15 @@ internal static partial class Interop
             return true;
         }
 
-        internal static unsafe string? GetOpenSslCipherSuiteName(SafeSslHandle ssl, TlsCipherSuite cipherSuite, out bool isTls12OrLower)
+        internal static string? GetOpenSslCipherSuiteName(SafeSslHandle ssl, TlsCipherSuite cipherSuite, out bool isTls12OrLower)
         {
-            string? ret = Utf8StringMarshaller.ConvertToManaged(GetOpenSslCipherSuiteName(ssl, (int)cipherSuite, out int isTls12OrLowerInt));
+            int isTls12OrLowerInt;
+            string? ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Utf8StringMarshaller.ConvertToManaged(GetOpenSslCipherSuiteName(ssl, (int)cipherSuite, out isTls12OrLowerInt));
+            }
             isTls12OrLower = isTls12OrLowerInt != 0;
             return ret;
         }
@@ -450,7 +494,12 @@ internal static partial class Interop
         {
             Crypto.CheckValidOpenSslHandle(ssl);
 
-            SafeSharedX509NameStackHandle handle = SslGetClientCAList_private(ssl);
+            SafeSharedX509NameStackHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = SslGetClientCAList_private(ssl);
+            }
 
             if (!handle.IsInvalid)
             {
@@ -462,7 +511,7 @@ internal static partial class Interop
 
         internal static class SslMethods
         {
-            internal static readonly IntPtr SSLv23_method = SslV2_3Method();
+            internal static readonly IntPtr SSLv23_method = /* SAFETY: To be audited */ unsafe(SslV2_3Method());
         }
 
         internal enum SslErrorCode
@@ -570,11 +619,20 @@ namespace Microsoft.Win32.SafeHandles
             }
             else if (!useFd)
             {
-                readBio = Interop.Ssl.BioNewManagedSpan();
-                writeBio = Interop.Ssl.BioNewManagedSpan();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    readBio = Interop.Ssl.BioNewManagedSpan();
+                    writeBio = Interop.Ssl.BioNewManagedSpan();
+                }
             }
 
-            SafeSslHandle handle = Interop.Ssl.SslCreate(context);
+            SafeSslHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Ssl.SslCreate(context);
+            }
             if (((readBio is not null) && (readBio.IsInvalid || writeBio!.IsInvalid)) || handle.IsInvalid)
             {
                 readBio?.Dispose();
@@ -583,8 +641,12 @@ namespace Microsoft.Win32.SafeHandles
                 return handle;
             }
             handle._isServer = options.IsServer;
-            handle._authOptionsHandle = new WeakGCHandle<SslAuthenticationOptions>(options);
-            Interop.Ssl.SslSetData(handle, WeakGCHandle<SslAuthenticationOptions>.ToIntPtr(handle._authOptionsHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle._authOptionsHandle = new WeakGCHandle<SslAuthenticationOptions>(options);
+                Interop.Ssl.SslSetData(handle, WeakGCHandle<SslAuthenticationOptions>.ToIntPtr(handle._authOptionsHandle));
+            }
 
             // CertVerifyCallback needs the SafeSslHandle to stash a
             // CertificateValidationException; expose it via the options.
@@ -596,15 +658,23 @@ namespace Microsoft.Win32.SafeHandles
                 // report WANT_WRITE. The retry hands OpenSSL a span over the same managed
                 // buffer, but the GC may have relocated it in the meantime; without this
                 // mode OpenSSL rejects the changed address with SSL_R_BAD_WRITE_RETRY.
-                Interop.Ssl.SslSetAcceptMovingWriteBuffer(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslSetAcceptMovingWriteBuffer(handle);
+                }
             }
 
             if (useFd && !useReplayBio)
             {
-                if (Interop.Ssl.SslSetFd(handle, socket!) != 1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    handle.Dispose();
-                    throw Interop.OpenSsl.CreateSslException(SR.net_allocate_ssl_context_failed);
+                    if (Interop.Ssl.SslSetFd(handle, socket!) != 1)
+                    {
+                        handle.Dispose();
+                        throw Interop.OpenSsl.CreateSslException(SR.net_allocate_ssl_context_failed);
+                    }
                 }
             }
             else
@@ -616,7 +686,11 @@ namespace Microsoft.Win32.SafeHandles
                     writeBio!.TransferOwnershipToParent(handle);
                     handle._readBio = readBio;
                     handle._writeBio = writeBio;
-                    Interop.Ssl.SslSetBio(handle, readBio, writeBio);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Ssl.SslSetBio(handle, readBio, writeBio);
+                    }
                 }
                 catch (Exception exc)
                 {
@@ -632,11 +706,19 @@ namespace Microsoft.Win32.SafeHandles
 
             if (options.IsServer)
             {
-                Interop.Ssl.SslSetAcceptState(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslSetAcceptState(handle);
+                }
             }
             else
             {
-                Interop.Ssl.SslSetConnectState(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslSetConnectState(handle);
+                }
             }
             return handle;
         }
@@ -668,14 +750,22 @@ namespace Microsoft.Win32.SafeHandles
 
             if (_authOptionsHandle.IsAllocated)
             {
-                Interop.Ssl.SslSetData(handle, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslSetData(handle, IntPtr.Zero);
+                }
                 _authOptionsHandle.Dispose();
                 _authOptionsHandle = default;
             }
 
             IntPtr h = handle;
             SetHandle(IntPtr.Zero);
-            Interop.Ssl.SslDestroy(h); // will free the handles underlying _readBio and _writeBio
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SslDestroy(h); // will free the handles underlying _readBio and _writeBio
+            }
 
             return true;
         }
@@ -684,7 +774,12 @@ namespace Microsoft.Win32.SafeHandles
         {
             Debug.Assert(!IsInvalid, "Expected a valid context in Disconnect");
 
-            int retVal = Interop.Ssl.SslShutdown(handle);
+            int retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = Interop.Ssl.SslShutdown(handle);
+            }
 
             // Here, we are ignoring checking for <0 return values from Ssl_Shutdown,
             // since the underlying memory bio is already disposed, we are not
@@ -692,7 +787,11 @@ namespace Microsoft.Win32.SafeHandles
             if (retVal == 0)
             {
                 // Do a bi-directional shutdown.
-                retVal = Interop.Ssl.SslShutdown(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = Interop.Ssl.SslShutdown(handle);
+                }
             }
 
             if (retVal < 0)

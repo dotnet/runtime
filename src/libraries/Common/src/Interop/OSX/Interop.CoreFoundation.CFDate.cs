@@ -18,7 +18,7 @@ internal static partial class Interop
         private static readonly DateTime s_cfDateEpoch = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         [LibraryImport(Libraries.CoreFoundationLibrary)]
-        private static partial SafeCFDateHandle CFDateCreate(IntPtr zero, CFAbsoluteTime at);
+        private static unsafe partial SafeCFDateHandle CFDateCreate(IntPtr zero, CFAbsoluteTime at);
 
         internal static SafeCFDateHandle CFDateCreate(DateTime date)
         {
@@ -32,7 +32,12 @@ internal static partial class Interop
 
             double epochDeltaSeconds = (utcDate - s_cfDateEpoch).TotalSeconds;
 
-            SafeCFDateHandle cfDate = CFDateCreate(IntPtr.Zero, epochDeltaSeconds);
+            SafeCFDateHandle cfDate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cfDate = CFDateCreate(IntPtr.Zero, epochDeltaSeconds);
+            }
 
             if (cfDate.IsInvalid)
             {
@@ -56,7 +61,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
