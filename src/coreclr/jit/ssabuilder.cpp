@@ -358,70 +358,68 @@ void SsaBuilder::InsertPhiFunctions()
             DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n", bbInDomFront->bbNum,
                             block->bbNum);
 
-            VarSetOps::ClearD(m_compiler, phiVars);
-
-            // Phi definitions form a statement prefix. Record their tracked locals so we do not
-            // repeatedly walk this prefix for each local defined in the source block.
-            for (Statement* const phiStmt : bbInDomFront->Statements())
+            // Only scan the Phi prefix when this source block defines tracked locals.
+            if (!VarSetOps::IsEmpty(m_compiler, block->bbVarDef))
             {
-                if (!phiStmt->IsPhiDefnStmt())
+                VarSetOps::ClearD(m_compiler, phiVars);
+
+                // Phi definitions form a statement prefix. Record their tracked locals so we do not
+                // repeatedly walk this prefix for each local defined in the source block.
+                for (Statement* const phiStmt : bbInDomFront->Statements())
                 {
-                    break;
+                    if (!phiStmt->IsPhiDefnStmt())
+                    {
+                        break;
+                    }
+
+                    const unsigned phiLclNum = phiStmt->GetRootNode()->AsLclVar()->GetLclNum();
+                    const unsigned phiIndex  = m_compiler->lvaGetDesc(phiLclNum)->lvVarIndex;
+                    assert(m_compiler->lvaGetDesc(phiLclNum)->lvTracked);
+                    VarSetOps::AddElemD(m_compiler, phiVars, phiIndex);
                 }
 
-                const unsigned phiLclNum = phiStmt->GetRootNode()->AsLclVar()->GetLclNum();
-                const unsigned phiIndex  = m_compiler->lvaGetDesc(phiLclNum)->lvVarIndex;
-                assert(m_compiler->lvaGetDesc(phiLclNum)->lvTracked);
-                VarSetOps::AddElemD(m_compiler, phiVars, phiIndex);
+                // For each local var number "lclNum" that "block" assigns to...
+                VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
+                unsigned        varIndex = 0;
+                while (defVars.NextElem(&varIndex))
+                {
+                    unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
+                    DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
+
+                    if (!m_compiler->lvaInSsa(lclNum))
+                    {
+                        DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
+                        continue;
+                    }
+
+                    // Check if variable "lclNum" is live in the frontier block.
+                    if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
+                    {
+                        continue;
+                    }
+
+                    // Check if we've already inserted a phi node.
+                    if (!VarSetOps::IsMember(m_compiler, phiVars, varIndex))
+                    {
+                        // We have a variable i that is defined in block j and live at l, and l belongs to DF(j). So
+                        // insert a phi node at l.
+                        InsertPhi(m_compiler, bbInDomFront, lclNum);
+                        VarSetOps::AddElemD(m_compiler, phiVars, varIndex);
+                    }
+                }
             }
 
-            // For each local var number "lclNum" that "block" assigns to...
-            VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
-            unsigned        varIndex = 0;
-            while (defVars.NextElem(&varIndex))
+            // Make memory phi definitions in the same frontier traversal.
+            if (block->bbMemoryDef != emptyMemoryKindSet)
             {
-                unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
-                DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
-
-                if (!m_compiler->lvaInSsa(lclNum))
-                {
-                    DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
-                    continue;
-                }
-
-                // Check if variable "lclNum" is live in the frontier block.
-                if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
-                {
-                    continue;
-                }
-
-                // Check if we've already inserted a phi node.
-                if (!VarSetOps::IsMember(m_compiler, phiVars, varIndex))
-                {
-                    // We have a variable i that is defined in block j and live at l, and l belongs to DF(j). So insert
-                    // a phi node at l.
-                    InsertPhi(m_compiler, bbInDomFront, lclNum);
-                    VarSetOps::AddElemD(m_compiler, phiVars, varIndex);
-                }
-            }
-        }
-
-        // Now make a similar phi definition if the block defines memory.
-        if (block->bbMemoryDef != emptyMemoryKindSet)
-        {
-            // For each block "bbInDomFront" that is in the dominance frontier of "block".
-            for (BasicBlock* bbInDomFront : blockIDF)
-            {
-                DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB " for Memory phis:\n",
-                                bbInDomFront->bbNum, block->bbNum);
-
                 for (MemoryKind memoryKind : allMemoryKinds())
                 {
                     if ((memoryKind == GcHeap) && m_compiler->byrefStatesMatchGcHeapStates)
                     {
                         // Share the PhiFunc with ByrefExposed.
                         assert(memoryKind > ByrefExposed);
-                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = bbInDomFront->bbMemorySsaPhiFunc[ByrefExposed];
+                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] =
+                            bbInDomFront->bbMemorySsaPhiFunc[ByrefExposed];
                         continue;
                     }
 
@@ -431,7 +429,7 @@ void SsaBuilder::InsertPhiFunctions()
                         continue;
                     }
 
-                    // Check if memoryKind is live into block "*iterBlk".
+                    // Check if this memoryKind is live into the frontier block.
                     if ((bbInDomFront->bbMemoryLiveIn & memoryKindSet(memoryKind)) == 0)
                     {
                         continue;
@@ -440,9 +438,6 @@ void SsaBuilder::InsertPhiFunctions()
                     // Check if we've already inserted a phi node.
                     if (bbInDomFront->bbMemorySsaPhiFunc[memoryKind] == nullptr)
                     {
-                        // We have a variable i that is defined in block j and live at l, and l belongs to dom frontier
-                        // of
-                        // j. So insert a phi node at l.
                         JITDUMP("Inserting phi definition for %s at start of " FMT_BB ".\n",
                                 memoryKindNames[memoryKind], bbInDomFront->bbNum);
                         bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = BasicBlock::EmptyMemoryPhiDef;
