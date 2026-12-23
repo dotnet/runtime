@@ -1774,35 +1774,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_EchoAction()
         {
-            bool called = false;
+            Thread callingThread = Thread.CurrentThread;
+            int calls = 0;
             Action expected = () =>
             {
-                called = true;
+                Assert.Same(callingThread, Thread.CurrentThread);
+                calls++;
             };
             var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
             Assert.NotEqual(expected, actual);
-            Assert.False(called);
+            Assert.Equal(0, calls);
             actual();
-            Assert.True(called);
-        }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void JsImportCallback_EchoActionThrows_MT()
-        {
-            bool called = false;
-            Action expected = () =>
-            {
-                called = true;
-            };
-            var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
-            Assert.NotEqual(expected, actual);
-            Assert.False(called);
-            // with deputy thread, call back to C# from synchronous JS function is not allowed
-            Assert.Throws<JSException>(()=>actual());
-            Assert.False(called);
+            Assert.Equal(1, calls);
         }
 
         [Fact]
