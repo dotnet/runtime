@@ -77,15 +77,7 @@ class InterpDataItemIndexMap
             return 0;
     }
 
-    dn_simdhash_ght_t* GetHash()
-    {
-        if (_hash == nullptr)
-            _hash = dn_simdhash_ght_new(HashVarSizedData, KeyEqualVarSizeData, 0, NULL);
-        if (_hash == nullptr)
-            NOMEM();
-
-        return _hash;
-    }
+    dn_simdhash_ght_t* GetHash();
 
 public:
     InterpDataItemIndexMap() = default;
@@ -1186,6 +1178,20 @@ public:
     static void initMemStats();
 #endif // MEASURE_MEM_ALLOC
 };
+
+inline dn_simdhash_ght_t* InterpDataItemIndexMap::GetHash()
+{
+    if (_hash == nullptr)
+    {
+        // The table must come from the compiler's arena: nothing frees it explicitly, so it would leak otherwise.
+        InterpAllocator allocator = _compiler->getAllocator(IMK_VarSizedDataItem);
+        _hash = dn_simdhash_ght_new(HashVarSizedData, KeyEqualVarSizeData, 0, new (allocator) dn_simdhash_arenaallocator(allocator));
+    }
+    if (_hash == nullptr)
+        NOMEM();
+
+    return _hash;
+}
 
 template<typename T>
 int32_t InterpDataItemIndexMap::GetDataItemIndexForT(const T& lookup)
