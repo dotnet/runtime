@@ -1478,6 +1478,32 @@ void Lowering::LowerHWIntrinsicFusedMultiplyAddScalar(GenTreeHWIntrinsic* node)
     }
 }
 
+//------------------------------------------------------------------------
+// GetSveEmbeddedMaskBaseType:
+//   Returns a SIMD base type whose element size matches the governing
+//   predicate granularity of an SVE embedded-masked intrinsic.
+//
+static var_types GetSveEmbeddedMaskBaseType(const GenTreeHWIntrinsic* embOp)
+{
+    var_types baseType = embOp->GetSimdBaseType();
+
+    switch (embOp->GetHWIntrinsicId())
+    {
+        case NI_Sve_ConvertToDouble:
+        case NI_Sve_ConvertToInt64:
+        case NI_Sve_ConvertToUInt64:
+        case NI_Sve2_ConvertToDoubleOdd:
+        case NI_Sve2_ConvertToSingleOdd:
+        case NI_Sve2_ConvertToSingleOddRoundToOdd:
+            // Mixed 32/64-bit SVE converts use 64-bit (.D) predicate lanes even when
+            // HW_Flag_BaseTypeFromFirstArg sets simdBaseType to a 32-bit operand type.
+            return TYP_DOUBLE;
+
+        default:
+            return baseType;
+    }
+}
+
 #if defined(TARGET_ARM64) && defined(FEATURE_HW_INTRINSICS) && defined(FEATURE_MASKED_HW_INTRINSICS)
 //------------------------------------------------------------------------
 // ConvertSveMaskOperandToMask:
@@ -2230,17 +2256,18 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
             // For mask operations: ConditionalSelect<T>(CreateTrueMask<T>(), Op<T>(...), CreateFalseMask<T>())
             bool isMaskOp = HWIntrinsicInfo::ReturnsPerElementMask(node->GetHWIntrinsicId());
 
-            var_types      selectType   = isMaskOp ? TYP_MASK : Compiler::getSIMDTypeForSize(node->GetSimdSize());
-            NamedIntrinsic selectIntrin = isMaskOp ? NI_Sve_ConditionalSelect_Predicates : NI_Sve_ConditionalSelect;
+            var_types      selectBaseType = GetSveEmbeddedMaskBaseType(node);
+            var_types      selectType     = isMaskOp ? TYP_MASK : Compiler::getSIMDTypeForSize(node->GetSimdSize());
+            NamedIntrinsic selectIntrin   = isMaskOp ? NI_Sve_ConditionalSelect_Predicates : NI_Sve_ConditionalSelect;
 
-            GenTree* trueMask = m_compiler->gtNewSimdTrueMaskNode(node->GetSimdBaseType());
+            GenTree* trueMask = m_compiler->gtNewSimdTrueMaskNode(selectBaseType);
             GenTree* falseVal = m_compiler->gtNewZeroConNode(selectType);
             BlockRange().InsertBefore(node, trueMask);
             BlockRange().InsertBefore(node, falseVal);
 
             GenTreeHWIntrinsic* condSelNode =
-                m_compiler->gtNewSimdHWIntrinsicNode(selectType, trueMask, node, falseVal, selectIntrin,
-                                                     node->GetSimdBaseType(), node->GetSimdSize());
+                m_compiler->gtNewSimdHWIntrinsicNode(selectType, trueMask, node, falseVal, selectIntrin, selectBaseType,
+                                                     node->GetSimdSize());
             BlockRange().InsertAfter(node, condSelNode);
 
             use.ReplaceWith(condSelNode);
@@ -4087,6 +4114,11 @@ bool Lowering::TryContainingCselOp(GenTreeHWIntrinsic* parentNode, GenTreeHWIntr
     bool canContain = false;
 
     var_types simdBaseType = parentNode->GetSimdBaseType();
+    if (genTypeSize(simdBaseType) != genTypeSize(childNode->GetSimdBaseType()))
+    {
+        return false;
+    }
+
     if (childNode->Op(3)->IsVectorZero())
     {
         switch (parentNode->GetHWIntrinsicId())
@@ -4368,38 +4400,10 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
 
                     if (IsInvariantInRange(op2, node) && op2->isEmbeddedMaskingCompatible())
                     {
-                        bool     contain  = false;
                         uint32_t maskSize = genTypeSize(node->GetSimdBaseType());
-                        uint32_t operSize = genTypeSize(op2->AsHWIntrinsic()->GetSimdBaseType());
+                        uint32_t operSize = genTypeSize(GetSveEmbeddedMaskBaseType(embOp));
 
                         if (maskSize == operSize)
-                        {
-                            // If the size of baseType of operation matches that of maskType, then contain
-                            // the operation
-                            contain = true;
-                        }
-                        else
-                        {
-                            // Else check if this operation has an auxiliary type that matches the
-                            // mask size.
-
-                            // For now, make sure that we get here only for intrinsics that we are
-                            // sure about to rely on auxiliary type's size.
-                            assert((embOp->GetHWIntrinsicId() == NI_Sve_ConvertToDouble) ||
-                                   (embOp->GetHWIntrinsicId() == NI_Sve_ConvertToInt32) ||
-                                   (embOp->GetHWIntrinsicId() == NI_Sve_ConvertToInt64) ||
-                                   (embOp->GetHWIntrinsicId() == NI_Sve_ConvertToSingle) ||
-                                   (embOp->GetHWIntrinsicId() == NI_Sve_ConvertToUInt32) ||
-                                   (embOp->GetHWIntrinsicId() == NI_Sve_ConvertToUInt64));
-
-                            uint32_t auxSize = genTypeSize(embOp->GetAuxiliaryType());
-                            if (maskSize == auxSize)
-                            {
-                                contain = true;
-                            }
-                        }
-
-                        if (contain)
                         {
                             MakeSrcContained(node, op2);
                             op2->MakeEmbMaskOp();
@@ -4578,7 +4582,8 @@ GenTree* Lowering::LowerHWIntrinsicCndSel(GenTreeHWIntrinsic* cndSelNode)
             // optimisation when the nestedOp is a reduce operation or CreateBreakPropagateMask, whose governing
             // predicate affects its propagation semantics.
 
-            if (nestedOp1->IsTrueMask(cndSelNode->GetSimdBaseType()) &&
+            if ((genTypeSize(nestedCndSel->GetSimdBaseType()) == genTypeSize(cndSelNode->GetSimdBaseType())) &&
+                nestedOp1->IsTrueMask(nestedCndSel->GetSimdBaseType()) &&
                 !HWIntrinsicInfo::IsReduceOperation(nestedOp2Id) && (nestedOp2Id != NI_Sve_CreateBreakPropagateMask) &&
                 (!HWIntrinsicInfo::IsZeroingMaskedOperation(nestedOp2Id) || op3->IsZeroForSelect()))
             {
