@@ -1222,16 +1222,17 @@ void SsaBuilder::RenameVariables()
     m_compiler->Metrics.VarsInSsa = 0;
     // The first thing we do is treat parameters and must-init variables as if they have a
     // virtual definition before entry -- they start out at SSA name 1.
-    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    for (unsigned trackedIndex = 0; trackedIndex < m_compiler->lvaTrackedCount; trackedIndex++)
     {
-        if (!m_compiler->lvaInSsa(lclNum))
+        const unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(trackedIndex);
+        LclVarDsc* const varDsc = m_compiler->lvaGetDescByTrackedIndex(trackedIndex);
+        if (!varDsc->lvInSsa)
         {
             continue;
         }
 
         m_compiler->Metrics.VarsInSsa++;
 
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
         assert(varDsc->lvTracked);
 
         if (varDsc->lvIsParam || m_compiler->info.compInitMem || varDsc->lvMustInit ||
