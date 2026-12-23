@@ -330,8 +330,9 @@ void SsaBuilder::InsertPhiFunctions()
         DBG_SSA_JITDUMP("Considering dominance frontier of block " FMT_BB ":\n", block->bbNum);
 
         // Only blocks with definitions can require phis.
-        //
-        if ((block->bbMemoryDef == emptyMemoryKindSet) && VarSetOps::IsEmpty(m_compiler, block->bbVarDef))
+        // Cache the local-def test: it is also needed for every block in this IDF.
+        const bool hasLocalDefs = !VarSetOps::IsEmpty(m_compiler, block->bbVarDef);
+        if ((block->bbMemoryDef == emptyMemoryKindSet) && !hasLocalDefs)
         {
             continue;
         }
@@ -363,7 +364,7 @@ void SsaBuilder::InsertPhiFunctions()
                             block->bbNum);
 
             // Only scan the Phi prefix when this source block defines tracked locals.
-            if (!VarSetOps::IsEmpty(m_compiler, block->bbVarDef))
+            if (hasLocalDefs)
             {
                 VarSetOps::ClearD(m_compiler, phiVars);
 
