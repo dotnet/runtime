@@ -57,6 +57,11 @@ endif()
 
 add_browser_production_objects(cee_wks_core)
 add_browser_production_objects(cee_wks)
+if (TARGET cee_wks_core_browser_production)
+    get_target_property(production_sources cee_wks_core_browser_production SOURCES)
+    list(REMOVE_ITEM production_sources ${VM_EVENT_TRACE_SOURCES})
+    set_property(TARGET cee_wks_core_browser_production PROPERTY SOURCES "${production_sources}")
+endif()
 
 if (CLR_CMAKE_HOST_WIN32)
     link_natvis_sources_for_target(cee_wks INTERFACE ../vm.natvis)

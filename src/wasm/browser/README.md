@@ -282,6 +282,8 @@ even with tracing disabled. `WasmNativeFlavor` pins the prelink without changing
 the feature switches. A pinned prelink must support the requested features.
 Changing only the tracing switch does not require the native workload.
 
+The Production prelink omits native VM event tracing as well as native EventPipe.
+
 Use `EventSourceSupport=true` when publishing with `WasmPerformanceInstrumentation`.
 `EnableDiagnostics` is deprecated for .NET 12 Browser CoreCLR. When
 `EventSourceSupport` is unset, the SDK uses `EnableDiagnostics` as a fallback.

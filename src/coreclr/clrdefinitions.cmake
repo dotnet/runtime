@@ -68,7 +68,11 @@ if (FEATURE_TIERED_COMPILATION OR FEATURE_REJIT OR FEATURE_METADATA_UPDATER)
 endif()
 
 function(configure_browser_production_target target scope)
-  target_compile_options(${target} ${scope} -UFEATURE_METADATA_UPDATER)
+  target_compile_options(${target} ${scope}
+    -UFEATURE_METADATA_UPDATER
+    -UFEATURE_EVENT_TRACE
+    -UFEATURE_PERFTRACING
+    -UPERFTRACING_DISABLE_THREADS)
   if (NOT FEATURE_TIERED_COMPILATION AND NOT FEATURE_REJIT)
     target_compile_options(${target} ${scope} -UFEATURE_CODE_VERSIONING)
   endif()

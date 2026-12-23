@@ -47,7 +47,7 @@ application relinks generate interop helpers for their own managed assembly clos
 
 The Production prelink omits:
 
-- Native EventPipe and the diagnostic server.
+- Native VM event tracing, EventPipe, and the diagnostic server.
 - `MetadataUpdater`.
 
 The Production assets are placed alongside the native libraries in `sharedFramework`. Development

@@ -180,4 +180,12 @@ extern "C" const char* SystemJS_GetMethodName(void *pMethodDesc)
     return result;
 }
 
+#elif defined(TARGET_BROWSER) && !defined(FEATURE_PERFTRACING)
+
+// The shared browser JavaScript still requires this export in the Production prelink.
+extern "C" const char* SystemJS_GetMethodName(void*)
+{
+    return nullptr;
+}
+
 #endif // TARGET_BROWSER && PERFTRACING_DISABLE_THREADS

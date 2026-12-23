@@ -4,10 +4,8 @@
 #ifndef __EVENTPIPEINTERNAL_H__
 #define __EVENTPIPEINTERNAL_H__
 
-#ifdef FEATURE_PERFTRACING
-
-// TODO: Maybe we should move the other types that are used on PInvoke here?
-
+#if defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
+// Managed EventSource on Browser still uses thread activity IDs without EventPipe.
 enum class ActivityControlCode
 {
     EVENT_ACTIVITY_CONTROL_GET_ID = 1,
@@ -16,6 +14,16 @@ enum class ActivityControlCode
     EVENT_ACTIVITY_CONTROL_GET_SET_ID = 4,
     EVENT_ACTIVITY_CONTROL_CREATE_SET_ID = 5
 };
+
+extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(
+    UINT32 controlCode,
+    GUID *pActivityId,
+    QCallExceptionStatus* qcallError);
+#endif // defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
+
+#ifdef FEATURE_PERFTRACING
+
+// TODO: Maybe we should move the other types that are used on PInvoke here?
 
 struct EventPipeEventInstanceData
 {
@@ -76,11 +84,6 @@ extern "C" INT_PTR QCALLTYPE EventPipeInternal_GetProvider(
 
 extern "C" void QCALLTYPE EventPipeInternal_DeleteProvider(
     INT_PTR provHandle,
-    QCallExceptionStatus* qcallError);
-
-extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(
-    UINT32 controlCode,
-    GUID *pActivityId,
     QCallExceptionStatus* qcallError);
 
 extern "C" void QCALLTYPE EventPipeInternal_WriteEventData(

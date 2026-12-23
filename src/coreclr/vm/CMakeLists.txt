@@ -551,10 +551,12 @@ set(GC_HEADERS_WKS
     ../gc/softwarewritewatch.h)
 
 if(FEATURE_EVENT_TRACE)
+    set(VM_EVENT_TRACE_SOURCES
+        ${VM_DIR}/eventtrace.cpp
+        ${VM_DIR}/eventtrace_bulktype.cpp
+        ${VM_DIR}/eventtrace_gcheap.cpp)
     list(APPEND VM_SOURCES_WKS
-        eventtrace.cpp
-        eventtrace_bulktype.cpp
-        eventtrace_gcheap.cpp
+        ${VM_EVENT_TRACE_SOURCES}
         )
     list(APPEND VM_HEADERS_WKS
         eventtracepriv.h
