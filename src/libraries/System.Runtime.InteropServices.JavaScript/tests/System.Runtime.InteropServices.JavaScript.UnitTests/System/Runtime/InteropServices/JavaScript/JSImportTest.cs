@@ -14,10 +14,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class BrowserPthreadJSImportTest
     {
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsWasmThreadingSupported))]
-        public void GlobalThisRequiresInitializedRealm()
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported), nameof(PlatformDetection.IsWasmThreadingSupported))]
+        public async Task GlobalThisRequiresInitializedRealm()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => JSHost.GlobalThis);
+            using JSObject globalThis = JSHost.GlobalThis;
+            Assert.Equal("function", globalThis.GetTypeOfProperty("Array"));
+            await Task.Run(() => Assert.Throws<PlatformNotSupportedException>(() => JSHost.GlobalThis));
         }
     }
 
@@ -2100,22 +2102,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow0 = Assert.Throws<JSException>(() => JavaScriptTestHelper.throw0());
             Assert.Contains("throw-0-msg", exThrow0.Message);
             Assert.DoesNotContain(" at ", exThrow0.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw0fn", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw0fn", exThrow0.StackTrace);
 
             var exThrow1 = Assert.Throws<JSException>(() => throw1(value));
             Assert.Contains("throw1-msg", exThrow1.Message);
             Assert.DoesNotContain(" at ", exThrow1.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw1fn", exThrow1.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw1fn", exThrow1.StackTrace);
 
             // anything is a system.object, sometimes it would be JSObject wrapper
             if (typeof(T).IsPrimitive)

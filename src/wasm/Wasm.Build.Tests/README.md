@@ -34,10 +34,10 @@ being generated.
   later on a managed pthread, including rejection of a callback after expiry.
   It terminates the runtime owner Worker in a separate run and verifies that
   pending exports reject before their deadline and cannot be restarted.
-  The managed entry point checks culture-name lookup before attaching the
-  interop dispatcher, when the pthread has no loader API.
-  After attachment, it also verifies that a scalar import bound on managed
-  Main cannot be invoked through the same cached binding on another pthread.
+  The managed entry point binds and calls a scalar import before the Window
+  attaches the interop dispatcher. After attachment, the same binding still
+  works on managed Main but rejects calls from a pthread without a loader API.
+  Culture-name lookup still works on that pthread.
   The fixture keeps a JavaScript object alive while collecting its managed
   proxy, then checks that the finalizer cleared its handle on managed Main.
   This is not general `JSImport` or delegate-marshaling coverage.

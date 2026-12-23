@@ -312,22 +312,20 @@ async function execute(request: Request): Promise<Reply> {
             await createRuntime(request.type === "download");
             const appSettings: AppSettingsSnapshot = getAppSettingsFiles().map(name => [name, getAppSettingsBytes(name)!]);
             if (request.type === "download") return { type: "downloaded", appSettings };
+            await startMainInterop(0);
             return { type: "ready", memory: dotnetNativeBrowserExports.getWasmMemory(), appSettings };
         }
         case "runMain":
         case "runMainAndExit":
             return { type: "completed", exitCode: await dotnetApi[request.type](request.assembly, request.args) };
         case "startInterop": {
-            const asset = loaderConfig.resources!.jsModuleRuntime[0];
-            const runtimeUrl = asset.resolvedUrl ?? (asset.name && locateFile(asset.name, true));
-            if (!runtimeUrl) throw new Error("The .NET runtime JavaScript module has no URL for JSExport interop.");
             const ptr = Module._malloc(mainInteropMailboxSize);
             if (!ptr) throw new Error("Could not allocate the .NET JSExport mailbox.");
             const mailbox = Number(ptr) >>> 0;
             const memory = dotnetNativeBrowserExports.getWasmMemory();
             try {
                 initializeMainInteropMailbox(memory, mailbox);
-                await dotnetBrowserHostExports.startMainInterop(mailbox, runtimeMainInteropUrl, runtimeUrl);
+                await startMainInterop(mailbox);
             } catch (error) {
                 Module._free(ptr);
                 throw error;
@@ -337,6 +335,13 @@ async function execute(request: Request): Promise<Reply> {
             return { type: "interopReady", mailbox };
         }
     }
+}
+
+function startMainInterop(mailbox: number): Promise<void> {
+    const asset = loaderConfig.resources!.jsModuleRuntime[0];
+    const runtimeUrl = asset.resolvedUrl ?? (asset.name && locateFile(asset.name, true));
+    if (!runtimeUrl) throw new Error("The .NET runtime JavaScript module has no URL for managed Main interop.");
+    return dotnetBrowserHostExports.startMainInterop(mailbox, runtimeMainInteropUrl, runtimeUrl);
 }
 
 function restoreAppSettings(settings: AppSettingsSnapshot) {

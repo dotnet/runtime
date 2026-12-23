@@ -449,7 +449,7 @@ export function dropArg(arg1) {
 
 export async function tryGetAssemblyExports(assemblyName) {
     try {
-        await App.runtime.getAssemblyExports(assemblyName);
+        await globalThis.getDotnetRuntime(0).getAssemblyExports(assemblyName);
         return "resolved";
     } catch (ex) {
         return "" + ex;
@@ -693,7 +693,7 @@ export function describeExportResult(name) {
 }
 
 export async function callJavaScriptLibrary(a, b) {
-    const exports = await App.runtime.getAssemblyExports("JavaScriptLibrary.dll");
+    const exports = await globalThis.getDotnetRuntime(0).getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
 }
 
@@ -704,7 +704,7 @@ export function getInteropMeasureCount() {
 }
 
 export function isDevToolsInstrumentationEnabled() {
-    return App.runtime.getConfig().devToolsInstrumentation === true;
+    return globalThis.getDotnetRuntime(0).getConfig().devToolsInstrumentation === true;
 }
 
 export const instance = {}
@@ -720,7 +720,7 @@ globalThis.rebound = {
 }
 
 export async function setup() {
-    dllExports = await App.runtime.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
+    dllExports = await globalThis.getDotnetRuntime(0).getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
 }
 
 // console.log('JavaScriptTestHelper:' Object.keys(globalThis.JavaScriptTestHelper));

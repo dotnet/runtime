@@ -37,24 +37,28 @@ export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, ar
 }
 
 export function SystemInteropJS_StartMainInterop(mailbox: number, loader: CharPtr, runtime: CharPtr): void {
-    const start = async () => {
+    async function start() {
         const loaderUrl = _ems_.UTF8ArrayToString(_ems_.HEAPU8, Number(loader) >>> 0);
         const runtimeUrl = _ems_.UTF8ArrayToString(_ems_.HEAPU8, Number(runtime) >>> 0);
-        const [loaderModule, runtimeModule] = await Promise.all([
+        const [loaderModule, runtimeModule]: [typeof import("../../Common/JavaScript/loader/dotnet"), typeof import("../dotnet.runtime")] = await Promise.all([
             import(/* webpackIgnore: true */ loaderUrl),
             import(/* webpackIgnore: true */ runtimeUrl),
         ]);
-        const internals: InternalExchange = loaderModule.getMainInteropInternals(_ems_.Module);
-        const browserUtils = {};
-        _ems_.libBrowserUtilsFn(browserUtils);
-        (browserUtils as { dotnetInitializeModule: (internals: InternalExchange) => void }).dotnetInitializeModule(internals);
-        _ems_.DOTNET_INTEROP.dotnetInitializeModule(internals);
-        runtimeModule.dotnetInitializeModule(internals);
-        runtimeModule.serveMainInteropMailbox(_ems_.wasmMemory, mailbox >>> 0);
-    };
+        if (!_ems_.dotnetRuntimeExports.bindJSImportST) {
+            const internals = loaderModule.getMainInteropInternals(_ems_.Module);
+            const browserUtils = {};
+            _ems_.libBrowserUtilsFn(browserUtils);
+            (browserUtils as { dotnetInitializeModule: (internals: InternalExchange) => void }).dotnetInitializeModule(internals);
+            _ems_.DOTNET_INTEROP.dotnetInitializeModule(internals);
+            runtimeModule.dotnetInitializeModule(internals);
+        }
+        if (mailbox !== 0) {
+            runtimeModule.serveMainInteropMailbox(_ems_.wasmMemory, mailbox >>> 0);
+        }
+    }
     start().then(() => _ems_._BrowserHost_NotifyMainRequest(0), error => {
         // eslint-disable-next-line no-console
-        console.error("Could not initialize JSExport interop on managed Main:", error);
+        console.error("Could not initialize JavaScript interop on managed Main:", error);
         _ems_._BrowserHost_NotifyMainRequest(1);
     });
 }

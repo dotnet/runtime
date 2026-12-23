@@ -18,9 +18,8 @@ public static partial class MainThreadExportTest
 
     internal static void MarkMain()
     {
-        string englishName = CultureInfo.GetCultureInfo("fr-FR").EnglishName;
-        if (englishName != "French (France)")
-            throw new InvalidOperationException($"Unexpected English culture name: '{englishName}'");
+        if (Abs(-5) != 5)
+            throw new InvalidOperationException("The startup import did not execute on managed Main");
 
         t_isMain = true;
     }
@@ -73,6 +72,10 @@ public static partial class MainThreadExportTest
         int result = Abs(value);
         await Task.Run(() =>
         {
+            string englishName = CultureInfo.GetCultureInfo("fr-FR").EnglishName;
+            if (englishName != "French (France)")
+                throw new InvalidOperationException($"Unexpected English culture name: '{englishName}'");
+
             try
             {
                 Abs(value);
