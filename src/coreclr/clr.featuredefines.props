@@ -6,7 +6,7 @@
     <PropertyGroup>
         <FeatureCoreCLR>true</FeatureCoreCLR>
         <!-- Browser prelinks share this CoreLib even when Production omits native tracing. -->
-        <FeaturePerfTracing>true</FeaturePerfTracing>
+        <FeaturePerfTracing Condition="'$(BrowserProductionCoreLib)' != 'true'">true</FeaturePerfTracing>
         <FeaturePortableEntryPoints>false</FeaturePortableEntryPoints>
         <FeaturePortableHelpers>false</FeaturePortableHelpers>
         <FeatureCorProfiler>true</FeatureCorProfiler>
