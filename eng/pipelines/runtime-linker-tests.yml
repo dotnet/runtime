@@ -155,7 +155,6 @@ extends:
                 eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_browser_trimming_tests.containsChange'], true),
                 eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_wasm_specific_except_wbt.containsChange'], true),
                 eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_tools_illink.containsChange'], true),
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['DarcDependenciesChanged.Microsoft_NET_ILLink_Tasks'], true),
                 eq(variables['isRollingBuild'], true))
             buildArgs: -s clr.runtime+clr.hosts+clr.nativecorelib+libs+host.native+tools.illink -c $(_BuildConfig) /p:ToolsConfiguration=Debug
             postBuildSteps:
