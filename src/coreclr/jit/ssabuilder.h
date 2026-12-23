@@ -107,6 +107,15 @@ private:
     Compiler*      m_compiler;
     CompAllocator  m_allocator;
     SsaRenameState m_renameStack;
+
+    // Sparse, lazily activated membership cache for high-fan-in memory phis.
+    unsigned* m_memoryPhiCacheTokens;
+    unsigned* m_memoryPhiSsaNumStamps;
+    unsigned  m_memoryPhiSsaNumStampCapacity;
+    unsigned  m_nextMemoryPhiCacheToken;
+
+    void EnsureMemoryPhiSsaNumStamps(unsigned maxSsaNum);
+    void RecordMemoryPhiArg(BasicBlock* block, MemoryKind memoryKind, unsigned ssaNum);
 };
 
 class IncrementalLiveInBuilder
