@@ -95,7 +95,7 @@ namespace TestUnhandledExceptionTester
                     throw new Exception("Missing Unhandled exception header");
                 }
             }
-            else if (unhandledType == "foreign")
+            else if (unhandledType == "foreign" || unhandledType == "pinvoke")
             {
                 if (!lines[0].StartsWith("Unhandled exception. System.DllNotFoundException:") &&
                     !lines[0].StartsWith("Unhandled exception. System.EntryPointNotFoundException: Unable to find an entry point named 'HelloCpp'"))
@@ -189,6 +189,7 @@ namespace TestUnhandledExceptionTester
             RunExternalProcess("secondaryhardware", "unhandled.dll");
             RunExternalProcess("secondarythreadinterrupted", "unhandled.dll");
             RunExternalProcess("foreign", "unhandled.dll");
+            RunExternalProcess("pinvoke", "unhandled.dll");
             File.Delete(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "dependencytodelete.dll"));
             RunExternalProcess("missingdependency", "unhandledmissingdependency.dll");
             if (!TestLibrary.Utilities.IsNativeAot)

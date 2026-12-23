@@ -18,6 +18,9 @@ namespace TestUnhandledException
         [DllImport("unhandlednative")]
         public static extern void InvokeCallbackOnNewThread(delegate*unmanaged<void> callBack);
 
+        [DllImport("DoesNotExist")]
+        private static extern void MissingLibrary();
+
         private const string INTERNAL_CALL = "__internal";
 
         [SuppressGCTransition]
@@ -57,6 +60,10 @@ namespace TestUnhandledException
             else if (args[0] == "mainthreadinterrupted")
             {
                 throw new ThreadInterruptedException("Test");
+            }
+            else if (args[0] == "pinvoke")
+            {
+                MissingLibrary();
             }
             else if (args[0] == "foreign")
             {

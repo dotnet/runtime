@@ -230,6 +230,15 @@ extern "C" PCODE CID_VirtualOpenDelegateDispatch(TransitionBlock * pTransitionBl
 // Filter to ignore SEH exceptions representing C++ exceptions.
 LONG IgnoreCppExceptionFilter(PEXCEPTION_POINTERS pExceptionInfo, PVOID pv)
 {
+#ifdef HOST_WINDOWS
+    // The exception is unhandled and was raised again to reach the host. Dispatching it as a managed exception once more would use
+    // the state of the exception handling that has already finished.
+    if (GetThread()->HasThreadStateNC(Thread::TSNC_SkipManagedPersonalityRoutine))
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+#endif // HOST_WINDOWS
+
     return (pExceptionInfo->ExceptionRecord->ExceptionCode == EXCEPTION_MSVC)
         ? EXCEPTION_CONTINUE_SEARCH
         : EXCEPTION_EXECUTE_HANDLER;
