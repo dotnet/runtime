@@ -122,6 +122,10 @@ SsaBuilder::SsaBuilder(Compiler* pCompiler)
     : m_compiler(pCompiler)
     , m_allocator(pCompiler->getAllocator(CMK_SSA))
     , m_renameStack(m_allocator, pCompiler->lvaCount)
+    , m_memoryPhiCacheTokens(nullptr)
+    , m_memoryPhiSsaNumStamps(nullptr)
+    , m_memoryPhiSsaNumStampCapacity(0)
+    , m_nextMemoryPhiCacheToken(0)
 {
 }
 
@@ -778,6 +782,7 @@ void SsaBuilder::AddMemoryDefToEHSuccessorPhis(MemoryKind memoryKind, BasicBlock
 #endif // DEBUG
             handlerMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(ssaNum, handlerMemoryPhi);
         }
+        RecordMemoryPhiArg(succ, memoryKind, ssaNum);
 
         DBG_SSA_JITDUMP("   Added phi arg u:%d for %s to phi defn in handler block " FMT_BB ".\n", ssaNum,
                         memoryKindNames[memoryKind], succ->bbNum);
@@ -891,6 +896,59 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
+// EnsureMemoryPhiSsaNumStamps: Grow the generation-stamp array to cover an SSA number.
+//
+void SsaBuilder::EnsureMemoryPhiSsaNumStamps(unsigned maxSsaNum)
+{
+    if (maxSsaNum < m_memoryPhiSsaNumStampCapacity)
+    {
+        return;
+    }
+
+    unsigned newCapacity = max(64u, m_memoryPhiSsaNumStampCapacity);
+    while (newCapacity <= maxSsaNum)
+    {
+        newCapacity *= 2;
+    }
+
+    unsigned* newStamps = m_allocator.allocate<unsigned>(newCapacity);
+    if (m_memoryPhiSsaNumStamps == nullptr)
+    {
+        memset(newStamps, 0, newCapacity * sizeof(unsigned));
+    }
+    else
+    {
+        memcpy(newStamps, m_memoryPhiSsaNumStamps, m_memoryPhiSsaNumStampCapacity * sizeof(unsigned));
+        memset(newStamps + m_memoryPhiSsaNumStampCapacity, 0,
+               (newCapacity - m_memoryPhiSsaNumStampCapacity) * sizeof(unsigned));
+    }
+
+    m_memoryPhiSsaNumStamps        = newStamps;
+    m_memoryPhiSsaNumStampCapacity = newCapacity;
+}
+
+//------------------------------------------------------------------------
+// RecordMemoryPhiArg: Keep an active adaptive membership cache in sync with a phi.
+//
+void SsaBuilder::RecordMemoryPhiArg(BasicBlock* block, MemoryKind memoryKind, unsigned ssaNum)
+{
+    if (m_memoryPhiCacheTokens == nullptr)
+    {
+        return;
+    }
+
+    const size_t cacheIndex = static_cast<size_t>(block->bbNum) * MemoryKindCount + memoryKind;
+    const unsigned token   = m_memoryPhiCacheTokens[cacheIndex];
+    if (token == 0)
+    {
+        return;
+    }
+
+    EnsureMemoryPhiSsaNumStamps(ssaNum);
+    m_memoryPhiSsaNumStamps[ssaNum] = token;
+}
+
+//------------------------------------------------------------------------
 // AddPhiArgsToSuccessors: Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
 //
 // Arguments:
@@ -944,21 +1002,62 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
                 }
                 else
                 {
-                    BasicBlock::MemoryPhiArg* curArg = succMemoryPhi;
-                    unsigned                  ssaNum = block->bbMemorySsaNumOut[memoryKind];
-                    bool                      found  = false;
-                    // This is a quadratic algorithm.  We might need to consider some switch over
-                    // to a hash table representation for the arguments of a phi node, to make this
-                    // linear.
-                    while (curArg != nullptr)
+                    const unsigned ssaNum = block->bbMemorySsaNumOut[memoryKind];
+                    const size_t cacheIndex = static_cast<size_t>(succ->bbNum) * MemoryKindCount + memoryKind;
+                    unsigned token = (m_memoryPhiCacheTokens == nullptr) ? 0 : m_memoryPhiCacheTokens[cacheIndex];
+                    bool found = false;
+
+                    if (token != 0)
                     {
-                        if (curArg->m_ssaNum == ssaNum)
+                        EnsureMemoryPhiSsaNumStamps(ssaNum);
+                        found = (m_memoryPhiSsaNumStamps[ssaNum] == token);
+                        if (!found)
                         {
-                            found = true;
-                            break;
+                            m_memoryPhiSsaNumStamps[ssaNum] = token;
                         }
-                        curArg = curArg->m_nextArg;
                     }
+                    else
+                    {
+                        unsigned argCount = 0;
+                        for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
+                             curArg = curArg->m_nextArg)
+                        {
+                            found = found || (curArg->m_ssaNum == ssaNum);
+                            argCount++;
+                        }
+
+                        // Keep the allocation-free linear path for small phis. For larger phis,
+                        // build one reusable generation-stamped membership set and retain it for
+                        // the remainder of SSA renaming.
+                        constexpr unsigned MemoryPhiCacheThreshold = 8;
+                        if (argCount >= MemoryPhiCacheThreshold)
+                        {
+                            if (m_memoryPhiCacheTokens == nullptr)
+                            {
+                                const size_t cacheCount =
+                                    (static_cast<size_t>(m_compiler->fgBBNumMax) + 1) * MemoryKindCount;
+                                m_memoryPhiCacheTokens = m_allocator.allocate<unsigned>(cacheCount);
+                                memset(m_memoryPhiCacheTokens, 0, cacheCount * sizeof(unsigned));
+                            }
+
+                            EnsureMemoryPhiSsaNumStamps(m_compiler->lvMemoryPerSsaData.GetCount());
+                            token = ++m_nextMemoryPhiCacheToken;
+                            assert(token != 0);
+                            m_memoryPhiCacheTokens[cacheIndex] = token;
+
+                            for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
+                                 curArg = curArg->m_nextArg)
+                            {
+                                m_memoryPhiSsaNumStamps[curArg->m_ssaNum] = token;
+                            }
+
+                            if (!found)
+                            {
+                                m_memoryPhiSsaNumStamps[ssaNum] = token;
+                            }
+                        }
+                    }
+
                     if (!found)
                     {
                         succMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(ssaNum, succMemoryPhi);
@@ -1101,6 +1200,7 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
                 handlerMemoryPhi = new (m_compiler)
                     BasicBlock::MemoryPhiArg(predEnterBlock->bbMemorySsaNumOut[memoryKind], handlerMemoryPhi);
             }
+            RecordMemoryPhiArg(handlerStart, memoryKind, predEnterBlock->bbMemorySsaNumOut[memoryKind]);
             DBG_SSA_JITDUMP("  Added phi arg for %s u:%d from " FMT_BB " in " FMT_BB ".\n", memoryKindNames[memoryKind],
                             predEnterBlock->bbMemorySsaNumOut[memoryKind], predEnterBlock->bbNum, handlerStart->bbNum);
         }
