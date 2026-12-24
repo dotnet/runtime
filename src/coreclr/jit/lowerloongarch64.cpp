@@ -235,7 +235,7 @@ GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
                 !index->isContained() && varTypeIsIntegralOrI(base) && varTypeIsIntegralOrI(index) &&
                 !base->IsCnsIntOrI() && !index->IsCnsIntOrI())
             {
-                JITDUMP("Lower: convert scaled addition to GT_LEA for ALSL.D.\\n");
+                JITDUMP("Lower: convert scaled addition to GT_LEA for ALSL.D.\n");
                 BlockRange().Remove(scaled->gtGetOp2());
                 BlockRange().Remove(scaled);
 
