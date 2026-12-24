@@ -2632,6 +2632,7 @@ class FlowGraphDominanceFrontiers
     BlkToBlkVectorMap m_map;
     BitVecTraits m_poTraits;
     BitVec m_visited;
+    BlkVector m_idfWorklist;
 
     FlowGraphDominanceFrontiers(FlowGraphDominatorTree* domTree);
 
