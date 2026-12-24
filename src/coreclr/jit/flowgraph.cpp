@@ -7339,6 +7339,7 @@ FlowGraphDominanceFrontiers::FlowGraphDominanceFrontiers(FlowGraphDominatorTree*
     , m_map(domTree->GetDfsTree()->GetCompiler()->getAllocator(CMK_DominatorMemory))
     , m_poTraits(domTree->GetDfsTree()->PostOrderTraits())
     , m_visited(BitVecOps::MakeEmpty(&m_poTraits))
+    , m_idfWorklist(domTree->GetDfsTree()->GetCompiler()->getAllocator(CMK_DominatorMemory))
 {
 }
 
@@ -7508,7 +7509,8 @@ void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(const BitVec&
     assert(BitVecOps::IsEmpty(&m_poTraits, *result));
 
     const FlowGraphDfsTree* dfsTree = m_domTree->GetDfsTree();
-    BlkVector               worklist(dfsTree->GetCompiler()->getAllocator(CMK_SSA));
+    BlkVector&              worklist = m_idfWorklist;
+    worklist.clear();
 
     // Seed the worklist with the union of the frontiers of all definition blocks.
     BitVecOps::Iter iterator(&m_poTraits, blocks);
