@@ -19,6 +19,8 @@ parameters:
   SuperPmiCollectionName: ''
 
 steps:
+# SuperPMI collection submits monitored and still waits in-build (without the Azure Pipelines
+# reporter) so the collected .mch files are downloaded from the Helix results.
 - script: $(_msbuildCommand) $(_warnAsErrorParamHelixOverride) -restore
           $(Build.SourcesDirectory)/src/libraries/sendtohelix.proj
           /p:TargetArchitecture=${{ parameters.archType }}
@@ -30,6 +32,7 @@ steps:
           /p:HelixBuild=$(Build.BuildNumber)
           /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }}
           ${{ iif(eq(parameters.useHelixMonitor, true), '', '/p:EnableAzurePipelinesReporter=false') }}
+          ${{ iif(and(eq(parameters.useHelixMonitor, true), eq(parameters.SuperPmiCollect, 'true')), '/p:WaitForWorkItemCompletion=true', '') }}
           ${{ parameters.extraHelixArguments }}
           /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/SendToHelix.binlog
   displayName: Send to Helix
