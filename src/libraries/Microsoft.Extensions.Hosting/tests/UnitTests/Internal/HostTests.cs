@@ -1454,8 +1454,37 @@ namespace Microsoft.Extensions.Hosting.Internal
 
             LogEvent[] events = logger.GetEvents();
             Assert.Single(events);
-            Assert.Equal(LogLevel.Error, events[0].LogLevel);
+            Assert.Equal(LogLevel.Critical, events[0].LogLevel);
             Assert.Equal("HostedServiceStartupFaulted", events[0].EventId.Name);
+        }
+
+        [Theory]
+        [InlineData(1, false)]
+        [InlineData(2, true)]
+        public async Task HostedServiceStartupFaultedIsLoggedAsCritical(int serviceCount, bool startConcurrently)
+        {
+            TestLoggerProvider logger = new TestLoggerProvider();
+
+            using IHost host = CreateBuilder()
+                .ConfigureLogging(logging =>
+                {
+                    logging.AddProvider(logger);
+                })
+                .ConfigureServices((hostContext, services) =>
+                {
+                    services.Configure<HostOptions>(options => options.ServicesStartConcurrently = startConcurrently);
+                    for (int i = 0; i < serviceCount; i++)
+                    {
+                        services.AddSingleton<IHostedService>(new FaultedStartService());
+                    }
+                })
+                .Build();
+
+            Exception ex = await Assert.ThrowsAnyAsync<Exception>(() => host.StartAsync());
+            Assert.IsType(serviceCount == 1 ? typeof(InvalidOperationException) : typeof(AggregateException), ex);
+
+            LogEvent startupFaulted = Assert.Single(logger.GetEvents(), e => e.EventId.Name == "HostedServiceStartupFaulted");
+            Assert.Equal(LogLevel.Critical, startupFaulted.LogLevel);
         }
 
         [Fact]
@@ -1727,6 +1756,13 @@ namespace Microsoft.Extensions.Hosting.Internal
                 cancellationTokenSource.Cancel();
                 return Task.FromCanceled(cancellationToken);
             }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+
+        private class FaultedStartService : IHostedService
+        {
+            public Task StartAsync(CancellationToken cancellationToken) => Task.FromException(new InvalidOperationException("start failed"));
 
             public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         }
