@@ -415,7 +415,7 @@ GenTree* Lowering::LowerNode(GenTree* node)
                     node->gtOp2 = neg->gtGetOp1();
                     node->ChangeOper(GT_ADD);
                     BlockRange().Remove(neg);
-                    JITDUMP("Lower: fold subtraction with negation into addition.\\n");
+                    JITDUMP("Lower: fold subtraction with negation into addition.\n");
                     DISPTREERANGE(BlockRange(), node);
                 }
             }
@@ -8402,7 +8402,7 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
         // It is not the best place to do such simple arithmetic optimizations,
         // but it allows us to avoid `LEA(addr, 0)` nodes and doing that in morph
         // requires more changes. Delete that part if we get an expression optimizer.
-        if (op2->IsIntegralConst(0) || (op1->IsIntegralConst(0) && !varTypeIsGC(op1)))
+        if (node->OperIs(GT_ADD) && (op2->IsIntegralConst(0) || (op1->IsIntegralConst(0) && !varTypeIsGC(op1))))
         {
             GenTree* zero = op2->IsIntegralConst(0) ? op2 : op1;
             GenTree* val  = (zero == op2) ? op1 : op2;
