@@ -203,7 +203,8 @@ jobs:
           HelixType: tests/sos/
           HelixConfiguration: ${{ parameters.targetRid }}_${{ parameters.buildConfig }}
           HelixTargetQueues: $(SOSHelixQueue)
-          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          # SendToHelix.proj only enables the Azure Pipelines reporter when SYSTEM_ACCESSTOKEN is set.
+          # The step waits for the Helix job and fails on work item failures without it.
           # The enumerator replaces the legacy DAC; select cDAC on the Helix worker.
           ${{ if eq(parameters.useCdacDumpCollectProvider, true) }}:
             ${{ if eq(parameters.osGroup, 'windows') }}:

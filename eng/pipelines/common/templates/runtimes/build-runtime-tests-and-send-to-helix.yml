@@ -28,6 +28,7 @@ parameters:
   runAfterPreviousFailure: false
   SuperPmiCollect: false
   sendToHelix: true
+  publishTestResults: true
   #arcade-specific parameters
   condition: true
   continueOnError: false
@@ -124,7 +125,7 @@ steps:
           condition: and(succeededOrFailed(), eq(variables['_ProductBuildSucceeded'], 'true'), eq(variables['_RuntimeTestsBuilt_${{ parameters.displayNameArgs }}'], 'true'), ${{ parameters.condition }})
         ${{ else }}:
           condition: and(succeeded(), eq(variables['_RuntimeTestsBuilt_${{ parameters.displayNameArgs }}'], 'true'), ${{ parameters.condition }})
-        publishTestResults: true
+        publishTestResults: ${{ parameters.publishTestResults }}
         timeoutPerTestInMinutes: ${{ parameters.timeoutPerTestInMinutes }}
         timeoutPerTestCollectionInMinutes: ${{ parameters.timeoutPerTestCollectionInMinutes }}
         runCrossGen2: ${{ eq(parameters.readyToRun, true) }}
