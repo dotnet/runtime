@@ -3690,7 +3690,7 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
                 spillRefPosition->copyReg = false;
 
                 INTRACK_STATS(updateLsraStat(STAT_COPY_REG_PROMOTION, spillRefPosition->bbNum));
-                JITDUMP("Promote copy register %s as new home for local interval %u; avoid spill from %s\\n",
+                JITDUMP("Promote copy register %s as new home for local interval %u; avoid spill from %s\n",
                         getRegName(copyRegNum), assignedInterval->varNum, getRegName(thisRegNum));
                 return;
             }
