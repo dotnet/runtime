@@ -16,7 +16,7 @@ internal static partial class Interop
         internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrGetErrorAlloc")]
-        private static partial ulong ErrGetErrorAlloc([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
+        private static unsafe partial ulong ErrGetErrorAlloc([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
 
         // SAFETY: Returns a constant.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrPeekError")]
@@ -27,17 +27,21 @@ internal static partial class Interop
         internal static safe partial ulong ErrPeekLastError();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrReasonErrorString")]
-        internal static partial IntPtr ErrReasonErrorString(ulong error);
+        internal static unsafe partial IntPtr ErrReasonErrorString(ulong error);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrErrorStringN")]
         private static unsafe partial void ErrErrorStringN(ulong e, byte* buf, int len);
 
-        private static unsafe string ErrErrorStringN(ulong error)
+        private static string ErrErrorStringN(ulong error)
         {
             var buffer = new byte[1024];
             fixed (byte* buf = &buffer[0])
             {
-                ErrErrorStringN(error, buf, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ErrErrorStringN(error, buf, buffer.Length);
+                }
                 return Utf8StringMarshaller.ConvertToManaged(buf)!;
             }
         }
@@ -58,7 +62,12 @@ internal static partial class Interop
             // whenever an Exception is desired, and report the exception
             // related to the last value in the queue.
             bool isAllocFailure;
-            ulong error = ErrGetErrorAlloc(out isAllocFailure);
+            ulong error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = ErrGetErrorAlloc(out isAllocFailure);
+            }
             ulong lastRead = error;
             bool lastIsAllocFailure = isAllocFailure;
 
@@ -69,7 +78,11 @@ internal static partial class Interop
                 error = lastRead;
                 isAllocFailure = lastIsAllocFailure;
 
-                lastRead = ErrGetErrorAlloc(out lastIsAllocFailure);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lastRead = ErrGetErrorAlloc(out lastIsAllocFailure);
+                }
             }
 
             // If we're in an error flow which results in an Exception, but

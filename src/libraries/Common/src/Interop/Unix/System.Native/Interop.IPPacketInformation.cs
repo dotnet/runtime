@@ -18,7 +18,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetControlMessageBufferSize")]
         [SuppressGCTransition]
-        internal static partial int GetControlMessageBufferSize(int isIPv4, int isIPv6);
+        internal static unsafe partial int GetControlMessageBufferSize(int isIPv4, int isIPv6);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_TryGetIPPacketInformation")]
         [return: MarshalAs(UnmanagedType.Bool)]

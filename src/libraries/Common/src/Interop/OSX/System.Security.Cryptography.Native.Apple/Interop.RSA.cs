@@ -14,14 +14,14 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_RsaGenerateKey(
+        private static unsafe partial int AppleCryptoNative_RsaGenerateKey(
             int keySizeInBits,
             out SafeSecKeyRefHandle pPublicKey,
             out SafeSecKeyRefHandle pPrivateKey,
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_RsaSignaturePrimitive(
+        private static unsafe partial int AppleCryptoNative_RsaSignaturePrimitive(
             SafeSecKeyRefHandle privateKey,
             ref byte pbData,
             int cbData,
@@ -29,7 +29,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_RsaVerificationPrimitive(
+        private static unsafe partial int AppleCryptoNative_RsaVerificationPrimitive(
             SafeSecKeyRefHandle publicKey,
             ref byte pbData,
             int cbData,
@@ -37,7 +37,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_RsaEncryptionPrimitive(
+        private static unsafe partial int AppleCryptoNative_RsaEncryptionPrimitive(
             SafeSecKeyRefHandle publicKey,
             ref byte pbData,
             int cbData,
@@ -45,7 +45,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_RsaEncryptOaep")]
-        private static partial int RsaEncryptOaep(
+        private static unsafe partial int RsaEncryptOaep(
             SafeSecKeyRefHandle publicKey,
             ReadOnlySpan<byte> pbData,
             int cbData,
@@ -54,7 +54,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_RsaEncryptPkcs")]
-        private static partial int RsaEncryptPkcs(
+        private static unsafe partial int RsaEncryptPkcs(
             SafeSecKeyRefHandle publicKey,
             ReadOnlySpan<byte> pbData,
             int cbData,
@@ -62,7 +62,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_RsaDecryptOaep")]
-        private static partial int RsaDecryptOaep(
+        private static unsafe partial int RsaDecryptOaep(
             SafeSecKeyRefHandle publicKey,
             ReadOnlySpan<byte> pbData,
             int cbData,
@@ -71,7 +71,7 @@ internal static partial class Interop
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_RsaDecryptRaw")]
-        private static partial int RsaDecryptRaw(
+        private static unsafe partial int RsaDecryptRaw(
             SafeSecKeyRefHandle publicKey,
             ReadOnlySpan<byte> pbData,
             int cbData,
@@ -87,11 +87,16 @@ internal static partial class Interop
             SafeSecKeyRefHandle privateKey;
             SafeCFErrorHandle error;
 
-            int result = AppleCryptoNative_RsaGenerateKey(
-                keySizeInBits,
-                out publicKey,
-                out privateKey,
-                out error);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_RsaGenerateKey(
+                    keySizeInBits,
+                    out publicKey,
+                    out privateKey,
+                    out error);
+            }
 
             using (error)
             {
@@ -127,18 +132,26 @@ internal static partial class Interop
                 {
                     if (padding == RSAEncryptionPadding.Pkcs1)
                     {
-                        return RsaEncryptPkcs(publicKey, source, source.Length, out encrypted, out error);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return RsaEncryptPkcs(publicKey, source, source.Length, out encrypted, out error);
+                        }
                     }
 
                     Debug.Assert(padding.Mode == RSAEncryptionPaddingMode.Oaep);
 
-                    return RsaEncryptOaep(
-                        publicKey,
-                        source,
-                        source.Length,
-                        PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm),
-                        out encrypted,
-                        out error);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return RsaEncryptOaep(
+                            publicKey,
+                            source,
+                            source.Length,
+                            PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm),
+                            out encrypted,
+                            out error);
+                    }
                 });
         }
 
@@ -156,9 +169,13 @@ internal static partial class Interop
                 out bytesWritten,
                 delegate (ReadOnlySpan<byte> innerSource, out SafeCFDataHandle outputHandle, out SafeCFErrorHandle errorHandle)
                 {
-                    return padding.Mode == RSAEncryptionPaddingMode.Pkcs1 ?
-                        RsaEncryptPkcs(publicKey, innerSource, innerSource.Length, out outputHandle, out errorHandle) :
-                        RsaEncryptOaep(publicKey, innerSource, innerSource.Length, PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm), out outputHandle, out errorHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return padding.Mode == RSAEncryptionPaddingMode.Pkcs1 ?
+                            RsaEncryptPkcs(publicKey, innerSource, innerSource.Length, out outputHandle, out errorHandle) :
+                            RsaEncryptOaep(publicKey, innerSource, innerSource.Length, PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm), out outputHandle, out errorHandle);
+                    }
                 });
         }
 
@@ -172,7 +189,13 @@ internal static partial class Interop
                 byte[] padded = ExecuteTransform(
                     data,
                     (ReadOnlySpan<byte> source, out SafeCFDataHandle decrypted, out SafeCFErrorHandle error) =>
-                        RsaDecryptRaw(privateKey, source, source.Length, out decrypted, out error));
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return RsaDecryptRaw(privateKey, source, source.Length, out decrypted, out error);
+                        }
+                    });
 
                 byte[] depad = CryptoPool.Rent(padded.Length);
                 OperationStatus status = RsaPaddingProcessor.DepadPkcs1Encryption(padded, depad, out int written);
@@ -201,13 +224,17 @@ internal static partial class Interop
                 data,
                 (ReadOnlySpan<byte> source, out SafeCFDataHandle decrypted, out SafeCFErrorHandle error) =>
                 {
-                    return RsaDecryptOaep(
-                        privateKey,
-                        source,
-                        source.Length,
-                        PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm),
-                        out decrypted,
-                        out error);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return RsaDecryptOaep(
+                            privateKey,
+                            source,
+                            source.Length,
+                            PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm),
+                            out decrypted,
+                            out error);
+                    }
                 });
         }
 
@@ -230,7 +257,13 @@ internal static partial class Interop
                     padded,
                     out int paddedLength,
                     (ReadOnlySpan<byte> innerSource, out SafeCFDataHandle outputHandle, out SafeCFErrorHandle errorHandle) =>
-                        RsaDecryptRaw(privateKey, innerSource, innerSource.Length, out outputHandle, out errorHandle));
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return RsaDecryptRaw(privateKey, innerSource, innerSource.Length, out outputHandle, out errorHandle);
+                        }
+                    });
 
                 Debug.Assert(
                     processed,
@@ -275,8 +308,12 @@ internal static partial class Interop
                 out bytesWritten,
                 delegate (ReadOnlySpan<byte> innerSource, out SafeCFDataHandle outputHandle, out SafeCFErrorHandle errorHandle)
                 {
-                    return
-                        RsaDecryptOaep(privateKey, innerSource, innerSource.Length, PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm), out outputHandle, out errorHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return
+                            RsaDecryptOaep(privateKey, innerSource, innerSource.Length, PalAlgorithmFromAlgorithmName(padding.OaepHashAlgorithm), out outputHandle, out errorHandle);
+                    }
                 });
         }
 
@@ -307,12 +344,19 @@ internal static partial class Interop
             Span<byte> destination,
             out int bytesWritten)
         {
-            int returnValue = AppleCryptoNative_RsaEncryptionPrimitive(
-                publicKey,
-                ref MemoryMarshal.GetReference(source),
-                source.Length,
-                out SafeCFDataHandle cfData,
-                out SafeCFErrorHandle cfError);
+            SafeCFDataHandle cfData;
+            SafeCFErrorHandle cfError;
+            int returnValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                returnValue = AppleCryptoNative_RsaEncryptionPrimitive(
+                    publicKey,
+                    ref MemoryMarshal.GetReference(source),
+                    source.Length,
+                    out cfData,
+                    out cfError);
+            }
 
             return ProcessPrimitiveResponse(returnValue, cfData, cfError, destination, out bytesWritten);
         }
@@ -323,12 +367,19 @@ internal static partial class Interop
             Span<byte> destination,
             out int bytesWritten)
         {
-            int returnValue = AppleCryptoNative_RsaSignaturePrimitive(
-                privateKey,
-                ref MemoryMarshal.GetReference(source),
-                source.Length,
-                out SafeCFDataHandle cfData,
-                out SafeCFErrorHandle cfError);
+            SafeCFDataHandle cfData;
+            SafeCFErrorHandle cfError;
+            int returnValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                returnValue = AppleCryptoNative_RsaSignaturePrimitive(
+                    privateKey,
+                    ref MemoryMarshal.GetReference(source),
+                    source.Length,
+                    out cfData,
+                    out cfError);
+            }
 
             return ProcessPrimitiveResponse(returnValue, cfData, cfError, destination, out bytesWritten);
         }
@@ -339,12 +390,19 @@ internal static partial class Interop
             Span<byte> destination,
             out int bytesWritten)
         {
-            int returnValue = AppleCryptoNative_RsaVerificationPrimitive(
-                publicKey,
-                ref MemoryMarshal.GetReference(source),
-                source.Length,
-                out SafeCFDataHandle cfData,
-                out SafeCFErrorHandle cfError);
+            SafeCFDataHandle cfData;
+            SafeCFErrorHandle cfError;
+            int returnValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                returnValue = AppleCryptoNative_RsaVerificationPrimitive(
+                    publicKey,
+                    ref MemoryMarshal.GetReference(source),
+                    source.Length,
+                    out cfData,
+                    out cfError);
+            }
 
             return ProcessPrimitiveResponse(returnValue, cfData, cfError, destination, out bytesWritten);
         }

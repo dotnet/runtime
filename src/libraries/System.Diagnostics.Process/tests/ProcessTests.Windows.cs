@@ -23,10 +23,10 @@ namespace System.Diagnostics.Tests
             RemoteExecutor.IsSupported;
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);
+        private static extern unsafe int MessageBoxW(IntPtr hWnd, string lpText, string lpCaption, uint uType);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
+        private static extern unsafe IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
 
         // Creates a visible top-level window with a known title.
         // Shows a MessageBox on a background thread, waits until the window is visible via FindWindowW,
@@ -34,12 +34,26 @@ namespace System.Diagnostics.Tests
         private static int CreateMainWindowWithTitle()
         {
             // MessageBoxW blocks the current thread until the user closes the message box
-            Thread t = new Thread(() => MessageBoxW(IntPtr.Zero, string.Empty, "Test Main Window", 0 /* MB_OK */));
+            Thread t = new Thread(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MessageBoxW(IntPtr.Zero, string.Empty, "Test Main Window", 0 /* MB_OK */);
+                }
+            });
             t.IsBackground = true;
             t.Start();
 
             // Spin until the MessageBox window is actually visible before signaling the parent.
-            SpinWait.SpinUntil(() => FindWindowW(null, "Test Main Window") != IntPtr.Zero);
+            SpinWait.SpinUntil(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return FindWindowW(null, "Test Main Window") != IntPtr.Zero;
+                }
+            });
 
             // Signal the parent that the window is ready.
             Console.WriteLine("ready");
@@ -96,29 +110,37 @@ namespace System.Diagnostics.Tests
                 _ => throw new ArgumentOutOfRangeException(nameof(signal))
             };
 
-            if (!Interop.GenerateConsoleCtrlEvent(dwCtrlEvent, (uint)process.Id))
+            // SAFETY: To be audited
+            unsafe
             {
-                int error = Marshal.GetLastWin32Error();
-                if (error == Interop.Errors.ERROR_INVALID_FUNCTION && PlatformDetection.IsInContainer)
+                if (!Interop.GenerateConsoleCtrlEvent(dwCtrlEvent, (uint)process.Id))
                 {
-                    // Docker in CI runs without a console attached.
-                    throw new SkipTestException($"GenerateConsoleCtrlEvent failed with ERROR_INVALID_FUNCTION. The process is not a console process or does not have a console.");
-                }
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == Interop.Errors.ERROR_INVALID_FUNCTION && PlatformDetection.IsInContainer)
+                    {
+                        // Docker in CI runs without a console attached.
+                        throw new SkipTestException($"GenerateConsoleCtrlEvent failed with ERROR_INVALID_FUNCTION. The process is not a console process or does not have a console.");
+                    }
 
-                throw new Win32Exception(error);
+                    throw new Win32Exception(error);
+                }
             }
         }
 
         // See https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw#remarks:
         // When a process is created with CREATE_NEW_PROCESS_GROUP specified, an implicit call to SetConsoleCtrlHandler(NULL,TRUE) 
         // is made on behalf of the new process; this means that the new process has CTRL+C disabled.
-        private static unsafe void ReEnableCtrlCHandlerIfNeeded(PosixSignal signal)
+        private static void ReEnableCtrlCHandlerIfNeeded(PosixSignal signal)
         {
             if (signal is PosixSignal.SIGINT)
             {
-                if (!Interop.Kernel32.SetConsoleCtrlHandler(null, false))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Kernel32.SetConsoleCtrlHandler(null, false))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
             }
         }

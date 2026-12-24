@@ -204,7 +204,7 @@ struct ContinuationLayout
 
 struct CallDefinitionInfo
 {
-    GenTreeLclVarCommon* DefinitionNode = nullptr;
+    GenTree* DefinitionNode = nullptr;
 
     // Where to insert new IR after the call in the original block, for
     // suspension checks and for the async suspension for diagnostics purposes.
@@ -409,7 +409,6 @@ class AsyncTransformation
     unsigned                   m_reuseContinuationVar    = BAD_VAR_NUM;
     unsigned                   m_dataArrayVar            = BAD_VAR_NUM;
     unsigned                   m_gcDataArrayVar          = BAD_VAR_NUM;
-    unsigned                   m_resultBaseVar           = BAD_VAR_NUM;
     unsigned                   m_exceptionVar            = BAD_VAR_NUM;
     BasicBlock*                m_lastSuspensionBB        = nullptr;
     BasicBlock*                m_lastResumptionBB        = nullptr;
@@ -550,7 +549,6 @@ class AsyncTransformation
                                                                 const ContinuationLayoutBuilder& subLayout);
     unsigned                  GetReturnedContinuationVar();
     unsigned                  GetNewContinuationVar();
-    unsigned                  GetResultBaseVar();
     unsigned                  GetExceptionVar();
     void                      CreateSharedReturnBB();
     BasicBlock*               CreateSharedFinishContextHandlingBB(SuspensionContextHelper   helper,

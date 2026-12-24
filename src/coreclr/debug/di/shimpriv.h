@@ -680,7 +680,7 @@ private:
     //---------------------------------------------------------------------------------------
     //
     // This is a helper class used to store the information of a chain during a stackwalk.  A chain is marked
-    // by the CONTEXT on the leaf boundary and a FramePointer on the root boundary.  Also, notice that we
+    // by the CONTEXT on the leaf boundary and a target frame address on the root boundary.  Also, notice that we
     // are keeping two CONTEXTs.  This is because some chain types may cancel a previous unmanaged chain.
     // For example, a CHAIN_FUNC_EVAL chain cancels any CHAIN_ENTER_UNMANAGED chain immediately preceding
     // it.  In this case, the leaf boundary of the CHAIN_FUNC_EVAL chain is marked by the CONTEXT of the
@@ -694,7 +694,7 @@ private:
           : m_leafNativeContext(new BYTE[contextSize]),
             m_leafManagedContext(new BYTE[contextSize]),
             m_contextSize(contextSize),
-            m_rootFP(LEAF_MOST_FRAME),
+            m_rootFP(0),
             m_reason(CHAIN_NONE),
             m_fNeedEnterManagedChain(FALSE),
             m_fLeafNativeContextIsValid(FALSE) {}
@@ -709,7 +709,7 @@ private:
         NewArrayHolder<BYTE> m_leafNativeContext;
         NewArrayHolder<BYTE> m_leafManagedContext;
         ULONG32             m_contextSize;
-        FramePointer        m_rootFP;
+        CORDB_ADDRESS       m_rootFP;
         CorDebugChainReason m_reason;
         bool                m_fNeedEnterManagedChain;
         bool                m_fLeafNativeContextIsValid;
@@ -793,9 +793,9 @@ private:
     void Populate();
     void Clear();
 
-    // Get a FramePointer to mark the root boundary of a chain.
-    FramePointer GetFramePointerForChain(ContextBuffer contextBuffer);
-    FramePointer GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2);
+    // Get a target frame address to mark the root boundary of a chain.
+    CORDB_ADDRESS GetFramePointerForChain(ContextBuffer contextBuffer);
+    CORDB_ADDRESS GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2);
 
     CorDebugInternalFrameType GetInternalFrameType(ICorDebugInternalFrame2 * pFrame2);
 
@@ -806,7 +806,7 @@ private:
     // Append a chain to the array.
     void AppendChainWorker(StackWalkInfo *     pStackWalkInfo,
                            ContextBuffer       contextBuffer,
-                           FramePointer        fpRoot,
+                           CORDB_ADDRESS       fpRoot,
                            CorDebugChainReason chainReason,
                            BOOL                fIsManagedChain);
     void AppendChain(ChainInfo * pChainInfo, StackWalkInfo * pStackWalkInfo);
@@ -861,7 +861,7 @@ class ShimChain : public ICorDebugChain
 public:
     ShimChain(ShimStackWalk *     pSW,
               ContextBuffer       contextBuffer,
-              FramePointer        fpRoot,
+              CORDB_ADDRESS       fpRoot,
               UINT32              chainIndex,
               UINT32              frameStartIndex,
               UINT32              frameEndIndex,
@@ -920,7 +920,7 @@ private:
     // so ShimChain keeps no per-arch knowledge of the CONTEXT layout.
     NewArrayHolder<BYTE> m_pContext;         // the leaf end of the chain
     ULONG32             m_contextSize;
-    FramePointer        m_fpRoot;           // the root end of the chain
+    CORDB_ADDRESS       m_fpRoot;           // the root end of the chain
 
     ShimStackWalk *     m_pStackWalk;       // the owning ShimStackWalk
     Volatile<ULONG>     m_refCount;

@@ -107,8 +107,14 @@ internal static partial class Interop
             internal static readonly int SizeOf = Marshal.SizeOf<PERF_INSTANCE_DEFINITION>();
 
             internal static ReadOnlySpan<char> GetName(in PERF_INSTANCE_DEFINITION instance, ReadOnlySpan<byte> data)
-                => (instance.NameLength == 0) ? default
-                    : MemoryMarshal.Cast<byte, char>(data.Slice(instance.NameOffset, instance.NameLength - sizeof(char))); // NameLength includes the null-terminator
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (instance.NameLength == 0) ? default
+                        : MemoryMarshal.Cast<byte, char>(data.Slice(instance.NameOffset, instance.NameLength - sizeof(char)));
+                }
+            } // NameLength includes the null-terminator
 
             public readonly void Validate(int bufferSize)
             {

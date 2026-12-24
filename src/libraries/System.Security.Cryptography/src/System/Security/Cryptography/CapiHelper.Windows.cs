@@ -80,21 +80,29 @@ namespace System.Security.Cryptography
         {
             int sizeofProviderName = 0;
             //Get the size of the provider name
-            if (!Interop.Advapi32.CryptGetDefaultProvider(dwType, IntPtr.Zero,
-                                                Interop.Advapi32.GetDefaultProviderFlags.CRYPT_MACHINE_DEFAULT,
-                                                null, ref sizeofProviderName))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptGetDefaultProvider(dwType, IntPtr.Zero,
+                                                    Interop.Advapi32.GetDefaultProviderFlags.CRYPT_MACHINE_DEFAULT,
+                                                    null, ref sizeofProviderName))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
             //allocate memory for the provider name
             char[] providerName = new char[sizeofProviderName];
 
             //Now call the function CryptGetDefaultProvider again to get the name of the provider
-            if (!Interop.Advapi32.CryptGetDefaultProvider(dwType, IntPtr.Zero,
-                                                Interop.Advapi32.GetDefaultProviderFlags.CRYPT_MACHINE_DEFAULT,
-                                                providerName, ref sizeofProviderName))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptGetDefaultProvider(dwType, IntPtr.Zero,
+                                                    Interop.Advapi32.GetDefaultProviderFlags.CRYPT_MACHINE_DEFAULT,
+                                                    providerName, ref sizeofProviderName))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
 
             // check to see if there are upgrades available for the requested CSP
@@ -154,9 +162,13 @@ namespace System.Security.Cryptography
                 flags &= ~MachineContextFlag;
             }
             //Do not throw in this function. Just return the error code
-            if (!Interop.Advapi32.CryptAcquireContext(out safeProvHandle, keyContainer, providerName, providerType, flags))
+            // SAFETY: To be audited
+            unsafe
             {
-                ret = GetErrorCode();
+                if (!Interop.Advapi32.CryptAcquireContext(out safeProvHandle, keyContainer, providerName, providerType, flags))
+                {
+                    ret = GetErrorCode();
+                }
             }
 
             return ret;
@@ -290,10 +302,14 @@ namespace System.Security.Cryptography
             {
                 IntPtr parentWindowHandle = parameters.ParentWindowHandle;
 
-                if (!Interop.Advapi32.CryptSetProvParam(safeProvHandle, CryptProvParam.PP_CLIENT_HWND, ref parentWindowHandle, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    safeProvHandle.Dispose();
-                    throw GetErrorCode().ToCryptographicException();
+                    if (!Interop.Advapi32.CryptSetProvParam(safeProvHandle, CryptProvParam.PP_CLIENT_HWND, ref parentWindowHandle, 0))
+                    {
+                        safeProvHandle.Dispose();
+                        throw GetErrorCode().ToCryptographicException();
+                    }
                 }
             }
 
@@ -306,17 +322,25 @@ namespace System.Security.Cryptography
                         (parameters.KeyNumber == (int)Interop.Advapi32.KeySpec.AT_SIGNATURE) ?
                             CryptProvParam.PP_SIGNATURE_PIN :
                             CryptProvParam.PP_KEYEXCHANGE_PIN;
-                    if (!Interop.Advapi32.CryptSetProvParam(safeProvHandle, param, password, 0))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        safeProvHandle.Dispose();
-                        throw GetErrorCode().ToCryptographicException();
+                        if (!Interop.Advapi32.CryptSetProvParam(safeProvHandle, param, password, 0))
+                        {
+                            safeProvHandle.Dispose();
+                            throw GetErrorCode().ToCryptographicException();
+                        }
                     }
                 }
                 finally
                 {
                     if (password != IntPtr.Zero)
                     {
-                        Marshal.ZeroFreeCoTaskMemAnsi(password);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ZeroFreeCoTaskMemAnsi(password);
+                        }
                     }
                 }
             }
@@ -385,9 +409,13 @@ namespace System.Security.Cryptography
                             int permissionsReturn = 0;
                             permissions = new byte[sizeof(uint)];
                             cb = sizeof(byte) * sizeof(uint);
-                            if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_PERMISSIONS, permissions, ref cb, 0))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                throw GetErrorCode().ToCryptographicException();
+                                if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_PERMISSIONS, permissions, ref cb, 0))
+                                {
+                                    throw GetErrorCode().ToCryptographicException();
+                                }
                             }
                             permissionsReturn = BitConverter.ToInt32(permissions, 0);
                             retVal = IsFlagBitSet((uint)permissionsReturn, (uint)Interop.Advapi32.CryptGetKeyParamFlags.CRYPT_EXPORT);
@@ -557,14 +585,22 @@ namespace System.Security.Cryptography
             {
                 case ClrPropertyId.CLR_KEYLEN:
                     {
-                        if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_KEYLEN, null, ref cb, 0))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw GetErrorCode().ToCryptographicException();
+                            if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_KEYLEN, null, ref cb, 0))
+                            {
+                                throw GetErrorCode().ToCryptographicException();
+                            }
                         }
                         pb = new byte[cb];
-                        if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_KEYLEN, pb, ref cb, 0))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw GetErrorCode().ToCryptographicException();
+                            if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_KEYLEN, pb, ref cb, 0))
+                            {
+                                throw GetErrorCode().ToCryptographicException();
+                            }
                         }
                         break;
                     }
@@ -577,14 +613,22 @@ namespace System.Security.Cryptography
                 case ClrPropertyId.CLR_ALGID:
                     {
                         // returns the algorithm ID for the key
-                        if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_ALGID, null, ref cb, 0))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw GetErrorCode().ToCryptographicException();
+                            if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_ALGID, null, ref cb, 0))
+                            {
+                                throw GetErrorCode().ToCryptographicException();
+                            }
                         }
                         pb = new byte[cb];
-                        if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_ALGID, pb, ref cb, 0))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw GetErrorCode().ToCryptographicException();
+                            if (!Interop.Advapi32.CryptGetKeyParam(safeKeyHandle, Interop.Advapi32.CryptGetKeyParamFlags.KP_ALGID, pb, ref cb, 0))
+                            {
+                                throw GetErrorCode().ToCryptographicException();
+                            }
                         }
                         break;
                     }
@@ -610,8 +654,12 @@ namespace System.Security.Cryptography
             switch (keyParam)
             {
                 case CryptGetKeyParamQueryType.KP_IV:
-                    if (!Interop.Advapi32.CryptSetKeyParam(safeKeyHandle, (int)keyParam, value, 0))
-                        throw new CryptographicException(SR.CryptSetKeyParam_Failed, GetErrorCode().ToString());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.CryptSetKeyParam(safeKeyHandle, (int)keyParam, value, 0))
+                            throw new CryptographicException(SR.CryptSetKeyParam_Failed, GetErrorCode().ToString());
+                    }
 
                     break;
                 default:
@@ -635,8 +683,12 @@ namespace System.Security.Cryptography
                 case CryptGetKeyParamQueryType.KP_MODE:
                 case CryptGetKeyParamQueryType.KP_MODE_BITS:
                 case CryptGetKeyParamQueryType.KP_EFFECTIVE_KEYLEN:
-                    if (!Interop.Advapi32.CryptSetKeyParam(safeKeyHandle, (int)keyParam, ref value, 0))
-                        throw new CryptographicException(SR.CryptSetKeyParam_Failed, GetErrorCode().ToString());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.CryptSetKeyParam(safeKeyHandle, (int)keyParam, ref value, 0))
+                            throw new CryptographicException(SR.CryptSetKeyParam_Failed, GetErrorCode().ToString());
+                    }
 
                     break;
                 default:
@@ -820,29 +872,33 @@ namespace System.Security.Cryptography
 
             int dwFlags = fOAEP ? (int)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP : 0;
             int decryptedDataLength = encryptedDataLength;
-            if (!Interop.Advapi32.CryptDecrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwFlags, dataToBeDecrypted, ref decryptedDataLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                int ErrCode = GetErrorCode();
-                // If we're using OAEP mode and we received an NTE_BAD_FLAGS error, then OAEP is not supported on
-                // this platform (XP+ only).  Throw a generic cryptographic exception if we failed to decrypt OAEP
-                // padded data in order to prevent a chosen ciphertext attack.  We will allow NTE_BAD_KEY out, since
-                // that error does not relate to the padding.  Otherwise just throw a cryptographic exception based on
-                // the error code.
-                if ((uint)((uint)dwFlags & (uint)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP) == (uint)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP &&
-                                                      unchecked((uint)ErrCode) != (uint)CryptKeyError.NTE_BAD_KEY)
+                if (!Interop.Advapi32.CryptDecrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwFlags, dataToBeDecrypted, ref decryptedDataLength))
                 {
-                    if (unchecked((uint)ErrCode) == (uint)CryptKeyError.NTE_BAD_FLAGS)
+                    int ErrCode = GetErrorCode();
+                    // If we're using OAEP mode and we received an NTE_BAD_FLAGS error, then OAEP is not supported on
+                    // this platform (XP+ only).  Throw a generic cryptographic exception if we failed to decrypt OAEP
+                    // padded data in order to prevent a chosen ciphertext attack.  We will allow NTE_BAD_KEY out, since
+                    // that error does not relate to the padding.  Otherwise just throw a cryptographic exception based on
+                    // the error code.
+                    if ((uint)((uint)dwFlags & (uint)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP) == (uint)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP &&
+                                                          unchecked((uint)ErrCode) != (uint)CryptKeyError.NTE_BAD_KEY)
                     {
-                        throw new CryptographicException("Cryptography_OAEP_XPPlus_Only");
+                        if (unchecked((uint)ErrCode) == (uint)CryptKeyError.NTE_BAD_FLAGS)
+                        {
+                            throw new CryptographicException("Cryptography_OAEP_XPPlus_Only");
+                        }
+                        else
+                        {
+                            throw new CryptographicException("Cryptography_OAEPDecoding");
+                        }
                     }
                     else
                     {
-                        throw new CryptographicException("Cryptography_OAEPDecoding");
+                        throw ErrCode.ToCryptographicException();
                     }
-                }
-                else
-                {
-                    throw ErrCode.ToCryptographicException();
                 }
             }
 
@@ -877,9 +933,13 @@ namespace System.Security.Cryptography
             int dwEncryptFlags = foep ? (int)Interop.Advapi32.CryptDecryptFlags.CRYPT_OAEP : 0;
             // Figure out how big the encrypted key will be
             int cbEncryptedKey = cbKey;
-            if (!Interop.Advapi32.CryptEncrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwEncryptFlags, null, ref cbEncryptedKey, cbEncryptedKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptEncrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwEncryptFlags, null, ref cbEncryptedKey, cbEncryptedKey))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
             // pbData is an in/out buffer for CryptEncrypt. allocate space for the encrypted key, and copy the
             // plaintext key into that space.  Since encrypted keys will have padding applied, the size of the encrypted
@@ -890,9 +950,13 @@ namespace System.Security.Cryptography
 
             // Encrypt for real - the last parameter is the total size of the in/out buffer, while the second to last
             // parameter specifies the size of the plaintext to encrypt.
-            if (!Interop.Advapi32.CryptEncrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwEncryptFlags, pbEncryptedKey, ref cbKey, cbEncryptedKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptEncrypt(safeKeyHandle, SafeHashHandle.InvalidHandle, true, dwEncryptFlags, pbEncryptedKey, ref cbKey, cbEncryptedKey))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
 
             Debug.Assert(cbKey == cbEncryptedKey);
@@ -909,9 +973,13 @@ namespace System.Security.Cryptography
 
             // Figure out how big the encrypted data will be
             int cbEncryptedData = input.Length;
-            if (!Interop.Advapi32.CryptEncrypt(hKey, SafeHashHandle.InvalidHandle, isFinal, 0, null, ref cbEncryptedData, cbEncryptedData))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptEncrypt(hKey, SafeHashHandle.InvalidHandle, isFinal, 0, null, ref cbEncryptedData, cbEncryptedData))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
 
             // encryptedData is an in/out buffer for CryptEncrypt. Allocate space for the encrypted data, and copy the
@@ -924,9 +992,13 @@ namespace System.Security.Cryptography
             // Encrypt for real - the last parameter is the total size of the in/out buffer, while the second to last
             // parameter specifies the size of the plaintext to encrypt.
             int encryptedDataLength = input.Length;
-            if (!Interop.Advapi32.CryptEncrypt(hKey, SafeHashHandle.InvalidHandle, isFinal, 0, encryptedData, ref encryptedDataLength, cbEncryptedData))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptEncrypt(hKey, SafeHashHandle.InvalidHandle, isFinal, 0, encryptedData, ref encryptedDataLength, cbEncryptedData))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
 
             // If isFinal, padding was added so ignore it by using original input length as size
@@ -951,9 +1023,13 @@ namespace System.Security.Cryptography
             int decryptedDataLength = input.Length;
 
             // Always call decryption with false (not final); deal with padding manually
-            if (!Interop.Advapi32.CryptDecrypt(hKey, SafeHashHandle.InvalidHandle, false, 0, dataToBeDecrypted, ref decryptedDataLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptDecrypt(hKey, SafeHashHandle.InvalidHandle, false, 0, dataToBeDecrypted, ref decryptedDataLength))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
 
             dataToBeDecrypted.AsSpan(0, decryptedDataLength).CopyTo(output);
@@ -1010,15 +1086,23 @@ namespace System.Security.Cryptography
             int cbRawData = 0;
             int dwBlobType = includePrivateParameters ? PRIVATEKEYBLOB : PUBLICKEYBLOB;
 
-            if (!Interop.Advapi32.CryptExportKey(safeKeyHandle, SafeCapiKeyHandle.InvalidHandle, dwBlobType, 0, null, ref cbRawData))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptExportKey(safeKeyHandle, SafeCapiKeyHandle.InvalidHandle, dwBlobType, 0, null, ref cbRawData))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
             pbRawData = new byte[cbRawData];
 
-            if (!Interop.Advapi32.CryptExportKey(safeKeyHandle, SafeCapiKeyHandle.InvalidHandle, dwBlobType, 0, pbRawData, ref cbRawData))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw GetErrorCode().ToCryptographicException();
+                if (!Interop.Advapi32.CryptExportKey(safeKeyHandle, SafeCapiKeyHandle.InvalidHandle, dwBlobType, 0, pbRawData, ref cbRawData))
+                {
+                    throw GetErrorCode().ToCryptographicException();
+                }
             }
             return pbRawData;
         }
@@ -1158,17 +1242,25 @@ namespace System.Security.Cryptography
             using (SafeHashHandle hHash = hProv.CreateHashHandle(hash, calgHash))
             {
                 int cbSignature = 0;
-                if (!Interop.Advapi32.CryptSignHash(hHash, (Interop.Advapi32.KeySpec)keyNumber, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None, null, ref cbSignature))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptSignHash(hHash, (Interop.Advapi32.KeySpec)keyNumber, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None, null, ref cbSignature))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 byte[] signature = new byte[cbSignature];
-                if (!Interop.Advapi32.CryptSignHash(hHash, (Interop.Advapi32.KeySpec)keyNumber, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None, signature, ref cbSignature))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptSignHash(hHash, (Interop.Advapi32.KeySpec)keyNumber, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None, signature, ref cbSignature))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 switch (calgKey)
@@ -1215,7 +1307,12 @@ namespace System.Security.Cryptography
                     return false;
                 }
 
-                bool verified = Interop.Advapi32.CryptVerifySignature(hHash, signature, signature.Length, hKey, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None);
+                bool verified;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    verified = Interop.Advapi32.CryptVerifySignature(hHash, signature, signature.Length, hKey, null, Interop.Advapi32.CryptSignAndVerifyHashFlags.None);
+                }
                 return verified;
             }
         }
@@ -1245,10 +1342,14 @@ namespace System.Security.Cryptography
                 }
 
                 // Hash the password string
-                if (!Interop.Advapi32.CryptHashData(hHash, password, cbPassword, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptHashData(hHash, password, cbPassword, 0))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 // Create a block cipher session key based on the hash of the password
@@ -1265,18 +1366,26 @@ namespace System.Security.Cryptography
 
                 // Get the length of the IV
                 int cbIV = 0;
-                if (!Interop.Advapi32.CryptGetKeyParam(hKey, Interop.Advapi32.CryptGetKeyParamFlags.KP_IV, null, ref cbIV, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptGetKeyParam(hKey, Interop.Advapi32.CryptGetKeyParamFlags.KP_IV, null, ref cbIV, 0))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 // Now allocate space for the IV
                 byte[] pbIV = new byte[cbIV];
-                if (!Interop.Advapi32.CryptGetKeyParam(hKey, Interop.Advapi32.CryptGetKeyParamFlags.KP_IV, pbIV, ref cbIV, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptGetKeyParam(hKey, Interop.Advapi32.CryptGetKeyParamFlags.KP_IV, pbIV, ref cbIV, 0))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 if (cbIV != cbIV_In)
@@ -1313,18 +1422,26 @@ namespace System.Security.Cryptography
 
                 // Determine length of hKey
                 int cbOut = 0;
-                if (!Interop.Advapi32.CryptExportKey(hKey, hPubKey, SIMPLEBLOB, 0, null, ref cbOut))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptExportKey(hKey, hPubKey, SIMPLEBLOB, 0, null, ref cbOut))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 // Export hKey
                 byte[] key_full = new byte[cbOut];
-                if (!Interop.Advapi32.CryptExportKey(hKey, hPubKey, SIMPLEBLOB, 0, key_full, ref cbOut))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptExportKey(hKey, hPubKey, SIMPLEBLOB, 0, key_full, ref cbOut))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 // Get size of the key without the header parts
@@ -1386,10 +1503,14 @@ namespace System.Security.Cryptography
             {
                 int dwHashSize = 0;
                 int cbHashSize = sizeof(int);
-                if (!Interop.Advapi32.CryptGetHashParam(hHash, Interop.Advapi32.CryptHashProperty.HP_HASHSIZE, out dwHashSize, ref cbHashSize, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptGetHashParam(hHash, Interop.Advapi32.CryptHashProperty.HP_HASHSIZE, out dwHashSize, ref cbHashSize, 0))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 if (dwHashSize != hash.Length)
@@ -1402,10 +1523,14 @@ namespace System.Security.Cryptography
                     return null;
                 }
 
-                if (!Interop.Advapi32.CryptSetHashParam(hHash, Interop.Advapi32.CryptHashProperty.HP_HASHVAL, hash, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int hr = Marshal.GetHRForLastWin32Error();
-                    throw hr.ToCryptographicException();
+                    if (!Interop.Advapi32.CryptSetHashParam(hHash, Interop.Advapi32.CryptHashProperty.HP_HASHVAL, hash, 0))
+                    {
+                        int hr = Marshal.GetHRForLastWin32Error();
+                        throw hr.ToCryptographicException();
+                    }
                 }
 
                 SafeHashHandle hHashPermanent = hHash;
@@ -1434,7 +1559,12 @@ namespace System.Security.Cryptography
             int dwKeySpec,
             out SafeCapiKeyHandle safeKeyHandle)
         {
-            bool response = Interop.Advapi32.CryptGetUserKey(safeProvHandle, dwKeySpec, out safeKeyHandle);
+            bool response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = Interop.Advapi32.CryptGetUserKey(safeProvHandle, dwKeySpec, out safeKeyHandle);
+            }
 
             safeKeyHandle.SetParent(safeProvHandle);
 
@@ -1447,14 +1577,19 @@ namespace System.Security.Cryptography
             int dwFlags,
             out SafeCapiKeyHandle safeKeyHandle)
         {
-            bool response = Interop.Advapi32.CryptGenKey(safeProvHandle, algId, dwFlags, out safeKeyHandle);
+            bool response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = Interop.Advapi32.CryptGenKey(safeProvHandle, algId, dwFlags, out safeKeyHandle);
+            }
 
             safeKeyHandle.SetParent(safeProvHandle);
 
             return response;
         }
 
-        public static unsafe bool CryptImportKey(
+        public static bool CryptImportKey(
             SafeProvHandle hProv,
             ReadOnlySpan<byte> pbData,
             SafeCapiKeyHandle hPubKey,
@@ -1463,7 +1598,12 @@ namespace System.Security.Cryptography
         {
             fixed (byte* pbDataPtr = pbData)
             {
-                bool response = Interop.Advapi32.CryptImportKey(hProv, pbDataPtr, pbData.Length, hPubKey, dwFlags, out phKey);
+                bool response;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    response = Interop.Advapi32.CryptImportKey(hProv, pbDataPtr, pbData.Length, hPubKey, dwFlags, out phKey);
+                }
 
                 phKey.SetParent(hProv);
 
@@ -1478,7 +1618,12 @@ namespace System.Security.Cryptography
             Interop.Advapi32.CryptCreateHashFlags dwFlags,
             out SafeHashHandle phHash)
         {
-            bool response = Interop.Advapi32.CryptCreateHash(hProv, algId, hKey, dwFlags, out phHash);
+            bool response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = Interop.Advapi32.CryptCreateHash(hProv, algId, hKey, dwFlags, out phHash);
+            }
 
             phHash.SetParent(hProv);
 
@@ -1492,7 +1637,12 @@ namespace System.Security.Cryptography
             int dwFlags,
             out SafeCapiKeyHandle phKey)
         {
-            bool response = Interop.Advapi32.CryptDeriveKey(hProv, algId, phHash, dwFlags, out phKey);
+            bool response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = Interop.Advapi32.CryptDeriveKey(hProv, algId, phHash, dwFlags, out phKey);
+            }
 
             phKey.SetParent(hProv);
 

@@ -148,20 +148,25 @@ namespace System.Diagnostics
         /// <summary>
         /// Creates a ThreadInfo from the data read from a /proc/pid/lwp/lwpsinfo file.
         /// </summary>
-        internal static unsafe ThreadInfo CreateThreadInfo(ref Interop.procfs.ProcessInfo processInfo,
+        internal static ThreadInfo CreateThreadInfo(ref Interop.procfs.ProcessInfo processInfo,
                                                      ref Interop.procfs.ThreadInfo threadInfo)
         {
 
-            var ti = new ThreadInfo()
+            ThreadInfo? ti;
+            // SAFETY: To be audited
+            unsafe
             {
-                _processId = processInfo.Pid,
-                _threadId = (ulong)threadInfo.Tid,
-                _basePriority = threadInfo.Priority,
-                _currentPriority = threadInfo.Priority,
-                _startAddress = null,
-                _threadState = ProcFsStateToThreadStateSunOS(threadInfo.StatusCode),
-                _threadWaitReason = ThreadWaitReason.Unknown
-            };
+                ti = new ThreadInfo()
+                {
+                    _processId = processInfo.Pid,
+                    _threadId = (ulong)threadInfo.Tid,
+                    _basePriority = threadInfo.Priority,
+                    _currentPriority = threadInfo.Priority,
+                    _startAddress = null,
+                    _threadState = ProcFsStateToThreadStateSunOS(threadInfo.StatusCode),
+                    _threadWaitReason = ThreadWaitReason.Unknown
+                };
+            }
 
             return ti;
         }

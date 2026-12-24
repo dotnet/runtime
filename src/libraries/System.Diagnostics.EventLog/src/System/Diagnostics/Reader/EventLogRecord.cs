@@ -387,7 +387,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public override string ToXml()
         {
-            char[] renderBuffer = GC.AllocateUninitializedArray<char>(2000);
+            char[] renderBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                renderBuffer = GC.AllocateUninitializedArray<char>(2000);
+            }
             return NativeWrapper.EvtRenderXml(EventLogHandle.Zero, Handle, renderBuffer);
         }
 

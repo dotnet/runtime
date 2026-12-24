@@ -17,28 +17,32 @@ namespace System.DirectoryServices.ActiveDirectory
         internal ReplicationOperation(IntPtr addr, DirectoryServer server, Hashtable table)
         {
             DS_REPL_OP operation = new DS_REPL_OP();
-            Marshal.PtrToStructure(addr, operation);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(addr, operation);
 
-            // get the enqueued time
-            TimeEnqueued = DateTime.FromFileTime(operation.ftimeEnqueued);
+                // get the enqueued time
+                TimeEnqueued = DateTime.FromFileTime(operation.ftimeEnqueued);
 
-            // get the operation identifier
-            OperationNumber = operation.ulSerialNumber;
+                // get the operation identifier
+                OperationNumber = operation.ulSerialNumber;
 
-            // get the priority
-            Priority = operation.ulPriority;
+                // get the priority
+                Priority = operation.ulPriority;
 
-            // get the operation type
-            OperationType = operation.OpType;
+                // get the operation type
+                OperationType = operation.OpType;
 
-            // get the partition name
-            PartitionName = Marshal.PtrToStringUni(operation.pszNamingContext);
+                // get the partition name
+                PartitionName = Marshal.PtrToStringUni(operation.pszNamingContext);
 
-            // get the dsaDN
-            _dsaDN = Marshal.PtrToStringUni(operation.pszDsaDN);
+                // get the dsaDN
+                _dsaDN = Marshal.PtrToStringUni(operation.pszDsaDN);
 
-            // get the dsaobject guid
-            SourceServerGuid = operation.uuidDsaObjGuid;
+                // get the dsaobject guid
+                SourceServerGuid = operation.uuidDsaObjGuid;
+            }
 
             _server = server;
             _nameTable = table;

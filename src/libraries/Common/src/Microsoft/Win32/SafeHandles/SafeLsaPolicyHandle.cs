@@ -17,7 +17,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            return Interop.Advapi32.LsaClose(handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Advapi32.LsaClose(handle) == 0;
+            }
         }
     }
 }

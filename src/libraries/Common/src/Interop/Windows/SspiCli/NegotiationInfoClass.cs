@@ -28,6 +28,7 @@ namespace System.Net
                     negotiationState == Interop.SspiCli.SECPKG_NEGOTIATION_OPTIMISTIC)
                 {
                     string? name;
+                    // SAFETY: To be audited
                     unsafe
                     {
                         name = Marshal.PtrToStringUni(((SecurityPackageInfo*)packageInfo)->Name);

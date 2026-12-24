@@ -49,12 +49,17 @@ namespace System.Diagnostics
                 outputHandle.DangerousAddRef(ref outputRefAdded);
                 errorHandle.DangerousAddRef(ref errorRefAdded);
 
-                outputPin = new PinnedGCHandle<byte[]>(outputByteBuffer);
-                errorPin = new PinnedGCHandle<byte[]>(errorByteBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    outputPin = new PinnedGCHandle<byte[]>(outputByteBuffer);
+                    errorPin = new PinnedGCHandle<byte[]>(errorByteBuffer);
+                }
 
                 outputEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
                 errorEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     outputOverlappedNint = (nint)AllocateOverlapped(outputEvent);
@@ -71,6 +76,7 @@ namespace System.Diagnostics
                 int unconsumedOutputBytesCount = 0, unconsumedErrorBytesCount = 0;
                 bool outputPreambleChecked = false, errorPreambleChecked = false;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     outputPending = QueueRead(outputHandle, outputPin.GetAddressOfArrayData(),
@@ -101,6 +107,7 @@ namespace System.Diagnostics
                     EventWaitHandle currentEvent = isError ? errorEvent! : outputEvent!;
 
                     int bytesRead;
+                    // SAFETY: To be audited
                     unsafe
                     {
                         bytesRead = GetOverlappedResultForPipe(currentHandle, (NativeOverlapped*)currentOverlappedNint);
@@ -153,6 +160,7 @@ namespace System.Diagnostics
                                 isError, lines);
                         }
 
+                        // SAFETY: To be audited
                         unsafe
                         {
                             ResetOverlapped(currentEvent, (NativeOverlapped*)currentOverlappedNint);
@@ -211,6 +219,7 @@ namespace System.Diagnostics
             }
             finally
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (outputOverlappedNint != 0)
@@ -252,7 +261,7 @@ namespace System.Diagnostics
         /// Reads from both standard output and standard error pipes using Windows overlapped IO
         /// with wait handles for single-threaded synchronous multiplexing.
         /// </summary>
-        private static unsafe void ReadPipes(
+        private static void ReadPipes(
             SafeFileHandle outputHandle,
             SafeFileHandle errorHandle,
             int timeoutMs,
@@ -273,21 +282,29 @@ namespace System.Diagnostics
 
             try
             {
-                outputPin = new PinnedGCHandle<byte[]>(outputBuffer);
-                errorPin = new PinnedGCHandle<byte[]>(errorBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    outputPin = new PinnedGCHandle<byte[]>(outputBuffer);
+                    errorPin = new PinnedGCHandle<byte[]>(errorBuffer);
 
-                outputEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
-                errorEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
+                    outputEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
+                    errorEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset);
 
-                outputOverlapped = AllocateOverlapped(outputEvent);
-                errorOverlapped = AllocateOverlapped(errorEvent);
+                    outputOverlapped = AllocateOverlapped(outputEvent);
+                    errorOverlapped = AllocateOverlapped(errorEvent);
+                }
 
                 // Error output gets index 0 so WaitAny services it first when both are signaled.
                 WaitHandle[] waitHandles = [errorEvent, outputEvent];
 
                 // Issue initial reads.
-                outputPending = QueueRead(outputHandle, outputPin.GetAddressOfArrayData(), outputBuffer.Length, outputOverlapped, outputEvent);
-                errorPending = QueueRead(errorHandle, errorPin.GetAddressOfArrayData(), errorBuffer.Length, errorOverlapped, errorEvent);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    outputPending = QueueRead(outputHandle, outputPin.GetAddressOfArrayData(), outputBuffer.Length, outputOverlapped, outputEvent);
+                    errorPending = QueueRead(errorHandle, errorPin.GetAddressOfArrayData(), errorBuffer.Length, errorOverlapped, errorEvent);
+                }
                 outputDone = !outputPending;
                 errorDone = !errorPending;
 
@@ -315,7 +332,12 @@ namespace System.Diagnostics
                     EventWaitHandle currentEvent = isError ? errorEvent : outputEvent;
                     ref bool currentPending = ref (isError ? ref errorPending : ref outputPending);
 
-                    int bytesRead = GetOverlappedResultForPipe(currentHandle, currentOverlapped);
+                    int bytesRead;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytesRead = GetOverlappedResultForPipe(currentHandle, currentOverlapped);
+                    }
 
                     // The in-flight read has completed and been observed; nothing is pending on this
                     // overlapped until the QueueRead call below (if any) succeeds.
@@ -331,31 +353,44 @@ namespace System.Diagnostics
 
                             RentLargerBuffer(ref currentBuffer, totalBytesRead);
 
-                            currentPin.Target = currentBuffer;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                currentPin.Target = currentBuffer;
+                            }
                         }
 
                         // Reset the event and overlapped for next read.
-                        ResetOverlapped(currentEvent, currentOverlapped);
 
-                        byte* pinPointer = isError ? errorPin.GetAddressOfArrayData() : outputPin.GetAddressOfArrayData();
-                        if (QueueRead(currentHandle, pinPointer + totalBytesRead,
-                            currentBuffer.Length - totalBytesRead, currentOverlapped, currentEvent))
+                        byte* pinPointer;
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            currentPending = true;
+                            ResetOverlapped(currentEvent, currentOverlapped);
+                            pinPointer = isError ? errorPin.GetAddressOfArrayData() : outputPin.GetAddressOfArrayData();
                         }
-                        else
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (isError)
+                            if (QueueRead(currentHandle, pinPointer + totalBytesRead,
+                                currentBuffer.Length - totalBytesRead, currentOverlapped, currentEvent))
                             {
-                                errorDone = true;
+                                currentPending = true;
                             }
                             else
                             {
-                                outputDone = true;
-                            }
+                                if (isError)
+                                {
+                                    errorDone = true;
+                                }
+                                else
+                                {
+                                    outputDone = true;
+                                }
 
-                            // Ensure WaitAny won't trigger on this stale handle.
-                            currentEvent.Reset();
+                                // Ensure WaitAny won't trigger on this stale handle.
+                                currentEvent.Reset();
+                            }
                         }
                     }
                     else
@@ -379,13 +414,21 @@ namespace System.Diagnostics
             {
                 if (outputOverlapped is not null)
                 {
-                    CancelPendingIOIfNeeded(outputHandle, outputPending, outputOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CancelPendingIOIfNeeded(outputHandle, outputPending, outputOverlapped);
+                    }
                     NativeMemory.Free(outputOverlapped);
                 }
 
                 if (errorOverlapped is not null)
                 {
-                    CancelPendingIOIfNeeded(errorHandle, errorPending, errorOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CancelPendingIOIfNeeded(errorHandle, errorPending, errorOverlapped);
+                    }
                     NativeMemory.Free(errorOverlapped);
                 }
 
@@ -399,7 +442,11 @@ namespace System.Diagnostics
         private static unsafe NativeOverlapped* AllocateOverlapped(EventWaitHandle waitHandle)
         {
             NativeOverlapped* overlapped = (NativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(NativeOverlapped));
-            overlapped->EventHandle = SetLowOrderBit(waitHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped->EventHandle = SetLowOrderBit(waitHandle);
+            }
 
             return overlapped;
         }
@@ -408,27 +455,35 @@ namespace System.Diagnostics
         {
             waitHandle.Reset();
 
-            overlapped->InternalHigh = IntPtr.Zero;
-            overlapped->InternalLow = IntPtr.Zero;
-            overlapped->OffsetHigh = 0;
-            overlapped->OffsetLow = 0;
-            overlapped->EventHandle = SetLowOrderBit(waitHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped->InternalHigh = IntPtr.Zero;
+                overlapped->InternalLow = IntPtr.Zero;
+                overlapped->OffsetHigh = 0;
+                overlapped->OffsetLow = 0;
+                overlapped->EventHandle = SetLowOrderBit(waitHandle);
+            }
         }
 
         private static unsafe int GetOverlappedResultForPipe(SafeFileHandle handle, NativeOverlapped* overlapped)
         {
             int bytesRead = 0;
-            if (!Interop.Kernel32.GetOverlappedResult(handle, overlapped, ref bytesRead, bWait: false))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-                switch (errorCode)
+                if (!Interop.Kernel32.GetOverlappedResult(handle, overlapped, ref bytesRead, bWait: false))
                 {
-                    case Interop.Errors.ERROR_HANDLE_EOF: // logically success with 0 bytes read (read at end of file)
-                    case Interop.Errors.ERROR_BROKEN_PIPE: // For pipes, ERROR_BROKEN_PIPE is the normal end of the pipe.
-                    case Interop.Errors.ERROR_PIPE_NOT_CONNECTED: // Named pipe server has disconnected, return 0 to match NamedPipeClientStream behaviour
-                        return 0; // EOF!
-                    default:
-                        throw new Win32Exception(errorCode);
+                    int errorCode = Marshal.GetLastPInvokeError();
+                    switch (errorCode)
+                    {
+                        case Interop.Errors.ERROR_HANDLE_EOF: // logically success with 0 bytes read (read at end of file)
+                        case Interop.Errors.ERROR_BROKEN_PIPE: // For pipes, ERROR_BROKEN_PIPE is the normal end of the pipe.
+                        case Interop.Errors.ERROR_PIPE_NOT_CONNECTED: // Named pipe server has disconnected, return 0 to match NamedPipeClientStream behaviour
+                            return 0; // EOF!
+                        default:
+                            throw new Win32Exception(errorCode);
+                    }
                 }
             }
 
@@ -451,26 +506,34 @@ namespace System.Diagnostics
             // CancelIoEx marks matching outstanding I/O requests for cancellation.
             // It does not wait for all canceled operations to complete.
             // When CancelIoEx returns true, it means that the cancel request was successfully queued.
-            if (!Interop.Kernel32.CancelIoEx(handle, overlapped))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Failure has two common meanings:
-                // ERROR_NOT_FOUND (extremely common). It means:
-                // - The I/O already completed.
-                // - Or it never existed.
-                // - Or it completed between your decision and the call.
-                // Other errors indicate real failures (invalid handle, driver limitation, etc.).
-                int errorCode = Marshal.GetLastPInvokeError();
-                Debug.Assert(errorCode == Interop.Errors.ERROR_NOT_FOUND, $"CancelIoEx failed with {errorCode}.");
+                if (!Interop.Kernel32.CancelIoEx(handle, overlapped))
+                {
+                    // Failure has two common meanings:
+                    // ERROR_NOT_FOUND (extremely common). It means:
+                    // - The I/O already completed.
+                    // - Or it never existed.
+                    // - Or it completed between your decision and the call.
+                    // Other errors indicate real failures (invalid handle, driver limitation, etc.).
+                    int errorCode = Marshal.GetLastPInvokeError();
+                    Debug.Assert(errorCode == Interop.Errors.ERROR_NOT_FOUND, $"CancelIoEx failed with {errorCode}.");
+                }
             }
 
             // We must observe completion before freeing the OVERLAPPED in all the above scenarios.
             // Use bWait: true to ensure the I/O operation completes before we free the OVERLAPPED structure.
             // Per MSDN: "Do not reuse or free the OVERLAPPED structure until GetOverlappedResult returns."
             int bytesRead = 0;
-            if (!Interop.Kernel32.GetOverlappedResult(handle, overlapped, ref bytesRead, bWait: true))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-                Debug.Assert(errorCode is Interop.Errors.ERROR_OPERATION_ABORTED or Interop.Errors.ERROR_BROKEN_PIPE, $"GetOverlappedResult failed with {errorCode}.");
+                if (!Interop.Kernel32.GetOverlappedResult(handle, overlapped, ref bytesRead, bWait: true))
+                {
+                    int errorCode = Marshal.GetLastPInvokeError();
+                    Debug.Assert(errorCode is Interop.Errors.ERROR_OPERATION_ABORTED or Interop.Errors.ERROR_BROKEN_PIPE, $"GetOverlappedResult failed with {errorCode}.");
+                }
             }
         }
 
@@ -491,10 +554,14 @@ namespace System.Diagnostics
             NativeOverlapped* overlapped,
             EventWaitHandle waitHandle)
         {
-            if (Interop.Kernel32.ReadFile(handle, buffer, bufferLength, IntPtr.Zero, overlapped) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                waitHandle.Set();
-                return true;
+                if (Interop.Kernel32.ReadFile(handle, buffer, bufferLength, IntPtr.Zero, overlapped) != 0)
+                {
+                    waitHandle.Set();
+                    return true;
+                }
             }
 
             int error = Marshal.GetLastPInvokeError();

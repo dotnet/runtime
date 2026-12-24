@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Diagnostics.Tracing;
 using System.Runtime.CompilerServices;
 
 namespace System.Threading
@@ -158,9 +157,9 @@ namespace System.Threading
                 success =
                     waiter.ev.WaitOneNoCheck(
                         millisecondsTimeout,
-                        false, // useTrivialWaits
+                        useTrivialWaits: false,
                         associatedObjectForMonitorWait,
-                        NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait);
+                        isMonitorWait: true);
             }
             finally
             {

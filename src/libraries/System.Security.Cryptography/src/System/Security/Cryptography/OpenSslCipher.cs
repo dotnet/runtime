@@ -39,7 +39,7 @@ namespace System.Security.Cryptography
             base.Dispose(disposing);
         }
 
-        public override unsafe int Transform(ReadOnlySpan<byte> input, Span<byte> output)
+        public override int Transform(ReadOnlySpan<byte> input, Span<byte> output)
         {
             Debug.Assert(input.Length > 0);
             Debug.Assert((input.Length % PaddingSizeInBytes) == 0);

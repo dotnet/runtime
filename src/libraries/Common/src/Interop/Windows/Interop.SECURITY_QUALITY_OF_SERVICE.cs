@@ -8,7 +8,7 @@ internal static partial class Interop
     ///  Used to support client impersonation. Client specifies this to a server to allow
     ///  it to impersonate the client.
     /// </summary>
-    internal unsafe struct SECURITY_QUALITY_OF_SERVICE
+    internal struct SECURITY_QUALITY_OF_SERVICE
     {
         public uint Length;
         public ImpersonationLevel ImpersonationLevel;

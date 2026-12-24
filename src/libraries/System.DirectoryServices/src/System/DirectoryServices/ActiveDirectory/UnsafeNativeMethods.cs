@@ -197,16 +197,16 @@ namespace System.DirectoryServices.ActiveDirectory
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     internal sealed class DS_REPL_OP
     {
-        public long ftimeEnqueued;
-        public int ulSerialNumber;
-        public int ulPriority;
-        public ReplicationOperationType OpType;
-        public int ulOptions;
-        public IntPtr pszNamingContext;
-        public IntPtr pszDsaDN;
-        public IntPtr pszDsaAddress;
-        public Guid uuidNamingContextObjGuid;
-        public Guid uuidDsaObjGuid;
+        public unsafe long ftimeEnqueued;
+        public unsafe int ulSerialNumber;
+        public unsafe int ulPriority;
+        public unsafe ReplicationOperationType OpType;
+        public unsafe int ulOptions;
+        public unsafe IntPtr pszNamingContext;
+        public unsafe IntPtr pszDsaDN;
+        public unsafe IntPtr pszDsaAddress;
+        public unsafe Guid uuidNamingContextObjGuid;
+        public unsafe Guid uuidDsaObjGuid;
     }
 
     //Without embedded structure DS_REPL_NEIGHBOR.
@@ -251,11 +251,11 @@ namespace System.DirectoryServices.ActiveDirectory
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     internal sealed class DS_REPL_KCC_DSA_FAILURE
     {
-        public IntPtr pszDsaDN;
-        public Guid uuidDsaObjGuid;
-        public long ftimeFirstFailure;
-        public int cNumFailures;
-        public int dwLastResult;
+        public unsafe IntPtr pszDsaDN;
+        public unsafe Guid uuidDsaObjGuid;
+        public unsafe long ftimeFirstFailure;
+        public unsafe int cNumFailures;
+        public unsafe int dwLastResult;
     }
 
     //Without embedded structure DS_REPL_ATTR_META_DATA_2.
@@ -364,17 +364,17 @@ namespace System.DirectoryServices.ActiveDirectory
     internal sealed class LSA_FOREST_TRUST_RECORD
     {
         [FieldOffset(0)]
-        public int Flags;
+        public unsafe int Flags;
         [FieldOffset(4)]
-        public LSA_FOREST_TRUST_RECORD_TYPE ForestTrustType;
+        public unsafe LSA_FOREST_TRUST_RECORD_TYPE ForestTrustType;
         [FieldOffset(8)]
-        public LARGE_INTEGER Time = null!;
+        public unsafe LARGE_INTEGER Time = null!;
         [FieldOffset(16)]
-        public global::Interop.UNICODE_STRING TopLevelName;
+        public unsafe global::Interop.UNICODE_STRING TopLevelName;
         [FieldOffset(16)]
-        public LSA_FOREST_TRUST_BINARY_DATA Data;
+        public unsafe LSA_FOREST_TRUST_BINARY_DATA Data;
         [FieldOffset(16)]
-        public LSA_FOREST_TRUST_DOMAIN_INFO DomainInfo;
+        public unsafe LSA_FOREST_TRUST_DOMAIN_INFO DomainInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]

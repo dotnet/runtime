@@ -191,7 +191,11 @@ namespace System.Formats.Asn1.Tests.Reader
             AsnReaderWrapper reader = CreateWrapper(dataBytes, AsnEncodingRules.BER);
             ReadOnlySpan<byte> contents = reader.PeekContentBytes();
             Assert.Equal(expectedLength, contents.Length);
-            Assert.True(Unsafe.AreSame(ref dataBytes[2], ref MemoryMarshal.GetReference(contents)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.AreSame(ref dataBytes[2], ref MemoryMarshal.GetReference(contents)));
+            }
         }
 
         [Theory]
@@ -226,7 +230,11 @@ namespace System.Formats.Asn1.Tests.Reader
             AsnReaderWrapper reader = CreateWrapper(dataBytes, AsnEncodingRules.BER);
             ReadOnlySpan<byte> contents = reader.PeekEncodedValue();
             Assert.Equal(expectedLength, contents.Length);
-            Assert.True(Unsafe.AreSame(ref dataBytes[0], ref MemoryMarshal.GetReference(contents)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.AreSame(ref dataBytes[0], ref MemoryMarshal.GetReference(contents)));
+            }
 
             Assert.True(
                 AsnDecoder.TryReadEncodedValue(

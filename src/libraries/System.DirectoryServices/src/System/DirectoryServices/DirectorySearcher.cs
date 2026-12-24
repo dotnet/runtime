@@ -656,7 +656,7 @@ namespace System.DirectoryServices
             return result;
         }
 
-        private unsafe void SetSearchPreferences(UnsafeNativeMethods.IDirectorySearch adsSearch, bool findMoreThanOne)
+        private void SetSearchPreferences(UnsafeNativeMethods.IDirectorySearch adsSearch, bool findMoreThanOne)
         {
             ArrayList prefList = new ArrayList();
             AdsSearchPreferenceInfo info;
@@ -812,7 +812,11 @@ namespace System.DirectoryServices
                     sortKey.pszReserved = (IntPtr)0;
                     sortKey.fReverseOrder = (Sort.Direction == SortDirection.Descending) ? -1 : 0;
                     byte[] sortKeyBytes = new byte[Marshal.SizeOf(sortKey)];
-                    Marshal.Copy((INTPTR_INTPTRCAST)(&sortKey), sortKeyBytes, 0, sortKeyBytes.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy((INTPTR_INTPTRCAST)(&sortKey), sortKeyBytes, 0, sortKeyBytes.Length);
+                    }
                     info.vValue = new AdsValueHelper(sortKeyBytes, AdsType.ADSTYPE_PROV_SPECIFIC).GetStruct();
                     prefList.Add(info);
                 }
@@ -842,18 +846,30 @@ namespace System.DirectoryServices
                         vlvValue.contextIDlength = _vlv.DirectoryVirtualListViewContext._context.Length;
                         vlvValue.contextID = Marshal.AllocCoTaskMem(vlvValue.contextIDlength);
                         ptrVLVContexToFree = vlvValue.contextID;
-                        Marshal.Copy(_vlv.DirectoryVirtualListViewContext._context, 0, vlvValue.contextID, vlvValue.contextIDlength);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.Copy(_vlv.DirectoryVirtualListViewContext._context, 0, vlvValue.contextID, vlvValue.contextIDlength);
+                        }
                     }
                     IntPtr vlvPtr = Marshal.AllocHGlobal(Marshal.SizeOf<AdsVLV>());
                     byte[] vlvBytes = new byte[Marshal.SizeOf(vlvValue)];
                     try
                     {
-                        Marshal.StructureToPtr(vlvValue, vlvPtr, false);
-                        Marshal.Copy(vlvPtr, vlvBytes, 0, vlvBytes.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(vlvValue, vlvPtr, false);
+                            Marshal.Copy(vlvPtr, vlvBytes, 0, vlvBytes.Length);
+                        }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(vlvPtr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(vlvPtr);
+                        }
                     }
                     info.vValue = new AdsValueHelper(vlvBytes, AdsType.ADSTYPE_PROV_SPECIFIC).GetStruct();
                     prefList.Add(info);
@@ -882,17 +898,35 @@ namespace System.DirectoryServices
             finally
             {
                 if (ptrToFree != (IntPtr)0)
-                    Marshal.FreeCoTaskMem(ptrToFree);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(ptrToFree);
+                    }
+                }
 
                 if (ptrVLVToFree != (IntPtr)0)
-                    Marshal.FreeCoTaskMem(ptrVLVToFree);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(ptrVLVToFree);
+                    }
+                }
 
                 if (ptrVLVContexToFree != (IntPtr)0)
-                    Marshal.FreeCoTaskMem(ptrVLVContexToFree);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(ptrVLVContexToFree);
+                    }
+                }
             }
         }
 
-        private static unsafe void DoSetSearchPrefs(UnsafeNativeMethods.IDirectorySearch adsSearch, AdsSearchPreferenceInfo[] prefs)
+        private static void DoSetSearchPrefs(UnsafeNativeMethods.IDirectorySearch adsSearch, AdsSearchPreferenceInfo[] prefs)
         {
             int structSize = sizeof(AdsSearchPreferenceInfo);
             IntPtr ptr = Marshal.AllocHGlobal(structSize * prefs.Length);
@@ -901,7 +935,11 @@ namespace System.DirectoryServices
                 IntPtr tempPtr = ptr;
                 for (int i = 0; i < prefs.Length; i++)
                 {
-                    Marshal.StructureToPtr(prefs[i], tempPtr, false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.StructureToPtr(prefs[i], tempPtr, false);
+                    }
                     tempPtr = IntPtr.Add(tempPtr, structSize);
                 }
 
@@ -911,7 +949,12 @@ namespace System.DirectoryServices
                 tempPtr = ptr;
                 for (int i = 0; i < prefs.Length; i++)
                 {
-                    int status = Marshal.ReadInt32(tempPtr, 32);
+                    int status;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Marshal.ReadInt32(tempPtr, 32);
+                    }
                     if (status != 0)
                     {
                         string property = prefs[i].dwSearchPref switch
@@ -945,7 +988,11 @@ namespace System.DirectoryServices
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
     }

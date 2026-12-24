@@ -55,7 +55,7 @@ namespace System.ServiceProcess
         /// Service Control Manager to avoid having the service marked as not responding.
         /// </summary>
         /// <param name="milliseconds"></param>
-        public unsafe void RequestAdditionalTime(int milliseconds)
+        public void RequestAdditionalTime(int milliseconds)
         {
             fixed (SERVICE_STATUS* pStatus = &_status)
             {
@@ -69,7 +69,11 @@ namespace System.ServiceProcess
 
                 _status.waitHint = milliseconds;
                 _status.checkPoint++;
-                SetServiceStatus(_statusHandle, pStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetServiceStatus(_statusHandle, pStatus);
+                }
             }
         }
 
@@ -390,7 +394,7 @@ namespace System.ServiceProcess
         {
         }
 
-        private unsafe void DeferredContinue()
+        private void DeferredContinue()
         {
             fixed (SERVICE_STATUS* pStatus = &_status)
             {
@@ -411,7 +415,11 @@ namespace System.ServiceProcess
                 }
                 finally
                 {
-                    SetServiceStatus(_statusHandle, pStatus);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetServiceStatus(_statusHandle, pStatus);
+                    }
                 }
             }
         }
@@ -433,7 +441,7 @@ namespace System.ServiceProcess
             }
         }
 
-        private unsafe void DeferredPause()
+        private void DeferredPause()
         {
             fixed (SERVICE_STATUS* pStatus = &_status)
             {
@@ -454,7 +462,11 @@ namespace System.ServiceProcess
                 }
                 finally
                 {
-                    SetServiceStatus(_statusHandle, pStatus);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetServiceStatus(_statusHandle, pStatus);
+                    }
                 }
             }
         }
@@ -500,7 +512,7 @@ namespace System.ServiceProcess
         // We mustn't call OnStop directly from the command callback, as this will
         // tie up the command thread for the duration of the OnStop, which can be lengthy.
         // This is a problem when multiple services are hosted in a single process.
-        private unsafe void DeferredStop()
+        private void DeferredStop()
         {
             lock (_stopLock)
             {
@@ -514,18 +526,30 @@ namespace System.ServiceProcess
                         _status.checkPoint = 0;
                         _status.waitHint = 0;
                         _status.currentState = ServiceControlStatus.STATE_STOP_PENDING;
-                        SetServiceStatus(_statusHandle, pStatus);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            SetServiceStatus(_statusHandle, pStatus);
+                        }
                         try
                         {
                             OnStop();
                             WriteLogEntry(SR.StopSuccessful);
                             _status.currentState = ServiceControlStatus.STATE_STOPPED;
-                            SetServiceStatus(_statusHandle, pStatus);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetServiceStatus(_statusHandle, pStatus);
+                            }
                         }
                         catch (Exception e)
                         {
                             _status.currentState = previousState;
-                            SetServiceStatus(_statusHandle, pStatus);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetServiceStatus(_statusHandle, pStatus);
+                            }
                             WriteLogEntry(SR.Format(SR.StopFailed, e), EventLogEntryType.Error);
                             throw;
                         }
@@ -534,7 +558,7 @@ namespace System.ServiceProcess
             }
         }
 
-        private unsafe void DeferredShutdown()
+        private void DeferredShutdown()
         {
             try
             {
@@ -550,7 +574,11 @@ namespace System.ServiceProcess
                             _status.checkPoint = 0;
                             _status.waitHint = 0;
                             _status.currentState = ServiceControlStatus.STATE_STOPPED;
-                            SetServiceStatus(_statusHandle, pStatus);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetServiceStatus(_statusHandle, pStatus);
+                            }
                         }
                     }
                 }
@@ -576,69 +604,73 @@ namespace System.ServiceProcess
         ///       contains multiple associated services. Loads the specified services into memory so they can be
         ///       started.</para>
         /// </summary>
-        public static unsafe void Run(ServiceBase[] services)
+        public static void Run(ServiceBase[] services)
         {
             if (services == null || services.Length == 0)
                 throw new ArgumentException(SR.NoServices);
 
             IntPtr entriesPointer = Marshal.AllocHGlobal(checked((services.Length + 1) * sizeof(SERVICE_TABLE_ENTRY)));
-            Span<SERVICE_TABLE_ENTRY> entries = new Span<SERVICE_TABLE_ENTRY>((void*)entriesPointer, services.Length + 1);
-            entries.Clear();
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                bool multipleServices = services.Length > 1;
-
-                // The members of the last entry in the table must have NULL values to designate the end of the table.
-                // Leave the last element in the entries span to be zeroed out.
-                for (int index = 0; index < services.Length; ++index)
+                Span<SERVICE_TABLE_ENTRY> entries = new Span<SERVICE_TABLE_ENTRY>((void*)entriesPointer, services.Length + 1);
+                entries.Clear();
+                try
                 {
-                    ServiceBase service = services[index];
-                    service.Initialize(multipleServices);
-                    // This method allocates on unmanaged heap; Make sure that the contents are freed after use.
-                    entries[index] = service.GetEntry();
-                }
+                    bool multipleServices = services.Length > 1;
 
-                // While the service is running, this function will never return. It will return when the service
-                // is stopped.
-                // After it returns, SCM might terminate the process at any time
-                // (so subsequent code is not guaranteed to run).
-                bool res = StartServiceCtrlDispatcher(entriesPointer);
+                    // The members of the last entry in the table must have NULL values to designate the end of the table.
+                    // Leave the last element in the entries span to be zeroed out.
+                    for (int index = 0; index < services.Length; ++index)
+                    {
+                        ServiceBase service = services[index];
+                        service.Initialize(multipleServices);
+                        // This method allocates on unmanaged heap; Make sure that the contents are freed after use.
+                        entries[index] = service.GetEntry();
+                    }
 
-                foreach (ServiceBase service in services)
-                {
-                    // Propagate exceptions throw during OnStart.
-                    // Note that this same exception is also thrown from ServiceMainCallback
-                    // (so SCM can see it as well).
-                    service._startFailedException?.Throw();
-                }
+                    // While the service is running, this function will never return. It will return when the service
+                    // is stopped.
+                    // After it returns, SCM might terminate the process at any time
+                    // (so subsequent code is not guaranteed to run).
+                    bool res = StartServiceCtrlDispatcher(entriesPointer);
 
-                string errorMessage = string.Empty;
+                    foreach (ServiceBase service in services)
+                    {
+                        // Propagate exceptions throw during OnStart.
+                        // Note that this same exception is also thrown from ServiceMainCallback
+                        // (so SCM can see it as well).
+                        service._startFailedException?.Throw();
+                    }
 
-                if (!res)
-                {
-                    errorMessage = new Win32Exception().Message;
-                    Console.WriteLine(SR.CantStartFromCommandLine);
-                }
+                    string errorMessage = string.Empty;
 
-                foreach (ServiceBase service in services)
-                {
-                    service.Dispose();
                     if (!res)
                     {
-                        service.WriteLogEntry(SR.Format(SR.StartFailed, errorMessage), EventLogEntryType.Error);
+                        errorMessage = new Win32Exception().Message;
+                        Console.WriteLine(SR.CantStartFromCommandLine);
+                    }
+
+                    foreach (ServiceBase service in services)
+                    {
+                        service.Dispose();
+                        if (!res)
+                        {
+                            service.WriteLogEntry(SR.Format(SR.StartFailed, errorMessage), EventLogEntryType.Error);
+                        }
                     }
                 }
-            }
-            finally
-            {
-                // Free the pointer to the name of the service on the unmanaged heap.
-                for (int i = 0; i < entries.Length; i++)
+                finally
                 {
-                    Marshal.FreeHGlobal(entries[i].name);
-                }
+                    // Free the pointer to the name of the service on the unmanaged heap.
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        Marshal.FreeHGlobal(entries[i].name);
+                    }
 
-                // Free the unmanaged array containing the entries.
-                Marshal.FreeHGlobal(entriesPointer);
+                    // Free the unmanaged array containing the entries.
+                    Marshal.FreeHGlobal(entriesPointer);
+                }
             }
         }
 
@@ -719,7 +751,11 @@ namespace System.ServiceProcess
                         // The eventData pointer can be released between now and when the DeferredDelegate gets called.
                         // So we capture the session id at this point
                         WTSSESSION_NOTIFICATION sessionNotification = new WTSSESSION_NOTIFICATION();
-                        Marshal.PtrToStructure(eventData, sessionNotification);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(eventData, sessionNotification);
+                        }
                         ThreadPool.QueueUserWorkItem(_ => DeferredSessionChange(eventType, sessionNotification.sessionId));
                         break;
                     }
@@ -741,12 +777,18 @@ namespace System.ServiceProcess
         ///     Instead, override OnStart, OnStop, OnCustomCommand, etc.
         /// </summary>
         /// <internalonly/>
-        private unsafe void ServiceCommandCallback(int command)
+        private void ServiceCommandCallback(int command)
         {
             fixed (SERVICE_STATUS* pStatus = &_status)
             {
                 if (command == ControlOptions.CONTROL_INTERROGATE)
-                    SetServiceStatus(_statusHandle, pStatus);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetServiceStatus(_statusHandle, pStatus);
+                    }
+                }
                 else if (_status.currentState != ServiceControlStatus.STATE_CONTINUE_PENDING &&
                     _status.currentState != ServiceControlStatus.STATE_START_PENDING &&
                     _status.currentState != ServiceControlStatus.STATE_STOP_PENDING &&
@@ -758,7 +800,11 @@ namespace System.ServiceProcess
                             if (_status.currentState == ServiceControlStatus.STATE_PAUSED)
                             {
                                 _status.currentState = ServiceControlStatus.STATE_CONTINUE_PENDING;
-                                SetServiceStatus(_statusHandle, pStatus);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SetServiceStatus(_statusHandle, pStatus);
+                                }
 
                                 ThreadPool.QueueUserWorkItem(_ => DeferredContinue());
                             }
@@ -769,7 +815,11 @@ namespace System.ServiceProcess
                             if (_status.currentState == ServiceControlStatus.STATE_RUNNING)
                             {
                                 _status.currentState = ServiceControlStatus.STATE_PAUSE_PENDING;
-                                SetServiceStatus(_statusHandle, pStatus);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SetServiceStatus(_statusHandle, pStatus);
+                                }
 
                                 ThreadPool.QueueUserWorkItem(_ => DeferredPause());
                             }
@@ -787,7 +837,11 @@ namespace System.ServiceProcess
                             if (_status.currentState == ServiceControlStatus.STATE_PAUSED || _status.currentState == ServiceControlStatus.STATE_RUNNING)
                             {
                                 _status.currentState = ServiceControlStatus.STATE_STOP_PENDING;
-                                SetServiceStatus(_statusHandle, pStatus);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SetServiceStatus(_statusHandle, pStatus);
+                                }
                                 // Set our copy of the state back to the previous so that the deferred stop routine
                                 // can also save the previous state.
                                 _status.currentState = previousState;
@@ -850,7 +904,7 @@ namespace System.ServiceProcess
         /// </summary>
         /// <internalonly/>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public unsafe void ServiceMainCallback(int argCount, IntPtr argPointer)
+        public void ServiceMainCallback(int argCount, IntPtr argPointer)
         {
             fixed (SERVICE_STATUS* pStatus = &_status)
             {
@@ -864,7 +918,11 @@ namespace System.ServiceProcess
                     // but we can use it to set the service name on ourselves if we don't already know it.
                     if (string.IsNullOrEmpty(_serviceName))
                     {
-                        _serviceName = Marshal.PtrToStringUni((IntPtr)(*argsAsPtr))!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _serviceName = Marshal.PtrToStringUni((IntPtr)(*argsAsPtr))!;
+                        }
                     }
 
                     args = new string[argCount - 1];
@@ -873,7 +931,11 @@ namespace System.ServiceProcess
                     {
                         // we increment the pointer first so we skip over the first argument.
                         argsAsPtr++;
-                        args[index] = Marshal.PtrToStringUni((IntPtr)(*argsAsPtr))!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            args[index] = Marshal.PtrToStringUni((IntPtr)(*argsAsPtr))!;
+                        }
                     }
                 }
 
@@ -883,7 +945,11 @@ namespace System.ServiceProcess
                     Initialize(true);
                 }
 
-                _statusHandle = RegisterServiceCtrlHandlerEx(ServiceName, _commandCallbackEx, (IntPtr)0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _statusHandle = RegisterServiceCtrlHandlerEx(ServiceName, _commandCallbackEx, (IntPtr)0);
+                }
 
                 _nameFrozen = true;
                 if (_statusHandle == (IntPtr)0)
@@ -901,7 +967,12 @@ namespace System.ServiceProcess
 
                 _status.currentState = ServiceControlStatus.STATE_START_PENDING;
 
-                bool statusOK = SetServiceStatus(_statusHandle, pStatus);
+                bool statusOK;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    statusOK = SetServiceStatus(_statusHandle, pStatus);
+                }
 
                 if (!statusOK)
                 {
@@ -929,7 +1000,11 @@ namespace System.ServiceProcess
                     }
                 }
 
-                statusOK = SetServiceStatus(_statusHandle, pStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    statusOK = SetServiceStatus(_statusHandle, pStatus);
+                }
                 if (!statusOK)
                 {
                     string errorMessage = new Win32Exception().Message;
@@ -939,7 +1014,11 @@ namespace System.ServiceProcess
                         if (_status.currentState != ServiceControlStatus.STATE_STOPPED)
                         {
                             _status.currentState = ServiceControlStatus.STATE_STOPPED;
-                            SetServiceStatus(_statusHandle, pStatus);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetServiceStatus(_statusHandle, pStatus);
+                            }
                         }
                     }
                 }

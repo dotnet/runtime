@@ -519,7 +519,12 @@ namespace System.Security.Cryptography
 
             // This could get returned directly to the caller if we there was no padding
             // that needed to get removed, so don't rent from a pool.
-            byte[] decryptBuffer = GC.AllocateUninitializedArray<byte>(ciphertext.Length);
+            byte[] decryptBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                decryptBuffer = GC.AllocateUninitializedArray<byte>(ciphertext.Length);
+            }
 
             if (!TryDecryptEcbCore(ciphertext, decryptBuffer, paddingMode, out int written)
                 || (uint)written > decryptBuffer.Length)
@@ -638,7 +643,12 @@ namespace System.Security.Cryptography
             int ciphertextLength = GetCiphertextLengthEcb(plaintext.Length, paddingMode);
 
             // We expect most if not all uses to encrypt to exactly the ciphertextLength
-            byte[] buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            }
 
             if (!TryEncryptEcbCore(plaintext, buffer, paddingMode, out int written) ||
                 written != ciphertextLength)
@@ -925,7 +935,12 @@ namespace System.Security.Cryptography
             int ciphertextLength = GetCiphertextLengthCbc(plaintext.Length, paddingMode);
 
             // We expect most if not all uses to encrypt to exactly the ciphertextLength
-            byte[] buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            }
 
             if (!TryEncryptCbcCore(plaintext, iv, buffer, paddingMode, out int written) ||
                 written != ciphertextLength)
@@ -1121,7 +1136,12 @@ namespace System.Security.Cryptography
             // The default is CFB8 with no padding, so allocate a buffer
             // that is not from the pool since we can return this directly if
             // padding does not need to be removed.
-            byte[] decryptBuffer = GC.AllocateUninitializedArray<byte>(ciphertext.Length);
+            byte[] decryptBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                decryptBuffer = GC.AllocateUninitializedArray<byte>(ciphertext.Length);
+            }
 
             if (!TryDecryptCfbCore(ciphertext, iv, decryptBuffer, paddingMode, feedbackSizeInBits, out int written)
                 || (uint)written > decryptBuffer.Length)
@@ -1361,7 +1381,12 @@ namespace System.Security.Cryptography
             int ciphertextLength = GetCiphertextLengthCfb(plaintext.Length, paddingMode, feedbackSizeInBits);
 
             // We expect most if not all uses to encrypt to exactly the ciphertextLength
-            byte[] buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            }
 
             if (!TryEncryptCfbCore(plaintext, iv, buffer, paddingMode, feedbackSizeInBits, out int written) ||
                 written != ciphertextLength)

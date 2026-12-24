@@ -54,7 +54,12 @@ namespace System.Security.Cryptography.X509Certificates
                         elapsed >= s_assumeInvalidInterval ||
                         (info.Exists && info.LastWriteTimeUtc != _loadLastWrite))
                     {
-                        SafeX509StackHandle newColl = Interop.Crypto.NewX509Stack();
+                        SafeX509StackHandle newColl;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            newColl = Interop.Crypto.NewX509Stack();
+                        }
                         Interop.Crypto.CheckValidOpenSslHandle(newColl);
 
                         if (info.Exists)

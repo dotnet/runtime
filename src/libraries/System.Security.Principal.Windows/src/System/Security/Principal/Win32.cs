@@ -42,7 +42,12 @@ namespace System.Security.Principal
             }
             else
             {
-                uint win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(error);
+                uint win32ErrorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(error);
+                }
 
                 throw new Win32Exception(unchecked((int)win32ErrorCode));
             }
@@ -57,18 +62,23 @@ namespace System.Security.Principal
             // Verify the revision (just sanity, should never fail to be 1)
             //
 
-            byte Revision = Marshal.ReadByte(binaryForm, 0);
-
-            if (Revision != SecurityIdentifier.Revision)
-            {
-                throw new ArgumentException(SR.IdentityReference_InvalidSidRevision, nameof(binaryForm));
-            }
 
             //
             // Need the subauthority count in order to figure out how many bytes to read
             //
 
-            byte SubAuthorityCount = Marshal.ReadByte(binaryForm, 1);
+            byte SubAuthorityCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte Revision = Marshal.ReadByte(binaryForm, 0);
+
+                if (Revision != SecurityIdentifier.Revision)
+                {
+                    throw new ArgumentException(SR.IdentityReference_InvalidSidRevision, nameof(binaryForm));
+                }
+                SubAuthorityCount = Marshal.ReadByte(binaryForm, 1);
+            }
 
             if (SubAuthorityCount < 0 ||
                 SubAuthorityCount > SecurityIdentifier.MaxSubAuthorities)
@@ -87,7 +97,11 @@ namespace System.Security.Principal
             // Extract the data from the returned pointer
             //
 
-            Marshal.Copy(binaryForm, ResultSid, 0, BinaryLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(binaryForm, ResultSid, 0, BinaryLength);
+            }
 
             return ResultSid;
         }
@@ -97,7 +111,7 @@ namespace System.Security.Principal
         //
 
 
-        internal static unsafe int CreateSidFromString(
+        internal static int CreateSidFromString(
             string stringSid,
             out byte[]? resultSid
             )
@@ -107,10 +121,14 @@ namespace System.Security.Principal
 
             try
             {
-                if (Interop.BOOL.FALSE == Interop.Advapi32.ConvertStringSidToSid(stringSid, out pSid))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ErrorCode = Marshal.GetLastPInvokeError();
-                    goto Error;
+                    if (Interop.BOOL.FALSE == Interop.Advapi32.ConvertStringSidToSid(stringSid, out pSid))
+                    {
+                        ErrorCode = Marshal.GetLastPInvokeError();
+                        goto Error;
+                    }
                 }
 
                 resultSid = ConvertIntPtrSidToByteArraySid((IntPtr)pSid);
@@ -121,7 +139,11 @@ namespace System.Security.Principal
                 // Now is a good time to get rid of the returned pointer
                 //
 
-                Marshal.FreeHGlobal((IntPtr)pSid);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal((IntPtr)pSid);
+                }
             }
 
             //
@@ -155,15 +177,19 @@ namespace System.Security.Principal
             uint length = (uint)SecurityIdentifier.MaxBinaryLength;
             resultSid = new byte[length];
 
-            if (FALSE != Interop.Advapi32.CreateWellKnownSid((int)sidType, domainSid?.BinaryForm, resultSid, ref length))
+            // SAFETY: To be audited
+            unsafe
             {
-                return Interop.Errors.ERROR_SUCCESS;
-            }
-            else
-            {
-                resultSid = null;
+                if (FALSE != Interop.Advapi32.CreateWellKnownSid((int)sidType, domainSid?.BinaryForm, resultSid, ref length))
+                {
+                    return Interop.Errors.ERROR_SUCCESS;
+                }
+                else
+                {
+                    resultSid = null;
 
-                return Marshal.GetLastPInvokeError();
+                    return Marshal.GetLastPInvokeError();
+                }
             }
         }
 
@@ -186,7 +212,11 @@ namespace System.Security.Principal
                 byte[] BinaryForm2 = new byte[sid2.BinaryLength];
                 sid2.GetBinaryForm(BinaryForm2, 0);
 
-                return (Interop.Advapi32.IsEqualDomainSid(BinaryForm1, BinaryForm2, out bool result) == FALSE ? false : result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Interop.Advapi32.IsEqualDomainSid(BinaryForm1, BinaryForm2, out bool result) == FALSE ? false : result);
+                }
             }
         }
 
@@ -208,17 +238,21 @@ namespace System.Security.Principal
             uint sidLength = (uint)SecurityIdentifier.MaxBinaryLength;
             byte[] resultSidBinary = new byte[sidLength];
 
-            if (FALSE != Interop.Advapi32.GetWindowsAccountDomainSid(BinaryForm, resultSidBinary, ref sidLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                resultSid = new SecurityIdentifier(resultSidBinary, 0);
+                if (FALSE != Interop.Advapi32.GetWindowsAccountDomainSid(BinaryForm, resultSidBinary, ref sidLength))
+                {
+                    resultSid = new SecurityIdentifier(resultSidBinary, 0);
 
-                return Interop.Errors.ERROR_SUCCESS;
-            }
-            else
-            {
-                resultSid = null;
+                    return Interop.Errors.ERROR_SUCCESS;
+                }
+                else
+                {
+                    resultSid = null;
 
-                return Marshal.GetLastPInvokeError();
+                    return Marshal.GetLastPInvokeError();
+                }
             }
         }
 
@@ -235,13 +269,17 @@ namespace System.Security.Principal
             byte[] BinaryForm = new byte[sid.BinaryLength];
             sid.GetBinaryForm(BinaryForm, 0);
 
-            if (FALSE == Interop.Advapi32.IsWellKnownSid(BinaryForm, (int)type))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
-            }
-            else
-            {
-                return true;
+                if (FALSE == Interop.Advapi32.IsWellKnownSid(BinaryForm, (int)type))
+                {
+                    return false;
+                }
+                else
+                {
+                    return true;
+                }
             }
         }
     }

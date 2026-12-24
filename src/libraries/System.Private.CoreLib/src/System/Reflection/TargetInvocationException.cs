@@ -10,6 +10,12 @@ namespace System.Reflection
     [TypeForwardedFrom("mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
     public sealed class TargetInvocationException : ApplicationException
     {
+        // Used by the runtime and Marshal.GetExceptionForHR to create an exception for COR_E_TARGETINVOCATION.
+        internal TargetInvocationException()
+            : this(null)
+        {
+        }
+
         public TargetInvocationException(Exception? inner)
             : base(SR.Arg_TargetInvocationException, inner)
         {

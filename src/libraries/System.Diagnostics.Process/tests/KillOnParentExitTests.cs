@@ -318,7 +318,11 @@ namespace System.Diagnostics.Tests
                     _ = Console.ReadLine();
 
                     // Guaranteed Access Violation - write to null pointer
-                    Marshal.WriteInt32(IntPtr.Zero, 42);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteInt32(IntPtr.Zero, 42);
+                    }
                 },
                 enabled.ToString(),
                 restrictInheritance.ToString(),
@@ -346,27 +350,36 @@ namespace System.Diagnostics.Tests
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern SafeFileHandle CreateJobObjectW(IntPtr jobAttributes, IntPtr name);
+        private static extern unsafe SafeFileHandle CreateJobObjectW(IntPtr jobAttributes, IntPtr name);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
+        private static extern unsafe bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
 
         private static SafeFileHandle AssignCurrentProcessToNewJob()
         {
-            SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+            SafeFileHandle job;
+            // SAFETY: To be audited
+            unsafe
+            {
+                job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+            }
             if (job.IsInvalid)
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             }
 
             using Process currentProcess = Process.GetCurrentProcess();
-            if (!AssignProcessToJobObject(job, currentProcess.SafeHandle))
+            // SAFETY: To be audited
+            unsafe
             {
-                int error = Marshal.GetLastPInvokeError();
-                job.Dispose();
-                throw new Win32Exception(error);
+                if (!AssignProcessToJobObject(job, currentProcess.SafeHandle))
+                {
+                    int error = Marshal.GetLastPInvokeError();
+                    job.Dispose();
+                    throw new Win32Exception(error);
+                }
             }
 
             return job;

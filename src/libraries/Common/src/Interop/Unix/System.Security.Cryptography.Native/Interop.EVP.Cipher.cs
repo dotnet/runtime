@@ -11,7 +11,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherCreate2")]
-        internal static partial SafeEvpCipherCtxHandle EvpCipherCreate(
+        internal static unsafe partial SafeEvpCipherCtxHandle EvpCipherCreate(
             IntPtr cipher,
             ref byte key,
             int keyLength,
@@ -19,12 +19,12 @@ internal static partial class Interop
             int enc);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherCreatePartial")]
-        internal static partial SafeEvpCipherCtxHandle EvpCipherCreatePartial(
+        internal static unsafe partial SafeEvpCipherCtxHandle EvpCipherCreatePartial(
             IntPtr cipher);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetKeyAndIV")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherSetKeyAndIV(
+        private static unsafe partial bool EvpCipherSetKeyAndIV(
             SafeEvpCipherCtxHandle ctx,
             ref byte key,
             ref byte iv,
@@ -36,64 +36,80 @@ internal static partial class Interop
             ReadOnlySpan<byte> iv,
             EvpCipherDirection direction)
         {
-            if (!EvpCipherSetKeyAndIV(
-                ctx,
-                ref MemoryMarshal.GetReference(key),
-                ref MemoryMarshal.GetReference(iv),
-                direction))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherSetKeyAndIV(
+                    ctx,
+                    ref MemoryMarshal.GetReference(key),
+                    ref MemoryMarshal.GetReference(iv),
+                    direction))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetGcmNonceLength")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CryptoNative_EvpCipherSetGcmNonceLength(
+        private static unsafe partial bool CryptoNative_EvpCipherSetGcmNonceLength(
             SafeEvpCipherCtxHandle ctx, int nonceLength);
 
         internal static void EvpCipherSetGcmNonceLength(SafeEvpCipherCtxHandle ctx, int nonceLength)
         {
-            if (!CryptoNative_EvpCipherSetGcmNonceLength(ctx, nonceLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!CryptoNative_EvpCipherSetGcmNonceLength(ctx, nonceLength))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetCcmNonceLength")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CryptoNative_EvpCipherSetCcmNonceLength(
+        private static unsafe partial bool CryptoNative_EvpCipherSetCcmNonceLength(
             SafeEvpCipherCtxHandle ctx, int nonceLength);
 
         internal static void EvpCipherSetCcmNonceLength(SafeEvpCipherCtxHandle ctx, int nonceLength)
         {
-            if (!CryptoNative_EvpCipherSetCcmNonceLength(ctx, nonceLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!CryptoNative_EvpCipherSetCcmNonceLength(ctx, nonceLength))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherDestroy")]
-        internal static partial void EvpCipherDestroy(IntPtr ctx);
+        internal static unsafe partial void EvpCipherDestroy(IntPtr ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherReset")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool EvpCipherReset(SafeEvpCipherCtxHandle ctx, byte* pIv, int cIv);
 
-        internal static unsafe bool EvpCipherReset(SafeEvpCipherCtxHandle ctx, ReadOnlySpan<byte> iv)
+        internal static bool EvpCipherReset(SafeEvpCipherCtxHandle ctx, ReadOnlySpan<byte> iv)
         {
-            fixed (byte* pIv = &MemoryMarshal.GetReference(iv))
+            // SAFETY: To be audited
+            unsafe
             {
-                return EvpCipherReset(ctx, pIv, iv.Length);
+                fixed (byte* pIv = &MemoryMarshal.GetReference(iv))
+                {
+                    return EvpCipherReset(ctx, pIv, iv.Length);
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherCtxSetPadding")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvpCipherCtxSetPadding(SafeEvpCipherCtxHandle x, int padding);
+        internal static unsafe partial bool EvpCipherCtxSetPadding(SafeEvpCipherCtxHandle x, int padding);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherUpdate")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherUpdate(
+        private static unsafe partial bool EvpCipherUpdate(
             SafeEvpCipherCtxHandle ctx,
             ref byte output,
             out int outl,
@@ -106,30 +122,38 @@ internal static partial class Interop
             out int bytesWritten,
             ReadOnlySpan<byte> input)
         {
-            return EvpCipherUpdate(
-                ctx,
-                ref MemoryMarshal.GetReference(output),
-                out bytesWritten,
-                ref MemoryMarshal.GetReference(input),
-                input.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EvpCipherUpdate(
+                    ctx,
+                    ref MemoryMarshal.GetReference(output),
+                    out bytesWritten,
+                    ref MemoryMarshal.GetReference(input),
+                    input.Length);
+            }
         }
 
         internal static void EvpCipherSetInputLength(SafeEvpCipherCtxHandle ctx, int inputLength)
         {
-            if (!EvpCipherUpdate(
-                ctx,
-                ref Unsafe.NullRef<byte>(),
-                out _,
-                ref Unsafe.NullRef<byte>(),
-                inputLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherUpdate(
+                    ctx,
+                    ref Unsafe.NullRef<byte>(),
+                    out _,
+                    ref Unsafe.NullRef<byte>(),
+                    inputLength))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherFinalEx")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherFinalEx(
+        private static unsafe partial bool EvpCipherFinalEx(
             SafeEvpCipherCtxHandle ctx,
             ref byte outm,
             out int outl);
@@ -139,208 +163,240 @@ internal static partial class Interop
             Span<byte> output,
             out int bytesWritten)
         {
-            return EvpCipherFinalEx(ctx, ref MemoryMarshal.GetReference(output), out bytesWritten);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EvpCipherFinalEx(ctx, ref MemoryMarshal.GetReference(output), out bytesWritten);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherGetGcmTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherGetGcmTag(
+        private static unsafe partial bool EvpCipherGetGcmTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherGetGcmTag(SafeEvpCipherCtxHandle ctx, Span<byte> tag)
         {
-            if (!EvpCipherGetGcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherGetGcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherGetAeadTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherGetAeadTag(
+        private static unsafe partial bool EvpCipherGetAeadTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherGetAeadTag(SafeEvpCipherCtxHandle ctx, Span<byte> tag)
         {
-            if (!EvpCipherGetAeadTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherGetAeadTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetGcmTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherSetGcmTag(
+        private static unsafe partial bool EvpCipherSetGcmTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherSetGcmTag(SafeEvpCipherCtxHandle ctx, ReadOnlySpan<byte> tag)
         {
-            if (!EvpCipherSetGcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherSetGcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetAeadTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherSetAeadTag(
+        private static unsafe partial bool EvpCipherSetAeadTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherSetAeadTag(SafeEvpCipherCtxHandle ctx, ReadOnlySpan<byte> tag)
         {
-            if (!EvpCipherSetAeadTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherSetAeadTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherGetCcmTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherGetCcmTag(
+        private static unsafe partial bool EvpCipherGetCcmTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherGetCcmTag(SafeEvpCipherCtxHandle ctx, Span<byte> tag)
         {
-            if (!EvpCipherGetCcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherGetCcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpCipherSetCcmTag")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EvpCipherSetCcmTag(
+        private static unsafe partial bool EvpCipherSetCcmTag(
             SafeEvpCipherCtxHandle ctx,
             ref byte tag,
             int tagLength);
 
         internal static void EvpCipherSetCcmTag(SafeEvpCipherCtxHandle ctx, ReadOnlySpan<byte> tag)
         {
-            if (!EvpCipherSetCcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherSetCcmTag(ctx, ref MemoryMarshal.GetReference(tag), tag.Length))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         internal static void EvpCipherSetCcmTagLength(SafeEvpCipherCtxHandle ctx, int tagLength)
         {
-            if (!EvpCipherSetCcmTag(ctx, ref Unsafe.NullRef<byte>(), tagLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!EvpCipherSetCcmTag(ctx, ref Unsafe.NullRef<byte>(), tagLength))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Ecb")]
-        internal static partial IntPtr EvpAes128Ecb();
+        internal static unsafe partial IntPtr EvpAes128Ecb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Cbc")]
-        internal static partial IntPtr EvpAes128Cbc();
+        internal static unsafe partial IntPtr EvpAes128Cbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Gcm")]
-        internal static partial IntPtr EvpAes128Gcm();
+        internal static unsafe partial IntPtr EvpAes128Gcm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Cfb8")]
-        internal static partial IntPtr EvpAes128Cfb8();
+        internal static unsafe partial IntPtr EvpAes128Cfb8();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Cfb128")]
-        internal static partial IntPtr EvpAes128Cfb128();
+        internal static unsafe partial IntPtr EvpAes128Cfb128();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Ccm")]
-        internal static partial IntPtr EvpAes128Ccm();
+        internal static unsafe partial IntPtr EvpAes128Ccm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128Wrap")]
-        internal static partial IntPtr EvpAes128Wrap();
+        internal static unsafe partial IntPtr EvpAes128Wrap();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes128WrapPad")]
-        internal static partial IntPtr EvpAes128WrapPad();
+        internal static unsafe partial IntPtr EvpAes128WrapPad();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Ecb")]
-        internal static partial IntPtr EvpAes192Ecb();
+        internal static unsafe partial IntPtr EvpAes192Ecb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Cbc")]
-        internal static partial IntPtr EvpAes192Cbc();
+        internal static unsafe partial IntPtr EvpAes192Cbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Gcm")]
-        internal static partial IntPtr EvpAes192Gcm();
+        internal static unsafe partial IntPtr EvpAes192Gcm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Cfb8")]
-        internal static partial IntPtr EvpAes192Cfb8();
+        internal static unsafe partial IntPtr EvpAes192Cfb8();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Cfb128")]
-        internal static partial IntPtr EvpAes192Cfb128();
+        internal static unsafe partial IntPtr EvpAes192Cfb128();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Ccm")]
-        internal static partial IntPtr EvpAes192Ccm();
+        internal static unsafe partial IntPtr EvpAes192Ccm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192Wrap")]
-        internal static partial IntPtr EvpAes192Wrap();
+        internal static unsafe partial IntPtr EvpAes192Wrap();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes192WrapPad")]
-        internal static partial IntPtr EvpAes192WrapPad();
+        internal static unsafe partial IntPtr EvpAes192WrapPad();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Ecb")]
-        internal static partial IntPtr EvpAes256Ecb();
+        internal static unsafe partial IntPtr EvpAes256Ecb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Cbc")]
-        internal static partial IntPtr EvpAes256Cbc();
+        internal static unsafe partial IntPtr EvpAes256Cbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Gcm")]
-        internal static partial IntPtr EvpAes256Gcm();
+        internal static unsafe partial IntPtr EvpAes256Gcm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Cfb128")]
-        internal static partial IntPtr EvpAes256Cfb128();
+        internal static unsafe partial IntPtr EvpAes256Cfb128();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Cfb8")]
-        internal static partial IntPtr EvpAes256Cfb8();
+        internal static unsafe partial IntPtr EvpAes256Cfb8();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Ccm")]
-        internal static partial IntPtr EvpAes256Ccm();
+        internal static unsafe partial IntPtr EvpAes256Ccm();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256Wrap")]
-        internal static partial IntPtr EvpAes256Wrap();
+        internal static unsafe partial IntPtr EvpAes256Wrap();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpAes256WrapPad")]
-        internal static partial IntPtr EvpAes256WrapPad();
+        internal static unsafe partial IntPtr EvpAes256WrapPad();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDesCbc")]
-        internal static partial IntPtr EvpDesCbc();
+        internal static unsafe partial IntPtr EvpDesCbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDesEcb")]
-        internal static partial IntPtr EvpDesEcb();
+        internal static unsafe partial IntPtr EvpDesEcb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDesCfb8")]
-        internal static partial IntPtr EvpDesCfb8();
+        internal static unsafe partial IntPtr EvpDesCfb8();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDes3Cbc")]
-        internal static partial IntPtr EvpDes3Cbc();
+        internal static unsafe partial IntPtr EvpDes3Cbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDes3Ecb")]
-        internal static partial IntPtr EvpDes3Ecb();
+        internal static unsafe partial IntPtr EvpDes3Ecb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDes3Cfb8")]
-        internal static partial IntPtr EvpDes3Cfb8();
+        internal static unsafe partial IntPtr EvpDes3Cfb8();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpDes3Cfb64")]
-        internal static partial IntPtr EvpDes3Cfb64();
+        internal static unsafe partial IntPtr EvpDes3Cfb64();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpRC2Cbc")]
-        internal static partial IntPtr EvpRC2Cbc();
+        internal static unsafe partial IntPtr EvpRC2Cbc();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpRC2Ecb")]
-        internal static partial IntPtr EvpRC2Ecb();
+        internal static unsafe partial IntPtr EvpRC2Ecb();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpChaCha20Poly1305")]
-        internal static partial IntPtr EvpChaCha20Poly1305();
+        internal static unsafe partial IntPtr EvpChaCha20Poly1305();
 
         internal enum EvpCipherDirection : int
         {

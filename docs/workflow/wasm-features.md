@@ -269,6 +269,7 @@ Browsers do not offer a way to access the contents of their time zone database, 
 This requires that you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 On browser, the `TZDIR` environment variable is ignored; when enabled, time zone data comes from the bundled database.
+Identical time zone files, whether bundled by default or supplied by the app, share one copy of their data without removing any zone IDs.
 
 To replace the bundled database for a browser application, set `WasmCustomTimezoneDataDirectory` to a directory containing compiled TZif files and a `zone.tab` file:
 
@@ -397,8 +398,26 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
   <!-- enables system events https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/diagnostics#observability-and-telemetry -->
   <!-- this is existing switch also on other targets -->
   <EventSourceSupport>true</EventSourceSupport>
+
+  <!-- enables ActivitySource sampling and ActivityListener callbacks -->
+  <ActivitySourceSupport>true</ActivitySourceSupport>
 </PropertyGroup>
 ```
+
+In trimmed publishes, `EventSourceSupport=false` lets the linker remove the managed
+EventPipe listener dispatch path, the managed runtime event provider, and the
+bridges that forward diagnostic events and metrics to EventSource. It does not
+itself disable in-process `ActivityListener`, `DiagnosticListener`, or `MeterListener`
+subscriptions. `MetricsSupport=false` independently lets the linker remove
+measurement dispatch to listeners. `EnableDiagnostics` controls native diagnostics.
+
+For .NET 12 and later, Browser publishes disable `ActivitySource` by default unless the
+app resolves `OpenTelemetry.dll`. If set explicitly, `BlazorWebAssemblyDiagnosticsEnabled`
+takes precedence over OpenTelemetry detection. Set `ActivitySourceSupport` to `true` or
+`false` to override either setting.
+When disabled, `HasListeners()` returns `false` and `CreateActivity()` and `StartActivity()`
+return `null`. Directly constructed `Activity` instances and `DiagnosticListener` still work,
+but they do not notify `ActivityListener` callbacks. Build/run and WASI defaults are unchanged.
 
 `Timing-Allow-Origin` HTTP header allows for more precise time measurements.
 

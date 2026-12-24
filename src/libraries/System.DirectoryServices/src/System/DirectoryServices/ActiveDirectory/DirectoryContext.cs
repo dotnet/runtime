@@ -544,7 +544,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return serverName;
         }
 
-        internal static unsafe string GetLoggedOnDomain()
+        internal static string GetLoggedOnDomain()
         {
             string? domainName = null;
 
@@ -562,7 +562,11 @@ namespace System.DirectoryServices.ActiveDirectory
             //
             // since we are using safe handles, we don't need to explicitly call Interop.Secur32.LsaDeregisterLogonProcess(lsaHandle)
             //
-            result = Interop.Secur32.LsaConnectUntrusted(out lsaHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Secur32.LsaConnectUntrusted(out lsaHandle);
+            }
 
             if (result == 0)
             {
@@ -571,13 +575,21 @@ namespace System.DirectoryServices.ActiveDirectory
                 //
                 requestBuffer.messageType = NativeMethods.NegGetCallerName;
 
-                result = Interop.Secur32.LsaCallAuthenticationPackage(lsaHandle, 0, requestBuffer, requestBufferLength, out pResponseBuffer, out responseBufferLength, out protocolStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Secur32.LsaCallAuthenticationPackage(lsaHandle, 0, requestBuffer, requestBufferLength, out pResponseBuffer, out responseBufferLength, out protocolStatus);
+                }
 
                 try
                 {
                     if (result == 0 && protocolStatus == 0)
                     {
-                        Marshal.PtrToStructure(pResponseBuffer, responseBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(pResponseBuffer, responseBuffer);
+                        }
 
                         //
                         // callerName is of the form domain\username
@@ -589,25 +601,29 @@ namespace System.DirectoryServices.ActiveDirectory
                     }
                     else
                     {
-                        if (result == global::Interop.StatusOptions.STATUS_QUOTA_EXCEEDED)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw new OutOfMemoryException();
-                        }
-                        else if ((result == 0) && (global::Interop.Advapi32.LsaNtStatusToWinError(protocolStatus) == Interop.Errors.ERROR_NO_SUCH_LOGON_SESSION))
-                        {
-                            // If this is a directory user, extract domain info from username
-                            if (!Utils.IsSamUser())
+                            if (result == global::Interop.StatusOptions.STATUS_QUOTA_EXCEEDED)
                             {
-                                using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-
-                                int index = identity.Name.IndexOf('\\');
-                                Debug.Assert(index != -1);
-                                domainName = identity.Name.Substring(0, index);
+                                throw new OutOfMemoryException();
                             }
-                        }
-                        else
-                        {
-                            throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError((result != 0) ? result : protocolStatus));
+                            else if ((result == 0) && (global::Interop.Advapi32.LsaNtStatusToWinError(protocolStatus) == Interop.Errors.ERROR_NO_SUCH_LOGON_SESSION))
+                            {
+                                // If this is a directory user, extract domain info from username
+                                if (!Utils.IsSamUser())
+                                {
+                                    using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+
+                                    int index = identity.Name.IndexOf('\\');
+                                    Debug.Assert(index != -1);
+                                    domainName = identity.Name.Substring(0, index);
+                                }
+                            }
+                            else
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError((result != 0) ? result : protocolStatus));
+                            }
                         }
                     }
                 }
@@ -615,7 +631,11 @@ namespace System.DirectoryServices.ActiveDirectory
                 {
                     if (pResponseBuffer != IntPtr.Zero)
                     {
-                        Interop.Secur32.LsaFreeReturnBuffer(pResponseBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Secur32.LsaFreeReturnBuffer(pResponseBuffer);
+                        }
                     }
                 }
             }
@@ -625,7 +645,11 @@ namespace System.DirectoryServices.ActiveDirectory
             }
             else
             {
-                throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(result));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(result));
+                }
             }
 
             // If we're running as a local user (i.e. NT AUTHORITY\LOCAL SYSTEM, IIS APPPOOL\APPPoolIdentity, etc.),
@@ -683,7 +707,12 @@ namespace System.DirectoryServices.ActiveDirectory
         {
             // first get AD handle
             string systemPath = Environment.SystemDirectory;
-            IntPtr tempHandle = global::Interop.Kernel32.LoadLibrary(systemPath + "\\ntdsapi.dll");
+            IntPtr tempHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                tempHandle = global::Interop.Kernel32.LoadLibrary(systemPath + "\\ntdsapi.dll");
+            }
             if (tempHandle == (IntPtr)0)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -696,7 +725,11 @@ namespace System.DirectoryServices.ActiveDirectory
             // not get the ADAM handle
             // got to the windows\adam directory
             DirectoryInfo windowsDirectory = Directory.GetParent(systemPath)!;
-            tempHandle = global::Interop.Kernel32.LoadLibrary(windowsDirectory.FullName + "\\ADAM\\ntdsapi.dll");
+            // SAFETY: To be audited
+            unsafe
+            {
+                tempHandle = global::Interop.Kernel32.LoadLibrary(windowsDirectory.FullName + "\\ADAM\\ntdsapi.dll");
+            }
             if (tempHandle == (IntPtr)0)
             {
                 ADAMHandle = ADHandle;

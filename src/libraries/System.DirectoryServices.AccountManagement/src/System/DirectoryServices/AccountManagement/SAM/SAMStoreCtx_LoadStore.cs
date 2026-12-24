@@ -353,20 +353,30 @@ namespace System.DirectoryServices.AccountManagement
                 {
                     pSid = Utils.ConvertByteArrayToIntPtr(sid);
 
-                    if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        GlobalDebug.WriteLineIf(GlobalDebug.Info,
-                                                "SAMStoreCtx",
-                                                "FindPrincipalByIdentRef: fake principal {0}",
-                                                sidObj.ToString());
+                        if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                        {
+                            GlobalDebug.WriteLineIf(GlobalDebug.Info,
+                                                    "SAMStoreCtx",
+                                                    "FindPrincipalByIdentRef: fake principal {0}",
+                                                    sidObj.ToString());
 
-                        return ConstructFakePrincipalFromSID(sid);
+                            return ConstructFakePrincipalFromSID(sid);
+                        }
                     }
                 }
                 finally
                 {
                     if (pSid != IntPtr.Zero)
-                        Marshal.FreeHGlobal(pSid);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(pSid);
+                        }
+                    }
                 }
 
                 // Not a fake group.  Search for the real group.
@@ -418,20 +428,30 @@ namespace System.DirectoryServices.AccountManagement
                         {
                             pSid = Utils.ConvertByteArrayToIntPtr(sid);
 
-                            if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                GlobalDebug.WriteLineIf(GlobalDebug.Info,
-                                                        "SAMStoreCtx",
-                                                        "FindPrincipalByIdentRef: fake principal {0} (scheme==null)",
-                                                        Utils.ByteArrayToString(sid));
+                                if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                                {
+                                    GlobalDebug.WriteLineIf(GlobalDebug.Info,
+                                                            "SAMStoreCtx",
+                                                            "FindPrincipalByIdentRef: fake principal {0} (scheme==null)",
+                                                            Utils.ByteArrayToString(sid));
 
-                                return ConstructFakePrincipalFromSID(sid);
+                                    return ConstructFakePrincipalFromSID(sid);
+                                }
                             }
                         }
                         finally
                         {
                             if (pSid != IntPtr.Zero)
-                                Marshal.FreeHGlobal(pSid);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.FreeHGlobal(pSid);
+                                }
+                            }
                         }
                     }
 
@@ -1033,7 +1053,11 @@ namespace System.DirectoryServices.AccountManagement
 
                     do
                     {
-                        hr = enumerator.Next(1, nativeMembers, IntPtr.Zero);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            hr = enumerator.Next(1, nativeMembers, IntPtr.Zero);
+                        }
 
                         if (hr == 0) // S_OK
                         {

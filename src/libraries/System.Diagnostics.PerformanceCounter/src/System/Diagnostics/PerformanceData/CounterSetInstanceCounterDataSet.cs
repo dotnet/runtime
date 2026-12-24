@@ -22,8 +22,12 @@ namespace System.Diagnostics.PerformanceData
         /// <param name="pCounterData"> The memory location to store raw counter data </param>
         internal unsafe CounterData(long* pCounterData)
         {
-            _offset = pCounterData;
-            *_offset = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _offset = pCounterData;
+                *_offset = 0;
+            }
         }
 
         /// <summary>
@@ -33,6 +37,7 @@ namespace System.Diagnostics.PerformanceData
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return Interlocked.Read(ref (*_offset));
@@ -40,6 +45,7 @@ namespace System.Diagnostics.PerformanceData
             }
             set
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interlocked.Exchange(ref (*_offset), value);
@@ -49,6 +55,7 @@ namespace System.Diagnostics.PerformanceData
 
         public void Increment()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Interlocked.Increment(ref (*_offset));
@@ -57,6 +64,7 @@ namespace System.Diagnostics.PerformanceData
 
         public void Decrement()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Interlocked.Decrement(ref (*_offset));
@@ -65,6 +73,7 @@ namespace System.Diagnostics.PerformanceData
 
         public void IncrementBy(long value)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Interlocked.Add(ref (*_offset), value);
@@ -80,6 +89,7 @@ namespace System.Diagnostics.PerformanceData
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return (*_offset);
@@ -87,6 +97,7 @@ namespace System.Diagnostics.PerformanceData
             }
             set
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     *_offset = value;
@@ -111,6 +122,7 @@ namespace System.Diagnostics.PerformanceData
             _instance = thisInst;
             _counters = new Dictionary<int, CounterData>();
 
+            // SAFETY: To be audited
             unsafe
             {
                 if (_instance._counterSet._provider == null)
@@ -175,6 +187,7 @@ namespace System.Diagnostics.PerformanceData
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (_dataBlock != null)

@@ -309,7 +309,12 @@ namespace System.Management
                 CompatSwitches.DotNetVersion, // The same value is hard coded on Environment.Version and quirks for WMI
                 "wminet_utils.dll");
 
-            IntPtr hModule = Interop.Kernel32.LoadLibrary(wminet_utilsPath);
+            IntPtr hModule;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hModule = Interop.Kernel32.LoadLibrary(wminet_utilsPath);
+            }
             if (hModule == IntPtr.Zero)
             {
                 // This is unlikely, so having the TypeInitializationException wrapping it is fine.
@@ -378,9 +383,13 @@ namespace System.Management
         }
         private static bool LoadDelegate<TDelegate>(ref TDelegate delegate_f, IntPtr hModule, string procName) where TDelegate : class
         {
-            IntPtr procAddr = Interop.Kernel32.GetProcAddress(hModule, procName);
-            return procAddr != IntPtr.Zero &&
-                (delegate_f = Marshal.GetDelegateForFunctionPointer<TDelegate>(procAddr)) != null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr procAddr = Interop.Kernel32.GetProcAddress(hModule, procName);
+                return procAddr != IntPtr.Zero &&
+                    (delegate_f = Marshal.GetDelegateForFunctionPointer<TDelegate>(procAddr)) != null;
+            }
         }
 
         private static void LoadPlatformNotSupportedDelegates(string exceptionMessage)
@@ -547,10 +556,15 @@ namespace System.Management
                 IntPtr pUnk = Marshal.GetIUnknownForObject(wbemServices);
 
                 // Get an 'IUnknown RCW' for this apartment
-                object unknown = Marshal.GetObjectForIUnknown(pUnk);
+                object unknown;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    unknown = Marshal.GetObjectForIUnknown(pUnk);
 
-                // Release the ref count on the IUnknwon
-                Marshal.Release(pUnk);
+                    // Release the ref count on the IUnknwon
+                    Marshal.Release(pUnk);
+                }
 
                 // See if we are in the same apartment as where the original IWbemServices lived
                 // If we are in a different apartment, give the caller an RCW generated just for their
@@ -1007,7 +1021,11 @@ namespace System.Management
             }
             else if ((status & 0x80000000) != 0)
             {
-                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                }
             }
         }
 
@@ -1071,7 +1089,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1119,7 +1141,11 @@ namespace System.Management
                         out pServices,
                         (int)scope.Options.Impersonation,
                         (int)scope.Options.Authentication);
-                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                    }
                 }
                 finally
                 {
@@ -1191,7 +1217,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1229,7 +1259,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1255,7 +1289,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1294,7 +1332,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1321,7 +1363,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1348,7 +1394,11 @@ namespace System.Management
                     scope.Options.Username,
                     password,
                     scope.Options.Authority);
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
             }
             return status;
         }
@@ -1420,10 +1470,18 @@ namespace System.Management
                     (int)scope.Options.Impersonation,
                     (int)scope.Options.Authentication
                     );
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
                 if (status < 0)
                 {
-                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    }
                 }
             }
         }
@@ -1446,10 +1504,18 @@ namespace System.Management
                     (int)scope.Options.Impersonation,
                     (int)scope.Options.Authentication
                     );
-                System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.ZeroFreeBSTR(password);
+                }
                 if (status < 0)
                 {
-                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    }
                 }
             }
         }
