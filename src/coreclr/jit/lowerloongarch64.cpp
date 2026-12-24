@@ -211,6 +211,46 @@ GenTree* Lowering::LowerJTrue(GenTreeOp* jtrue)
 //
 GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
 {
+    // LoongArch64 has ALSL.W/ALSL.D, which computes base + (index << scale)
+    // in one instruction. Recognize the same scaled-add shape used by address
+    // modes before generic containment so integer arithmetic can use ALSL.D too.
+    if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_ADD) && !binOp->gtOverflow() &&
+        ((emitActualTypeSize(binOp) == EA_8BYTE) || (emitActualTypeSize(binOp) == EA_BYREF)))
+    {
+        GenTree* scaled = binOp->gtGetOp2();
+        GenTree* base   = binOp->gtGetOp1();
+
+        if (!scaled->OperIs(GT_MUL, GT_LSH))
+        {
+            scaled = binOp->gtGetOp1();
+            base   = binOp->gtGetOp2();
+        }
+
+        if (scaled->OperIs(GT_MUL, GT_LSH) && !scaled->gtOverflow())
+        {
+            GenTree*     index = scaled->gtGetOp1();
+            unsigned int scale = scaled->GetScaledIndex();
+
+            if ((scale != 0) && base->IsValue() && index->IsValue() && !base->isContained() &&
+                !index->isContained() && varTypeIsIntegralOrI(base) && varTypeIsIntegralOrI(index) &&
+                !base->IsCnsIntOrI() && !index->IsCnsIntOrI())
+            {
+                JITDUMP("Lower: convert scaled addition to GT_LEA for ALSL.D.\\n");
+                BlockRange().Remove(scaled->gtGetOp2());
+                BlockRange().Remove(scaled);
+
+                binOp->gtOp1 = base;
+                binOp->gtOp2 = index;
+                binOp->ChangeOper(GT_LEA);
+                binOp->AsAddrMode()->SetScale(scale);
+                binOp->AsAddrMode()->SetOffset(0);
+
+                DISPTREERANGE(BlockRange(), binOp);
+                return binOp->gtNext;
+            }
+        }
+    }
+
     if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_AND))
     {
         GenTree* opNode  = nullptr;
