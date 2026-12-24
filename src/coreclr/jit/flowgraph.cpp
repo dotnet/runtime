@@ -7502,7 +7502,7 @@ void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(BasicBlock* b
 // Remarks:
 //   Expanding all initial frontiers in one worklist avoids repeating the
 //   closure traversal for blocks shared by multiple definitions.
-// 
+//
 void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(const BitVec& blocks, BitVec* result)
 {
     assert(BitVecOps::IsEmpty(&m_poTraits, *result));
