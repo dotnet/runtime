@@ -1129,7 +1129,12 @@ namespace System.Security.Cryptography.X509Certificates.Tests
 
         private static X509Certificate2 Rewrap(this X509Certificate2 c)
         {
-            X509Certificate2 newC = new X509Certificate2(c.Handle);
+            X509Certificate2 newC;
+            // SAFETY: To be audited
+            unsafe
+            {
+                newC = new X509Certificate2(c.Handle);
+            }
             c.Dispose();
             return newC;
         }

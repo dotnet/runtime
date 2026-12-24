@@ -31,7 +31,7 @@ namespace System.Security.Cryptography
             DeriveBytes(new ReadOnlySpan<byte>(label), new ReadOnlySpan<byte>(context), destination);
         }
 
-        internal override unsafe void DeriveBytes(ReadOnlySpan<byte> label, ReadOnlySpan<byte> context, Span<byte> destination)
+        internal override void DeriveBytes(ReadOnlySpan<byte> label, ReadOnlySpan<byte> context, Span<byte> destination)
         {
             if (destination.Length == 0)
             {
@@ -49,28 +49,38 @@ namespace System.Security.Cryptography
                 const int BCryptBufferLength = 3;
                 BCryptBuffer* buffers = stackalloc BCryptBuffer[BCryptBufferLength];
 
-                buffers[0].BufferType = CngBufferDescriptors.KDF_LABEL;
-                buffers[0].pvBuffer = (IntPtr)pLabel;
-                buffers[0].cbBuffer = label.Length;
-                buffers[1].BufferType = CngBufferDescriptors.KDF_CONTEXT;
-                buffers[1].pvBuffer = (IntPtr)pContext;
-                buffers[1].cbBuffer = context.Length;
-                buffers[2].BufferType = CngBufferDescriptors.KDF_HASH_ALGORITHM;
-                buffers[2].pvBuffer = (IntPtr)pHashAlgorithm;
-                buffers[2].cbBuffer = (_hashAlgorithm.Name.Length + 1) * 2; // +1 for the null terminator.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffers[0].BufferType = CngBufferDescriptors.KDF_LABEL;
+                    buffers[0].pvBuffer = (IntPtr)pLabel;
+                    buffers[0].cbBuffer = label.Length;
+                    buffers[1].BufferType = CngBufferDescriptors.KDF_CONTEXT;
+                    buffers[1].pvBuffer = (IntPtr)pContext;
+                    buffers[1].cbBuffer = context.Length;
+                    buffers[2].BufferType = CngBufferDescriptors.KDF_HASH_ALGORITHM;
+                    buffers[2].pvBuffer = (IntPtr)pHashAlgorithm;
+                    buffers[2].cbBuffer = (_hashAlgorithm.Name.Length + 1) * 2; // +1 for the null terminator.
+                }
 
                 Interop.BCrypt.BCryptBufferDesc bufferDesc;
                 bufferDesc.ulVersion = Interop.BCrypt.BCRYPTBUFFER_VERSION;
                 bufferDesc.cBuffers = BCryptBufferLength;
                 bufferDesc.pBuffers = (IntPtr)buffers;
 
-                NTSTATUS deriveStatus = Interop.BCrypt.BCryptKeyDerivation(
-                    _keyHandle,
-                    &bufferDesc,
-                    pDestination,
-                    destination.Length,
-                    out uint resultLength,
-                    dwFlags: 0);
+                uint resultLength;
+                NTSTATUS deriveStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    deriveStatus = Interop.BCrypt.BCryptKeyDerivation(
+                        _keyHandle,
+                        &bufferDesc,
+                        pDestination,
+                        destination.Length,
+                        out resultLength,
+                        dwFlags: 0);
+                }
 
                 if (deriveStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -85,7 +95,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        internal override unsafe void DeriveBytes(ReadOnlySpan<char> label, ReadOnlySpan<char> context, Span<byte> destination)
+        internal override void DeriveBytes(ReadOnlySpan<char> label, ReadOnlySpan<char> context, Span<byte> destination)
         {
             using (Utf8DataEncoding labelData = new Utf8DataEncoding(label, stackalloc byte[CharToBytesStackBufferSize]))
             using (Utf8DataEncoding contextData = new Utf8DataEncoding(context, stackalloc byte[CharToBytesStackBufferSize]))
@@ -109,7 +119,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        internal static unsafe void DeriveBytesOneShot(
+        internal static void DeriveBytesOneShot(
             ReadOnlySpan<byte> key,
             HashAlgorithmName hashAlgorithm,
             ReadOnlySpan<char> label,
@@ -135,25 +145,33 @@ namespace System.Security.Cryptography
 
             if (s_sp800108CtrHmacAlgorithmHandle is not null)
             {
-                generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
-                    s_sp800108CtrHmacAlgorithmHandle,
-                    out keyHandle,
-                    pbKeyObject: IntPtr.Zero,
-                    cbKeyObject: 0,
-                    symmetricKey,
-                    symmetricKeyLength,
-                    dwFlags: 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
+                        s_sp800108CtrHmacAlgorithmHandle,
+                        out keyHandle,
+                        pbKeyObject: IntPtr.Zero,
+                        cbKeyObject: 0,
+                        symmetricKey,
+                        symmetricKeyLength,
+                        dwFlags: 0);
+                }
             }
             else
             {
-                generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
-                    BCRYPT_SP800108_CTR_HMAC_ALG_HANDLE,
-                    out keyHandle,
-                    pbKeyObject: IntPtr.Zero,
-                    cbKeyObject: 0,
-                    symmetricKey,
-                    symmetricKeyLength,
-                    dwFlags: 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
+                        BCRYPT_SP800108_CTR_HMAC_ALG_HANDLE,
+                        out keyHandle,
+                        pbKeyObject: IntPtr.Zero,
+                        cbKeyObject: 0,
+                        symmetricKey,
+                        symmetricKeyLength,
+                        dwFlags: 0);
+                }
             }
 
             if (generateKeyStatus != NTSTATUS.STATUS_SUCCESS)
@@ -172,11 +190,17 @@ namespace System.Security.Cryptography
         {
             if (!Interop.BCrypt.PseudoHandlesSupported)
             {
-                NTSTATUS openStatus = Interop.BCrypt.BCryptOpenAlgorithmProvider(
-                    out SafeBCryptAlgorithmHandle sp800108CtrHmacAlgorithmHandle,
-                    BCRYPT_SP800108_CTR_HMAC_ALGORITHM,
-                    null,
-                    Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+                SafeBCryptAlgorithmHandle sp800108CtrHmacAlgorithmHandle;
+                NTSTATUS openStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    openStatus = Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                        out sp800108CtrHmacAlgorithmHandle,
+                        BCRYPT_SP800108_CTR_HMAC_ALGORITHM,
+                        null,
+                        Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+                }
 
                 if (openStatus != NTSTATUS.STATUS_SUCCESS)
                 {

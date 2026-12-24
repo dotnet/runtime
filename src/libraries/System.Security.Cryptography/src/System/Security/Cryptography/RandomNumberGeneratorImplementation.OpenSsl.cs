@@ -11,9 +11,13 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(count > 0);
 
-            if (!Interop.Crypto.GetRandomBytes(pbBuffer, count))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Interop.Crypto.CreateOpenSslCryptographicException();
+                if (!Interop.Crypto.GetRandomBytes(pbBuffer, count))
+                {
+                    throw Interop.Crypto.CreateOpenSslCryptographicException();
+                }
             }
         }
     }

@@ -36,7 +36,12 @@ namespace System.Security.Cryptography
             }
 
             _hAlgorithm = Interop.BCrypt.BCryptAlgorithmCache.GetCachedBCryptAlgorithmHandle(hashAlgId, dwFlags, out _hashSize);
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(_hAlgorithm, out _hHash, IntPtr.Zero, 0, key, key.Length, BCryptCreateHashFlags.BCRYPT_HASH_REUSABLE_FLAG);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(_hAlgorithm, out _hHash, IntPtr.Zero, 0, key, key.Length, BCryptCreateHashFlags.BCRYPT_HASH_REUSABLE_FLAG);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -65,7 +70,12 @@ namespace System.Security.Cryptography
 
             using (ConcurrencyBlock.Enter(ref _block))
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptHashData(_hHash, source, source.Length, 0);
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptHashData(_hHash, source, source.Length, 0);
+                }
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
                     throw Interop.BCrypt.CreateCryptographicException(ntStatus);
@@ -82,7 +92,12 @@ namespace System.Security.Cryptography
 
             using (ConcurrencyBlock.Enter(ref _block))
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(_hHash, destination, _hashSize, 0);
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptFinishHash(_hHash, destination, _hashSize, 0);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -104,7 +119,12 @@ namespace System.Security.Cryptography
             {
                 using (SafeBCryptHashHandle tmpHash = Interop.BCrypt.BCryptDuplicateHash(_hHash))
                 {
-                    NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(tmpHash, destination, _hashSize, 0);
+                    NTSTATUS ntStatus;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ntStatus = Interop.BCrypt.BCryptFinishHash(tmpHash, destination, _hashSize, 0);
+                    }
 
                     if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                     {
@@ -156,7 +176,12 @@ namespace System.Security.Cryptography
             const BCryptCreateHashFlags Flags = BCryptCreateHashFlags.BCRYPT_HASH_REUSABLE_FLAG;
 
             SafeBCryptHashHandle hHash;
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(_hAlgorithm, out hHash, IntPtr.Zero, 0, _key, _key == null ? 0 : _key.Length, Flags);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(_hAlgorithm, out hHash, IntPtr.Zero, 0, _key, _key == null ? 0 : _key.Length, Flags);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {

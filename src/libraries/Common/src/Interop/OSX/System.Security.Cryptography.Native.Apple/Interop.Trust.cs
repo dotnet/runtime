@@ -12,22 +12,22 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_StoreEnumerateUserRoot(
+        private static unsafe partial int AppleCryptoNative_StoreEnumerateUserRoot(
             out SafeCFArrayHandle pCertsOut,
             out int pOSStatusOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_StoreEnumerateMachineRoot(
+        private static unsafe partial int AppleCryptoNative_StoreEnumerateMachineRoot(
             out SafeCFArrayHandle pCertsOut,
             out int pOSStatusOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_StoreEnumerateUserDisallowed(
+        private static unsafe partial int AppleCryptoNative_StoreEnumerateUserDisallowed(
             out SafeCFArrayHandle pCertsOut,
             out int pOSStatusOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_StoreEnumerateMachineDisallowed(
+        private static unsafe partial int AppleCryptoNative_StoreEnumerateMachineDisallowed(
             out SafeCFArrayHandle pCertsOut,
             out int pOSStatusOut);
 
@@ -35,18 +35,26 @@ internal static partial class Interop
 
         internal static SafeCFArrayHandle StoreEnumerateDisallowed(StoreLocation location)
         {
-            return EnumerateStore(
-                location,
-                AppleCryptoNative_StoreEnumerateUserDisallowed,
-                AppleCryptoNative_StoreEnumerateMachineDisallowed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EnumerateStore(
+                    location,
+                    AppleCryptoNative_StoreEnumerateUserDisallowed,
+                    AppleCryptoNative_StoreEnumerateMachineDisallowed);
+            }
         }
 
         internal static SafeCFArrayHandle StoreEnumerateRoot(StoreLocation location)
         {
-            return EnumerateStore(
-                location,
-                AppleCryptoNative_StoreEnumerateUserRoot,
-                AppleCryptoNative_StoreEnumerateMachineRoot);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EnumerateStore(
+                    location,
+                    AppleCryptoNative_StoreEnumerateUserRoot,
+                    AppleCryptoNative_StoreEnumerateMachineRoot);
+            }
         }
 
         private static SafeCFArrayHandle EnumerateStore(

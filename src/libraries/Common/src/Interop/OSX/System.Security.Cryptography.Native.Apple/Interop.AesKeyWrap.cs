@@ -15,7 +15,7 @@ internal static partial class Interop
 {
     internal static partial class AppleCrypto
     {
-        internal static unsafe int AesKeyWrapEncrypt(
+        internal static int AesKeyWrapEncrypt(
             ReadOnlySpan<byte> key,
             ReadOnlySpan<byte> plaintext,
             Span<byte> ciphertext)
@@ -24,23 +24,33 @@ internal static partial class Interop
             fixed (byte* plaintextPtr = plaintext)
             fixed (byte* ciphertextPtr = ciphertext)
             {
-                int written = AppleCryptoNative_AesKeyWrapEncrypt(
-                    new UnsafeBufferPointer<byte>(keyPtr, key.Length),
-                    new UnsafeBufferPointer<byte>(plaintextPtr, plaintext.Length),
-                    new UnsafeMutableBufferPointer<byte>(ciphertextPtr, ciphertext.Length),
-                    out SwiftError error);
-
-                if (error.Value != null)
+                SwiftError error;
+                int written;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    CryptographicOperations.ZeroMemory(ciphertext);
-                    throw new CryptographicException();
+                    written = AppleCryptoNative_AesKeyWrapEncrypt(
+                        new UnsafeBufferPointer<byte>(keyPtr, key.Length),
+                        new UnsafeBufferPointer<byte>(plaintextPtr, plaintext.Length),
+                        new UnsafeMutableBufferPointer<byte>(ciphertextPtr, ciphertext.Length),
+                        out error);
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (error.Value != null)
+                    {
+                        CryptographicOperations.ZeroMemory(ciphertext);
+                        throw new CryptographicException();
+                    }
                 }
 
                 return written;
             }
         }
 
-        internal static unsafe int AesKeyWrapDecrypt(
+        internal static int AesKeyWrapDecrypt(
             ReadOnlySpan<byte> key,
             ReadOnlySpan<byte> ciphertext,
             Span<byte> plaintext)
@@ -49,16 +59,26 @@ internal static partial class Interop
             fixed (byte* ciphertextPtr = ciphertext)
             fixed (byte* plaintextPtr = plaintext)
             {
-                int written = AppleCryptoNative_AesKeyWrapDecrypt(
-                    new UnsafeBufferPointer<byte>(keyPtr, key.Length),
-                    new UnsafeBufferPointer<byte>(ciphertextPtr, ciphertext.Length),
-                    new UnsafeMutableBufferPointer<byte>(plaintextPtr, plaintext.Length),
-                    out SwiftError error);
-
-                if (error.Value != null)
+                SwiftError error;
+                int written;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    CryptographicOperations.ZeroMemory(plaintext);
-                    throw new CryptographicException();
+                    written = AppleCryptoNative_AesKeyWrapDecrypt(
+                        new UnsafeBufferPointer<byte>(keyPtr, key.Length),
+                        new UnsafeBufferPointer<byte>(ciphertextPtr, ciphertext.Length),
+                        new UnsafeMutableBufferPointer<byte>(plaintextPtr, plaintext.Length),
+                        out error);
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (error.Value != null)
+                    {
+                        CryptographicOperations.ZeroMemory(plaintext);
+                        throw new CryptographicException();
+                    }
                 }
 
                 return written;

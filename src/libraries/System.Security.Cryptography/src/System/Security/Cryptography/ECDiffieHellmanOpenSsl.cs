@@ -31,9 +31,13 @@ namespace System.Security.Cryptography
 
             ThrowIfNotSupported();
 
-            if (Interop.Crypto.EvpPKeyType(pkeyHandle) != Interop.Crypto.EvpAlgorithmId.ECC)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new CryptographicException(SR.Cryptography_OpenInvalidHandle);
+                if (Interop.Crypto.EvpPKeyType(pkeyHandle) != Interop.Crypto.EvpAlgorithmId.ECC)
+                {
+                    throw new CryptographicException(SR.Cryptography_OpenInvalidHandle);
+                }
             }
 
             _key = new Lazy<SafeEvpPKeyHandle>(pkeyHandle.DuplicateHandle());

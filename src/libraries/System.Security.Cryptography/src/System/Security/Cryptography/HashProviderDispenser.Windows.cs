@@ -179,7 +179,7 @@ namespace System.Security.Cryptography
                 }
             }
 
-            private static unsafe void HashDataUsingPseudoHandle(
+            private static void HashDataUsingPseudoHandle(
                 string hashAlgorithmId,
                 ReadOnlySpan<byte> source,
                 ReadOnlySpan<byte> key,
@@ -272,15 +272,19 @@ namespace System.Security.Cryptography
                     throw new CryptographicException();
                 }
 
-                fixed (byte* pKey = &MemoryMarshal.GetReference(key))
-                fixed (byte* pSrc = &MemoryMarshal.GetReference(source))
-                fixed (byte* pDest = &Helpers.GetNonNullPinnableReference(destination))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    NTSTATUS ntStatus = Interop.BCrypt.BCryptHash((uint)algHandle, pKey, key.Length, pSrc, source.Length, pDest, digestSizeInBytes);
-
-                    if (ntStatus != NTSTATUS.STATUS_SUCCESS)
+                    fixed (byte* pKey = &MemoryMarshal.GetReference(key))
+                    fixed (byte* pSrc = &MemoryMarshal.GetReference(source))
+                    fixed (byte* pDest = &Helpers.GetNonNullPinnableReference(destination))
                     {
-                        throw Interop.BCrypt.CreateCryptographicException(ntStatus);
+                        NTSTATUS ntStatus = Interop.BCrypt.BCryptHash((uint)algHandle, pKey, key.Length, pSrc, source.Length, pDest, digestSizeInBytes);
+
+                        if (ntStatus != NTSTATUS.STATUS_SUCCESS)
+                        {
+                            throw Interop.BCrypt.CreateCryptographicException(ntStatus);
+                        }
                     }
                 }
 
@@ -294,14 +298,20 @@ namespace System.Security.Cryptography
                 ReadOnlySpan<byte> source,
                 Span<byte> destination)
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(
-                    algHandle,
-                    out SafeBCryptHashHandle hHash,
-                    IntPtr.Zero,
-                    0,
-                    key,
-                    key.Length,
-                    BCryptCreateHashFlags.None);
+                SafeBCryptHashHandle hHash;
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptCreateHash(
+                        algHandle,
+                        out hHash,
+                        IntPtr.Zero,
+                        0,
+                        key,
+                        key.Length,
+                        BCryptCreateHashFlags.None);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -311,14 +321,18 @@ namespace System.Security.Cryptography
 
                 using (hHash)
                 {
-                    ntStatus = Interop.BCrypt.BCryptHashData(hHash, source, source.Length, 0);
-
-                    if (ntStatus != NTSTATUS.STATUS_SUCCESS)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Interop.BCrypt.CreateCryptographicException(ntStatus);
-                    }
+                        ntStatus = Interop.BCrypt.BCryptHashData(hHash, source, source.Length, 0);
 
-                    Interop.BCrypt.BCryptFinishHash(hHash, destination, hashSize, 0);
+                        if (ntStatus != NTSTATUS.STATUS_SUCCESS)
+                        {
+                            throw Interop.BCrypt.CreateCryptographicException(ntStatus);
+                        }
+
+                        Interop.BCrypt.BCryptFinishHash(hHash, destination, hashSize, 0);
+                    }
                 }
             }
         }

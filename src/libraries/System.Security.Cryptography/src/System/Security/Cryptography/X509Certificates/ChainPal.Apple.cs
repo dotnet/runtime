@@ -45,11 +45,16 @@ namespace System.Security.Cryptography.X509Certificates
             int osStatus;
 
             SafeX509ChainHandle chain;
-            int ret = Interop.AppleCrypto.AppleCryptoNative_X509ChainCreate(
-                certsArray,
-                policiesArray,
-                out chain,
-                out osStatus);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.AppleCrypto.AppleCryptoNative_X509ChainCreate(
+                    certsArray,
+                    policiesArray,
+                    out chain,
+                    out osStatus);
+            }
 
             if (ret == 1)
             {
@@ -63,7 +68,12 @@ namespace System.Security.Cryptography.X509Certificates
 
                     try
                     {
-                        int error = Interop.AppleCrypto.X509ChainSetTrustAnchorCertificates(chain, customCertsArray);
+                        int error;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            error = Interop.AppleCrypto.X509ChainSetTrustAnchorCertificates(chain, customCertsArray);
+                        }
                         if (error != 0)
                         {
                             throw Interop.AppleCrypto.CreateExceptionForOSStatus(error);
@@ -120,7 +130,12 @@ namespace System.Security.Cryptography.X509Certificates
         {
             Span<IntPtr> policies = checkRevocation ? stackalloc IntPtr[2] : stackalloc IntPtr[1];
 
-            SafeHandle defaultPolicy = Interop.AppleCrypto.X509ChainCreateDefaultPolicy();
+            SafeHandle defaultPolicy;
+            // SAFETY: To be audited
+            unsafe
+            {
+                defaultPolicy = Interop.AppleCrypto.X509ChainCreateDefaultPolicy();
+            }
 
             if (defaultPolicy.IsInvalid)
             {
@@ -133,7 +148,12 @@ namespace System.Security.Cryptography.X509Certificates
 
             if (checkRevocation)
             {
-                SafeHandle revPolicy = Interop.AppleCrypto.X509ChainCreateRevocationPolicy();
+                SafeHandle revPolicy;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    revPolicy = Interop.AppleCrypto.X509ChainCreateRevocationPolicy();
+                }
                 _extraHandles.Push(revPolicy);
                 policies[1] = revPolicy.DangerousGetHandle();
             }
@@ -236,11 +256,15 @@ namespace System.Security.Cryptography.X509Certificates
 
             using (SafeCFDateHandle cfEvaluationTime = Interop.CoreFoundation.CFDateCreate(verificationTime))
             {
-                ret = Interop.AppleCrypto.AppleCryptoNative_X509ChainEvaluate(
-                    _chainHandle!,
-                    cfEvaluationTime,
-                    allowNetwork,
-                    out osStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AppleCrypto.AppleCryptoNative_X509ChainEvaluate(
+                        _chainHandle!,
+                        cfEvaluationTime,
+                        allowNetwork,
+                        out osStatus);
+                }
             }
 
             if (ret == 0)
@@ -264,32 +288,41 @@ namespace System.Security.Cryptography.X509Certificates
             SafeX509ChainHandle chainHandle,
             X509RevocationMode revocationMode)
         {
-            long elementCount = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+            long elementCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementCount = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+            }
             var elements = new (X509Certificate2, int)[elementCount];
 
-            using (var trustResults = Interop.AppleCrypto.X509ChainGetTrustResults(chainHandle))
+            // SAFETY: To be audited
+            unsafe
             {
-                for (long elementIdx = 0; elementIdx < elementCount; elementIdx++)
+                using (var trustResults = Interop.AppleCrypto.X509ChainGetTrustResults(chainHandle))
                 {
-                    IntPtr certHandle =
-                        Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, elementIdx);
-
-                    int dwStatus;
-                    int ret = Interop.AppleCrypto.X509ChainGetStatusAtIndex(trustResults, elementIdx, out dwStatus);
-
-                    // A return value of zero means no errors happened in locating the status (negative) or in
-                    // parsing the status (positive).
-                    if (ret != 0)
+                    for (long elementIdx = 0; elementIdx < elementCount; elementIdx++)
                     {
-                        Debug.Fail($"X509ChainGetStatusAtIndex returned unexpected error {ret}");
-                        throw new CryptographicException();
+                        IntPtr certHandle =
+                            Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, elementIdx);
+
+                        int dwStatus;
+                        int ret = Interop.AppleCrypto.X509ChainGetStatusAtIndex(trustResults, elementIdx, out dwStatus);
+
+                        // A return value of zero means no errors happened in locating the status (negative) or in
+                        // parsing the status (positive).
+                        if (ret != 0)
+                        {
+                            Debug.Fail($"X509ChainGetStatusAtIndex returned unexpected error {ret}");
+                            throw new CryptographicException();
+                        }
+
+                        X509Certificate2 cert = new X509Certificate2(certHandle);
+
+                        FixupStatus(cert, revocationMode, ref dwStatus);
+
+                        elements[elementIdx] = (cert, dwStatus);
                     }
-
-                    X509Certificate2 cert = new X509Certificate2(certHandle);
-
-                    FixupStatus(cert, revocationMode, ref dwStatus);
-
-                    elements[elementIdx] = (cert, dwStatus);
                 }
             }
 
@@ -557,7 +590,11 @@ namespace System.Security.Cryptography.X509Certificates
             private X509ChainErrorMapping(X509ChainStatusFlags flag)
             {
                 ChainStatusFlag = flag;
-                OSStatus = Interop.AppleCrypto.GetOSStatusForChainStatus(flag);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OSStatus = Interop.AppleCrypto.GetOSStatusForChainStatus(flag);
+                }
                 ErrorString = Interop.AppleCrypto.GetSecErrorString(OSStatus);
             }
         }
@@ -598,7 +635,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static partial bool ReleaseSafeX509ChainHandle(IntPtr handle)
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             return true;
         }
 

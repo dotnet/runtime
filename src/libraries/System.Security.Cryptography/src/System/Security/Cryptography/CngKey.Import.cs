@@ -46,7 +46,7 @@ namespace System.Security.Cryptography
             return ImportEncryptedPkcs8(keyBlob, password, CngProvider.MicrosoftSoftwareKeyStorageProvider);
         }
 
-        internal static unsafe CngKey ImportEncryptedPkcs8(
+        internal static CngKey ImportEncryptedPkcs8(
             ReadOnlySpan<byte> keyBlob,
             ReadOnlySpan<char> password,
             CngProvider provider)
@@ -58,16 +58,20 @@ namespace System.Security.Cryptography
             {
                 Interop.NCrypt.NCryptBuffer* buffers = stackalloc Interop.NCrypt.NCryptBuffer[1];
 
-                buffers[0] = new Interop.NCrypt.NCryptBuffer
+                // SAFETY: To be audited
+                unsafe
                 {
-                    BufferType = Interop.NCrypt.BufferType.PkcsSecret,
-                    cbBuffer = checked(2 * (password.Length + 1)),
-                    pvBuffer = passwordHandle.DangerousGetHandle(),
-                };
+                    buffers[0] = new Interop.NCrypt.NCryptBuffer
+                    {
+                        BufferType = Interop.NCrypt.BufferType.PkcsSecret,
+                        cbBuffer = checked(2 * (password.Length + 1)),
+                        pvBuffer = passwordHandle.DangerousGetHandle(),
+                    };
 
-                if (buffers[0].pvBuffer == IntPtr.Zero)
-                {
-                    buffers[0].cbBuffer = 0;
+                    if (buffers[0].pvBuffer == IntPtr.Zero)
+                    {
+                        buffers[0].cbBuffer = 0;
+                    }
                 }
 
                 Interop.NCrypt.NCryptBufferDesc desc = new Interop.NCrypt.NCryptBufferDesc
@@ -77,15 +81,20 @@ namespace System.Security.Cryptography
                     ulVersion = 0,
                 };
 
-                ErrorCode errorCode = Interop.NCrypt.NCryptImportKey(
-                    providerHandle,
-                    IntPtr.Zero,
-                    Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
-                    ref desc,
-                    out keyHandle,
-                    ref MemoryMarshal.GetReference(keyBlob),
-                    keyBlob.Length,
-                    0);
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptImportKey(
+                        providerHandle,
+                        IntPtr.Zero,
+                        Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
+                        ref desc,
+                        out keyHandle,
+                        ref MemoryMarshal.GetReference(keyBlob),
+                        keyBlob.Length,
+                        0);
+                }
 
                 if (errorCode != ErrorCode.ERROR_SUCCESS)
                 {
@@ -128,15 +137,19 @@ namespace System.Security.Cryptography
 
                 if (curveName == null)
                 {
-                    errorCode = Interop.NCrypt.NCryptImportKey(
-                        providerHandle,
-                        IntPtr.Zero,
-                        format.Format,
-                        IntPtr.Zero,
-                        out keyHandle,
-                        ref MemoryMarshal.GetReference(keyBlob),
-                        keyBlob.Length,
-                        0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.NCrypt.NCryptImportKey(
+                            providerHandle,
+                            IntPtr.Zero,
+                            format.Format,
+                            IntPtr.Zero,
+                            out keyHandle,
+                            ref MemoryMarshal.GetReference(keyBlob),
+                            keyBlob.Length,
+                            0);
+                    }
 
                     if (errorCode != ErrorCode.ERROR_SUCCESS)
                     {

@@ -36,6 +36,7 @@ namespace System.Security.Cryptography
         {
             ArgumentNullException.ThrowIfNull(name);
 
+            // SAFETY: To be audited
             unsafe
             {
                 ErrorCode errorCode = Interop.NCrypt.NCryptGetProperty(_keyHandle, name, null, 0, out _, options);
@@ -52,6 +53,7 @@ namespace System.Security.Cryptography
         /// </summary>
         public void SetProperty(CngProperty property)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 byte[]? propertyValue = property.GetValueWithoutCopying();

@@ -60,15 +60,19 @@ namespace System.Security.Cryptography.X509Certificates.Tests
                 X509Certificate2Collection coll = imported.Collection;
                 Assert.Equal(expectedOrder?.Length ?? 1, coll.Count);
 
-                Span<X509Certificate2> testOrder = expectedOrder == null ?
-                    MemoryMarshal.CreateSpan(ref expectedCert, 1) :
-                    expectedOrder.AsSpan();
-
-                for (int i = 0; i < testOrder.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    X509Certificate2 actual = coll[i];
-                    AssertCertEquals(testOrder[i], actual);
-                    otherWork?.Invoke(actual);
+                    Span<X509Certificate2> testOrder = expectedOrder == null ?
+                        MemoryMarshal.CreateSpan(ref expectedCert, 1) :
+                        expectedOrder.AsSpan();
+
+                    for (int i = 0; i < testOrder.Length; i++)
+                    {
+                        X509Certificate2 actual = coll[i];
+                        AssertCertEquals(testOrder[i], actual);
+                        otherWork?.Invoke(actual);
+                    }
                 }
             }
         }

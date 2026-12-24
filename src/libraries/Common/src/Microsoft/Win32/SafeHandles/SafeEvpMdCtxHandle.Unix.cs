@@ -16,7 +16,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.EvpMdCtxDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EvpMdCtxDestroy(handle);
+            }
             return true;
         }
 
