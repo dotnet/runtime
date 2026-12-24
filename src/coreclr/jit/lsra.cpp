@@ -3691,9 +3691,13 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
                 updateNextIntervalRef(copyRegNum, assignedInterval);
                 updateSpillCost(copyRegNum, assignedInterval);
 
-                // insertCopyOrReload uses this bit to distinguish a temporary copy
-                // from a copy that updates the local's home register in CodeGen.
+                // Convert the temporary copy into an explicit home-register move.
+                // resolveLocalRef will then emit GT_COPY and update the local's
+                // register location in CodeGen.
+                assert(!spillRefPosition->moveReg);
                 spillRefPosition->copyReg = false;
+                spillRefPosition->moveReg = true;
+                setIntervalAsSplit(assignedInterval);
 
                 INTRACK_STATS(updateLsraStat(STAT_COPY_REG_PROMOTION, spillRefPosition->bbNum));
                 JITDUMP("Promote copy register %s as new home for local interval %u; avoid spill from %s\n",
