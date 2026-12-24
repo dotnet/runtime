@@ -17,7 +17,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptDestroyHash(handle);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptDestroyHash(handle);
+            }
             return ntStatus == NTSTATUS.STATUS_SUCCESS;
         }
     }

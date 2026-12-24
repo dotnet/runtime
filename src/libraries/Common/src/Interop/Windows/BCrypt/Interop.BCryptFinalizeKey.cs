@@ -18,7 +18,12 @@ internal static partial class Interop
 
         internal static void BCryptFinalizeKeyPair(SafeBCryptKeyHandle key)
         {
-            NTSTATUS status = BCryptFinalizeKeyPair(key, 0);
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptFinalizeKeyPair(key, 0);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {

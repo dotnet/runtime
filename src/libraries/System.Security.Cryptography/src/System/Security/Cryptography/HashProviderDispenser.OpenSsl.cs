@@ -42,7 +42,7 @@ namespace System.Security.Cryptography
                 Interop.Crypto.EvpMacOneShot(macHandle, key, customizationString, source, destination, xof);
             }
 
-            public static unsafe void HashDataXof(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
+            public static void HashDataXof(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
             {
                 (IntPtr evpType, _) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
                 Debug.Assert(evpType != IntPtr.Zero);

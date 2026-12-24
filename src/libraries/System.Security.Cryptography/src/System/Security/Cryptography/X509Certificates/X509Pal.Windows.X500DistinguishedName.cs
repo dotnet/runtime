@@ -16,6 +16,7 @@ namespace System.Security.Cryptography.X509Certificates
         public string X500DistinguishedNameDecode(byte[] encodedDistinguishedName, X500DistinguishedNameFlags flag)
         {
             int dwStrType = (int)(Interop.Crypt32.CertNameStrTypeAndFlags.CERT_X500_NAME_STR | MapNameToStrFlag(flag));
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pbEncoded = encodedDistinguishedName)
@@ -47,17 +48,25 @@ namespace System.Security.Cryptography.X509Certificates
             Interop.Crypt32.CertNameStrTypeAndFlags dwStrType = Interop.Crypt32.CertNameStrTypeAndFlags.CERT_X500_NAME_STR | MapNameToStrFlag(flag);
 
             int cbEncoded = 0;
-            if (!Interop.Crypt32.CertStrToName(Interop.Crypt32.CertEncodingType.All, distinguishedName, dwStrType, IntPtr.Zero, null, ref cbEncoded, IntPtr.Zero))
-                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CertStrToName(Interop.Crypt32.CertEncodingType.All, distinguishedName, dwStrType, IntPtr.Zero, null, ref cbEncoded, IntPtr.Zero))
+                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            }
 
             byte[] encodedName = new byte[cbEncoded];
-            if (!Interop.Crypt32.CertStrToName(Interop.Crypt32.CertEncodingType.All, distinguishedName, dwStrType, IntPtr.Zero, encodedName, ref cbEncoded, IntPtr.Zero))
-                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CertStrToName(Interop.Crypt32.CertEncodingType.All, distinguishedName, dwStrType, IntPtr.Zero, encodedName, ref cbEncoded, IntPtr.Zero))
+                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            }
 
             return encodedName;
         }
 
-        public unsafe string X500DistinguishedNameFormat(byte[] encodedDistinguishedName, bool multiLine)
+        public string X500DistinguishedNameFormat(byte[] encodedDistinguishedName, bool multiLine)
         {
             if (encodedDistinguishedName == null || encodedDistinguishedName.Length == 0)
                 return string.Empty;
@@ -65,23 +74,8 @@ namespace System.Security.Cryptography.X509Certificates
             int stringType = multiLine ? Interop.Crypt32.CRYPT_FORMAT_STR_MULTI_LINE : Interop.Crypt32.CRYPT_FORMAT_STR_NONE;
 
             int cbFormat = 0;
-            if (!Interop.Crypt32.CryptFormatObject(
-                (int)Interop.Crypt32.CertEncodingType.X509_ASN_ENCODING,
-                (int)FormatObjectType.None,
-                stringType,
-                IntPtr.Zero,
-                (byte*)(int)FormatObjectStructType.X509_NAME,
-                encodedDistinguishedName,
-                encodedDistinguishedName.Length,
-                null,
-                ref cbFormat))
-            {
-                return encodedDistinguishedName.ToHexStringUpper();
-            }
-
-            int spanLength = (cbFormat + 1) / 2;
-            Span<char> buffer = spanLength <= 256 ? stackalloc char[spanLength] : new char[spanLength];
-            fixed (char* ptr = buffer)
+            // SAFETY: To be audited
+            unsafe
             {
                 if (!Interop.Crypt32.CryptFormatObject(
                     (int)Interop.Crypt32.CertEncodingType.X509_ASN_ENCODING,
@@ -91,10 +85,33 @@ namespace System.Security.Cryptography.X509Certificates
                     (byte*)(int)FormatObjectStructType.X509_NAME,
                     encodedDistinguishedName,
                     encodedDistinguishedName.Length,
-                    (byte*)ptr,
+                    null,
                     ref cbFormat))
                 {
                     return encodedDistinguishedName.ToHexStringUpper();
+                }
+            }
+
+            int spanLength = (cbFormat + 1) / 2;
+            Span<char> buffer = spanLength <= 256 ? stackalloc char[spanLength] : new char[spanLength];
+            fixed (char* ptr = buffer)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Crypt32.CryptFormatObject(
+                        (int)Interop.Crypt32.CertEncodingType.X509_ASN_ENCODING,
+                        (int)FormatObjectType.None,
+                        stringType,
+                        IntPtr.Zero,
+                        (byte*)(int)FormatObjectStructType.X509_NAME,
+                        encodedDistinguishedName,
+                        encodedDistinguishedName.Length,
+                        (byte*)ptr,
+                        ref cbFormat))
+                    {
+                        return encodedDistinguishedName.ToHexStringUpper();
+                    }
                 }
             }
 

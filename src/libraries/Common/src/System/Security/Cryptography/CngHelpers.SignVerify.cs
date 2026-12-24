@@ -19,22 +19,39 @@ namespace System.Security.Cryptography
 #endif
             byte[] signature = new byte[estimatedSize];
             int numBytesNeeded;
-            ErrorCode errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+            }
 
             if (errorCode == ErrorCode.STATUS_UNSUCCESSFUL)
             {
-                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                }
             }
 
             if (errorCode.IsBufferTooSmall())
             {
                 signature = new byte[numBytesNeeded];
-                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                }
             }
 
             if (errorCode == ErrorCode.STATUS_UNSUCCESSFUL)
             {
-                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, signature, out numBytesNeeded, paddingMode);
+                }
             }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
@@ -51,11 +68,21 @@ namespace System.Security.Cryptography
             AsymmetricPaddingMode paddingMode,
             void* pPaddingInfo)
         {
-            ErrorCode errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, destination, out int numBytesNeeded, paddingMode);
+            int numBytesNeeded;
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, destination, out numBytesNeeded, paddingMode);
+            }
 
             if (errorCode == ErrorCode.STATUS_UNSUCCESSFUL)
             {
-                errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, destination, out numBytesNeeded, paddingMode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptSignHash(keyHandle, pPaddingInfo, hash, destination, out numBytesNeeded, paddingMode);
+                }
             }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
@@ -70,13 +97,19 @@ namespace System.Security.Cryptography
         {
             for (int i = 0; i <= StatusUnsuccessfulRetryCount; i++)
             {
-                ErrorCode error = Interop.NCrypt.NCryptSignHash(
-                    keyHandle,
-                    pPaddingInfo,
-                    hash,
-                    signature,
-                    out int numBytesNeeded,
-                    paddingMode);
+                int numBytesNeeded;
+                ErrorCode error;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    error = Interop.NCrypt.NCryptSignHash(
+                        keyHandle,
+                        pPaddingInfo,
+                        hash,
+                        signature,
+                        out numBytesNeeded,
+                        paddingMode);
+                }
 
                 switch (error)
                 {
@@ -103,11 +136,20 @@ namespace System.Security.Cryptography
 
         public static unsafe bool VerifyHash(this SafeNCryptKeyHandle keyHandle, ReadOnlySpan<byte> hash, ReadOnlySpan<byte> signature, AsymmetricPaddingMode paddingMode, void* pPaddingInfo)
         {
-            ErrorCode errorCode = Interop.NCrypt.NCryptVerifySignature(keyHandle, pPaddingInfo, hash, hash.Length, signature, signature.Length, paddingMode);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptVerifySignature(keyHandle, pPaddingInfo, hash, hash.Length, signature, signature.Length, paddingMode);
+            }
 
             if (errorCode == ErrorCode.STATUS_UNSUCCESSFUL)
             {
-                errorCode = Interop.NCrypt.NCryptVerifySignature(keyHandle, pPaddingInfo, hash, hash.Length, signature, signature.Length, paddingMode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptVerifySignature(keyHandle, pPaddingInfo, hash, hash.Length, signature, signature.Length, paddingMode);
+                }
             }
 
             return errorCode == ErrorCode.ERROR_SUCCESS;  // For consistency with other AsymmetricAlgorithm-derived classes, return "false" for any error code rather than making the caller catch an exception.

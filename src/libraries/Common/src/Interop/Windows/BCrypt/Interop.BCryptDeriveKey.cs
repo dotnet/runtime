@@ -21,7 +21,7 @@ internal static partial class Interop
             out uint pcbResult,
             uint dwFlags);
 
-        internal static unsafe void BCryptDeriveKey(
+        internal static void BCryptDeriveKey(
             SafeBCryptSecretHandle hSharedSecret,
             string pwszKDF,
             ref readonly BCryptBufferDesc parameterList,
@@ -30,14 +30,20 @@ internal static partial class Interop
         {
             fixed (byte* pDestination = destination)
             {
-                NTSTATUS status = BCryptDeriveKey(
-                    hSharedSecret,
-                    pwszKDF,
-                    in parameterList,
-                    pDestination,
-                    (uint)destination.Length,
-                    out uint pcbResult,
-                    0);
+                uint pcbResult;
+                NTSTATUS status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptDeriveKey(
+                        hSharedSecret,
+                        pwszKDF,
+                        in parameterList,
+                        pDestination,
+                        (uint)destination.Length,
+                        out pcbResult,
+                        0);
+                }
 
                 if (status != NTSTATUS.STATUS_SUCCESS)
                 {

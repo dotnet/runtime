@@ -113,7 +113,7 @@ namespace System.Security.Cryptography.X509Certificates
                 signerSignaturePadding);
         }
 
-        private static unsafe CertificateRequest LoadSigningRequest(
+        private static CertificateRequest LoadSigningRequest(
             ReadOnlySpan<byte> pkcs10,
             bool permitTrailingData,
             HashAlgorithmName signerHashAlgorithm,

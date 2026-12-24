@@ -16,7 +16,7 @@ internal static partial class Interop
         internal const int NID_undef = 0;
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ObjTxt2Nid", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int ObjTxt2Nid(string oid);
+        private static unsafe partial int ObjTxt2Nid(string oid);
 
         internal static int ResolveRequiredNid(string oid)
         {
@@ -25,7 +25,12 @@ internal static partial class Interop
 
         private static int LookupNid(string oid)
         {
-            int nid = ObjTxt2Nid(oid);
+            int nid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nid = ObjTxt2Nid(oid);
+            }
 
             if (nid == NID_undef)
             {

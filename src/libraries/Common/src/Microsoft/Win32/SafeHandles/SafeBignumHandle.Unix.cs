@@ -21,7 +21,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.BigNumDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.BigNumDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
