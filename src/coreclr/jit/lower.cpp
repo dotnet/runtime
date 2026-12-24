@@ -8547,6 +8547,47 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
     }
 #endif
 
+#ifdef TARGET_LOONGARCH64
+    // LoongArch64 ALSL.D computes base + (index << scale) in one instruction.
+    // Reuse the GT_LEA codegen path for scaled integer additions as well as addresses.
+    if (node->OperIs(GT_ADD) && m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+        ((emitActualTypeSize(node) == EA_8BYTE) || (emitActualTypeSize(node) == EA_BYREF)))
+    {
+        GenTree* scaled = node->gtGetOp2();
+        GenTree* base   = node->gtGetOp1();
+
+        if (!scaled->OperIs(GT_MUL, GT_LSH))
+        {
+            scaled = node->gtGetOp1();
+            base   = node->gtGetOp2();
+        }
+
+        if (scaled->OperIs(GT_MUL, GT_LSH) && !scaled->gtOverflow())
+        {
+            GenTree*     index = scaled->gtGetOp1();
+            unsigned int scale = scaled->GetScaledIndex();
+
+            if ((scale != 0) && base->IsValue() && index->IsValue() && !base->isContained() &&
+                !index->isContained() && varTypeIsIntegralOrI(base) && varTypeIsIntegralOrI(index) &&
+                !base->IsCnsIntOrI() && !index->IsCnsIntOrI())
+            {
+                JITDUMP("Lower: convert scaled addition to GT_LEA for ALSL.D.\\n");
+                BlockRange().Remove(scaled->gtGetOp2());
+                BlockRange().Remove(scaled);
+
+                node->gtOp1 = base;
+                node->gtOp2 = index;
+                node->ChangeOper(GT_LEA);
+                node->AsAddrMode()->SetScale(scale);
+                node->AsAddrMode()->SetOffset(0);
+
+                DISPTREERANGE(BlockRange(), node);
+                return node->gtNext;
+            }
+        }
+    }
+#endif // TARGET_LOONGARCH64
+
 #if defined(TARGET_WASMARCH)
     if (node->OperIs(GT_ADD))
     {
