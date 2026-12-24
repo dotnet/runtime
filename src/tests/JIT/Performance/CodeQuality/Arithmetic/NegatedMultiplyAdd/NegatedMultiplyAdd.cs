@@ -32,6 +32,18 @@ public class NegatedMultiplyAddTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SubNegatedLeftMulAddInt32(int left, int right, int addend)
+    {
+        return unchecked(left - (-right * addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SubNegatedLeftMulAddInt64(long left, long right, long addend)
+    {
+        return unchecked(left - (-right * addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int CheckedSubNegatedMulAddInt32(int left, int right, int addend)
     {
         return checked(left - (right * -addend));
@@ -135,7 +147,8 @@ public class NegatedMultiplyAddTests
                 {
                     int actual = SubNegatedMulAddInt32(left, right, addend);
                     int expected = unchecked(left + (right * addend));
-                    if (actual != expected)
+                    if (actual != expected ||
+                        SubNegatedLeftMulAddInt32(left, right, addend) != expected)
                     {
                         return -1;
                     }
@@ -169,7 +182,8 @@ public class NegatedMultiplyAddTests
                 {
                     long actual = SubNegatedMulAddInt64(left, right, addend);
                     long expected = unchecked(left + (right * addend));
-                    if (actual != expected)
+                    if (actual != expected ||
+                        SubNegatedLeftMulAddInt64(left, right, addend) != expected)
                     {
                         return -1;
                     }
