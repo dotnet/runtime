@@ -4342,6 +4342,7 @@ enum GenTreeCallFlags : unsigned int
                                                      // know when these flags are set.
 
     GTF_CALL_M_DOES_NOT_RETURN         = 0x00002000, // call does not return
+    GTF_CALL_M_UNBOXED                 = 0x00004000, // this call was optimized to use the unboxed entry point
     GTF_CALL_M_FAT_POINTER_CHECK       = 0x00008000, // NativeAOT managed calli needs transformation, that checks
                                                      // special bit in calli address. If it is set, then it is necessary
                                                      // to restore real function address and load hidden argument
@@ -4394,7 +4395,6 @@ enum GenTreeCallDebugFlags : unsigned int
     GTF_CALL_MD_EMPTY                   = 0,
     GTF_CALL_MD_STRESS_TAILCALL         = 0x00000001, // the call is NOT "tail" prefixed but GTF_CALL_M_EXPLICIT_TAILCALL was added because of tail call stress mode
     GTF_CALL_MD_DEVIRTUALIZED           = 0x00000002, // this call was devirtualized
-    GTF_CALL_MD_UNBOXED                 = 0x00000004, // this call was optimized to use the unboxed entry point
     GTF_CALL_MD_GUARDED                 = 0x00000008, // this call was transformed by guarded devirtualization
     GTF_CALL_MD_WAS_CANDIDATE           = 0x00000010, // this call is a (failed) inline candidate
     GTF_CALL_MD_RUNTIME_LOOKUP_EXPANDED = 0x00000020, // this runtime lookup helper is expanded
@@ -5601,6 +5601,11 @@ struct GenTreeCall final : public GenTree
         gtCallMoreFlags |= GTF_CALL_M_FAT_POINTER_CHECK;
     }
 
+    bool IsUnboxed() const
+    {
+        return (gtCallMoreFlags & GTF_CALL_M_UNBOXED) != 0;
+    }
+
 #ifdef DEBUG
     bool IsDevirtualized() const
     {
@@ -5610,11 +5615,6 @@ struct GenTreeCall final : public GenTree
     bool IsGuarded() const
     {
         return (gtCallDebugFlags & GTF_CALL_MD_GUARDED) != 0;
-    }
-
-    bool IsUnboxed() const
-    {
-        return (gtCallDebugFlags & GTF_CALL_MD_UNBOXED) != 0;
     }
 
     bool WasInlineCandidate() const
