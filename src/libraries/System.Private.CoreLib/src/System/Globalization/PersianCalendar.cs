@@ -96,8 +96,9 @@ namespace System.Globalization
 
         private static int[] CreateYearStartCacheChunk(int index)
         {
-            Interlocked.CompareExchange(ref s_yearStartCache[index], new int[YearStartCacheChunkSize], null);
-            return s_yearStartCache[index]!;
+            ref int[]? slot = ref s_yearStartCache[index];
+            Interlocked.CompareExchange(ref slot, new int[YearStartCacheChunkSize], null);
+            return slot;
         }
 
         // Returns the Persian year containing the given day (number of days from January 1st, 1 A.D., 0 based) and the first day of that year.
