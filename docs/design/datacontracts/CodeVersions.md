@@ -83,6 +83,9 @@ public static NativeCodeVersionHandle GetActiveNativeCodeVersion(this ICodeVersi
 
 ## Version 1
 
+Version 1 targets do not support code versioning for collectible methods. [Version 2](#version-2) does, and otherwise
+uses the same data descriptors and algorithms.
+
 See [code versioning](../features/code-versioning.md) for a general overview and the definitions of *synthetic* and *explicit* nodes.
 
 <!-- BEGIN GENERATED: usage contract=CodeVersions version=c1 -->
@@ -221,7 +224,6 @@ public virtual ILCodeVersionHandle GetActiveILCodeVersion(TargetPointer methodDe
 1. Check if the method has an `ILCodeVersioningState`.
 2. If the method does not have an `ILCodeVersioningState`, the synthetic ILCodeVersion must be active. Return the synthetic ILCodeVersion for the method.
 3. Otherwise, read the active ILCodeVersion off of the `ILCodeVersioningState`.
-4. If the source of that ILCodeVersion is `ReJIT` and the method is collectible, return the synthetic ILCodeVersion for the method instead. Collectible methods are not eligible for ReJIT. The `ILCodeVersioningState` is shared by all instantiations of a generic method, some of which may be collectible.
 
 ### Finding ILCodeVersion from a NativeCodeVersion
 ```csharp
@@ -383,7 +385,11 @@ bool ICodeVersions.CodeVersionManagerSupportsMethod(TargetPointer methodDescAddr
 {
     IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
     MethodDescHandle md = rts.GetMethodDescHandle(methodDescAddress);
-    return !rts.IsDynamicMethod(md);
+    if (rts.IsDynamicMethod(md))
+        return false;
+    if (rts.IsCollectibleMethod(md))
+        return false;
+    return true;
 }
 ```
 
@@ -468,3 +474,45 @@ bool ICodeVersions.TryGetInstrumentedILMap(ILCodeVersionHandle ilCodeVersionHand
     return true;
 }
 ```
+
+## Version 2
+
+Version 2 supports code versioning for collectible methods, which the runtime uses for tiered compilation. Collectible methods
+are still not eligible for ReJIT. The API surface, the data structures and all other algorithms are the same as in
+[Version 1](#version-1).
+
+### Finding active ILCodeVersion for a method
+
+The `ILCodeVersioningState` is shared by all instantiations of a generic method, and some of them may be collectible. After the
+steps of Version 1, if the source of the active ILCodeVersion is `ReJIT` and the method is collectible, return the synthetic
+ILCodeVersion for the method instead.
+
+### Determining whether a method descriptor supports code versioning
+
+```csharp
+bool ICodeVersions.CodeVersionManagerSupportsMethod(TargetPointer methodDescAddress)
+{
+    IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
+    MethodDescHandle md = rts.GetMethodDescHandle(methodDescAddress);
+    return !rts.IsDynamicMethod(md);
+}
+```
+
+This method returns `true` for collectible methods, so `IRuntimeTypeSystem.IsVersionable` checks separately that a method is not
+collectible before it considers the method eligible for ReJIT. For Version 1 targets that check does not change the result.
+
+### Data descriptor and dependency changes from `c1`
+
+<!-- BEGIN GENERATED: usage contract=CodeVersions version=c2 diff-from=c1 -->
+### Data descriptor changes from `c1`
+
+_No changes._
+
+### Global variable changes from `c1`
+
+_No changes._
+
+### Contract dependency changes from `c1`
+
+_No changes._
+<!-- END GENERATED: usage contract=CodeVersions version=c2 diff-from=c1 -->

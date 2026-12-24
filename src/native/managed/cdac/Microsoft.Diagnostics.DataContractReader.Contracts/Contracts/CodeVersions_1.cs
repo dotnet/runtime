@@ -16,9 +16,13 @@ internal readonly partial struct CodeVersions_1 : ICodeVersions
 
     private readonly Target _target;
 
-    public CodeVersions_1(Target target)
+    // Version 2 supports collectible methods. The data structures are the same in both versions.
+    private readonly int _version;
+
+    public CodeVersions_1(Target target, int version = 2)
     {
         _target = target;
+        _version = version;
     }
 
     ILCodeVersionHandle ICodeVersions.GetActiveILCodeVersion(TargetPointer methodDesc)
@@ -33,7 +37,7 @@ internal readonly partial struct CodeVersions_1 : ICodeVersions
         }
         Data.ILCodeVersioningState ilState = _target.ProcessedData.GetOrAdd<Data.ILCodeVersioningState>(ilVersionStateAddress);
         ILCodeVersionHandle activeVersion = ActiveILCodeVersionHandleFromState(ilState);
-        if (((ICodeVersions)this).GetSource(activeVersion) == CodeVersionSource.ReJIT)
+        if (_version >= 2 && ((ICodeVersions)this).GetSource(activeVersion) == CodeVersionSource.ReJIT)
         {
             // Collectible methods are not eligible for ReJIT, they keep using the original IL
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -160,7 +164,11 @@ internal readonly partial struct CodeVersions_1 : ICodeVersions
     {
         IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
         MethodDescHandle md = rts.GetMethodDescHandle(methodDescAddress);
-        return !rts.IsDynamicMethod(md);
+        if (rts.IsDynamicMethod(md))
+            return false;
+        if (_version < 2 && rts.IsCollectibleMethod(md))
+            return false;
+        return true;
     }
 
     TargetCodePointer ICodeVersions.GetNativeCode(NativeCodeVersionHandle codeVersionHandle)
