@@ -1115,7 +1115,19 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
     {
         // We don'thave any specific register requirements here, so skip the logic that
         // reserves RCX or preferences the source reg.
-        srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
+        // Prefer the result to reuse the source register when the source is dying.
+        // BMI2 shifts have a three-operand form, so this is a coalescing preference only;
+        // it does not constrain the source when its value remains live.
+        if (!source->isContained())
+        {
+            tgtPrefUse = BuildUse(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
+            srcCount++;
+        }
+        else
+        {
+            srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
+        }
+
         srcCount += BuildOperandUses(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
         BuildDef(tree, ForceLowGprForApxIfNeeded(tree, dstCandidates, getEvexIsSupported()));
         return srcCount;
