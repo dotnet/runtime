@@ -10,6 +10,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FStat", SetLastError = true)]
-        internal static partial int FStat(SafePipeHandle fd, out FileStatus output);
+        internal static unsafe partial int FStat(SafePipeHandle fd, out FileStatus output);
     }
 }

@@ -240,15 +240,7 @@ namespace System.Diagnostics
                     bool isAsync = (mb.MethodImplementationFlags & MethodImplAttributes.Async) != 0;
                     Type? declaringType = mb.DeclaringType;
                     string methodName = mb.Name;
-                    bool methodChanged = false;
-                    if (!isAsync && declaringType != null && IsDefinedSafe(declaringType, typeof(CompilerGeneratedAttribute), inherit: false))
-                    {
-                        isAsync = declaringType.IsAssignableTo(typeof(IAsyncStateMachine));
-                        if (isAsync || declaringType.IsAssignableTo(typeof(IEnumerator)))
-                        {
-                            methodChanged = TryResolveStateMachineMethod(ref mb, out declaringType);
-                        }
-                    }
+                    bool methodChanged = TryResolveStateMachine(ref mb, ref declaringType, ref isAsync);
 
                     // if there is a type (non global method) print it
                     // ResolveStateMachineMethod may have set declaringType to null
@@ -430,6 +422,29 @@ namespace System.Diagnostics
                 // can be that the member has attributes defined in an assembly that is missing.
                 return null;
             }
+        }
+
+        private static bool TryResolveStateMachine(ref MethodBase method, ref Type? declaringType, ref bool isAsync)
+        {
+            // Resolving the kickoff method instantiates state machine attributes. Keep this check on its own
+            // so the trimmer can remove the resolution, including from unoptimized builds, when StackTraceSupport=false.
+            if (!IsSupported)
+            {
+                return false;
+            }
+
+            if (isAsync || declaringType is null || !IsDefinedSafe(declaringType, typeof(CompilerGeneratedAttribute), inherit: false))
+            {
+                return false;
+            }
+
+            isAsync = declaringType.IsAssignableTo(typeof(IAsyncStateMachine));
+            if (!isAsync && !declaringType.IsAssignableTo(typeof(IEnumerator)))
+            {
+                return false;
+            }
+
+            return TryResolveStateMachineMethod(ref method, out declaringType);
         }
 
         private static bool TryResolveStateMachineMethod(ref MethodBase method, out Type declaringType)

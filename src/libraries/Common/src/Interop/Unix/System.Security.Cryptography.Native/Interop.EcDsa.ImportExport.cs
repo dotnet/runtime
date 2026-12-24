@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyCreateByEcParameters", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int EvpPKeyCreateByEcParameters(
+        private static unsafe partial int EvpPKeyCreateByEcParameters(
             out SafeEvpPKeyHandle pkey,
             string oid,
             byte[]? qx, int qxLength,
@@ -28,12 +28,17 @@ internal static partial class Interop
             out int keySize)
         {
             SafeEvpPKeyHandle pkey;
-            int rc = EvpPKeyCreateByEcParameters(
-                out pkey, oid,
-                qx, qx?.Length ?? 0,
-                qy, qy?.Length ?? 0,
-                d, d?.Length ?? 0,
-                out keySize);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = EvpPKeyCreateByEcParameters(
+                    out pkey, oid,
+                    qx, qx?.Length ?? 0,
+                    qy, qy?.Length ?? 0,
+                    d, d?.Length ?? 0,
+                    out keySize);
+            }
 
             if (rc == 2)
             {
@@ -57,7 +62,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyCreateByEcExplicitParameters")]
-        private static partial int EvpPKeyCreateByEcExplicitParameters(
+        private static unsafe partial int EvpPKeyCreateByEcExplicitParameters(
             ECCurve.ECCurveType curveType,
             byte[]? qx, int qxLength,
             byte[]? qy, int qyLength,
@@ -94,21 +99,27 @@ internal static partial class Interop
                 throw new PlatformNotSupportedException(SR.Format(SR.Cryptography_CurveNotSupported, curve.CurveType.ToString()));
             }
 
-            int rc = EvpPKeyCreateByEcExplicitParameters(
-                curve.CurveType,
-                qx, qx?.Length ?? 0,
-                qy, qy?.Length ?? 0,
-                d, d?.Length ?? 0,
-                p, p.Length,
-                curve.A!, curve.A!.Length,
-                curve.B!, curve.B!.Length,
-                curve.G.X!, curve.G.X!.Length,
-                curve.G.Y!, curve.G.Y!.Length,
-                curve.Order!, curve.Order!.Length,
-                curve.Cofactor, curve.Cofactor?.Length ?? 0,
-                curve.Seed, curve.Seed?.Length ?? 0,
-                out SafeEvpPKeyHandle pkey,
-                out keySize);
+            SafeEvpPKeyHandle pkey;
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = EvpPKeyCreateByEcExplicitParameters(
+                    curve.CurveType,
+                    qx, qx?.Length ?? 0,
+                    qy, qy?.Length ?? 0,
+                    d, d?.Length ?? 0,
+                    p, p.Length,
+                    curve.A!, curve.A!.Length,
+                    curve.B!, curve.B!.Length,
+                    curve.G.X!, curve.G.X!.Length,
+                    curve.G.Y!, curve.G.Y!.Length,
+                    curve.Order!, curve.Order!.Length,
+                    curve.Cofactor, curve.Cofactor?.Length ?? 0,
+                    curve.Seed, curve.Seed?.Length ?? 0,
+                    out pkey,
+                    out keySize);
+            }
 
             if (rc != 1 || pkey == null || pkey.IsInvalid)
             {
@@ -125,14 +136,20 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyGenerateByEcCurveOid", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int EvpPKeyGenerateByEcCurveOid(
+        private static unsafe partial int EvpPKeyGenerateByEcCurveOid(
             out SafeEvpPKeyHandle pkey,
             string oid,
             out int keySize);
 
         internal static SafeEvpPKeyHandle EvpPKeyGenerateByEcCurveOid(string oid, out int keySize)
         {
-            int rc = EvpPKeyGenerateByEcCurveOid(out SafeEvpPKeyHandle pkey, oid, out keySize);
+            SafeEvpPKeyHandle pkey;
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = EvpPKeyGenerateByEcCurveOid(out pkey, oid, out keySize);
+            }
 
             if (rc == 2)
             {
@@ -156,11 +173,17 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EvpPKeyGetEcGroupNid(SafeEvpPKeyHandle pkey, out int nid);
+        private static unsafe partial int CryptoNative_EvpPKeyGetEcGroupNid(SafeEvpPKeyHandle pkey, out int nid);
 
         internal static bool EvpPKeyHasCurveName(SafeEvpPKeyHandle pkey)
         {
-            int rc = CryptoNative_EvpPKeyGetEcGroupNid(pkey, out int nidCurveName);
+            int nidCurveName;
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = CryptoNative_EvpPKeyGetEcGroupNid(pkey, out nidCurveName);
+            }
             if (rc == 1)
             {
                 return nidCurveName != Interop.Crypto.NID_undef;
@@ -176,7 +199,13 @@ internal static partial class Interop
         /// </summary>
         internal static string? EvpPKeyGetCurveName(SafeEvpPKeyHandle pkey)
         {
-            int rc = CryptoNative_EvpPKeyGetEcGroupNid(pkey, out int nidCurveName);
+            int nidCurveName;
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = CryptoNative_EvpPKeyGetEcGroupNid(pkey, out nidCurveName);
+            }
             if (rc == 1)
             {
                 return nidCurveName != Interop.Crypto.NID_undef ? CurveNidToOidValue(nidCurveName) : null;
@@ -188,7 +217,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EvpPKeyEcHasExplicitEncoding(SafeEvpPKeyHandle pkey);
+        private static unsafe partial int CryptoNative_EvpPKeyEcHasExplicitEncoding(SafeEvpPKeyHandle pkey);
 
         /// <summary>
         /// Returns <see langword="true"/> if the key has explicit encoding, <see langword="false"/> if named.
@@ -196,7 +225,12 @@ internal static partial class Interop
         /// <exception cref="CryptographicException">The encoding could not be determined from the key.</exception>
         internal static bool EvpPKeyEcHasExplicitEncoding(SafeEvpPKeyHandle pkey)
         {
-            int result = CryptoNative_EvpPKeyEcHasExplicitEncoding(pkey);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_EvpPKeyEcHasExplicitEncoding(pkey);
+            }
 
             if (result < 0)
             {
@@ -207,15 +241,19 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EvpPKeyGetEcKeySize(SafeEvpPKeyHandle pkey);
+        private static unsafe partial int CryptoNative_EvpPKeyGetEcKeySize(SafeEvpPKeyHandle pkey);
 
         internal static int EvpPKeyGetEcKeySize(SafeEvpPKeyHandle pkey)
         {
-            return CryptoNative_EvpPKeyGetEcKeySize(pkey);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CryptoNative_EvpPKeyGetEcKeySize(pkey);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EvpPKeyGetEcKeyParameters(
+        private static unsafe partial int CryptoNative_EvpPKeyGetEcKeyParameters(
             SafeEvpPKeyHandle key,
             [MarshalAs(UnmanagedType.Bool)] bool includePrivate,
             out SafeBignumHandle qx_bn, out int x_cb,
@@ -229,12 +267,17 @@ internal static partial class Interop
             SafeBignumHandle qx_bn, qy_bn, d_bn;
             int qx_cb, qy_cb, d_cb;
 
-            int rc = CryptoNative_EvpPKeyGetEcKeyParameters(
-                key,
-                includePrivate,
-                out qx_bn, out qx_cb,
-                out qy_bn, out qy_cb,
-                out d_bn, out d_cb);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = CryptoNative_EvpPKeyGetEcKeyParameters(
+                    key,
+                    includePrivate,
+                    out qx_bn, out qx_cb,
+                    out qy_bn, out qy_cb,
+                    out d_bn, out d_cb);
+            }
 
             using (qx_bn)
             using (qy_bn)
@@ -304,7 +347,7 @@ internal static partial class Interop
             out SafeBignumHandle cofactor, out int cofactor_cb,
             out SafeBignumHandle seed, out int seed_cb);
 
-        internal static unsafe ECParameters EvpPKeyGetEcCurveParameters(
+        internal static ECParameters EvpPKeyGetEcCurveParameters(
             SafeEvpPKeyHandle key,
             bool includePrivate)
         {
@@ -312,21 +355,26 @@ internal static partial class Interop
             SafeBignumHandle qx_bn, qy_bn, d_bn, p_bn, a_bn, b_bn, gx_bn, gy_bn, order_bn, cofactor_bn, seed_bn;
             int qx_cb, qy_cb, p_cb, a_cb, b_cb, gx_cb, gy_cb, order_cb, cofactor_cb, seed_cb, d_cb;
 
-            int rc = CryptoNative_EvpPKeyGetEcCurveParameters(
-                key,
-                includePrivate,
-                out curveType,
-                out qx_bn, out qx_cb,
-                out qy_bn, out qy_cb,
-                out d_bn, out d_cb,
-                out p_bn, out p_cb,
-                out a_bn, out a_cb,
-                out b_bn, out b_cb,
-                out gx_bn, out gx_cb,
-                out gy_bn, out gy_cb,
-                out order_bn, out order_cb,
-                out cofactor_bn, out cofactor_cb,
-                out seed_bn, out seed_cb);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = CryptoNative_EvpPKeyGetEcCurveParameters(
+                    key,
+                    includePrivate,
+                    out curveType,
+                    out qx_bn, out qx_cb,
+                    out qy_bn, out qy_cb,
+                    out d_bn, out d_cb,
+                    out p_bn, out p_cb,
+                    out a_bn, out a_cb,
+                    out b_bn, out b_cb,
+                    out gx_bn, out gx_cb,
+                    out gy_bn, out gy_cb,
+                    out order_bn, out order_cb,
+                    out cofactor_bn, out cofactor_cb,
+                    out seed_bn, out seed_cb);
+            }
 
             using (qx_bn)
             using (qy_bn)

@@ -9,9 +9,9 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SchedSetAffinity", SetLastError = true)]
-        internal static partial int SchedSetAffinity(int pid, ref IntPtr mask);
+        internal static unsafe partial int SchedSetAffinity(int pid, ref IntPtr mask);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SchedGetAffinity", SetLastError = true)]
-        internal static partial int SchedGetAffinity(int pid, out IntPtr mask);
+        internal static unsafe partial int SchedGetAffinity(int pid, out IntPtr mask);
     }
 }

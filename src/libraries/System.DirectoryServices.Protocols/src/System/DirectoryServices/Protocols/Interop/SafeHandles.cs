@@ -19,7 +19,11 @@ namespace System.DirectoryServices.Protocols
         {
             if (handle != _dummyPointer)
             {
-                Marshal.FreeHGlobal(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(handle);
+                }
             }
             return true;
         }

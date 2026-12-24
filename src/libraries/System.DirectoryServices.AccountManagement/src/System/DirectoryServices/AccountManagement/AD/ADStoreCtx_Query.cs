@@ -491,7 +491,7 @@ namespace System.DirectoryServices.AccountManagement
 
         // If useSidHistory == false, build a filter for objectSid.
         // If useSidHistory == true, build a filter for objectSid and sidHistory.
-        protected static unsafe bool SecurityIdentityClaimConverterHelper(string urnValue, bool useSidHistory, StringBuilder filter, bool throwOnFail)
+        protected static bool SecurityIdentityClaimConverterHelper(string urnValue, bool useSidHistory, StringBuilder filter, bool throwOnFail)
         {
             // String is in SDDL format.  Translate it to ldap hex format
 
@@ -500,11 +500,22 @@ namespace System.DirectoryServices.AccountManagement
 
             try
             {
-                if (Interop.Advapi32.ConvertStringSidToSid(urnValue, out pSid) != Interop.BOOL.FALSE)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Now we convert the native SID to a byte[] SID
-                    sidB = Utils.ConvertNativeSidToByteArray((IntPtr)pSid);
-                    if (null == sidB)
+                    if (Interop.Advapi32.ConvertStringSidToSid(urnValue, out pSid) != Interop.BOOL.FALSE)
+                    {
+                        // Now we convert the native SID to a byte[] SID
+                        sidB = Utils.ConvertNativeSidToByteArray((IntPtr)pSid);
+                        if (null == sidB)
+                        {
+                            if (throwOnFail)
+                                throw new ArgumentException(SR.StoreCtxSecurityIdentityClaimBadFormat);
+                            else
+                                return false;
+                        }
+                    }
+                    else
                     {
                         if (throwOnFail)
                             throw new ArgumentException(SR.StoreCtxSecurityIdentityClaimBadFormat);
@@ -512,18 +523,17 @@ namespace System.DirectoryServices.AccountManagement
                             return false;
                     }
                 }
-                else
-                {
-                    if (throwOnFail)
-                        throw new ArgumentException(SR.StoreCtxSecurityIdentityClaimBadFormat);
-                    else
-                        return false;
-                }
             }
             finally
             {
                 if (pSid is not null)
-                    Interop.Kernel32.LocalFree(pSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.LocalFree(pSid);
+                    }
+                }
             }
 
             StringBuilder stringizedBinarySid = new StringBuilder();

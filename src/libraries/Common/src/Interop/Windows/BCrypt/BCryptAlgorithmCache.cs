@@ -53,11 +53,17 @@ internal static partial class Interop
                     return supported;
                 }
 
-                NTSTATUS status = BCryptOpenAlgorithmProvider(
-                    out SafeBCryptAlgorithmHandle handle,
-                    key.hashAlgorithmId,
-                    null,
-                    key.flags);
+                SafeBCryptAlgorithmHandle handle;
+                NTSTATUS status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptOpenAlgorithmProvider(
+                        out handle,
+                        key.hashAlgorithmId,
+                        null,
+                        key.flags);
+                }
 
                 bool isSupported = status == NTSTATUS.STATUS_SUCCESS;
 

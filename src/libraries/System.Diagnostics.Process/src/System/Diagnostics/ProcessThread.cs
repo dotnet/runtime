@@ -111,9 +111,16 @@ namespace System.Diagnostics
         ///     Returns the memory address of the function that was called when the associated
         ///     thread was started.
         /// </devdoc>
-        public unsafe IntPtr StartAddress
+        public IntPtr StartAddress
         {
-            get { return (IntPtr)_threadInfo._startAddress; }
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (IntPtr)_threadInfo._startAddress;
+                }
+            }
         }
 
         /// <devdoc>

@@ -488,12 +488,12 @@ if %__BuildNative% EQU 1 (
     )
 
     if %__EnforcePgo% EQU 1 (
-        set PgoCheckCmd="!PYTHON!" "!__ProjectDir!\scripts\pgocheck.py" "!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll"
+        set PgoCheckCmd=powershell -NoProfile -ExecutionPolicy ByPass -File "!__ProjectDir!\scripts\pgocheck.ps1" "!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll"
         echo !PgoCheckCmd!
         !PgoCheckCmd!
         if not !errorlevel! == 0 (
             set __exitCode=!errorlevel!
-            echo !__ErrMsgPrefix!!__MsgPrefix!Error: Error running pgocheck.py on coreclr and clrjit.
+            echo !__ErrMsgPrefix!!__MsgPrefix!Error: Error running pgocheck.ps1 on coreclr and clrjit.
             goto ExitWithCode
         )
     )

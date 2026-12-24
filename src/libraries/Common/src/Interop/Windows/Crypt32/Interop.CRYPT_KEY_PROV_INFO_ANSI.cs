@@ -9,10 +9,10 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CRYPT_KEY_PROV_INFO
+        internal struct CRYPT_KEY_PROV_INFO
         {
-            internal char* pwszContainerName;
-            internal char* pwszProvName;
+            internal unsafe char* pwszContainerName;
+            internal unsafe char* pwszProvName;
             internal int dwProvType;
             internal CryptAcquireContextFlags dwFlags;
             internal int cProvParam;

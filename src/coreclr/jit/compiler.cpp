@@ -770,6 +770,11 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     {
         howToReturnStruct = SPK_PrimitiveType;
         useType           = WasmClassifier::ToJitType(abiType);
+        if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
+        {
+            // This pointer-sized return may be a GC reference or byref, so refine the type.
+            useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+        }
     }
 
     if (wbReturnStruct != nullptr)
@@ -9859,9 +9864,9 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                         chars += printf("[CALL_MD_GUARDED]");
                     }
 
-                    if (call->gtCallDebugFlags & GTF_CALL_MD_UNBOXED)
+                    if (call->IsUnboxed())
                     {
-                        chars += printf("[CALL_MD_UNBOXED]");
+                        chars += printf("[CALL_UNBOXED]");
                     }
                 }
                 break;

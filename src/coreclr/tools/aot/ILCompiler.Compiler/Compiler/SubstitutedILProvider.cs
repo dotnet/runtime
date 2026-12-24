@@ -748,7 +748,7 @@ namespace ILCompiler
                                 return Fail(out constant);
 
                         BodySubstitution substitution = _substitutionProvider.GetSubstitution(callee);
-                        if (substitution != null && substitution.Value is int c)
+                        if (substitution?.ConstantValue is int c)
                         {
                             constant = c;
                         }
@@ -811,10 +811,10 @@ namespace ILCompiler
                     if (argIndex == 0)
                     {
                         BodySubstitution substitution = _substitutionProvider.GetSubstitution(method);
-                        if (substitution != null && substitution.Value is int
+                        if (substitution?.ConstantValue is int value
                             && ((opcode != ILOpcode.callvirt && !method.Signature.IsStatic) || !method.IsVirtual))
                         {
-                            constant = (int)substitution.Value;
+                            constant = value;
                             return true;
                         }
                         if (((opcode != ILOpcode.callvirt && !method.Signature.IsStatic) || !method.IsVirtual)

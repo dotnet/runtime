@@ -19,7 +19,11 @@ namespace System.Security.Cryptography.X509Certificates
             }
 
             var keychainHandle = new SafeKeychainHandle(storeHandle);
-            Interop.CoreFoundation.CFRetain(storeHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRetain(storeHandle);
+            }
 
             return new AppleKeychainStore(keychainHandle, OpenFlags.MaxAllowed);
         }

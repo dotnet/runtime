@@ -114,15 +114,19 @@ namespace System.Security.Cryptography
                 ThrowIfDisposed();
 
                 SafeDsaHandle key;
-                if (!Interop.AndroidCrypto.DsaKeyCreateByExplicitParameters(
-                    out key,
-                    parameters.P, parameters.P.Length,
-                    parameters.Q, parameters.Q.Length,
-                    parameters.G, parameters.G.Length,
-                    parameters.Y, parameters.Y.Length,
-                    parameters.X, parameters.X != null ? parameters.X.Length : 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new CryptographicException();
+                    if (!Interop.AndroidCrypto.DsaKeyCreateByExplicitParameters(
+                        out key,
+                        parameters.P, parameters.P.Length,
+                        parameters.Q, parameters.Q.Length,
+                        parameters.G, parameters.G.Length,
+                        parameters.Y, parameters.Y.Length,
+                        parameters.X, parameters.X != null ? parameters.X.Length : 0))
+                    {
+                        throw new CryptographicException();
+                    }
                 }
 
                 SetKey(key);
@@ -177,9 +181,13 @@ namespace System.Security.Cryptography
             {
                 SafeDsaHandle key;
 
-                if (!Interop.AndroidCrypto.DsaGenerateKey(out key, KeySize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new CryptographicException();
+                    if (!Interop.AndroidCrypto.DsaGenerateKey(out key, KeySize))
+                    {
+                        throw new CryptographicException();
+                    }
                 }
 
                 return key;
@@ -202,7 +210,7 @@ namespace System.Security.Cryptography
             protected override bool TryHashData(ReadOnlySpan<byte> data, Span<byte> destination, HashAlgorithmName hashAlgorithm, out int bytesWritten) =>
                 CryptographicOperations.TryHashData(hashAlgorithm, data, destination, out bytesWritten);
 
-            public override unsafe byte[] CreateSignature(byte[] rgbHash)
+            public override byte[] CreateSignature(byte[] rgbHash)
             {
                 ArgumentNullException.ThrowIfNull(rgbHash);
 
@@ -227,7 +235,7 @@ namespace System.Security.Cryptography
                     out bytesWritten);
             }
 
-            protected override unsafe bool TryCreateSignatureCore(
+            protected override bool TryCreateSignatureCore(
                 ReadOnlySpan<byte> hash,
                 Span<byte> destination,
                 DSASignatureFormat signatureFormat,

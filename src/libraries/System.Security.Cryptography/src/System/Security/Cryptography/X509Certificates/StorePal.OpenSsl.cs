@@ -61,11 +61,15 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static partial ILoaderPal FromFile(string fileName, SafePasswordHandle password, X509KeyStorageFlags keyStorageFlags)
         {
-            using (SafeBioHandle bio = Interop.Crypto.BioNewFile(fileName, "rb"))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
+                using (SafeBioHandle bio = Interop.Crypto.BioNewFile(fileName, "rb"))
+                {
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                return FromBio(fileName, bio, password, keyStorageFlags);
+                    return FromBio(fileName, bio, password, keyStorageFlags);
+                }
             }
         }
 

@@ -62,7 +62,11 @@ namespace System.Text
 
         public override unsafe int GetByteCount(char* chars, int count)
         {
-            return _encoding.GetByteCount(chars, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetByteCount(chars, count);
+            }
         }
 
         public override int GetByteCount(char[] chars, int index, int count)
@@ -77,7 +81,11 @@ namespace System.Text
 
         public override unsafe int GetBytes(char* chars, int charCount, byte* bytes, int byteCount)
         {
-            return _encoding.GetBytes(chars, charCount, bytes, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetBytes(chars, charCount, bytes, byteCount);
+            }
         }
 
         public override byte[] GetBytes(char[] chars)
@@ -107,7 +115,11 @@ namespace System.Text
 
         public override unsafe int GetCharCount(byte* bytes, int count)
         {
-            return _encoding.GetCharCount(bytes, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetCharCount(bytes, count);
+            }
         }
 
         public override int GetCharCount(byte[] bytes)
@@ -122,7 +134,11 @@ namespace System.Text
 
         public override unsafe int GetChars(byte* bytes, int byteCount, char* chars, int charCount)
         {
-            return _encoding.GetChars(bytes, byteCount, chars, charCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetChars(bytes, byteCount, chars, charCount);
+            }
         }
 
         public override char[] GetChars(byte[] bytes)

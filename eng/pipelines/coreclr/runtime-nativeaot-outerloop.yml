@@ -181,6 +181,7 @@ extends:
           - linux_x64
           - linux_arm
           - linux_arm64
+          - wasi_wasm
           variables:
           - name: timeoutPerTestInMinutes
             value: 60

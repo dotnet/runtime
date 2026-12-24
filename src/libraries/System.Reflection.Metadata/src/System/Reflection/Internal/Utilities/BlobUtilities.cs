@@ -75,26 +75,43 @@ namespace System.Reflection
                 {
                     while (charPtr < strEnd)
                     {
-                        Debug.Assert(*charPtr <= 0x7f);
-                        *ptr++ = unchecked((byte)*charPtr++);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Debug.Assert(*charPtr <= 0x7f);
+                            *ptr++ = unchecked((byte)*charPtr++);
+                        }
                     }
                 }
                 else
                 {
                     while (charPtr < strEnd)
                     {
-                        char c = *charPtr++;
+                        char c;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            c = *charPtr++;
+                        }
 
                         if (c < 0x80)
                         {
-                            *ptr++ = (byte)c;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *ptr++ = (byte)c;
+                            }
                             continue;
                         }
 
                         if (c < 0x800)
                         {
-                            ptr[0] = (byte)(((c >> 6) & 0x1F) | 0xC0);
-                            ptr[1] = (byte)((c & 0x3F) | 0x80);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ptr[0] = (byte)(((c >> 6) & 0x1F) | 0xC0);
+                                ptr[1] = (byte)((c & 0x3F) | 0x80);
+                            }
                             ptr += 2;
                             continue;
                         }
@@ -102,17 +119,21 @@ namespace System.Reflection
                         if (char.IsSurrogate(c))
                         {
                             // surrogate pair
-                            if (char.IsHighSurrogate(c) && charPtr < strEnd && char.IsLowSurrogate(*charPtr))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                int highSurrogate = c;
-                                int lowSurrogate = *charPtr++;
-                                int codepoint = (((highSurrogate - 0xd800) << 10) + lowSurrogate - 0xdc00) + 0x10000;
-                                ptr[0] = (byte)(((codepoint >> 18) & 0x7) | 0xF0);
-                                ptr[1] = (byte)(((codepoint >> 12) & 0x3F) | 0x80);
-                                ptr[2] = (byte)(((codepoint >> 6) & 0x3F) | 0x80);
-                                ptr[3] = (byte)((codepoint & 0x3F) | 0x80);
-                                ptr += 4;
-                                continue;
+                                if (char.IsHighSurrogate(c) && charPtr < strEnd && char.IsLowSurrogate(*charPtr))
+                                {
+                                    int highSurrogate = c;
+                                    int lowSurrogate = *charPtr++;
+                                    int codepoint = (((highSurrogate - 0xd800) << 10) + lowSurrogate - 0xdc00) + 0x10000;
+                                    ptr[0] = (byte)(((codepoint >> 18) & 0x7) | 0xF0);
+                                    ptr[1] = (byte)(((codepoint >> 12) & 0x3F) | 0x80);
+                                    ptr[2] = (byte)(((codepoint >> 6) & 0x3F) | 0x80);
+                                    ptr[3] = (byte)((codepoint & 0x3F) | 0x80);
+                                    ptr += 4;
+                                    continue;
+                                }
                             }
 
                             // unpaired high/low surrogate
@@ -122,9 +143,13 @@ namespace System.Reflection
                             }
                         }
 
-                        ptr[0] = (byte)(((c >> 12) & 0xF) | 0xE0);
-                        ptr[1] = (byte)(((c >> 6) & 0x3F) | 0x80);
-                        ptr[2] = (byte)((c & 0x3F) | 0x80);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ptr[0] = (byte)(((c >> 12) & 0xF) | 0xE0);
+                            ptr[1] = (byte)(((c >> 6) & 0x3F) | 0x80);
+                            ptr[2] = (byte)((c & 0x3F) | 0x80);
+                        }
                         ptr += 3;
                     }
                 }
@@ -136,7 +161,11 @@ namespace System.Reflection
 
         internal static unsafe int GetUTF8ByteCount(char* str, int charCount)
         {
-            return GetUTF8ByteCount(str, charCount, int.MaxValue, out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetUTF8ByteCount(str, charCount, int.MaxValue, out _);
+            }
         }
 
         internal static unsafe int GetUTF8ByteCount(char* str, int charCount, int byteLimit, out char* remainder)
@@ -148,24 +177,33 @@ namespace System.Reflection
             while (ptr < end)
             {
                 int characterSize;
-                char c = *ptr++;
-                if (c < 0x80)
+                char c;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    characterSize = 1;
+                    c = *ptr++;
                 }
-                else if (c < 0x800)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    characterSize = 2;
-                }
-                else if (char.IsHighSurrogate(c) && ptr < end && char.IsLowSurrogate(*ptr))
-                {
-                    // surrogate pair:
-                    characterSize = 4;
-                    ptr++;
-                }
-                else
-                {
-                    characterSize = 3;
+                    if (c < 0x80)
+                    {
+                        characterSize = 1;
+                    }
+                    else if (c < 0x800)
+                    {
+                        characterSize = 2;
+                    }
+                    else if (char.IsHighSurrogate(c) && ptr < end && char.IsLowSurrogate(*ptr))
+                    {
+                        // surrogate pair:
+                        characterSize = 4;
+                        ptr++;
+                    }
+                    else
+                    {
+                        characterSize = 3;
+                    }
                 }
 
                 if (byteCount + characterSize > byteLimit)

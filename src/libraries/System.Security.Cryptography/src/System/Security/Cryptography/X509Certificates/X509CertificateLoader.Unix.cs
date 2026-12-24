@@ -117,7 +117,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        internal static unsafe bool IsPkcs12(ReadOnlySpan<byte> data)
+        internal static bool IsPkcs12(ReadOnlySpan<byte> data)
         {
             if (data.IsEmpty)
             {
@@ -126,23 +126,27 @@ namespace System.Security.Cryptography.X509Certificates
 
             fixed (byte* ptr = data)
             {
-                using (PointerMemoryManager<byte> manager = new(ptr, data.Length))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    try
+                    using (PointerMemoryManager<byte> manager = new(ptr, data.Length))
                     {
-                        ReadOnlyMemory<byte> memory = manager.Memory;
-                        ValueAsnReader reader = new ValueAsnReader(memory.Span, AsnEncodingRules.BER);
-                        PfxAsn.Decode(ref reader, memory, out _);
-                        return true;
-                    }
-                    catch (AsnContentException)
-                    {
-                    }
-                    catch (CryptographicException)
-                    {
-                    }
+                        try
+                        {
+                            ReadOnlyMemory<byte> memory = manager.Memory;
+                            ValueAsnReader reader = new ValueAsnReader(memory.Span, AsnEncodingRules.BER);
+                            PfxAsn.Decode(ref reader, memory, out _);
+                            return true;
+                        }
+                        catch (AsnContentException)
+                        {
+                        }
+                        catch (CryptographicException)
+                        {
+                        }
 
-                    return false;
+                        return false;
+                    }
                 }
             }
         }

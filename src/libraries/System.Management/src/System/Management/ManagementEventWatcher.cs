@@ -458,7 +458,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
 
@@ -489,7 +495,11 @@ namespace System.Management
                 sink = new SinkForEventQuery(this, options.Context, wbemServices);
                 if (sink.Status < 0)
                 {
-                    Marshal.ThrowExceptionForHR(sink.Status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ThrowExceptionForHR(sink.Status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    }
                 }
 
                 // For async event queries we should ensure 0 flags as this is
@@ -514,7 +524,13 @@ namespace System.Management
 
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
             finally
@@ -657,7 +673,11 @@ namespace System.Management
 
         public void Indicate(IntPtr pWbemClassObject)
         {
-            Marshal.AddRef(pWbemClassObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.AddRef(pWbemClassObject);
+            }
             IWbemClassObjectFreeThreaded obj = new IWbemClassObjectFreeThreaded(pWbemClassObject);
             try
 
@@ -731,7 +751,13 @@ namespace System.Management
                             if ((status & 0xfffff000) == 0x80041000)
                                 ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                             else
-                                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                                }
+                            }
                         }
                     }
                 }

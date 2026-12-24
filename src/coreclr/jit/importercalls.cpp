@@ -10620,7 +10620,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
 
                     call->gtCallMethHnd = unboxedEntryMethod;
-                    INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
+                    call->gtCallMoreFlags |= GTF_CALL_M_UNBOXED;
 
                     if (unboxedEntrySig.hasTypeArg())
                     {
@@ -11062,7 +11062,7 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
         return true;
     }
 
-#ifdef TARGET_64BIT
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     // Jit64 compat:
     if (callerRetType == TYP_VOID)
     {
@@ -11092,7 +11092,7 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
     {
         return (varTypeIsIntegral(calleeRetType) || isCalleeRetTypMBEnreg) && (callerRetTypeSize == calleeRetTypeSize);
     }
-#endif // TARGET_64BIT
+#endif // defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
     return false;
 }

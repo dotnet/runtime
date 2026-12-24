@@ -3,6 +3,9 @@
 
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
+
+Console.WriteLine($"TestOutput -> Native timezone test: {NativeTimezoneTest()}");
 
 foreach (string id in new[] { "Custom/Test", "Custom/Added", "Asia/Tokyo", "UTC" })
 {
@@ -23,3 +26,6 @@ foreach (string id in new[] { "Custom/Test", "Custom/Added" })
 }
 
 return 42;
+
+[DllImport("timezone-data", EntryPoint = "native_timezone_test")]
+static extern int NativeTimezoneTest();

@@ -136,7 +136,12 @@ namespace System.Security.Cryptography.X509Certificates
             // This may well be the first time that we've added something to this store.
             Directory.CreateDirectory(_storePath);
 
-            uint userId = Interop.Sys.GetEUid();
+            uint userId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                userId = Interop.Sys.GetEUid();
+            }
             EnsureDirectoryPermissions(_storePath, userId);
 
             OpenSslX509CertificateReader cert = (OpenSslX509CertificateReader)certPal;
@@ -363,12 +368,16 @@ namespace System.Security.Cryptography.X509Certificates
         private static void EnsureDirectoryPermissions(string path, uint userId)
         {
             Interop.Sys.FileStatus dirStat;
-            if (Interop.Sys.Stat(path, out dirStat) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                throw new CryptographicException(
-                    SR.Cryptography_FileStatusError,
-                    new IOException(error.GetErrorMessage(), error.RawErrno));
+                if (Interop.Sys.Stat(path, out dirStat) != 0)
+                {
+                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                    throw new CryptographicException(
+                        SR.Cryptography_FileStatusError,
+                        new IOException(error.GetErrorMessage(), error.RawErrno));
+                }
             }
 
             if (dirStat.Uid != userId)

@@ -258,7 +258,14 @@ namespace System.Security.Cryptography.X509Certificates.Tests
                 Assert.Equal(IntPtr.Zero, chain.ChainContext);
             }
 
-            Assert.Throws<PlatformNotSupportedException>(() => new X509Chain(IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new X509Chain(IntPtr.Zero);
+                }
+            });
         }
 
         [PlatformSpecific(TestPlatforms.Windows)]

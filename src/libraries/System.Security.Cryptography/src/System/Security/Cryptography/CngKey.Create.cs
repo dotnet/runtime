@@ -42,7 +42,12 @@ namespace System.Security.Cryptography
             SafeNCryptKeyHandle? keyHandle = null;
             try
             {
-                ErrorCode errorCode = Interop.NCrypt.NCryptCreatePersistedKey(providerHandle, out keyHandle, algorithm.Algorithm, keyName, 0, creationParameters.KeyCreationOptions);
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptCreatePersistedKey(providerHandle, out keyHandle, algorithm.Algorithm, keyName, 0, creationParameters.KeyCreationOptions);
+                }
                 if (errorCode != ErrorCode.ERROR_SUCCESS)
                 {
                     // For ecc, the exception may be caught and re-thrown as PlatformNotSupportedException
@@ -51,7 +56,11 @@ namespace System.Security.Cryptography
 
                 InitializeKeyProperties(keyHandle, creationParameters);
 
-                errorCode = Interop.NCrypt.NCryptFinalizeKey(keyHandle, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptFinalizeKey(keyHandle, 0);
+                }
                 if (errorCode != ErrorCode.ERROR_SUCCESS)
                 {
                     // For ecc, the exception may be caught and re-thrown as PlatformNotSupportedException
@@ -81,6 +90,7 @@ namespace System.Security.Cryptography
         /// </summary>
         private static void InitializeKeyProperties(SafeNCryptKeyHandle keyHandle, CngKeyCreationParameters creationParameters)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (creationParameters.ExportPolicy.HasValue)
@@ -131,6 +141,7 @@ namespace System.Security.Cryptography
         /// </summary>
         private static void InitializeKeyUiPolicyProperties(SafeNCryptKeyHandle keyHandle, CngUIPolicy uiPolicy)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pinnedCreationTitle = uiPolicy.CreationTitle,

@@ -61,7 +61,11 @@ namespace System.Data.Odbc
             try { }
             finally
             {
-                retcode = Interop.Odbc.SQLSetConnectAttrW(this, ODBC32.SQL_ATTR.AUTOCOMMIT, ODBC32.SQL_AUTOCOMMIT_OFF, (int)ODBC32.SQL_IS.UINTEGER);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retcode = Interop.Odbc.SQLSetConnectAttrW(this, ODBC32.SQL_ATTR.AUTOCOMMIT, ODBC32.SQL_AUTOCOMMIT_OFF, (int)ODBC32.SQL_IS.UINTEGER);
+                }
                 switch (retcode)
                 {
                     case ODBC32.SQLRETURN.SUCCESS:
@@ -166,7 +170,11 @@ namespace System.Data.Odbc
             {
                 if (HandleState.TransactionInProgress == _handleState)
                 {
-                    retcode = Interop.Odbc.SQLEndTran(HandleType, handle, transactionOperation);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        retcode = Interop.Odbc.SQLEndTran(HandleType, handle, transactionOperation);
+                    }
                     if ((ODBC32.SQLRETURN.SUCCESS == retcode) || (ODBC32.SQLRETURN.SUCCESS_WITH_INFO == retcode))
                     {
                         _handleState = HandleState.Transacted;
@@ -175,7 +183,11 @@ namespace System.Data.Odbc
 
                 if (HandleState.Transacted == _handleState)
                 { // AutoCommitOn
-                    retcode = Interop.Odbc.SQLSetConnectAttrW(handle, ODBC32.SQL_ATTR.AUTOCOMMIT, ODBC32.SQL_AUTOCOMMIT_ON, (int)ODBC32.SQL_IS.UINTEGER);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        retcode = Interop.Odbc.SQLSetConnectAttrW(handle, ODBC32.SQL_ATTR.AUTOCOMMIT, ODBC32.SQL_AUTOCOMMIT_ON, (int)ODBC32.SQL_IS.UINTEGER);
+                    }
                     _handleState = HandleState.Connected;
                 }
             }
@@ -193,7 +205,11 @@ namespace System.Data.Odbc
             try { }
             finally
             {
-                retcode = Interop.Odbc.SQLDriverConnectW(this, ADP.PtrZero, connectionString, ODBC32.SQL_NTS, ADP.PtrZero, 0, out _, (short)ODBC32.SQL_DRIVER.NOPROMPT);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retcode = Interop.Odbc.SQLDriverConnectW(this, ADP.PtrZero, connectionString, ODBC32.SQL_NTS, ADP.PtrZero, 0, out _, (short)ODBC32.SQL_DRIVER.NOPROMPT);
+                }
                 switch (retcode)
                 {
                     case ODBC32.SQLRETURN.SUCCESS:
@@ -215,7 +231,11 @@ namespace System.Data.Odbc
 
             if ((HandleState.Connected == _handleState) || (HandleState.TransactionInProgress == _handleState))
             {
-                Interop.Odbc.SQLDisconnect(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Odbc.SQLDisconnect(handle);
+                }
                 _handleState = HandleState.Allocated;
             }
             Debug.Assert(HandleState.Allocated == _handleState, "not expected HandleState.Allocated");
@@ -224,39 +244,69 @@ namespace System.Data.Odbc
 
         internal ODBC32.SQLRETURN GetConnectionAttribute(ODBC32.SQL_ATTR attribute, byte[] buffer, out int cbActual)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetConnectAttrW(this, attribute, buffer, buffer.Length, out cbActual);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetConnectAttrW(this, attribute, buffer, buffer.Length, out cbActual);
+            }
             return retcode;
         }
 
         internal ODBC32.SQLRETURN GetFunctions(ODBC32.SQL_API fFunction, out short fExists)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetFunctions(this, fFunction, out fExists);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetFunctions(this, fFunction, out fExists);
+            }
             ODBC.TraceODBC(3, "SQLGetFunctions", retcode);
             return retcode;
         }
 
         internal ODBC32.SQLRETURN GetInfo2(ODBC32.SQL_INFO info, byte[] buffer, out short cbActual)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetInfoW(this, info, buffer, checked((short)buffer.Length), out cbActual);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetInfoW(this, info, buffer, checked((short)buffer.Length), out cbActual);
+            }
             return retcode;
         }
 
         internal ODBC32.SQLRETURN GetInfo1(ODBC32.SQL_INFO info, byte[] buffer)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetInfoW(this, info, buffer, checked((short)buffer.Length), ADP.PtrZero);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetInfoW(this, info, buffer, checked((short)buffer.Length), ADP.PtrZero);
+            }
             return retcode;
         }
 
         internal ODBC32.SQLRETURN SetConnectionAttribute2(ODBC32.SQL_ATTR attribute, IntPtr value, int length)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLSetConnectAttrW(this, attribute, value, length);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLSetConnectAttrW(this, attribute, value, length);
+            }
             ODBC.TraceODBC(3, "SQLSetConnectAttrW", retcode);
             return retcode;
         }
 
         internal ODBC32.SQLRETURN SetConnectionAttribute3(ODBC32.SQL_ATTR attribute, string buffer, int length)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLSetConnectAttrW(this, attribute, buffer, length);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLSetConnectAttrW(this, attribute, buffer, length);
+            }
             return retcode;
         }
     }

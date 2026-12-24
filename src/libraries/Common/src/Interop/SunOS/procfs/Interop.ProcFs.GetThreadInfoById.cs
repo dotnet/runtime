@@ -38,13 +38,17 @@ internal static partial class Interop
         /// <returns>
         /// true if the process status was read; otherwise, false.
         /// </returns>
-        internal static unsafe bool GetThreadInfoById(int pid, int tid, out ThreadInfo threadInfo)
+        internal static bool GetThreadInfoById(int pid, int tid, out ThreadInfo threadInfo)
         {
-            fixed (ThreadInfo* pThreadInfo = &threadInfo)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (ReadThreadInfo(pid, tid, pThreadInfo) < 0)
+                fixed (ThreadInfo* pThreadInfo = &threadInfo)
                 {
-                    return false;
+                    if (ReadThreadInfo(pid, tid, pThreadInfo) < 0)
+                    {
+                        return false;
+                    }
                 }
             }
             return true;

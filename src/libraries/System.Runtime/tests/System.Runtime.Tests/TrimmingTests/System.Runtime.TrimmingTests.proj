@@ -3,9 +3,7 @@
 
   <ItemGroup>
     <TestConsoleAppSourceFiles Include="AppDomainGetThreadGenericPrincipalTest.cs" />
-    <TestConsoleAppSourceFiles Include="AppDomainGetThreadWindowsPrincipalTest.cs">
-      <SkipOnTestRuntimes>osx-x64;linux-x64;browser-wasm</SkipOnTestRuntimes>
-    </TestConsoleAppSourceFiles>
+    <TestConsoleAppSourceFiles Include="AppDomainGetThreadWindowsPrincipalTest.cs" Condition="'$(TargetsWindows)' == 'true'" />
     <TestConsoleAppSourceFiles Include="DebuggerSupportTrue.cs">
       <EnabledProperties>DebuggerSupport</EnabledProperties>
       <NativeAotIncompatible>true</NativeAotIncompatible>

@@ -44,7 +44,7 @@ namespace System.Reflection.Metadata
             Initialize(id, out _guid, out _stamp);
         }
 
-        private static unsafe void Initialize(ReadOnlySpan<byte> id, out Guid guid, out uint stamp)
+        private static void Initialize(ReadOnlySpan<byte> id, out Guid guid, out uint stamp)
         {
             if (id.Length != Size)
             {
@@ -53,7 +53,12 @@ namespace System.Reflection.Metadata
 
             fixed (byte* ptr = &id[0])
             {
-                var reader = new BlobReader(ptr, id.Length);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(ptr, id.Length);
+                }
                 guid = reader.ReadGuid();
                 stamp = reader.ReadUInt32();
             }

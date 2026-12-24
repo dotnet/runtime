@@ -11,9 +11,6 @@ namespace System.Threading
     {
         private readonly IOCompletionCallback _ioCompletionCallback;
         private readonly ExecutionContext _executionContext;
-        private uint _errorCode; // Error code
-        private uint _numBytes; // No. of bytes transferred
-        private NativeOverlapped* _pNativeOverlapped;
 
         public IOCompletionCallbackHelper(IOCompletionCallback ioCompletionCallback, ExecutionContext executionContext)
         {
@@ -21,16 +18,21 @@ namespace System.Threading
             _executionContext = executionContext;
         }
 
-        // Context callback: same sig for SendOrPostCallback and ContextCallback
-        private static readonly ContextCallback IOCompletionCallback_Context_Delegate = IOCompletionCallback_Context;
-        private static void IOCompletionCallback_Context(object? state)
+        internal static readonly Action<(IOCompletionCallback Callback, uint ErrorCode, uint NumBytes, nint Overlapped)> s_executionContextShim = IOCompletionCallback_Context;
+        private static void IOCompletionCallback_Context((IOCompletionCallback Callback, uint ErrorCode, uint NumBytes, nint Overlapped) state)
         {
-            IOCompletionCallbackHelper helper = (IOCompletionCallbackHelper)state!;
-            Debug.Assert(helper != null, "IOCompletionCallbackHelper cannot be null");
-            helper._ioCompletionCallback(helper._errorCode, helper._numBytes, helper._pNativeOverlapped);
+            state.Callback(state.ErrorCode, state.NumBytes, (NativeOverlapped*)state.Overlapped);
         }
 
-        public static void PerformSingleIOCompletionCallback(uint errorCode, uint numBytes, NativeOverlapped* pNativeOverlapped)
+        /// <summary>
+        /// Runs the I/O completion callback associated with the given <see cref="NativeOverlapped"/>.
+        /// </summary>
+        /// <remarks>
+        /// This method may change the execution context of the current thread.
+        /// When calling it from a place other than the end of a thread pool work item, you must call
+        /// <see cref="ExecutionContext.ResetThreadPoolThread"/> afterwards.
+        /// </remarks>
+        public static void PerformSingleIOCompletionCallbackUnsafe(uint errorCode, uint numBytes, NativeOverlapped* pNativeOverlapped)
         {
             Debug.Assert(pNativeOverlapped != null);
 
@@ -52,10 +54,7 @@ namespace System.Threading
             // We got here because of Pack
             Debug.Assert(callback is IOCompletionCallbackHelper);
             var helper = (IOCompletionCallbackHelper)callback;
-            helper._errorCode = errorCode;
-            helper._numBytes = numBytes;
-            helper._pNativeOverlapped = pNativeOverlapped;
-            ExecutionContext.RunInternal(helper._executionContext, IOCompletionCallback_Context_Delegate, helper);
+            ExecutionContext.RunForThreadPoolUnsafe(helper._executionContext, s_executionContextShim, (helper._ioCompletionCallback, errorCode, numBytes, (nint)pNativeOverlapped));
         }
     }
 }

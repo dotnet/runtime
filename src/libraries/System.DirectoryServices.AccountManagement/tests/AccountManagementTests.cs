@@ -128,6 +128,7 @@ namespace System.DirectoryServices.AccountManagement.Tests
             }
         }
 
+        // SAFETY: To be audited
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static safe extern bool LogonUser(string userName, string domain, string password, int logonType, int logonProvider, out SafeAccessTokenHandle token);
 #endif

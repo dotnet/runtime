@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.NtDll)]
-        internal static partial void RtlInitUnicodeString(out UNICODE_STRING result, IntPtr s);
+        internal static unsafe partial void RtlInitUnicodeString(out UNICODE_STRING result, IntPtr s);
     }
 }

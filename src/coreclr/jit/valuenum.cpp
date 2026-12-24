@@ -8109,6 +8109,37 @@ void ValueNumStore::SetVNIsCheckedBound(ValueNum vn, bool isIndex)
     (isIndex ? m_checkedBoundIndexVNs : m_checkedBoundVNs).AddOrUpdate(vn, true);
 }
 
+//------------------------------------------------------------------------
+// CopyCheckedBoundFlags: If oldVN was recorded as a checked bound or checked
+//   bound index, record newVN the same way.
+//
+// Arguments:
+//   oldVN - conservative VN that a node or SSA def had
+//   newVN - equivalent conservative VN that replaces it
+//
+// Notes:
+//   Assertion prop and range check only reason about checked bounds they
+//   know about, so use this when replacing a VN with an equivalent one.
+//
+void ValueNumStore::CopyCheckedBoundFlags(ValueNum oldVN, ValueNum newVN)
+{
+    if ((oldVN == newVN) || IsVNConstant(newVN))
+    {
+        return;
+    }
+
+    bool dummy;
+    if (m_checkedBoundVNs.TryGetValue(oldVN, &dummy))
+    {
+        SetVNIsCheckedBound(newVN);
+    }
+
+    if (m_checkedBoundIndexVNs.TryGetValue(oldVN, &dummy))
+    {
+        SetVNIsCheckedBound(newVN, /* isIndex */ true);
+    }
+}
+
 #ifdef FEATURE_HW_INTRINSICS
 simd8_t GetConstantSimd8(ValueNumStore* vns, var_types baseType, ValueNum argVN)
 {
@@ -12274,6 +12305,8 @@ void Compiler::fgValueNumberBlocks(BasicBlock* block, BitVec& visitedBlocks, Bit
             fgValueNumberPhiDef(newSsaDef, block, /* isUpdate */ true);
         }
 
+        fgValueNumberEquivalentHeaderPhiDefs(block);
+
         // TODO: Propagate those new VNs to their uses?
         //
     }
@@ -12607,6 +12640,185 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
     phiNode->gtVNPair = newSsaDefVNP;
 }
 
+//------------------------------------------------------------------------
+// fgValueNumberEquivalentHeaderPhiDefs: Give equivalent phi definitions in a
+//   loop header the same value number.
+//
+// Arguments:
+//   header - loop header whose phi definitions have just been renumbered
+//
+// Notes:
+//   Two phis in the same block are equivalent if, for each predecessor, their
+//   args have the same value number. Both args from a given pred are values
+//   at the end of that pred, so this holds even when the values flowing in on
+//   the back edge vary from one iteration to the next.
+//
+//   The back edge phi args only carry loop invariant VNs (see fgValueNumberPhiDef),
+//   so compare the VNs of the SSA defs instead.
+//
+//   Phis are paired up by a signature computed from their args, and then
+//   confirmed by walking both arg lists in lockstep. SSA adds the args to all
+//   the phis in a block in the same pred order, so we don't bother matching
+//   phis whose args are in different orders.
+//
+void Compiler::fgValueNumberEquivalentHeaderPhiDefs(BasicBlock* header)
+{
+    if (bbIsHandlerBeg(header))
+    {
+        return;
+    }
+
+    // Compute the signature of the phi's type and args. Returns false if some
+    // arg has no VN, in which case the phi can't be shown to be equivalent.
+    //
+    auto getSignature = [this](GenTreeLclVar* phiDef, unsigned* signature) -> bool {
+        unsigned hash = (unsigned)lvaGetDesc(phiDef)->TypeGet();
+        for (GenTreePhi::Use& use : phiDef->Data()->AsPhi()->Uses())
+        {
+            GenTreePhiArg* const arg = use.GetNode()->AsPhiArg();
+            ValueNumPair const   vnp = lvaGetDesc(arg)->GetPerSsaData(arg->GetSsaNum())->m_vnPair;
+
+            if (!vnp.BothDefined())
+            {
+                return false;
+            }
+
+            hash = (hash * 31) + arg->gtPredBB->bbID;
+            hash = (hash * 31) + vnp.GetLiberal();
+            hash = (hash * 31) + vnp.GetConservative();
+        }
+
+        *signature = hash;
+        return true;
+    };
+
+    auto argsMatch = [this](GenTreeLclVar* phiDef1, GenTreeLclVar* phiDef2) -> bool {
+        if (lvaGetDesc(phiDef1)->TypeGet() != lvaGetDesc(phiDef2)->TypeGet())
+        {
+            return false;
+        }
+
+        GenTreePhi::Use* use1 = phiDef1->Data()->AsPhi()->gtUses;
+        GenTreePhi::Use* use2 = phiDef2->Data()->AsPhi()->gtUses;
+
+        for (; (use1 != nullptr) && (use2 != nullptr); use1 = use1->GetNext(), use2 = use2->GetNext())
+        {
+            GenTreePhiArg* const arg1 = use1->GetNode()->AsPhiArg();
+            GenTreePhiArg* const arg2 = use2->GetNode()->AsPhiArg();
+
+            if ((arg1->gtPredBB != arg2->gtPredBB) || (lvaGetDesc(arg1)->GetPerSsaData(arg1->GetSsaNum())->m_vnPair !=
+                                                       lvaGetDesc(arg2)->GetPerSsaData(arg2->GetSsaNum())->m_vnPair))
+            {
+                return false;
+            }
+        }
+
+        return (use1 == nullptr) && (use2 == nullptr);
+    };
+
+    typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, GenTreeLclVar*> SignatureToPhiDefMap;
+
+    // Most headers have at most one candidate, so keep the first one aside and only
+    // create the map if there are more.
+    //
+    GenTreeLclVar*        firstCandidate          = nullptr;
+    unsigned              firstCandidateSignature = 0;
+    SignatureToPhiDefMap* otherCandidates         = nullptr;
+
+    for (Statement* stmt = header->firstStmt(); (stmt != nullptr) && stmt->IsPhiDefnStmt(); stmt = stmt->GetNextStmt())
+    {
+        GenTreeLclVar* const phiDef = stmt->GetRootNode()->AsLclVar();
+        LclVarDsc* const     varDsc = lvaGetDesc(phiDef);
+
+        if (varTypeIsSmall(varDsc) || varTypeIsStruct(varDsc))
+        {
+            continue;
+        }
+
+        LclSsaVarDsc* const ssaDef = varDsc->GetPerSsaData(phiDef->GetSsaNum());
+
+        VNPhiDef ownPhiDef;
+        if (!vnStore->GetPhiDef(ssaDef->m_vnPair.GetLiberal(), &ownPhiDef) ||
+            (ownPhiDef.LclNum != phiDef->GetLclNum()) || (ownPhiDef.SsaDef != phiDef->GetSsaNum()))
+        {
+            // All args had the same VN, so the phi already has that VN.
+            continue;
+        }
+
+        unsigned signature;
+        if (!getSignature(phiDef, &signature))
+        {
+            continue;
+        }
+
+        GenTreeLclVar* otherDef = nullptr;
+        if (firstCandidate == nullptr)
+        {
+            firstCandidate          = phiDef;
+            firstCandidateSignature = signature;
+            continue;
+        }
+        else if (signature == firstCandidateSignature)
+        {
+            otherDef = firstCandidate;
+        }
+        else
+        {
+            if (otherCandidates == nullptr)
+            {
+                otherCandidates = new (this, CMK_ValueNumber) SignatureToPhiDefMap(getAllocator(CMK_ValueNumber));
+            }
+
+            if (!otherCandidates->Lookup(signature, &otherDef))
+            {
+                otherCandidates->Set(signature, phiDef);
+                continue;
+            }
+        }
+
+        if (!argsMatch(phiDef, otherDef))
+        {
+            continue;
+        }
+
+        ValueNumPair const otherVNP = lvaGetDesc(otherDef)->GetPerSsaData(otherDef->GetSsaNum())->m_vnPair;
+
+        JITDUMP("Phi def V%02u.%u in " FMT_BB " is equivalent to V%02u.%u; using its VN ", phiDef->GetLclNum(),
+                phiDef->GetSsaNum(), header->bbNum, otherDef->GetLclNum(), otherDef->GetSsaNum());
+        JITDUMPEXEC(vnpPrint(otherVNP, 1));
+        JITDUMP("\n");
+
+        // Uses in the loop were numbered with the phi's original VN, and may have
+        // recorded it as a checked bound.
+        //
+        vnStore->CopyCheckedBoundFlags(ssaDef->m_vnPair.GetConservative(), otherVNP.GetConservative());
+
+        ssaDef->m_vnPair                  = otherVNP;
+        phiDef->Data()->AsPhi()->gtVNPair = otherVNP;
+    }
+}
+
+//------------------------------------------------------------------------
+// fgMemoryVNForLoopSideEffects: Compute the memory value number to use at
+//   the start of a loop header.
+//
+// Arguments:
+//   memoryKind - the kind of memory (GcHeap or ByrefExposed)
+//   entryBlock - the loop header
+//   loop       - the loop; entryBlock must be its header
+//
+// Returns:
+//   The value number for memoryKind on entry to entryBlock.
+//
+// Notes:
+//   The memory states flowing in along the back edges are not known yet when
+//   the header is numbered, so instead of a phi this starts from the memory
+//   state flowing in from the loop's single predecessor outside the loop, and
+//   gives new unique values to the fields and array element types that the
+//   loop's side effects say it may modify. If the loop has memory havoc effects,
+//   or the header has more than one predecessor outside the loop, the result is
+//   a new unique value number.
+//
 ValueNum Compiler::fgMemoryVNForLoopSideEffects(MemoryKind            memoryKind,
                                                 BasicBlock*           entryBlock,
                                                 FlowGraphNaturalLoop* loop)

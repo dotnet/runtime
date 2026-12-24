@@ -14,15 +14,21 @@ internal static partial class Interop
         {
             internal ProcessWaitHandle(SafeProcessHandle processHandle)
             {
-                IntPtr currentProcHandle = GetCurrentProcess();
-                bool succeeded = DuplicateHandle(
-                    currentProcHandle,
-                    processHandle,
-                    currentProcHandle,
-                    out SafeWaitHandle waitHandle,
-                    0,
-                    false,
-                    HandleOptions.DUPLICATE_SAME_ACCESS);
+                SafeWaitHandle waitHandle;
+                bool succeeded;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr currentProcHandle = GetCurrentProcess();
+                    succeeded = DuplicateHandle(
+                        currentProcHandle,
+                        processHandle,
+                        currentProcHandle,
+                        out waitHandle,
+                        0,
+                        false,
+                        HandleOptions.DUPLICATE_SAME_ACCESS);
+                }
 
                 if (!succeeded)
                 {

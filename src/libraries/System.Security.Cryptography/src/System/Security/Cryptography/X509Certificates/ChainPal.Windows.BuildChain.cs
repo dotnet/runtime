@@ -30,6 +30,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             CertificatePal certificatePal = (CertificatePal)cert;
 
+            // SAFETY: To be audited
             unsafe
             {
                 using (SafeChainEngineHandle storeHandle = GetChainEngine(trustMode, customTrustStore, useMachineContext))
@@ -88,6 +89,7 @@ namespace System.Security.Cryptography.X509Certificates
             if (trustMode == X509ChainTrustMode.CustomRootTrust)
             {
                 // Need to get a valid SafeCertStoreHandle otherwise the default stores will be trusted
+                // SAFETY: To be audited
                 unsafe
                 {
                     using (SafeCertStoreHandle customTrustStoreHandle = ConvertStoreToSafeHandle(customTrustStore, true))

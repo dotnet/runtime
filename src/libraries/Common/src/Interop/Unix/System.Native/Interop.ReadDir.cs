@@ -24,39 +24,43 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DirectoryEntry
+        internal struct DirectoryEntry
         {
-            internal byte* Name;
+            internal unsafe byte* Name;
             internal int NameLength;
             internal NodeType InodeType;
 
             internal ReadOnlySpan<char> GetName(Span<char> buffer)
             {
-                Debug.Assert(Name != null, "should not have a null name");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(Name != null, "should not have a null name");
 
-                ReadOnlySpan<byte> nameBytes = (NameLength == -1)
-                    ? MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Name)
-                    : new ReadOnlySpan<byte>(Name, NameLength);
+                    ReadOnlySpan<byte> nameBytes = (NameLength == -1)
+                        ? MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Name)
+                        : new ReadOnlySpan<byte>(Name, NameLength);
 
-                Debug.Assert(nameBytes.Length > 0, "we shouldn't have gotten a garbage value from the OS");
+                    Debug.Assert(nameBytes.Length > 0, "we shouldn't have gotten a garbage value from the OS");
 
-                ReadOnlySpan<char> result = !Encoding.UTF8.TryGetChars(nameBytes, buffer, out int charsWritten)
-                    ? Encoding.UTF8.GetString(nameBytes) // Fallback to allocation since this is a rare case
-                    : buffer.Slice(0, charsWritten);
+                    ReadOnlySpan<char> result = !Encoding.UTF8.TryGetChars(nameBytes, buffer, out int charsWritten)
+                        ? Encoding.UTF8.GetString(nameBytes) // Fallback to allocation since this is a rare case
+                        : buffer.Slice(0, charsWritten);
 
-                Debug.Assert(!result.Contains('\0'), "should not have embedded nulls");
+                    Debug.Assert(!result.Contains('\0'), "should not have embedded nulls");
 
-                return result;
+                    return result;
+                }
             }
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_OpenDir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial IntPtr OpenDir(string path);
+        internal static unsafe partial IntPtr OpenDir(string path);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ReadDir")]
         internal static unsafe partial int ReadDir(IntPtr dir, DirectoryEntry* outputEntry);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CloseDir", SetLastError = true)]
-        internal static partial int CloseDir(IntPtr dir);
+        internal static unsafe partial int CloseDir(IntPtr dir);
     }
 }

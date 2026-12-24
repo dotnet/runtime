@@ -35,7 +35,7 @@ namespace ILCompiler;
 // rebase surviving relocations, update frame ranges and body-size prefixes,
 // and map raw debug offsets before their final encoding.
 //
-// scratchLocals assigns one appended i32 PEP temporary per body, including
+// scratchLocals assigns one appended pointer-sized PEP temporary per body, including
 // funclets. activationImports preserves the first import-time activation
 // token for each target, which need not match a surviving call site's token.
 // _fixups and _fixupsInitialized lazily seed and reuse a per-method set for
@@ -161,7 +161,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
             if (relocation.Target is DeferredWasmCallNode call)
             {
                 Debug.Assert(relocation.RelocType == RelocType.WASM_FUNCTION_INDEX_LEB);
-                AssertDeferredCall(original.Data, relocation.Offset);
+                AssertDeferredCall(original.Data, relocation.Offset, new WasmTargetPtr(compilation.NodeFactory.Target.PointerSize));
                 bool direct = CanUseDirectCall(call, activationImports, out DeferredWasmMethodFinalizationInfo info);
                 Debug.Assert(direct);
                 SelectCall(method, call, useDirectCall: true, info.IsEager, activationImports);
@@ -179,6 +179,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
         Dictionary<MethodWithGCInfo, DelayLoadMethodImport> activationImports)
     {
         NodeFactory factory = compilation.NodeFactory;
+        WasmTargetPtr ptr = new WasmTargetPtr(factory.Target.PointerSize);
         Relocation[] originalRelocations = original.Relocs ?? [];
         FrameInfo[] frames = method.FrameInfos;
         var edits = new List<Edit>();
@@ -189,7 +190,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
             if (relocation.Target is DeferredWasmCallNode call)
             {
                 Debug.Assert(relocation.RelocType == RelocType.WASM_FUNCTION_INDEX_LEB);
-                AssertDeferredCall(original.Data, relocation.Offset);
+                AssertDeferredCall(original.Data, relocation.Offset, ptr);
                 bool direct = CanUseDirectCall(call, activationImports, out DeferredWasmMethodFinalizationInfo info);
                 SelectCall(method, call, direct, info.IsEager, activationImports);
                 if (direct)
@@ -206,7 +207,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
                 Debug.Assert(instructionOffset > frames[frameIndex].StartOffset);
                 if (!scratchLocals.TryGetValue(frameIndex, out int scratchLocal))
                 {
-                    scratchLocal = AddScratchLocal(method, original.Data, frameIndex, edits);
+                    scratchLocal = AddScratchLocal(method, original.Data, frameIndex, edits, ptr);
                     scratchLocals.Add(frameIndex, scratchLocal);
                 }
 
@@ -214,7 +215,8 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
                 bool tailCall = original.Data[relocation.Offset - 1] == (byte)WasmExprKind.ReturnCall;
                 edits.Add(EncodeEdit(instructionOffset, DeferredCallLength,
                     new WasmLEBConstantReloc(WasmExprKind.GlobalGet, imageBase, RelocType.WASM_GLOBAL_INDEX_LEB),
-                    I32.LoadWithRVAOffset(call.Fallback), Local.Tee(scratchLocal), Local.Get(scratchLocal), I32.Load(0),
+                    ptr.LoadWithRVAOffset(call.Fallback),
+                    Local.Tee(scratchLocal), Local.Get(scratchLocal), ptr.Load(0),
                     new WasmIndirectCallInstruction(
                         tailCall ? WasmExprKind.ReturnCallIndirect : WasmExprKind.CallIndirect,
                         call.Signature, 0)));
@@ -318,11 +320,12 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
         }
     }
 
-    // Append a non-GC i32 local so fallback calls can reuse the loaded PEP without
+    // Append a non-GC pointer-sized local so fallback calls can reuse the loaded PEP without
     // renumbering JIT locals. Return its index after accounting for the main
     // method's or funclet's parameters.
-    private static int AddScratchLocal(MethodWithGCInfo method, byte[] code, int frameIndex, List<Edit> edits)
+    private static int AddScratchLocal(MethodWithGCInfo method, byte[] code, int frameIndex, List<Edit> edits, WasmTargetPtr ptr)
     {
+        byte pointerType = (byte)ptr.Type;
         int start = method.FrameInfos[frameIndex].StartOffset + BodySizePrefixLength;
         int position = start;
         int groupCount = ReadUnsigned(code, ref position);
@@ -339,7 +342,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
             lastGroupType = code[position++];
         }
 
-        bool extendLastGroup = groupCount != 0 && lastGroupType == (byte)WasmValueType.I32;
+        bool extendLastGroup = groupCount != 0 && lastGroupType == pointerType;
         int newGroupCount = groupCount + (extendLastGroup ? 0 : 1);
         int prefixSize = checked((int)DwarfHelper.SizeOfULEB128((ulong)newGroupCount));
         int copiedLength = (extendLastGroup ? lastGroupStart : position) - groupsStart;
@@ -349,7 +352,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
         DwarfHelper.WriteULEB128(declarations, (ulong)newGroupCount);
         code.AsSpan(groupsStart, copiedLength).CopyTo(declarations.AsSpan(prefixSize));
         DwarfHelper.WriteULEB128(declarations.AsSpan(prefixSize + copiedLength), (ulong)appendedCount);
-        declarations[^1] = (byte)WasmValueType.I32;
+        declarations[^1] = pointerType;
         edits.Add(new Edit(start, position - start, declarations, []));
 
         int parameterCount = frameIndex == 0
@@ -369,10 +372,10 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
     // Check the instruction-boundary assumptions needed to replace the identity
     // constant and call as one self-contained bundle.
     [Conditional("DEBUG")]
-    private static void AssertDeferredCall(byte[] code, int callOffset)
+    private static void AssertDeferredCall(byte[] code, int callOffset, WasmTargetPtr ptr)
     {
         Debug.Assert(callOffset >= RelocInstructionLength + 1);
-        Debug.Assert(code[callOffset - RelocInstructionLength - 1] == (byte)WasmExprKind.I32Const);
+        Debug.Assert(code[callOffset - RelocInstructionLength - 1] == (byte)ptr.ConstKind);
         Debug.Assert(code[callOffset - 1] is (byte)WasmExprKind.Call or (byte)WasmExprKind.ReturnCall);
     }
 

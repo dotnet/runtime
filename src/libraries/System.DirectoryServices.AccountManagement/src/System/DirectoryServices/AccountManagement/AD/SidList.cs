@@ -62,7 +62,7 @@ namespace System.DirectoryServices.AccountManagement
             TranslateSids(null, pSids);
         }
 
-        private unsafe void TranslateSids(string target, IntPtr[] pSids)
+        private void TranslateSids(string target, IntPtr[] pSids)
         {
             GlobalDebug.WriteLineIf(GlobalDebug.Info, "AuthZSet", "SidList: processing {0} SIDs", pSids.Length);
 
@@ -97,9 +97,13 @@ namespace System.DirectoryServices.AccountManagement
 
                     GlobalDebug.WriteLineIf(GlobalDebug.Warn, "AuthZSet", "SidList: couldn't get policy handle, err={0}", err);
 
-                    throw new PrincipalOperationException(SR.Format(
-                                                               SR.AuthZErrorEnumeratingGroups,
-                                                               Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        throw new PrincipalOperationException(SR.Format(
+                                                                   SR.AuthZErrorEnumeratingGroups,
+                                                                   Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
                 }
 
                 Debug.Assert(!policyHandle.IsInvalid);
@@ -108,12 +112,16 @@ namespace System.DirectoryServices.AccountManagement
                 // Translate the SIDs
                 //
 
-                err = Interop.Advapi32.LsaLookupSids(
-                                    policyHandle,
-                                    sidCount,
-                                    pSids,
-                                    out domainsHandle,
-                                    out namesHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.Advapi32.LsaLookupSids(
+                                        policyHandle,
+                                        sidCount,
+                                        pSids,
+                                        out domainsHandle,
+                                        out namesHandle);
+                }
 
                 // Ignore error STATUS_SOME_NOT_MAPPED and STATUS_NONE_MAPPED
                 if (err != Interop.StatusOptions.STATUS_SUCCESS &&
@@ -125,9 +133,13 @@ namespace System.DirectoryServices.AccountManagement
 
                     GlobalDebug.WriteLineIf(GlobalDebug.Warn, "AuthZSet", "SidList: LsaLookupSids failed, err={0}", err);
 
-                    throw new PrincipalOperationException(SR.Format(
-                                                               SR.AuthZErrorEnumeratingGroups,
-                                                               Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        throw new PrincipalOperationException(SR.Format(
+                                                                   SR.AuthZErrorEnumeratingGroups,
+                                                                   Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
                 }
 
                 //
@@ -136,13 +148,18 @@ namespace System.DirectoryServices.AccountManagement
                 namesHandle.Initialize((uint)sidCount, (uint)Marshal.SizeOf<Interop.LSA_TRANSLATED_NAME>());
 
                 Interop.LSA_TRANSLATED_NAME[] names = new Interop.LSA_TRANSLATED_NAME[sidCount];
-                namesHandle.ReadArray(0, names, 0, names.Length);
+                Interop.LSA_REFERENCED_DOMAIN_LIST domainList;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    namesHandle.ReadArray(0, names, 0, names.Length);
 
-                //
-                // Get the domain names in managed form
-                //
-                domainsHandle.InitializeReferencedDomainsList();
-                Interop.LSA_REFERENCED_DOMAIN_LIST domainList = domainsHandle.Read<Interop.LSA_REFERENCED_DOMAIN_LIST>(0);
+                    //
+                    // Get the domain names in managed form
+                    //
+                    domainsHandle.InitializeReferencedDomainsList();
+                    domainList = domainsHandle.Read<Interop.LSA_REFERENCED_DOMAIN_LIST>(0);
+                }
 
                 // Extract LSA_REFERENCED_DOMAIN_LIST.Entries
 
@@ -157,7 +174,11 @@ namespace System.DirectoryServices.AccountManagement
 
                 for (int i = 0; i < domainCount; i++)
                 {
-                    domains[i] = *(Interop.LSA_TRUST_INFORMATION*)pCurrentDomain;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        domains[i] = *(Interop.LSA_TRUST_INFORMATION*)pCurrentDomain;
+                    }
                     pCurrentDomain += sizeof(Interop.LSA_TRUST_INFORMATION);
                 }
 
@@ -177,7 +198,11 @@ namespace System.DirectoryServices.AccountManagement
                     SidListEntry entry = new SidListEntry();
 
                     Debug.Assert(name.Name.Length % 2 == 0);
-                    entry.name = Marshal.PtrToStringUni(name.Name.Buffer, name.Name.Length / 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        entry.name = Marshal.PtrToStringUni(name.Name.Buffer, name.Name.Length / 2);
+                    }
 
                     // Get the domain associated with this name
                     Debug.Assert(name.DomainIndex < domains.Length);
@@ -185,7 +210,11 @@ namespace System.DirectoryServices.AccountManagement
                     {
                         Interop.LSA_TRUST_INFORMATION domain = domains[name.DomainIndex];
                         Debug.Assert(domain.Name.Length % 2 == 0);
-                        entry.sidIssuerName = Marshal.PtrToStringUni(domain.Name.Buffer, domain.Name.Length / 2);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            entry.sidIssuerName = Marshal.PtrToStringUni(domain.Name.Buffer, domain.Name.Length / 2);
+                        }
                     }
 
                     entry.pSid = pSids[i];
@@ -253,7 +282,11 @@ namespace System.DirectoryServices.AccountManagement
         {
             if (pSid != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(pSid);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(pSid);
+                }
                 pSid = IntPtr.Zero;
             }
         }

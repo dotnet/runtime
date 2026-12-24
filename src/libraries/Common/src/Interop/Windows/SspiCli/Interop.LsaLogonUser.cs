@@ -12,7 +12,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.SspiCli)]
-        internal static partial int LsaLogonUser(
+        internal static unsafe partial int LsaLogonUser(
             SafeLsaHandle LsaHandle,
             in Advapi32.LSA_STRING OriginName,
             SECURITY_LOGON_TYPE LogonType,

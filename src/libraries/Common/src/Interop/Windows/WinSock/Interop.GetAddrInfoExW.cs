@@ -40,7 +40,7 @@ internal static partial class Interop
         internal static unsafe partial void FreeAddrInfoExW(AddressInfoEx* pAddrInfo);
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct AddressInfoEx
+        internal struct AddressInfoEx
         {
             internal AddressInfoHints ai_flags;
             internal AddressFamily ai_family;
@@ -48,11 +48,11 @@ internal static partial class Interop
             internal int ai_protocol;
             internal nuint ai_addrlen;
             internal IntPtr ai_canonname;    // Ptr to the canonical name - check for NULL
-            internal byte* ai_addr;          // Ptr to the sockaddr structure
+            internal unsafe byte* ai_addr;          // Ptr to the sockaddr structure
             internal IntPtr ai_blob;         // Unused ptr to blob data about provider
             internal IntPtr ai_bloblen;
             internal IntPtr ai_provider;     // Unused ptr to the namespace provider guid
-            internal AddressInfoEx* ai_next; // Next structure in linked list
+            internal unsafe AddressInfoEx* ai_next; // Next structure in linked list
         }
     }
 }

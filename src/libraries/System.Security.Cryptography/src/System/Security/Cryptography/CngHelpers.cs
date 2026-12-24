@@ -33,18 +33,23 @@ namespace System.Security.Cryptography
         internal static IntPtr GetPropertyAsIntPtr(this SafeNCryptHandle ncryptHandle, string propertyName, CngPropertyOptions options) =>
             GetPropertyAsPrimitive<IntPtr>(ncryptHandle, propertyName, options);
 
-        private static unsafe T GetPropertyAsPrimitive<T>(SafeNCryptHandle ncryptHandle, string propertyName, CngPropertyOptions options)
+        private static T GetPropertyAsPrimitive<T>(SafeNCryptHandle ncryptHandle, string propertyName, CngPropertyOptions options)
             where T : unmanaged
         {
             T value;
 
-            ErrorCode errorCode = Interop.NCrypt.NCryptGetProperty(
-                ncryptHandle,
-                propertyName,
-                &value,
-                sizeof(T),
-                out _,
-                options);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptGetProperty(
+                    ncryptHandle,
+                    propertyName,
+                    &value,
+                    sizeof(T),
+                    out _,
+                    options);
+            }
 
             if (errorCode == ErrorCode.NTE_NOT_FOUND)
             {
@@ -109,7 +114,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        internal static unsafe ArraySegment<byte> ToBCryptBlob(this in RSAParameters parameters)
+        internal static ArraySegment<byte> ToBCryptBlob(this in RSAParameters parameters)
         {
             if (parameters.Exponent == null || parameters.Modulus == null)
                 throw new CryptographicException(SR.Cryptography_InvalidRsaParameters);
@@ -188,19 +193,31 @@ namespace System.Security.Cryptography
             {
                 // Build the header
                 BCRYPT_RSAKEY_BLOB* pBcryptBlob = (BCRYPT_RSAKEY_BLOB*)pRsaBlob;
-                pBcryptBlob->Magic = includePrivate ? KeyBlobMagicNumber.BCRYPT_RSAPRIVATE_MAGIC : KeyBlobMagicNumber.BCRYPT_RSAPUBLIC_MAGIC;
-                pBcryptBlob->BitLength = parameters.Modulus.Length * 8;
-                pBcryptBlob->cbPublicExp = parameters.Exponent.Length;
-                pBcryptBlob->cbModulus = parameters.Modulus.Length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pBcryptBlob->Magic = includePrivate ? KeyBlobMagicNumber.BCRYPT_RSAPRIVATE_MAGIC : KeyBlobMagicNumber.BCRYPT_RSAPUBLIC_MAGIC;
+                    pBcryptBlob->BitLength = parameters.Modulus.Length * 8;
+                    pBcryptBlob->cbPublicExp = parameters.Exponent.Length;
+                    pBcryptBlob->cbModulus = parameters.Modulus.Length;
+                }
 
                 if (includePrivate)
                 {
-                    pBcryptBlob->cbPrime1 = parameters.P!.Length;
-                    pBcryptBlob->cbPrime2 = parameters.Q!.Length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pBcryptBlob->cbPrime1 = parameters.P!.Length;
+                        pBcryptBlob->cbPrime2 = parameters.Q!.Length;
+                    }
                 }
                 else
                 {
-                    pBcryptBlob->cbPrime1 = pBcryptBlob->cbPrime2 = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pBcryptBlob->cbPrime1 = pBcryptBlob->cbPrime2 = 0;
+                    }
                 }
 
                 int offset = sizeof(BCRYPT_RSAKEY_BLOB);
@@ -240,6 +257,7 @@ namespace System.Security.Cryptography
             //     byte[cbModulus]      privateExponent     - D
             //
 
+            // SAFETY: To be audited
             unsafe
             {
                 // Fail-fast if a rogue provider gave us a blob that isn't even the size of the blob header.

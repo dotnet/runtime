@@ -118,17 +118,21 @@ namespace System.Security.Cryptography
             ThrowIfDisposed();
 
             SafeDsaHandle key;
-            if (!Interop.Crypto.DsaKeyCreateByExplicitParameters(
-                out key,
-                parameters.P, parameters.P.Length,
-                parameters.Q, parameters.Q.Length,
-                parameters.G, parameters.G.Length,
-                parameters.Y, parameters.Y.Length,
-                parameters.X, parameters.X != null ? parameters.X.Length : 0))
+            // SAFETY: To be audited
+            unsafe
             {
-                Exception e = Interop.Crypto.CreateOpenSslCryptographicException();
-                key.Dispose();
-                throw e;
+                if (!Interop.Crypto.DsaKeyCreateByExplicitParameters(
+                    out key,
+                    parameters.P, parameters.P.Length,
+                    parameters.Q, parameters.Q.Length,
+                    parameters.G, parameters.G.Length,
+                    parameters.Y, parameters.Y.Length,
+                    parameters.X, parameters.X != null ? parameters.X.Length : 0))
+                {
+                    Exception e = Interop.Crypto.CreateOpenSslCryptographicException();
+                    key.Dispose();
+                    throw e;
+                }
             }
 
             SetKey(key);
@@ -183,17 +187,21 @@ namespace System.Security.Cryptography
         {
             SafeDsaHandle key;
 
-            if (!Interop.Crypto.DsaGenerateKey(out key, KeySize))
+            // SAFETY: To be audited
+            unsafe
             {
-                Exception e = Interop.Crypto.CreateOpenSslCryptographicException();
-                key.Dispose();
-                throw e;
+                if (!Interop.Crypto.DsaGenerateKey(out key, KeySize))
+                {
+                    Exception e = Interop.Crypto.CreateOpenSslCryptographicException();
+                    key.Dispose();
+                    throw e;
+                }
             }
 
             return key;
         }
 
-        public override unsafe byte[] CreateSignature(byte[] rgbHash)
+        public override byte[] CreateSignature(byte[] rgbHash)
         {
             ArgumentNullException.ThrowIfNull(rgbHash);
 
@@ -218,7 +226,7 @@ namespace System.Security.Cryptography
                 out bytesWritten);
         }
 
-        protected override unsafe bool TryCreateSignatureCore(
+        protected override bool TryCreateSignatureCore(
             ReadOnlySpan<byte> hash,
             Span<byte> destination,
             DSASignatureFormat signatureFormat,
