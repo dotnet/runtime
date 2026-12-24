@@ -3670,7 +3670,7 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
         // otherwise it would not be active
         assert(spillRefPosition != nullptr);
 
-// A copyReg inserted for a local can become its new home register if the
+        // A copyReg inserted for a local can become its new home register if the
         // original register is now being evicted and the copied value is still
         // resident in the copy register. Promote the copy instead of spilling the
         // value to the stack and reloading it at a later use.
