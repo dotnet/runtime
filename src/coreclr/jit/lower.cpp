@@ -8378,7 +8378,7 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
                 op1 = node->gtGetOp1();
                 op2 = node->gtGetOp2();
 
-                JITDUMP("Lower: fold addition with negation into subtraction.\\n");
+                JITDUMP("Lower: fold addition with negation into subtraction.\n");
                 DISPTREERANGE(BlockRange(), node);
             }
         }
