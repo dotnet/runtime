@@ -1482,7 +1482,7 @@ bool Lowering::TryLowerSubForPossibleContainment(GenTreeOp* node, GenTree** next
     BlockRange().Remove(neg);
     node->ChangeOper(GT_ADD);
 
-    JITDUMP("Lower: fold subtraction of a negated product into multiply-add.\\n");
+    JITDUMP("Lower: fold subtraction of a negated product into multiply-add.\n");
     ContainCheckNode(node);
 
     *next = node->gtNext;

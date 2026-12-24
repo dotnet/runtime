@@ -32,6 +32,18 @@ public class NegatedMultiplyAddTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CheckedSubNegatedMulAddInt32(int left, int right, int addend)
+    {
+        return checked(left - (right * -addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CheckedSubNegatedMulAddInt64(long left, long right, long addend)
+    {
+        return checked(left - (right * -addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int NegatedAddInt32(int left, int right)
     {
         return unchecked((-left) + right);
@@ -269,6 +281,24 @@ public class NegatedMultiplyAddTests
         try
         {
             _ = CheckedMulAddInt64(long.MinValue, 0, 0);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
+        try
+        {
+            _ = CheckedSubNegatedMulAddInt32(0, 0, int.MinValue);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
+        try
+        {
+            _ = CheckedSubNegatedMulAddInt64(0, 0, long.MinValue);
             return -1;
         }
         catch (OverflowException)
