@@ -7,7 +7,8 @@
 // copy. The interpreter used to produce a byref copy and reject overflow checking arithmetic on it.
 //
 // ECMA-335 III.1.5 Table III.7 also allows byref operands for add.ovf.un and sub.ovf.un. These cases only run
-// under the interpreter, since the checked JIT currently asserts on overflow checking arithmetic with byrefs.
+// under the interpreter, since the checked JIT currently asserts on overflow checking arithmetic with byrefs
+// (https://github.com/dotnet/runtime/issues/139822).
 
 .assembly extern xunit.core {}
 .assembly extern System.Runtime { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A ) }
