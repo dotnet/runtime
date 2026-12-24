@@ -1115,9 +1115,7 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
     {
         // BMI2 provides a three-operand form, so we do not need to reserve RCX.
         // Prefer the result to reuse the source register when the source is dying.
-        // Prefer the result to reuse the source register when the source is dying.
-        // BMI2 shifts have a three-operand form, so this is a coalescing preference only;
-        // it does not constrain the source when its value remains live.
+        // This is a soft coalescing preference; a still-live source is not overwritten.
         if (!source->isContained())
         {
             tgtPrefUse = BuildUse(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
