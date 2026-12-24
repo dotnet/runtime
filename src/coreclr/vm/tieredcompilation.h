@@ -34,6 +34,7 @@ public:
     static NativeCodeVersion::OptimizationTier GetInitialOptimizationTier(PTR_MethodDesc pMethodDesc);
 
     bool IsTieringDelayActive();
+    bool IsBackgroundWorkPaused();
 
 #ifdef FEATURE_TIERED_COMPILATION
 
@@ -61,6 +62,9 @@ private:
     void BackgroundWorkerStart();
 
 private:
+    bool HasBackgroundWork();
+    bool ShouldInterruptBackgroundWork();
+    UINT32 GetRemainingDelayMs();
     bool TryDeactivateTieringDelay();
 
 public:
@@ -129,6 +133,8 @@ private:
     UINT32 m_countOfMethodsToOptimize;
     UINT32 m_countOfNewMethodsCalledDuringDelay;
     SArray<MethodDesc*>* m_methodsPendingCountingForTier1;
+    UINT32 m_delayPeriodStartMs;
+    UINT32 m_countOfDelayPeriods; // that have paused background work since the start of the current activity
     bool m_tier1CallCountingCandidateMethodRecentlyRecorded;
     bool m_isPendingCallCountingCompletion;
     bool m_recentlyRequestedCallCountingCompletion;

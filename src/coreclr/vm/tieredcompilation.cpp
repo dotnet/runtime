@@ -66,6 +66,8 @@ TieredCompilationManager::TieredCompilationManager() :
     m_countOfMethodsToOptimize(0),
     m_countOfNewMethodsCalledDuringDelay(0),
     m_methodsPendingCountingForTier1(nullptr),
+    m_delayPeriodStartMs(0),
+    m_countOfDelayPeriods(0),
     m_tier1CallCountingCandidateMethodRecentlyRecorded(false),
     m_isPendingCallCountingCompletion(false),
     m_recentlyRequestedCallCountingCompletion(false)
@@ -116,6 +118,21 @@ bool TieredCompilationManager::IsTieringDelayActive()
 #endif // FEATURE_TIERED_COMPILATION
 }
 
+// While the tiering delay is active, background work is paused to give preference to startup-like activity. Methods may be
+// called for the first time at a low but steady rate for as long as the process runs, so the number of delay periods that can
+// hold back background work is limited. After that, the delay only batches the setup of call counting for new methods, until
+// the background work has caught up.
+bool TieredCompilationManager::IsBackgroundWorkPaused()
+{
+    LIMITED_METHOD_CONTRACT;
+#if defined(FEATURE_TIERED_COMPILATION)
+    DWORD delayPeriodLimit = g_pConfig->TieredCompilation_DelayPeriodLimit();
+    return IsTieringDelayActive() && (delayPeriodLimit == 0 || m_countOfDelayPeriods < delayPeriodLimit);
+#else
+    return false;
+#endif // FEATURE_TIERED_COMPILATION
+}
+
 #if defined(FEATURE_TIERED_COMPILATION) && !defined(DACCESS_COMPILE)
 
 void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMethodDesc)
@@ -154,6 +171,16 @@ void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMetho
         methodsPendingCountingHolder->Append(pMethodDesc);
         ++m_countOfNewMethodsCalledDuringDelay;
 
+        // After some time without new methods being called and with no background work remaining, treat this as the start of new
+        // startup-like activity
+        UINT32 currentMs = (UINT32)minipal_lowres_ticks();
+        if (!HasBackgroundWork() &&
+            (currentMs - m_delayPeriodStartMs) / 2 >= g_pConfig->TieredCompilation_CallCountingDelayMs())
+        {
+            m_countOfDelayPeriods = 0;
+        }
+
+        m_delayPeriodStartMs = currentMs;
         m_methodsPendingCountingForTier1 = methodsPendingCountingHolder.Detach();
         _ASSERTE(!m_tier1CallCountingCandidateMethodRecentlyRecorded);
         _ASSERTE(IsTieringDelayActive());
@@ -208,14 +235,14 @@ bool TieredCompilationManager::TrySetCodeEntryPointAndRecordMethodForCallCountin
     _ASSERTE(pMethodDesc->IsEligibleForTieredCompilation());
     _ASSERTE(codeEntryPoint != (PCODE)NULL);
 
-    if (!IsTieringDelayActive())
+    if (!IsBackgroundWorkPaused())
     {
         return false;
     }
 
     LockHolder tieredCompilationLockHolder;
 
-    if (!IsTieringDelayActive())
+    if (!IsBackgroundWorkPaused())
     {
         return false;
     }
@@ -458,7 +485,6 @@ void TieredCompilationManager::BackgroundWorkerStart()
     _ASSERTE(s_backgroundWorkAvailableEvent.IsValid());
 
     DWORD timeoutMs = g_pConfig->TieredCompilation_BackgroundWorkerTimeoutMs();
-    DWORD delayMs = g_pConfig->TieredCompilation_CallCountingDelayMs();
 
     int processorCount = GetCurrentProcessCpuCount();
     _ASSERTE(processorCount > 0);
@@ -475,10 +501,18 @@ void TieredCompilationManager::BackgroundWorkerStart()
 
         if (IsTieringDelayActive())
         {
-            do
+            // Wait for the delay period to elapse, unless there is background work that can proceed in the meantime
+            UINT32 remainingDelayMs = GetRemainingDelayMs();
+            if (remainingDelayMs != 0 && (IsBackgroundWorkPaused() || !HasBackgroundWork()))
             {
-                minipal_sleep(delayMs);
-            } while (!TryDeactivateTieringDelay());
+                minipal_sleep(remainingDelayMs);
+                continue;
+            }
+
+            if (remainingDelayMs == 0 && !TryDeactivateTieringDelay())
+            {
+                continue;
+            }
         }
 
         // Don't want to perform background work as soon as it is scheduled if there is possibly more important work that could
@@ -486,15 +520,15 @@ void TieredCompilationManager::BackgroundWorkerStart()
         // CPU-limited environment may lead to rejitting a method as soon as it's promoted, effectively in the foreground.
         minipal_sleep(0);
 
-        if (IsTieringDelayActive())
+        if (IsBackgroundWorkPaused())
         {
             continue;
         }
 
-        if ((m_isPendingCallCountingCompletion || m_countOfMethodsToOptimize != 0) &&
+        if (HasBackgroundWork() &&
             !DoBackgroundWork(&workDurationTicks, minWorkDurationTicks, maxWorkDurationTicks))
         {
-            // Background work was interrupted due to the tiering delay being activated
+            // Background work was interrupted due to the tiering delay
             _ASSERTE(IsTieringDelayActive());
             continue;
         }
@@ -502,7 +536,7 @@ void TieredCompilationManager::BackgroundWorkerStart()
         {
             LockHolder tieredCompilationLockHolder;
 
-            if (IsTieringDelayActive() || m_isPendingCallCountingCompletion || m_countOfMethodsToOptimize != 0)
+            if (IsTieringDelayActive() || HasBackgroundWork())
             {
                 continue;
             }
@@ -536,6 +570,33 @@ void TieredCompilationManager::BackgroundWorkerStart()
     }
 }
 
+bool TieredCompilationManager::HasBackgroundWork()
+{
+    LIMITED_METHOD_CONTRACT;
+    return m_isPendingCallCountingCompletion || m_countOfMethodsToOptimize != 0;
+}
+
+bool TieredCompilationManager::ShouldInterruptBackgroundWork()
+{
+    WRAPPER_NO_CONTRACT;
+
+    // If the tiering delay is active but doesn't pause background work, the worker still has to end the delay in time
+    return IsTieringDelayActive() && (IsBackgroundWorkPaused() || GetRemainingDelayMs() == 0);
+}
+
+// Gets the remaining time of the current delay period. Only the background worker ends a delay period.
+UINT32 TieredCompilationManager::GetRemainingDelayMs()
+{
+    WRAPPER_NO_CONTRACT;
+    _ASSERTE(GetThread() == s_backgroundWorkerThread);
+    _ASSERTE(IsTieringDelayActive());
+
+    // The start time may be updated concurrently when a new delay begins. With an old value, the delay would just end early.
+    UINT32 delayMs = g_pConfig->TieredCompilation_CallCountingDelayMs();
+    UINT32 elapsedMs = (UINT32)minipal_lowres_ticks() - m_delayPeriodStartMs;
+    return elapsedMs < delayMs ? delayMs - elapsedMs : 0;
+}
+
 bool TieredCompilationManager::TryDeactivateTieringDelay()
 {
     STANDARD_VM_CONTRACT;
@@ -550,10 +611,19 @@ bool TieredCompilationManager::TryDeactivateTieringDelay()
         LockHolder tieredCompilationLockHolder;
         _ASSERTE(IsTieringDelayActive());
 
+        if (IsBackgroundWorkPaused())
+        {
+            ++m_countOfDelayPeriods;
+        }
+
         if (m_tier1CallCountingCandidateMethodRecentlyRecorded)
         {
             m_tier1CallCountingCandidateMethodRecentlyRecorded = false;
-            return false;
+            if (IsBackgroundWorkPaused())
+            {
+                m_delayPeriodStartMs = (UINT32)minipal_lowres_ticks();
+                return false;
+            }
         }
 
         // Exchange information into locals inside the lock
@@ -694,7 +764,7 @@ bool TieredCompilationManager::DoBackgroundWork(
         {
             LockHolder tieredCompilationLockHolder;
 
-            if (IsTieringDelayActive())
+            if (ShouldInterruptBackgroundWork())
             {
                 break;
             }
@@ -817,7 +887,7 @@ bool TieredCompilationManager::DoBackgroundWork(
             workDurationTicks = maxWorkDurationTicks;
         }
 
-        if (IsTieringDelayActive())
+        if (ShouldInterruptBackgroundWork())
         {
             sendStopEvent = false;
             break;
@@ -835,7 +905,7 @@ bool TieredCompilationManager::DoBackgroundWork(
 
         jittedMethodCount = 0;
         startTicks = previousTicks = currentTicks;
-    } while (!IsTieringDelayActive());
+    } while (!ShouldInterruptBackgroundWork());
 
     if (ETW::CompilationLog::TieredCompilation::Runtime::IsEnabled() && sendStopEvent)
     {

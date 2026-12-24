@@ -468,11 +468,13 @@ RETAIL_CONFIG_DWORD_INFO_EX(EXTERNAL_ProcessorCount, W("PROCESSOR_COUNT"), 0, "S
 #define TC_BackgroundWorkerTimeoutMs (100)
 #define TC_CallCountThreshold (2)
 #define TC_CallCountingDelayMs (1)
+#define TC_DelayPeriodLimit (10)
 #define TC_DelaySingleProcMultiplier (2)
 #else // !_DEBUG
 #define TC_BackgroundWorkerTimeoutMs (4000)
 #define TC_CallCountThreshold (30)
 #define TC_CallCountingDelayMs (100)
+#define TC_DelayPeriodLimit (10)
 #define TC_DelaySingleProcMultiplier (10)
 #endif // _DEBUG
 RETAIL_CONFIG_DWORD_INFO(EXTERNAL_TieredCompilation, W("TieredCompilation"), 1, "Enables tiered compilation")
@@ -485,6 +487,7 @@ RETAIL_CONFIG_DWORD_INFO(UNSUPPORTED_TC_QuickJitForLoops, W("TC_QuickJitForLoops
 RETAIL_CONFIG_DWORD_INFO(EXTERNAL_TC_AggressiveTiering, W("TC_AggressiveTiering"), 0, "Transition through tiers aggressively.")
 RETAIL_CONFIG_DWORD_INFO(EXTERNAL_TC_CallCountThreshold, W("TC_CallCountThreshold"), TC_CallCountThreshold, "Number of times a method must be called in tier 0 after which it is promoted to the next tier.")
 RETAIL_CONFIG_DWORD_INFO(EXTERNAL_TC_CallCountingDelayMs, W("TC_CallCountingDelayMs"), TC_CallCountingDelayMs, "A perpetual delay in milliseconds that is applied to call counting in tier 0 and jitting at higher tiers, while there is startup-like activity.")
+RETAIL_CONFIG_DWORD_INFO(INTERNAL_TC_DelayPeriodLimit, W("TC_DelayPeriodLimit"), TC_DelayPeriodLimit, "Number of periods of TC_CallCountingDelayMs for which new tier 0 activity can hold back call counting and jitting at higher tiers before that work proceeds regardless. Zero for no limit.")
 RETAIL_CONFIG_DWORD_INFO(INTERNAL_TC_R2RFirstCallDelays, W("TC_R2RFirstCallDelays"), 1, "If enabled, the first call to a method using ReadyToRun code activates or extends the call counting delay, as for newly jitted tier 0 code.")
 
 RETAIL_CONFIG_DWORD_INFO(INTERNAL_TC_BackgroundWorkerTimeoutMs, W("TC_BackgroundWorkerTimeoutMs"), TC_BackgroundWorkerTimeoutMs, "How long in milliseconds the background worker thread may remain idle before exiting.")
@@ -495,6 +498,7 @@ RETAIL_CONFIG_DWORD_INFO(INTERNAL_TC_DeleteCallCountingStubsAfter, W("TC_DeleteC
 #undef TC_BackgroundWorkerTimeoutMs
 #undef TC_CallCountThreshold
 #undef TC_CallCountingDelayMs
+#undef TC_DelayPeriodLimit
 #undef TC_DelaySingleProcMultiplier
 #undef TC_DeleteCallCountingStubsAfter
 #endif // FEATURE_TIERED_COMPILATION

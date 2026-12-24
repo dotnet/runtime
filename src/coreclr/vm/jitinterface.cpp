@@ -10998,7 +10998,7 @@ void CEECodeGenInfo::getHelperFtn(CorInfoHelpFunc    ftnNum,               /* IN
             //
             // JitEnableOptionalRelocs being false means we should avoid non-deterministic
             // optimizations that can randomly change codegen.
-            if (!GetAppDomain()->GetTieredCompilationManager()->IsTieringDelayActive()
+            if (!GetAppDomain()->GetTieredCompilationManager()->IsBackgroundWorkPaused()
                 && g_pConfig->JitEnableOptionalRelocs())
             {
 #ifdef FEATURE_CODE_VERSIONING

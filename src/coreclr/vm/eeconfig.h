@@ -95,6 +95,7 @@ public:
     bool          TieredCompilation_CallCounting()  const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_CallCounting; }
     UINT16        TieredCompilation_CallCountThreshold() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_CallCountThreshold; }
     DWORD         TieredCompilation_CallCountingDelayMs() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_CallCountingDelayMs; }
+    DWORD         TieredCompilation_DelayPeriodLimit() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_DelayPeriodLimit; }
     bool          TieredCompilation_R2RFirstCallDelays() const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_R2RFirstCallDelays; }
     bool          TieredCompilation_UseCallCountingStubs() const { LIMITED_METHOD_CONTRACT; return fTieredCompilation_UseCallCountingStubs; }
     DWORD         TieredCompilation_DeleteCallCountingStubsAfter() const { LIMITED_METHOD_CONTRACT; return tieredCompilation_DeleteCallCountingStubsAfter; }
@@ -588,6 +589,7 @@ private: //----------------------------------------------------------------
     UINT16 tieredCompilation_CallCountThreshold;
     DWORD tieredCompilation_BackgroundWorkerTimeoutMs;
     DWORD tieredCompilation_CallCountingDelayMs;
+    DWORD tieredCompilation_DelayPeriodLimit;
     bool fTieredCompilation_R2RFirstCallDelays;
     DWORD tieredCompilation_DeleteCallCountingStubsAfter;
 #endif
