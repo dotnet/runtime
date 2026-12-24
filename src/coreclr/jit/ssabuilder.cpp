@@ -351,26 +351,28 @@ void SsaBuilder::InsertPhiFunctions()
             continue;
         }
 
-        for (BasicBlock* bbInDomFront : blockIDF)
+        // Process local definitions outside the IDF loop. This walks the
+        // definition set once per source block instead of reinitializing its
+        // bit-vector iterator for every frontier block.
+        if (hasLocalDefs)
         {
-            DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n", bbInDomFront->bbNum,
-                            block->bbNum);
-
-            // For each local var number "lclNum" that "block" assigns to...
-            if (hasLocalDefs)
+            VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
+            unsigned        varIndex = 0;
+            while (defVars.NextElem(&varIndex))
             {
-                VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
-                unsigned        varIndex = 0;
-                while (defVars.NextElem(&varIndex))
-                {
-                    unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
-                    DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
+                unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
+                DBG_SSA_JITDUMP("  Considering local var V%02u:\\n", lclNum);
 
-                    if (!m_compiler->lvaInSsa(lclNum))
-                    {
-                        DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
-                        continue;
-                    }
+                if (!m_compiler->lvaInSsa(lclNum))
+                {
+                    DBG_SSA_JITDUMP("  Skipping because it is excluded.\\n");
+                    continue;
+                }
+
+                for (BasicBlock* bbInDomFront : blockIDF)
+                {
+                    DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\\n",
+                                    bbInDomFront->bbNum, block->bbNum);
 
                     if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
                     {
@@ -383,10 +385,17 @@ void SsaBuilder::InsertPhiFunctions()
                     }
                 }
             }
+        }
 
-            // Make memory phi definitions in the same frontier traversal.
-            if (block->bbMemoryDef != emptyMemoryKindSet)
+        // Make memory phi definitions over the same computed IDF. Keep memory
+        // state handling separate from local-variable iteration.
+        if (block->bbMemoryDef != emptyMemoryKindSet)
+        {
+            for (BasicBlock* bbInDomFront : blockIDF)
             {
+                DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB " for Memory phis:\\n",
+                                bbInDomFront->bbNum, block->bbNum);
+
                 for (MemoryKind memoryKind : allMemoryKinds())
                 {
                     if ((memoryKind == GcHeap) && m_compiler->byrefStatesMatchGcHeapStates)
@@ -398,22 +407,19 @@ void SsaBuilder::InsertPhiFunctions()
                         continue;
                     }
 
-                    // Check if this memoryKind is defined in this block.
                     if ((block->bbMemoryDef & memoryKindSet(memoryKind)) == 0)
                     {
                         continue;
                     }
 
-                    // Check if this memoryKind is live into the frontier block.
                     if ((bbInDomFront->bbMemoryLiveIn & memoryKindSet(memoryKind)) == 0)
                     {
                         continue;
                     }
 
-                    // Check if we've already inserted a phi node.
                     if (bbInDomFront->bbMemorySsaPhiFunc[memoryKind] == nullptr)
                     {
-                        JITDUMP("Inserting phi definition for %s at start of " FMT_BB ".\n",
+                        JITDUMP("Inserting phi definition for %s at start of " FMT_BB ".\\n",
                                 memoryKindNames[memoryKind], bbInDomFront->bbNum);
                         bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = BasicBlock::EmptyMemoryPhiDef;
                     }
