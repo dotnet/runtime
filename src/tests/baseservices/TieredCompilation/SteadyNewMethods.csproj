@@ -5,11 +5,15 @@
     <Optimize>true</Optimize>
     <!-- Tiered compilation is CoreCLR-VM specific -->
     <NativeAotIncompatible>true</NativeAotIncompatible>
+    <!-- Interpreted code is not tiered -->
+    <InterpreterIncompatible>true</InterpreterIncompatible>
     <!-- Needs the JIT and threads -->
     <DisableProjectBuild Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'">true</DisableProjectBuild>
   </PropertyGroup>
   <ItemGroup>
     <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="1" />
+    <!-- Methods are not tiered when all code is unoptimized -->
+    <CLRTestEnvironmentVariable Include="DOTNET_JITMinOpts" Value="0" />
     <!-- 100 ms and 30 calls (in hex), the defaults of release builds. Checked builds use a delay that is too short for this test. -->
     <CLRTestEnvironmentVariable Include="DOTNET_TC_CallCountingDelayMs" Value="64" />
     <CLRTestEnvironmentVariable Include="DOTNET_TC_CallCountThreshold" Value="1E" />
