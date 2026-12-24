@@ -312,9 +312,7 @@ jobs:
         ${{ if eq(join('', parameters.helixQueues), '') }}:
           condition: false
 
-        # SuperPMI collection waits for its Helix results in this job, so it doesn't report test results.
-        ${{ if ne(parameters.SuperPmiCollect, true) }}:
-          publishTestResults: true
+        publishTestResults: true
 
         timeoutPerTestInMinutes: $(timeoutPerTestInMinutes)
         timeoutPerTestCollectionInMinutes: $(timeoutPerTestCollectionInMinutes)

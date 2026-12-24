@@ -52,12 +52,16 @@ parameters:
 - name: extraDependsOn
   type: object
   default: []   # explicit job names to add to dependsOn (combined with dependsOnGlobalBuilds)
-# When true, the stage's Helix job monitor reports results and the send step does not wait.
-# Legs that need files downloaded from Helix results must leave this false; they wait for
-# completion without the Azure Pipelines reporter.
+# When true, the stage's Helix job monitor publishes test results and the send step does not
+# use the Azure Pipelines reporter.
 - name: useHelixMonitor
   type: boolean
   default: true
+# When true (with useHelixMonitor), the send step still waits for the Helix jobs so files can be
+# downloaded from the Helix results and work item failures fail the job.
+- name: waitForHelixJobs
+  type: boolean
+  default: false
 
 jobs:
 - template: /eng/pipelines/common/platform-matrix.yml
@@ -89,7 +93,7 @@ jobs:
         parameters:
           displayName: ${{ parameters.sendDisplayName }}
           ${{ if eq(parameters.useHelixMonitor, true) }}:
-            sendParams: ${{ parameters.sendParams }} /p:EnableHelixJobMonitor=true
+            sendParams: ${{ parameters.sendParams }} /p:EnableHelixJobMonitor=true ${{ iif(eq(parameters.waitForHelixJobs, true), '/p:WaitForWorkItemCompletion=true', '') }}
           ${{ else }}:
             sendParams: ${{ parameters.sendParams }} /p:EnableAzurePipelinesReporter=false
           environment:
