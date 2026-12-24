@@ -108,7 +108,11 @@ namespace System.Security.Cryptography.X509Certificates
 
             try
             {
-                untrusted = Interop.Crypto.NewX509Stack();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    untrusted = Interop.Crypto.NewX509Stack();
+                }
                 Interop.Crypto.X509StackAddMultiple(untrusted, s_userIntermediateStore.GetNativeCollection());
                 Interop.Crypto.X509StackAddMultiple(untrusted, s_userPersonalStore.GetNativeCollection());
 
@@ -117,11 +121,15 @@ namespace System.Security.Cryptography.X509Certificates
                 Interop.Crypto.X509StackAddMultiple(untrusted, systemIntermediate);
                 Interop.Crypto.X509StoreSetVerifyTime(store, verificationTime);
 
-                storeCtx = Interop.Crypto.X509StoreCtxCreate();
-
-                if (!Interop.Crypto.X509StoreCtxInit(storeCtx, store, leafHandle, untrusted))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    storeCtx = Interop.Crypto.X509StoreCtxCreate();
+
+                    if (!Interop.Crypto.X509StoreCtxInit(storeCtx, store, leafHandle, untrusted))
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
                 }
 
                 return new OpenSslX509ChainProcessor(
@@ -149,22 +157,26 @@ namespace System.Security.Cryptography.X509Certificates
         {
             if (trustMode == X509ChainTrustMode.CustomRootTrust)
             {
-                using (SafeX509StackHandle customTrust = Interop.Crypto.NewX509Stack())
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (customTrustStore != null)
+                    using (SafeX509StackHandle customTrust = Interop.Crypto.NewX509Stack())
                     {
-                        foreach (X509Certificate2 cert in customTrustStore)
+                        if (customTrustStore != null)
                         {
-                            SafeX509StackHandle toAdd =
-                                cert.SubjectName.RawData.ContentsEqual(cert.IssuerName.RawData) ?
-                                    customTrust :
-                                    untrusted;
+                            foreach (X509Certificate2 cert in customTrustStore)
+                            {
+                                SafeX509StackHandle toAdd =
+                                    cert.SubjectName.RawData.ContentsEqual(cert.IssuerName.RawData) ?
+                                        customTrust :
+                                        untrusted;
 
-                            AddToStackAndUpRef(((OpenSslX509CertificateReader)cert.Pal!).SafeHandle, toAdd);
+                                AddToStackAndUpRef(((OpenSslX509CertificateReader)cert.Pal!).SafeHandle, toAdd);
+                            }
                         }
-                    }
 
-                    return Interop.Crypto.X509ChainNew(customTrust, SafeX509StackHandle.InvalidHandle);
+                        return Interop.Crypto.X509ChainNew(customTrust, SafeX509StackHandle.InvalidHandle);
+                    }
                 }
             }
 
@@ -212,7 +224,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        internal unsafe Interop.Crypto.X509VerifyStatusCode FindChainViaAia(
+        internal Interop.Crypto.X509VerifyStatusCode FindChainViaAia(
             ref List<X509Certificate2>? downloadedCerts)
         {
             IntPtr lastCert = IntPtr.Zero;
@@ -228,110 +240,118 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 downloadsRemaining--;
 
-                using (SafeX509Handle currentCert = Interop.Crypto.X509StoreCtxGetCurrentCert(storeCtx))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    IntPtr currentHandle = currentCert.DangerousGetHandle();
-
-                    // No progress was made, give up.
-                    if (currentHandle == lastCert)
+                    using (SafeX509Handle currentCert = Interop.Crypto.X509StoreCtxGetCurrentCert(storeCtx))
                     {
-                        break;
-                    }
+                        IntPtr currentHandle = currentCert.DangerousGetHandle();
 
-                    lastCert = currentHandle;
-
-                    ArraySegment<byte> authorityInformationAccess =
-                        OpenSslX509CertificateReader.FindFirstExtension(
-                            currentCert,
-                            Oids.AuthorityInformationAccess);
-
-                    if (authorityInformationAccess.Count == 0)
-                    {
-                        if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                        // No progress was made, give up.
+                        if (currentHandle == lastCert)
                         {
-                            OpenSslX509ChainEventSource.Log.NoAiaFound(currentCert);
+                            break;
                         }
 
-                        break;
+                        lastCert = currentHandle;
+
+                        ArraySegment<byte> authorityInformationAccess =
+                            OpenSslX509CertificateReader.FindFirstExtension(
+                                currentCert,
+                                Oids.AuthorityInformationAccess);
+
+                        if (authorityInformationAccess.Count == 0)
+                        {
+                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            {
+                                OpenSslX509ChainEventSource.Log.NoAiaFound(currentCert);
+                            }
+
+                            break;
+                        }
+
+                        X509Certificate2? downloaded = DownloadCertificate(
+                            authorityInformationAccess,
+                            _downloadTimeout);
+
+                        // The AIA record is contained in a public structure, so no need to clear it.
+                        CryptoPool.Return(authorityInformationAccess.Array!, clearSize: 0);
+
+                        if (downloaded == null)
+                        {
+                            break;
+                        }
+
+                        downloadedCerts ??= new List<X509Certificate2>();
+
+                        AddToStackAndUpRef(downloaded.Handle, _untrustedLookup);
+                        downloadedCerts.Add(downloaded);
+
+                        Interop.Crypto.X509StoreCtxRebuildChain(storeCtx);
+                        statusCode = Interop.Crypto.X509StoreCtxGetError(storeCtx);
                     }
-
-                    X509Certificate2? downloaded = DownloadCertificate(
-                        authorityInformationAccess,
-                        _downloadTimeout);
-
-                    // The AIA record is contained in a public structure, so no need to clear it.
-                    CryptoPool.Return(authorityInformationAccess.Array!, clearSize: 0);
-
-                    if (downloaded == null)
-                    {
-                        break;
-                    }
-
-                    downloadedCerts ??= new List<X509Certificate2>();
-
-                    AddToStackAndUpRef(downloaded.Handle, _untrustedLookup);
-                    downloadedCerts.Add(downloaded);
-
-                    Interop.Crypto.X509StoreCtxRebuildChain(storeCtx);
-                    statusCode = Interop.Crypto.X509StoreCtxGetError(storeCtx);
                 }
             }
 
             if (statusCode == Interop.Crypto.X509VerifyStatusCode.X509_V_OK && downloadedCerts != null)
             {
-                using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
-                    Span<IntPtr> tempChain = stackalloc IntPtr[DefaultChainCapacity];
-                    byte[]? tempChainRent = null;
-
-                    if (chainSize <= tempChain.Length)
+                    using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
                     {
-                        tempChain = tempChain.Slice(0, chainSize);
-                    }
-                    else
-                    {
-                        int targetSize = checked(chainSize * IntPtr.Size);
-                        tempChainRent = CryptoPool.Rent(targetSize);
-                        tempChain = MemoryMarshal.Cast<byte, IntPtr>(tempChainRent.AsSpan(0, targetSize));
-                    }
+                        int chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                        Span<IntPtr> tempChain = stackalloc IntPtr[DefaultChainCapacity];
+                        byte[]? tempChainRent = null;
 
-                    for (int i = 0; i < chainSize; i++)
-                    {
-                        tempChain[i] = Interop.Crypto.GetX509StackField(chainStack, i);
-                    }
-
-                    // In the average case we never made it here.
-                    //
-                    // Given that we made it here, in the average remaining case
-                    // we are doing a one item for which will match in the second position
-                    // of an (on-average) 3 item collection.
-                    //
-                    // The only case where this loop really matters is if downloading the
-                    // certificate made an alternate chain better, which may have resulted in
-                    // an extra download and made the first one not be involved any longer. In
-                    // that case, it's a 2 item for loop matching against a three item set.
-                    //
-                    // So N*M is well contained.
-                    for (int i = downloadedCerts.Count - 1; i >= 0; i--)
-                    {
-                        X509Certificate2 downloadedCert = downloadedCerts[i];
-
-                        if (!tempChain.Contains(downloadedCert.Handle))
+                        if (chainSize <= tempChain.Length)
                         {
-                            downloadedCert.Dispose();
-                            downloadedCerts.RemoveAt(i);
+                            tempChain = tempChain.Slice(0, chainSize);
                         }
-                    }
+                        else
+                        {
+                            int targetSize = checked(chainSize * IntPtr.Size);
+                            tempChainRent = CryptoPool.Rent(targetSize);
+                            tempChain = MemoryMarshal.Cast<byte, IntPtr>(tempChainRent.AsSpan(0, targetSize));
+                        }
 
-                    if (downloadedCerts.Count == 0)
-                    {
-                        downloadedCerts = null;
-                    }
+                        for (int i = 0; i < chainSize; i++)
+                        {
+                            tempChain[i] = Interop.Crypto.GetX509StackField(chainStack, i);
+                        }
 
-                    if (tempChainRent != null)
-                    {
-                        CryptoPool.Return(tempChainRent);
+                        // In the average case we never made it here.
+                        //
+                        // Given that we made it here, in the average remaining case
+                        // we are doing a one item for which will match in the second position
+                        // of an (on-average) 3 item collection.
+                        //
+                        // The only case where this loop really matters is if downloading the
+                        // certificate made an alternate chain better, which may have resulted in
+                        // an extra download and made the first one not be involved any longer. In
+                        // that case, it's a 2 item for loop matching against a three item set.
+                        //
+                        // So N*M is well contained.
+                        for (int i = downloadedCerts.Count - 1; i >= 0; i--)
+                        {
+                            X509Certificate2 downloadedCert = downloadedCerts[i];
+
+                            if (!tempChain.Contains(downloadedCert.Handle))
+                            {
+                                downloadedCert.Dispose();
+                                downloadedCerts.RemoveAt(i);
+                            }
+                        }
+
+                        if (downloadedCerts.Count == 0)
+                        {
+                            downloadedCerts = null;
+                        }
+
+                        if (tempChainRent != null)
+                        {
+                            CryptoPool.Return(tempChainRent);
+                        }
                     }
                 }
             }
@@ -363,58 +383,62 @@ namespace System.Security.Cryptography.X509Certificates
             int chainSize;
             int revocationSize;
 
-            using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
+            // SAFETY: To be audited
+            unsafe
             {
-                chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
-
-                if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
                 {
-                    OpenSslX509ChainEventSource.Log.RevocationCheckStart(revocationMode, revocationFlag, chainSize);
-                }
+                    chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
 
-                switch (revocationFlag)
-                {
-                    case X509RevocationFlag.EndCertificateOnly:
-                        revocationSize = 1;
-                        break;
-                    case X509RevocationFlag.ExcludeRoot:
-                        revocationSize = chainSize - 1;
-                        break;
-                    default:
-                        Debug.Assert(revocationFlag == X509RevocationFlag.EntireChain);
-                        revocationSize = chainSize;
-                        break;
-                }
-
-                if (revocationMode != X509RevocationMode.NoCheck)
-                {
-                    for (int i = 0; i < revocationSize; i++)
+                    if (OpenSslX509ChainEventSource.Log.IsEnabled())
                     {
-                        if (i == 0 && Interop.Crypto.X509ChainHasStapledOcsp(_storeCtx))
+                        OpenSslX509ChainEventSource.Log.RevocationCheckStart(revocationMode, revocationFlag, chainSize);
+                    }
+
+                    switch (revocationFlag)
+                    {
+                        case X509RevocationFlag.EndCertificateOnly:
+                            revocationSize = 1;
+                            break;
+                        case X509RevocationFlag.ExcludeRoot:
+                            revocationSize = chainSize - 1;
+                            break;
+                        default:
+                            Debug.Assert(revocationFlag == X509RevocationFlag.EntireChain);
+                            revocationSize = chainSize;
+                            break;
+                    }
+
+                    if (revocationMode != X509RevocationMode.NoCheck)
+                    {
+                        for (int i = 0; i < revocationSize; i++)
                         {
-                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            if (i == 0 && Interop.Crypto.X509ChainHasStapledOcsp(_storeCtx))
                             {
-                                OpenSslX509ChainEventSource.Log.StapledOcspPresent();
+                                if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                                {
+                                    OpenSslX509ChainEventSource.Log.StapledOcspPresent();
+                                }
                             }
-                        }
-                        else
-                        {
-                            using (SafeX509Handle cert =
-                                Interop.Crypto.X509UpRef(Interop.Crypto.GetX509StackField(chainStack, i)))
+                            else
                             {
-                                OpenSslCrlCache.AddCrlForCertificate(
-                                    cert,
-                                    _store,
-                                    revocationMode,
-                                    _verificationTime.LocalDateTime,
-                                    _downloadTimeout);
+                                using (SafeX509Handle cert =
+                                    Interop.Crypto.X509UpRef(Interop.Crypto.GetX509StackField(chainStack, i)))
+                                {
+                                    OpenSslCrlCache.AddCrlForCertificate(
+                                        cert,
+                                        _store,
+                                        revocationMode,
+                                        _verificationTime.LocalDateTime,
+                                        _downloadTimeout);
+                                }
                             }
                         }
                     }
-                }
 
-                Interop.Crypto.X509StoreSetRevocationFlag(_store, revocationFlag);
-                Interop.Crypto.X509StoreCtxRebuildChain(_storeCtx);
+                    Interop.Crypto.X509StoreSetRevocationFlag(_store, revocationFlag);
+                    Interop.Crypto.X509StoreCtxRebuildChain(_storeCtx);
+                }
             }
 
             Interop.Crypto.X509VerifyStatusCode errorCode = Interop.Crypto.X509StoreCtxGetError(_storeCtx);
@@ -499,129 +523,133 @@ namespace System.Security.Cryptography.X509Certificates
 
             // Either we're self-signed, or we're in EntireChain or ExcludeRoot
 
-            using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Root processing is special.
-                // * OpenSSL doesn't have an ExcludeRoot mode, so if it determines the root
-                //   was revoked it'll assert Revoked, and we need to clear that.
-                // * In EntireChain we'll process OCSP to clear RevocationStatusUnknown, but
-                //   if OCSP also is inconclusive we report NoError.
-                int start = chainSize - 1;
-                bool encounteredRevocation = false;
-
-                if (workingChain.LastError >= start)
+                using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
                 {
-                    refErrors = ref workingChain[start];
+                    // Root processing is special.
+                    // * OpenSSL doesn't have an ExcludeRoot mode, so if it determines the root
+                    //   was revoked it'll assert Revoked, and we need to clear that.
+                    // * In EntireChain we'll process OCSP to clear RevocationStatusUnknown, but
+                    //   if OCSP also is inconclusive we report NoError.
+                    int start = chainSize - 1;
+                    bool encounteredRevocation = false;
 
-                    if (refErrors.HasCorruptRevocation())
+                    if (workingChain.LastError >= start)
                     {
-                        refErrors.ClearRevoked();
-                    }
+                        refErrors = ref workingChain[start];
 
-                    encounteredRevocation = refErrors.IsRevoked();
-
-                    Debug.Assert(chainSize == 1 || revocationFlag != X509RevocationFlag.EndCertificateOnly);
-
-                    // If we're in EntireChain, keep the revoked result.
-                    // If we're in ExcludeRoot, ignore the revoked result.
-                    //
-                    // If we're in EndCertificateOnly the chainSize has to be one, or we already exited...
-                    // since the root IS the end certificate, keep the revoked result.
-                    if (encounteredRevocation && revocationFlag == X509RevocationFlag.ExcludeRoot)
-                    {
-                        refErrors.ClearRevoked();
-                        encounteredRevocation = false;
-                    }
-                    else if (refErrors.HasRevocationUnknown() && revocationFlag != X509RevocationFlag.ExcludeRoot)
-                    {
-                        // If the chain size is 1 we need to copy the root cert into untrusted so
-                        // OCSP_basic_verify can find it.
-                        if (chainSize == 1)
+                        if (refErrors.HasCorruptRevocation())
                         {
-                            using (SafeSharedX509StackHandle untrusted = Interop.Crypto.X509StoreCtxGetSharedUntrusted(_storeCtx))
-                            using (SafeX509Handle upref = Interop.Crypto.X509UpRef(_leafHandle))
+                            refErrors.ClearRevoked();
+                        }
+
+                        encounteredRevocation = refErrors.IsRevoked();
+
+                        Debug.Assert(chainSize == 1 || revocationFlag != X509RevocationFlag.EndCertificateOnly);
+
+                        // If we're in EntireChain, keep the revoked result.
+                        // If we're in ExcludeRoot, ignore the revoked result.
+                        //
+                        // If we're in EndCertificateOnly the chainSize has to be one, or we already exited...
+                        // since the root IS the end certificate, keep the revoked result.
+                        if (encounteredRevocation && revocationFlag == X509RevocationFlag.ExcludeRoot)
+                        {
+                            refErrors.ClearRevoked();
+                            encounteredRevocation = false;
+                        }
+                        else if (refErrors.HasRevocationUnknown() && revocationFlag != X509RevocationFlag.ExcludeRoot)
+                        {
+                            // If the chain size is 1 we need to copy the root cert into untrusted so
+                            // OCSP_basic_verify can find it.
+                            if (chainSize == 1)
                             {
-                                Interop.Crypto.PushX509StackField(untrusted, upref);
-                                // Ownership moved to the stack
-                                upref.SetHandleAsInvalid();
+                                using (SafeSharedX509StackHandle untrusted = Interop.Crypto.X509StoreCtxGetSharedUntrusted(_storeCtx))
+                                using (SafeX509Handle upref = Interop.Crypto.X509UpRef(_leafHandle))
+                                {
+                                    Interop.Crypto.PushX509StackField(untrusted, upref);
+                                    // Ownership moved to the stack
+                                    upref.SetHandleAsInvalid();
+                                }
+                            }
+
+                            IntPtr rootPtr = Interop.Crypto.GetX509StackField(chainStack, start);
+
+                            using (SafeX509Handle rootHandle = Interop.Crypto.X509UpRef(rootPtr))
+                            {
+                                statusCode = CheckOcsp(start, rootHandle, revocationMode);
+                            }
+
+                            if (statusCode != Interop.Crypto.X509VerifyStatusCode.X509_V_OK)
+                            {
+                                refErrors.Add(statusCode);
+                                encounteredRevocation = refErrors.IsRevoked();
                             }
                         }
 
-                        IntPtr rootPtr = Interop.Crypto.GetX509StackField(chainStack, start);
-
-                        using (SafeX509Handle rootHandle = Interop.Crypto.X509UpRef(rootPtr))
-                        {
-                            statusCode = CheckOcsp(start, rootHandle, revocationMode);
-                        }
-
-                        if (statusCode != Interop.Crypto.X509VerifyStatusCode.X509_V_OK)
-                        {
-                            refErrors.Add(statusCode);
-                            encounteredRevocation = refErrors.IsRevoked();
-                        }
-                    }
-
-                    // Root is revoked and we care, revoked and we don't care, or it's OK.
-                    // Clear any of the bits that indicate revocation is unknown (for the root).
-                    refErrors.ClearRevocationUnknown();
-                    start--;
-                }
-                else
-                {
-                    Debug.Assert(workingChain.LastError <= start - 1);
-                    start = workingChain.LastError;
-                }
-
-                // For the remaining (issued) levels:
-                // If any higher level cert is revoked, set RevocationStatusUnknown and clear Revoked.
-                // If revoked at this level, clear RevocationStatusUnknown (revoked on an expired CRL).
-                // If revocation status is unknown, ask OCSP
-
-                for (int i = start; i >= 0; i--)
-                {
-                    refErrors = ref workingChain[i];
-
-                    if (encounteredRevocation)
-                    {
-                        refErrors.ClearRevoked();
-                        refErrors.AddRevocationUnknown();
-                        continue;
-                    }
-
-                    if (refErrors.HasCorruptRevocation())
-                    {
-                        refErrors.ClearRevoked();
-                    }
-
-                    if (refErrors.IsRevoked())
-                    {
+                        // Root is revoked and we care, revoked and we don't care, or it's OK.
+                        // Clear any of the bits that indicate revocation is unknown (for the root).
                         refErrors.ClearRevocationUnknown();
-                        encounteredRevocation = true;
-                        continue;
+                        start--;
+                    }
+                    else
+                    {
+                        Debug.Assert(workingChain.LastError <= start - 1);
+                        start = workingChain.LastError;
                     }
 
-                    if (refErrors.HasRevocationUnknown())
+                    // For the remaining (issued) levels:
+                    // If any higher level cert is revoked, set RevocationStatusUnknown and clear Revoked.
+                    // If revoked at this level, clear RevocationStatusUnknown (revoked on an expired CRL).
+                    // If revocation status is unknown, ask OCSP
+
+                    for (int i = start; i >= 0; i--)
                     {
-                        refErrors.ClearRevocationUnknown();
+                        refErrors = ref workingChain[i];
 
-                        if (i == 0)
+                        if (encounteredRevocation)
                         {
-                            statusCode = CheckOcsp(0, _leafHandle, revocationMode);
+                            refErrors.ClearRevoked();
+                            refErrors.AddRevocationUnknown();
+                            continue;
                         }
-                        else
-                        {
-                            IntPtr certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
 
-                            using (SafeX509Handle certHandle = Interop.Crypto.X509UpRef(certPtr))
+                        if (refErrors.HasCorruptRevocation())
+                        {
+                            refErrors.ClearRevoked();
+                        }
+
+                        if (refErrors.IsRevoked())
+                        {
+                            refErrors.ClearRevocationUnknown();
+                            encounteredRevocation = true;
+                            continue;
+                        }
+
+                        if (refErrors.HasRevocationUnknown())
+                        {
+                            refErrors.ClearRevocationUnknown();
+
+                            if (i == 0)
                             {
-                                statusCode = CheckOcsp(i, certHandle, revocationMode);
+                                statusCode = CheckOcsp(0, _leafHandle, revocationMode);
                             }
-                        }
+                            else
+                            {
+                                IntPtr certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
 
-                        if (statusCode != Interop.Crypto.X509VerifyStatusCode.X509_V_OK)
-                        {
-                            refErrors.Add(statusCode);
-                            encounteredRevocation = refErrors.IsRevoked();
+                                using (SafeX509Handle certHandle = Interop.Crypto.X509UpRef(certPtr))
+                                {
+                                    statusCode = CheckOcsp(i, certHandle, revocationMode);
+                                }
+                            }
+
+                            if (statusCode != Interop.Crypto.X509VerifyStatusCode.X509_V_OK)
+                            {
+                                refErrors.Add(statusCode);
+                                encounteredRevocation = refErrors.IsRevoked();
+                            }
                         }
                     }
                 }
@@ -640,7 +668,7 @@ namespace System.Security.Cryptography.X509Certificates
         }
 
         [UnmanagedCallersOnly]
-        private static unsafe int VerifyCallback(int ok, IntPtr ctx)
+        private static int VerifyCallback(int ok, IntPtr ctx)
         {
             if (ok != 0)
             {
@@ -651,7 +679,11 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 using (var storeCtx = new SafeX509StoreCtxHandle(ctx, ownsHandle: false))
                 {
-                    return ((WorkingChain*)Interop.Crypto.X509StoreCtxGetAppData(storeCtx))->VerifyCallback(storeCtx);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ((WorkingChain*)Interop.Crypto.X509StoreCtxGetAppData(storeCtx))->VerifyCallback(storeCtx);
+                    }
                 }
             }
             catch
@@ -660,7 +692,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private unsafe WorkingChain BuildWorkingChain()
+        private WorkingChain BuildWorkingChain()
         {
             if (_workingChain != null)
             {
@@ -672,7 +704,11 @@ namespace System.Security.Cryptography.X509Certificates
 
             Interop.Crypto.X509StoreCtxReset(_storeCtx);
 
-            Interop.Crypto.X509StoreCtxSetVerifyCallback(_storeCtx, &VerifyCallback, &workingChain);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.X509StoreCtxSetVerifyCallback(_storeCtx, &VerifyCallback, &workingChain);
+            }
 
             bool verify = Interop.Crypto.X509VerifyCert(_storeCtx);
 
@@ -685,7 +721,11 @@ namespace System.Security.Cryptography.X509Certificates
                 extraDispose = workingChain;
                 workingChain = new WorkingChain(abortOnSignatureError: false);
 
-                Interop.Crypto.X509StoreCtxSetVerifyCallback(_storeCtx, &VerifyCallback, &workingChain);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.X509StoreCtxSetVerifyCallback(_storeCtx, &VerifyCallback, &workingChain);
+                }
 
                 verify = Interop.Crypto.X509VerifyCert(_storeCtx);
             }
@@ -791,10 +831,15 @@ namespace System.Security.Cryptography.X509Certificates
 
             using (SafeOcspRequestHandle req = Interop.Crypto.X509ChainBuildOcspRequest(_storeCtx, chainDepth))
             {
-                ArraySegment<byte> encoded = Interop.Crypto.OpenSslRentEncode(
-                    Interop.Crypto.GetOcspRequestDerSize,
-                    Interop.Crypto.EncodeOcspRequest,
-                    req);
+                ArraySegment<byte> encoded;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoded = Interop.Crypto.OpenSslRentEncode(
+                        Interop.Crypto.GetOcspRequestDerSize,
+                        Interop.Crypto.EncodeOcspRequest,
+                        req);
+                }
 
                 ArraySegment<char> urlEncoded = UrlBase64Encoding.RentEncode(encoded);
                 string requestUrl = UrlPathAppend(baseUri, urlEncoded);
@@ -864,50 +909,54 @@ namespace System.Security.Cryptography.X509Certificates
 
             List<X509ChainStatus>? statusBuilder = null;
             bool overallHasNotSignatureValid = false;
-            using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
+            // SAFETY: To be audited
+            unsafe
             {
-                int chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
-                elements = new X509ChainElement[chainSize];
-
-                for (int i = 0; i < chainSize; i++)
+                using (SafeX509StackHandle chainStack = Interop.Crypto.X509StoreCtxGetChain(_storeCtx))
                 {
-                    X509ChainStatus[] status = Array.Empty<X509ChainStatus>();
-                    ErrorCollection? elementErrors =
-                        workingChain?.LastError >= i ? (ErrorCollection?)workingChain[i] : null;
+                    int chainSize = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                    elements = new X509ChainElement[chainSize];
 
-                    if (elementErrors.HasValue && elementErrors.Value.HasErrors)
+                    for (int i = 0; i < chainSize; i++)
                     {
-                        statusBuilder ??= new List<X509ChainStatus>();
-                        overallStatus ??= new List<X509ChainStatus>();
+                        X509ChainStatus[] status = Array.Empty<X509ChainStatus>();
+                        ErrorCollection? elementErrors =
+                            workingChain?.LastError >= i ? (ErrorCollection?)workingChain[i] : null;
 
-                        bool hadSignatureNotValid = overallHasNotSignatureValid;
-                        AddElementStatus(elementErrors.Value, statusBuilder, overallStatus, ref overallHasNotSignatureValid);
-
-                        // Clear NotSignatureValid for the last element when overall chain is not PartialChain or UntrustedRoot.
-                        bool isLastElement = i == chainSize - 1;
-                        if (isLastElement && !hadSignatureNotValid && overallHasNotSignatureValid)
+                        if (elementErrors.HasValue && elementErrors.Value.HasErrors)
                         {
-                            if (!ContainsStatus(overallStatus, X509ChainStatusFlags.PartialChain) &&
-                                !ContainsStatus(overallStatus, X509ChainStatusFlags.UntrustedRoot))
+                            statusBuilder ??= new List<X509ChainStatus>();
+                            overallStatus ??= new List<X509ChainStatus>();
+
+                            bool hadSignatureNotValid = overallHasNotSignatureValid;
+                            AddElementStatus(elementErrors.Value, statusBuilder, overallStatus, ref overallHasNotSignatureValid);
+
+                            // Clear NotSignatureValid for the last element when overall chain is not PartialChain or UntrustedRoot.
+                            bool isLastElement = i == chainSize - 1;
+                            if (isLastElement && !hadSignatureNotValid && overallHasNotSignatureValid)
                             {
-                                RemoveStatus(statusBuilder, X509ChainStatusFlags.NotSignatureValid);
-                                RemoveStatus(overallStatus, X509ChainStatusFlags.NotSignatureValid);
+                                if (!ContainsStatus(overallStatus, X509ChainStatusFlags.PartialChain) &&
+                                    !ContainsStatus(overallStatus, X509ChainStatusFlags.UntrustedRoot))
+                                {
+                                    RemoveStatus(statusBuilder, X509ChainStatusFlags.NotSignatureValid);
+                                    RemoveStatus(overallStatus, X509ChainStatusFlags.NotSignatureValid);
+                                }
                             }
+                            status = statusBuilder.ToArray();
+                            statusBuilder.Clear();
                         }
-                        status = statusBuilder.ToArray();
-                        statusBuilder.Clear();
+
+                        IntPtr elementCertPtr = Interop.Crypto.GetX509StackField(chainStack, i);
+
+                        if (elementCertPtr == IntPtr.Zero)
+                        {
+                            throw Interop.Crypto.CreateOpenSslCryptographicException();
+                        }
+
+                        // Duplicate the certificate handle
+                        X509Certificate2 elementCert = new X509Certificate2(elementCertPtr);
+                        elements[i] = new X509ChainElement(elementCert, status, "");
                     }
-
-                    IntPtr elementCertPtr = Interop.Crypto.GetX509StackField(chainStack, i);
-
-                    if (elementCertPtr == IntPtr.Zero)
-                    {
-                        throw Interop.Crypto.CreateOpenSslCryptographicException();
-                    }
-
-                    // Duplicate the certificate handle
-                    X509Certificate2 elementCert = new X509Certificate2(elementCertPtr);
-                    elements[i] = new X509ChainElement(elementCert, status, "");
                 }
             }
 
@@ -1337,29 +1386,37 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static void AddToStackAndUpRef(SafeX509Handle cert, SafeX509StackHandle stack)
         {
-            using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(cert))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (!Interop.Crypto.PushX509StackField(stack, tmp))
+                using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(cert))
                 {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
-                }
+                    if (!Interop.Crypto.PushX509StackField(stack, tmp))
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
 
-                // Ownership was transferred to the cert stack.
-                tmp.SetHandleAsInvalid();
+                    // Ownership was transferred to the cert stack.
+                    tmp.SetHandleAsInvalid();
+                }
             }
         }
 
         private static void AddToStackAndUpRef(IntPtr cert, SafeX509StackHandle stack)
         {
-            using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(cert))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (!Interop.Crypto.PushX509StackField(stack, tmp))
+                using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(cert))
                 {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
-                }
+                    if (!Interop.Crypto.PushX509StackField(stack, tmp))
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
 
-                // Ownership was transferred to the cert stack.
-                tmp.SetHandleAsInvalid();
+                    // Ownership was transferred to the cert stack.
+                    tmp.SetHandleAsInvalid();
+                }
             }
         }
 
@@ -1418,7 +1475,12 @@ namespace System.Security.Cryptography.X509Certificates
             internal int VerifyCallback(SafeX509StoreCtxHandle storeCtx)
             {
                 Interop.Crypto.X509VerifyStatusCode errorCode = Interop.Crypto.X509StoreCtxGetError(storeCtx);
-                int errorDepth = Interop.Crypto.X509StoreCtxGetErrorDepth(storeCtx);
+                int errorDepth;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorDepth = Interop.Crypto.X509StoreCtxGetErrorDepth(storeCtx);
+                }
 
                 if (AbortOnSignatureError &&
                     errorCode == X509VerifyStatusCodeUniversal.X509_V_ERR_CERT_SIGNATURE_FAILURE)

@@ -40,7 +40,11 @@ namespace System.Security.Cryptography
             Debug.Assert(algorithm != IntPtr.Zero);
             _algorithm = algorithm;
 
-            _ctx = Interop.Crypto.EvpMdCtxCreate(algorithm);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.Crypto.EvpMdCtxCreate(algorithm);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(_ctx);
         }
 
@@ -57,12 +61,20 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            Check(Interop.Crypto.EvpDigestUpdate(_ctx, data, data.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestUpdate(_ctx, data, data.Length));
+            }
         }
 
         public void Reset()
         {
-            Check(Interop.Crypto.EvpDigestReset(_ctx, _algorithm));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestReset(_ctx, _algorithm));
+            }
         }
 
         public int Finalize(Span<byte> destination)
@@ -85,7 +97,12 @@ namespace System.Security.Cryptography
 
         public LiteXof Clone()
         {
-            SafeEvpMdCtxHandle clone = Interop.Crypto.EvpMdCtxCopyEx(_ctx);
+            SafeEvpMdCtxHandle clone;
+            // SAFETY: To be audited
+            unsafe
+            {
+                clone = Interop.Crypto.EvpMdCtxCopyEx(_ctx);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(clone);
             return new LiteXof(clone, _algorithm);
         }
@@ -133,7 +150,11 @@ namespace System.Security.Cryptography
                 throw new CryptographicException();
             }
 
-            _ctx = Interop.Crypto.EvpMdCtxCreate(algorithm);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.Crypto.EvpMdCtxCreate(algorithm);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(_ctx);
         }
 
@@ -151,7 +172,11 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            Check(Interop.Crypto.EvpDigestUpdate(_ctx, data, data.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestUpdate(_ctx, data, data.Length));
+            }
         }
 
         public int Finalize(Span<byte> destination)
@@ -159,7 +184,11 @@ namespace System.Security.Cryptography
             Debug.Assert(destination.Length >= _hashSizeInBytes);
 
             uint length = (uint)destination.Length;
-            Check(Interop.Crypto.EvpDigestFinalEx(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestFinalEx(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            }
 
             Debug.Assert(length == _hashSizeInBytes);
             return _hashSizeInBytes;
@@ -167,20 +196,33 @@ namespace System.Security.Cryptography
 
         public void Reset()
         {
-            Check(Interop.Crypto.EvpDigestReset(_ctx, _algorithm));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestReset(_ctx, _algorithm));
+            }
         }
 
         public int Current(Span<byte> destination)
         {
             uint length = (uint)destination.Length;
-            Check(Interop.Crypto.EvpDigestCurrent(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.EvpDigestCurrent(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            }
             Debug.Assert(length == _hashSizeInBytes);
             return _hashSizeInBytes;
         }
 
         public LiteHash Clone()
         {
-            SafeEvpMdCtxHandle clone = Interop.Crypto.EvpMdCtxCopyEx(_ctx);
+            SafeEvpMdCtxHandle clone;
+            // SAFETY: To be audited
+            unsafe
+            {
+                clone = Interop.Crypto.EvpMdCtxCopyEx(_ctx);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(clone);
             return new LiteHash(clone, _algorithm, _hashSizeInBytes);
         }
@@ -220,7 +262,11 @@ namespace System.Security.Cryptography
                 throw new CryptographicException();
             }
 
-            _ctx = Interop.Crypto.HmacCreate(ref MemoryMarshal.GetReference(key), key.Length, algorithm);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.Crypto.HmacCreate(ref MemoryMarshal.GetReference(key), key.Length, algorithm);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(_ctx);
         }
 
@@ -237,7 +283,11 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            Check(Interop.Crypto.HmacUpdate(_ctx, data, data.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.HmacUpdate(_ctx, data, data.Length));
+            }
         }
 
         public int Current(Span<byte> destination)
@@ -245,7 +295,11 @@ namespace System.Security.Cryptography
             Debug.Assert(destination.Length >= _hashSizeInBytes);
 
             int length = destination.Length;
-            Check(Interop.Crypto.HmacCurrent(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.HmacCurrent(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            }
             Debug.Assert(length == _hashSizeInBytes);
             return _hashSizeInBytes;
         }
@@ -255,19 +309,32 @@ namespace System.Security.Cryptography
             Debug.Assert(destination.Length >= _hashSizeInBytes);
 
             int length = destination.Length;
-            Check(Interop.Crypto.HmacFinal(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.HmacFinal(_ctx, ref MemoryMarshal.GetReference(destination), ref length));
+            }
             Debug.Assert(length == _hashSizeInBytes);
             return _hashSizeInBytes;
         }
 
         public void Reset()
         {
-            Check(Interop.Crypto.HmacReset(_ctx));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Check(Interop.Crypto.HmacReset(_ctx));
+            }
         }
 
         public LiteHmac Clone()
         {
-            SafeHmacCtxHandle clone = Interop.Crypto.HmacCopy(_ctx);
+            SafeHmacCtxHandle clone;
+            // SAFETY: To be audited
+            unsafe
+            {
+                clone = Interop.Crypto.HmacCopy(_ctx);
+            }
             Interop.Crypto.CheckValidOpenSslHandle(clone);
             return new LiteHmac(clone, _hashSizeInBytes);
         }

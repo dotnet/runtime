@@ -124,6 +124,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static SafeBCryptKeyHandle ImportPublicKeyInfo(SafeCertContextHandle certContext, CryptImportPublicKeyInfoFlags importFlags)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 SafeBCryptKeyHandle bCryptKeyHandle;
@@ -174,6 +175,7 @@ namespace System.Security.Cryptography.X509Certificates
             //     -- Private only --
             //     byte[cbKey]          D
 
+            // SAFETY: To be audited
             unsafe
             {
                 Debug.Assert(ecBlob.Length >= sizeof(Interop.BCrypt.BCRYPT_ECCKEY_BLOB));
@@ -286,6 +288,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static byte[]? DecodeDssKeyValue(byte[] encodedKeyValue)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return encodedKeyValue.DecodeObject(
@@ -301,6 +304,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static void DecodeDssParameters(byte[] encodedParameters, out byte[] p, out byte[] q, out byte[] g)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 (p, q, g) = encodedParameters.DecodeObject(
@@ -334,6 +338,7 @@ namespace System.Security.Cryptography.X509Certificates
             if (value == null || value.Length == 0)
                 return null;
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pValue = &value[0])
@@ -347,6 +352,7 @@ namespace System.Security.Cryptography.X509Certificates
         private static byte[]? GetProperty(SafeBCryptKeyHandle cryptHandle, string propertyName)
         {
             Debug.Assert(!cryptHandle.IsInvalid);
+            // SAFETY: To be audited
             unsafe
             {
                 int numBytesNeeded;

@@ -11,7 +11,11 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(count > 0);
 
-            Interop.AppleCrypto.GetRandomBytes(pbBuffer, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AppleCrypto.GetRandomBytes(pbBuffer, count);
+            }
         }
     }
 }

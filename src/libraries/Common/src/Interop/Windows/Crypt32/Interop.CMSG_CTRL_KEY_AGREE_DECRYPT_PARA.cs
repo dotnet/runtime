@@ -11,12 +11,12 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CMSG_CTRL_KEY_AGREE_DECRYPT_PARA
+        internal struct CMSG_CTRL_KEY_AGREE_DECRYPT_PARA
         {
             internal int cbSize;
             internal IntPtr hProv;
             internal CryptKeySpec dwKeySpec;
-            internal CMSG_KEY_AGREE_RECIPIENT_INFO* pKeyAgree;
+            internal unsafe CMSG_KEY_AGREE_RECIPIENT_INFO* pKeyAgree;
             internal int dwRecipientIndex;
             internal int dwRecipientEncryptedKeyIndex;
             internal CRYPT_BIT_BLOB OriginatorPublicKey;

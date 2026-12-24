@@ -3735,6 +3735,46 @@ SWITCH_OPCODE:
                     INTOP_NEXT;
                 }
 
+                INTOP_CASE(INTOP_CALL)
+                {
+                    // Fast path for the common calls whose target code is already prepared: an interpreted target
+                    // with a cached child frame and room on the stack, or a compiled target. It uses only
+                    // block-local state; everything else takes the shared path below.
+                    MethodDesc* pCallTarget = (MethodDesc*)pMethod->pDataItems[ip[3]];
+                    InterpByteCodeStart* pCallTargetIp;
+                    if (LIKELY(pCallTarget->IsInterpreterCodeInitialized(pCallTargetIp)))
+                    {
+                        int8_t* pCallArgs = LOCAL_VAR_ADDR(ip[2], int8_t);
+                        if (pCallTargetIp == NULL)
+                        {
+                            int8_t* pCallRet = LOCAL_VAR_ADDR(ip[1], int8_t);
+                            ip += 4;
+                            pFrame->ip = ip;
+                            InvokeManagedMethod(pCallTarget, pCallArgs, pCallRet, (PCODE)NULL, pInterpreterFrame->GetContinuationPtr());
+                            INTOP_NEXT;
+                        }
+                        InterpMethodContextFrame* pChildFrame = pFrame->pNext;
+                        InterpMethod* pCallTargetMethod = pCallTargetIp->Method;
+                        if (LIKELY(pChildFrame != NULL && pCallArgs + pCallTargetMethod->allocaSize <= pThreadContext->pStackEnd))
+                        {
+                            pFrame->ip = ip + 4;
+                            pChildFrame->ReInit(pFrame, pCallTargetIp, LOCAL_VAR_ADDR(ip[1], int8_t), pCallArgs);
+                            pFrame = pChildFrame;
+                            assert(((size_t)pFrame->pStack % INTERP_STACK_ALIGNMENT) == 0);
+                            pMethod = pCallTargetMethod;
+                            _ASSERTE(pMethod->CheckIntegrity());
+                            stack = pCallArgs;
+                            ip = pCallTargetIp->GetByteCodes();
+                            pThreadContext->pStackPointer = stack + pMethod->allocaSize;
+                            INTOP_NEXT;
+                        }
+                    }
+                    returnOffset = ip[1];
+                    callArgsOffset = ip[2];
+                    methodSlot = ip[3];
+                    ip += 4;
+                    goto CALL_INTERP_SLOT;
+                }
                 INTOP_CASE(INTOP_CALL_NULLCHECK)
                     // Check the target this pointer in the call for null
                     NULL_CHECK(LOCAL_VAR(ip[2], void*));
@@ -3742,7 +3782,6 @@ SWITCH_OPCODE:
                     FALLTHROUGH;
 #endif
                 INTOP_CASE(INTOP_CALL_TAIL)
-                INTOP_CASE(INTOP_CALL)
                 {
                     frameNeedsTailcallUpdate = (opcode == INTOP_CALL_TAIL);
                     returnOffset = ip[1];
@@ -5117,6 +5156,10 @@ RESUME_AFTER_CATCH:
         pThreadContext->pStackPointer = pFrame->pStack + pMethod->allocaSize;
 
         pInterpreterFrame->SetIsFaulting(false);
+
+        // A tail call that threw before it was dispatched (e.g. on a null 'this') leaves the flag set, and the
+        // handlers that jump to the shared call path rely on it being clear.
+        frameNeedsTailcallUpdate = false;
 
         // If the thread is being aborted, the abort has to be raised again now that the catch handler is done, like
         // EECodeManager::ResumeAfterCatch does for compiled code.

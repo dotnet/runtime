@@ -697,7 +697,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
 
                 ManagementPath classPath = new ManagementPath();
@@ -793,7 +799,13 @@ namespace System.Management
                         if ((status & 0xfffff000) == 0x80041000)
                             ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                         else
-                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                            }
+                        }
                     }
 
                     wbemObject = tempObj;
@@ -927,7 +939,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -1063,7 +1081,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
 
             }
@@ -1192,7 +1216,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -1295,7 +1325,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
 
             }
@@ -1415,7 +1451,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -1473,7 +1515,11 @@ namespace System.Management
                 securityHandler = scope.GetSecurityHandler();
 
                 ppwbemCallResult = Marshal.AllocHGlobal(IntPtr.Size);
-                Marshal.WriteIntPtr(ppwbemCallResult, IntPtr.Zero);        // Init to NULL.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteIntPtr(ppwbemCallResult, IntPtr.Zero);        // Init to NULL.
+                }
 
                 if (IsClass)
                 {
@@ -1492,9 +1538,13 @@ namespace System.Management
 
 
                 // Keep this statement here; otherwise, there'll be a leak in error cases.
-                pwbemCallResult = Marshal.ReadIntPtr(ppwbemCallResult);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pwbemCallResult = Marshal.ReadIntPtr(ppwbemCallResult);
 
-                wbemCallResult = (IWbemCallResult)Marshal.GetObjectForIUnknown(pwbemCallResult);
+                    wbemCallResult = (IWbemCallResult)Marshal.GetObjectForIUnknown(pwbemCallResult);
+                }
 
                 int hr;
                 status = wbemCallResult.GetCallStatus_((int)tag_WBEM_TIMEOUT_TYPE.WBEM_INFINITE, out hr);
@@ -1507,7 +1557,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
 
                 newPath = GetPath(wbemCallResult);
@@ -1517,10 +1573,22 @@ namespace System.Management
                 securityHandler?.Reset();
 
                 if (ppwbemCallResult != IntPtr.Zero)                    // Cleanup from allocations above.
-                    Marshal.FreeHGlobal(ppwbemCallResult);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(ppwbemCallResult);
+                    }
+                }
 
                 if (pwbemCallResult != IntPtr.Zero)
-                    Marshal.Release(pwbemCallResult);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(pwbemCallResult);
+                    }
+                }
 
                 if (wbemCallResult != null)
                     Marshal.ReleaseComObject(wbemCallResult);
@@ -1662,7 +1730,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -1766,7 +1840,11 @@ namespace System.Management
                 securityHandler = destinationScope.GetSecurityHandler();
 
                 ppwbemCallResult = Marshal.AllocHGlobal(IntPtr.Size);
-                Marshal.WriteIntPtr(ppwbemCallResult, IntPtr.Zero);        // Init to NULL.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteIntPtr(ppwbemCallResult, IntPtr.Zero);        // Init to NULL.
+                }
 
                 if (IsClass)
                 {
@@ -1788,10 +1866,14 @@ namespace System.Management
 
 
                 // Keep this statement here; otherwise, there'll be a leak in error cases.
-                pwbemCallResult = Marshal.ReadIntPtr(ppwbemCallResult);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pwbemCallResult = Marshal.ReadIntPtr(ppwbemCallResult);
 
-                //Use the CallResult to retrieve the resulting object path
-                wbemCallResult = (IWbemCallResult)Marshal.GetObjectForIUnknown(pwbemCallResult);
+                    //Use the CallResult to retrieve the resulting object path
+                    wbemCallResult = (IWbemCallResult)Marshal.GetObjectForIUnknown(pwbemCallResult);
+                }
 
                 int hr;
                 status = wbemCallResult.GetCallStatus_((int)tag_WBEM_TIMEOUT_TYPE.WBEM_INFINITE, out hr);
@@ -1804,7 +1886,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
 
                 newPath = GetPath(wbemCallResult);
@@ -1815,10 +1903,22 @@ namespace System.Management
                 securityHandler?.Reset();
 
                 if (ppwbemCallResult != IntPtr.Zero)                    // Cleanup from allocations above.
-                    Marshal.FreeHGlobal(ppwbemCallResult);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(ppwbemCallResult);
+                    }
+                }
 
                 if (pwbemCallResult != IntPtr.Zero)
-                    Marshal.Release(pwbemCallResult);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(pwbemCallResult);
+                    }
+                }
 
                 if (wbemCallResult != null)
                     Marshal.ReleaseComObject(wbemCallResult);
@@ -1918,7 +2018,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -1980,7 +2086,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
             finally
@@ -2051,7 +2163,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -2308,7 +2426,13 @@ namespace System.Management
                         if ((status & 0xfffff000) == 0x80041000)
                             ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                         else
-                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                            }
+                        }
                     }
 
                     if (outParams != null)
@@ -2384,7 +2508,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -2477,7 +2607,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
         }
@@ -2505,7 +2641,13 @@ namespace System.Management
                 if ((status & 0xfffff000) == 0x80041000)
                     ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                 else
-                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    }
+                }
             }
 
             return ManagementObject.GetManagementObject(theClone, this);
@@ -2657,7 +2799,13 @@ namespace System.Management
                                 if ((status & 0xfffff000) == 0x80041000)
                                     ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                                 else
-                                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                                {
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                                    }
+                                }
                             }
                         }
                         finally
@@ -2745,7 +2893,13 @@ namespace System.Management
                         if ((status & 0xfffff000) == 0x80041000)
                             ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                         else
-                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                            }
+                        }
                     }
                 }
             }
@@ -2837,7 +2991,13 @@ namespace System.Management
                     if ((status & 0xfffff000) == 0x80041000)
                         ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                     else
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
+                    }
                 }
             }
 

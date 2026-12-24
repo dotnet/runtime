@@ -353,15 +353,20 @@ namespace System.Security.Cryptography
 
             using (SafeNCryptKeyHandle duplicatedHandle = _key.Handle)
             {
-                ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(
-                    duplicatedHandle,
-                    IntPtr.Zero,
-                    blobKind,
-                    IntPtr.Zero,
-                    null,
-                    0,
-                    out bufferSize,
-                    0);
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptExportKey(
+                        duplicatedHandle,
+                        IntPtr.Zero,
+                        blobKind,
+                        IntPtr.Zero,
+                        null,
+                        0,
+                        out bufferSize,
+                        0);
+                }
 
                 if (errorCode != ErrorCode.ERROR_SUCCESS)
                 {
@@ -373,15 +378,20 @@ namespace System.Security.Cryptography
 
                 try
                 {
-                    errorCode = Interop.NCrypt.NCryptExportKey(
-                        duplicatedHandle,
-                        IntPtr.Zero,
-                        blobKind,
-                        IntPtr.Zero,
-                        buffer,
-                        bufferSize,
-                        out int written,
-                        0);
+                    int written;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.NCrypt.NCryptExportKey(
+                            duplicatedHandle,
+                            IntPtr.Zero,
+                            blobKind,
+                            IntPtr.Zero,
+                            buffer,
+                            bufferSize,
+                            out written,
+                            0);
+                    }
 
                     if (errorCode != ErrorCode.ERROR_SUCCESS)
                     {

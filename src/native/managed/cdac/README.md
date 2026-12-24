@@ -52,6 +52,14 @@ ISOSDacInterface* / IXCLRDataProcess (COM-style API surface)
 | `mscordaccore_enummemory` | Dump enumerator entrypoint; produces `mscordaccore` |
 | `tests` | Unit tests with mock memory infrastructure |
 
+## Cross-bitness
+
+The dump enumerator retains only context implementations for its host architecture.
+
+The Windows `OutOfProcessFunctionTableCallback` exports support only
+same-architecture x64 or Arm64 targets. For other targets, use
+`IXCLRDataProcess3.GetFunctionTable`.
+
 ## Contract specifications
 
 Each contract has a specification document in
@@ -78,9 +86,14 @@ use Test Explorer to run and debug tests.
 
 ### Running unit tests from the command line
 
-Use the `dotnet.sh` (or `dotnet.cmd`) script in the repo root:
+Use the `dotnet.sh` (or `dotnet.cmd`) script in the repo root. Build the test
+project first, the `Test` target does not build the test assembly:
 
 ```bash
+./dotnet.sh build \
+  src/native/managed/cdac/tests/UnitTests/Microsoft.Diagnostics.DataContractReader.Tests.csproj \
+  -c Debug -p:RuntimeConfiguration=Debug -p:LibrariesConfiguration=Release
+
 ./dotnet.sh build /t:Test \
   src/native/managed/cdac/tests/UnitTests/Microsoft.Diagnostics.DataContractReader.Tests.csproj \
   -c Debug -p:RuntimeConfiguration=Debug -p:LibrariesConfiguration=Release

@@ -94,51 +94,55 @@ namespace System.Security.Cryptography.X509Certificates
         public X509ContentType GetCertContentType(string fileName)
         {
             // If we can't open the file, fail right away.
-            using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(fileName, "rb"))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(fileBio);
-
-                int bioPosition = Interop.Crypto.BioTell(fileBio);
-                Debug.Assert(bioPosition >= 0);
-
-                // X509ContentType.Cert
+                using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(fileName, "rb"))
                 {
-                    ICertificatePal? certPal;
+                    Interop.Crypto.CheckValidOpenSslHandle(fileBio);
 
-                    if (OpenSslX509CertificateReader.TryReadX509Der(fileBio, out certPal))
+                    int bioPosition = Interop.Crypto.BioTell(fileBio);
+                    Debug.Assert(bioPosition >= 0);
+
+                    // X509ContentType.Cert
                     {
-                        certPal.Dispose();
+                        ICertificatePal? certPal;
 
-                        return X509ContentType.Cert;
+                        if (OpenSslX509CertificateReader.TryReadX509Der(fileBio, out certPal))
+                        {
+                            certPal.Dispose();
+
+                            return X509ContentType.Cert;
+                        }
+
+                        OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
+
+                        if (OpenSslX509CertificateReader.TryReadX509Pem(fileBio, out certPal))
+                        {
+                            certPal.Dispose();
+
+                            return X509ContentType.Cert;
+                        }
+
+                        OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
                     }
 
-                    OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
-
-                    if (OpenSslX509CertificateReader.TryReadX509Pem(fileBio, out certPal))
+                    // X509ContentType.Pkcs7
                     {
-                        certPal.Dispose();
+                        if (OpenSslPkcsFormatReader.IsPkcs7Der(fileBio))
+                        {
+                            return X509ContentType.Pkcs7;
+                        }
 
-                        return X509ContentType.Cert;
+                        OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
+
+                        if (OpenSslPkcsFormatReader.IsPkcs7Pem(fileBio))
+                        {
+                            return X509ContentType.Pkcs7;
+                        }
+
+                        OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
                     }
-
-                    OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
-                }
-
-                // X509ContentType.Pkcs7
-                {
-                    if (OpenSslPkcsFormatReader.IsPkcs7Der(fileBio))
-                    {
-                        return X509ContentType.Pkcs7;
-                    }
-
-                    OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
-
-                    if (OpenSslPkcsFormatReader.IsPkcs7Pem(fileBio))
-                    {
-                        return X509ContentType.Pkcs7;
-                    }
-
-                    OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
                 }
             }
 

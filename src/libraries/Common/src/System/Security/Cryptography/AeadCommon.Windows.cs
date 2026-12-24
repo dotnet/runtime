@@ -10,7 +10,7 @@ namespace System.Security.Cryptography
 {
     internal static partial class AeadCommon
     {
-        public static unsafe void Encrypt(
+        public static void Encrypt(
             SafeKeyHandle keyHandle,
             ReadOnlySpan<byte> nonce,
             ReadOnlySpan<byte> associatedData,
@@ -26,24 +26,30 @@ namespace System.Security.Cryptography
             fixed (byte* associatedDataBytes = &Helpers.GetNonNullPinnableReference(associatedData))
             {
                 BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO authInfo = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO.Create();
-                authInfo.pbNonce = nonceBytes;
-                authInfo.cbNonce = nonce.Length;
-                authInfo.pbTag = tagBytes;
-                authInfo.cbTag = tag.Length;
-                authInfo.pbAuthData = associatedDataBytes;
-                authInfo.cbAuthData = associatedData.Length;
 
-                NTSTATUS ntStatus = BCryptEncrypt(
-                    keyHandle,
-                    plaintextBytes,
-                    plaintext.Length,
-                    new IntPtr(&authInfo),
-                    null,
-                    0,
-                    ciphertextBytes,
-                    ciphertext.Length,
-                    out int ciphertextBytesWritten,
-                    0);
+                int ciphertextBytesWritten;
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    authInfo.pbNonce = nonceBytes;
+                    authInfo.cbNonce = nonce.Length;
+                    authInfo.pbTag = tagBytes;
+                    authInfo.cbTag = tag.Length;
+                    authInfo.pbAuthData = associatedDataBytes;
+                    authInfo.cbAuthData = associatedData.Length;
+                    ntStatus = BCryptEncrypt(
+                        keyHandle,
+                        plaintextBytes,
+                        plaintext.Length,
+                        new IntPtr(&authInfo),
+                        null,
+                        0,
+                        ciphertextBytes,
+                        ciphertext.Length,
+                        out ciphertextBytesWritten,
+                        0);
+                }
 
                 Debug.Assert(plaintext.Length == ciphertextBytesWritten);
 
@@ -54,7 +60,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public static unsafe void Decrypt(
+        public static void Decrypt(
             SafeKeyHandle keyHandle,
             ReadOnlySpan<byte> nonce,
             ReadOnlySpan<byte> associatedData,
@@ -71,24 +77,30 @@ namespace System.Security.Cryptography
             fixed (byte* associatedDataBytes = &Helpers.GetNonNullPinnableReference(associatedData))
             {
                 BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO authInfo = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO.Create();
-                authInfo.pbNonce = nonceBytes;
-                authInfo.cbNonce = nonce.Length;
-                authInfo.pbTag = tagBytes;
-                authInfo.cbTag = tag.Length;
-                authInfo.pbAuthData = associatedDataBytes;
-                authInfo.cbAuthData = associatedData.Length;
 
-                NTSTATUS ntStatus = BCryptDecrypt(
-                    keyHandle,
-                    ciphertextBytes,
-                    ciphertext.Length,
-                    new IntPtr(&authInfo),
-                    null,
-                    0,
-                    plaintextBytes,
-                    plaintext.Length,
-                    out int plaintextBytesWritten,
-                    0);
+                int plaintextBytesWritten;
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    authInfo.pbNonce = nonceBytes;
+                    authInfo.cbNonce = nonce.Length;
+                    authInfo.pbTag = tagBytes;
+                    authInfo.cbTag = tag.Length;
+                    authInfo.pbAuthData = associatedDataBytes;
+                    authInfo.cbAuthData = associatedData.Length;
+                    ntStatus = BCryptDecrypt(
+                        keyHandle,
+                        ciphertextBytes,
+                        ciphertext.Length,
+                        new IntPtr(&authInfo),
+                        null,
+                        0,
+                        plaintextBytes,
+                        plaintext.Length,
+                        out plaintextBytesWritten,
+                        0);
+                }
 
                 Debug.Assert(ciphertext.Length == plaintextBytesWritten);
 

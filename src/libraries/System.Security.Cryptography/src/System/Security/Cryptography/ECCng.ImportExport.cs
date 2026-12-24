@@ -172,7 +172,7 @@ namespace System.Security.Cryptography
             return ecparams;
         }
 
-        private static unsafe void FixupGenericBlob(byte[] blob)
+        private static void FixupGenericBlob(byte[] blob)
         {
             if (blob.Length > sizeof(BCRYPT_ECCKEY_BLOB))
             {
@@ -180,28 +180,32 @@ namespace System.Security.Cryptography
                 {
                     BCRYPT_ECCKEY_BLOB* pBcryptBlob = (BCRYPT_ECCKEY_BLOB*)pBlob;
 
-                    switch ((KeyBlobMagicNumber)pBcryptBlob->Magic)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P256_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P384_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P521_MAGIC:
-                            pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_GENERIC_MAGIC;
-                            break;
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P256_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P384_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P521_MAGIC:
-                            pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_GENERIC_MAGIC;
-                            break;
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P256_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P384_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P521_MAGIC:
-                            pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_GENERIC_MAGIC;
-                            break;
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P256_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P384_MAGIC:
-                        case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P521_MAGIC:
-                            pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_GENERIC_MAGIC;
-                            break;
+                        switch ((KeyBlobMagicNumber)pBcryptBlob->Magic)
+                        {
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P256_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P384_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_P521_MAGIC:
+                                pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_GENERIC_MAGIC;
+                                break;
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P256_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P384_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_P521_MAGIC:
+                                pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_GENERIC_MAGIC;
+                                break;
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P256_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P384_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_P521_MAGIC:
+                                pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDSA_PUBLIC_GENERIC_MAGIC;
+                                break;
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P256_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P384_MAGIC:
+                            case KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_P521_MAGIC:
+                                pBcryptBlob->Magic = KeyBlobMagicNumber.BCRYPT_ECDSA_PRIVATE_GENERIC_MAGIC;
+                                break;
+                        }
                     }
                 }
             }

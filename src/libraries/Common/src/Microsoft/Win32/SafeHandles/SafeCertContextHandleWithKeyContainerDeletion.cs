@@ -15,9 +15,13 @@ namespace Microsoft.Win32.SafeHandles
     {
         protected sealed override bool ReleaseHandle()
         {
-            using (SafeCertContextHandle certContext = Interop.Crypt32.CertDuplicateCertificateContext(handle))
+            // SAFETY: To be audited
+            unsafe
             {
-                DeleteKeyContainer(certContext);
+                using (SafeCertContextHandle certContext = Interop.Crypt32.CertDuplicateCertificateContext(handle))
+                {
+                    DeleteKeyContainer(certContext);
+                }
             }
             base.ReleaseHandle();
             return true;
@@ -29,14 +33,24 @@ namespace Microsoft.Win32.SafeHandles
                 return;
 
             int cb = 0;
-            bool containsPrivateKey = Interop.Crypt32.CertGetCertificateContextProperty(pCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cb);
+            bool containsPrivateKey;
+            // SAFETY: To be audited
+            unsafe
+            {
+                containsPrivateKey = Interop.Crypt32.CertGetCertificateContextProperty(pCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cb);
+            }
             if (!containsPrivateKey)
                 return;
 
             byte[] provInfoAsBytes = new byte[cb];
-            if (!Interop.Crypt32.CertGetCertificateContextProperty(pCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, provInfoAsBytes, ref cb))
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CertGetCertificateContextProperty(pCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, provInfoAsBytes, ref cb))
+                    return;
+            }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pProvInfoAsBytes = provInfoAsBytes)

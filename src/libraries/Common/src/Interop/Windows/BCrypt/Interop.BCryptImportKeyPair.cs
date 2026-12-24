@@ -21,7 +21,7 @@ internal static partial class Interop
             int cbInput,
             uint dwFlags);
 
-        internal static unsafe SafeBCryptKeyHandle BCryptImportKeyPair(
+        internal static SafeBCryptKeyHandle BCryptImportKeyPair(
             SafeBCryptAlgorithmHandle algorithm,
             string blobType,
             ReadOnlySpan<byte> keyBlob,
@@ -32,14 +32,18 @@ internal static partial class Interop
 
             fixed (byte* pBlob = keyBlob)
             {
-                status = BCryptImportKeyPair(
-                    algorithm,
-                    IntPtr.Zero,
-                    blobType,
-                    out key,
-                    pBlob,
-                    keyBlob.Length,
-                    (uint)flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptImportKeyPair(
+                        algorithm,
+                        IntPtr.Zero,
+                        blobType,
+                        out key,
+                        pBlob,
+                        keyBlob.Length,
+                        (uint)flags);
+                }
             }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
