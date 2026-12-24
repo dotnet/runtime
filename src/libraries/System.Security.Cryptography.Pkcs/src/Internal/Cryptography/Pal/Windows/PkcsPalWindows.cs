@@ -28,29 +28,33 @@ namespace Internal.Cryptography.Pal.Windows
 
         public sealed override Oid GetEncodedMessageType(ReadOnlySpan<byte> encodedMessage)
         {
-            using (SafeCryptMsgHandle hCryptMsg = Interop.Crypt32.CryptMsgOpenToDecode(MsgEncodingType.All, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (hCryptMsg == null || hCryptMsg.IsInvalid)
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
-
-                if (!Interop.Crypt32.CryptMsgUpdate(hCryptMsg, ref MemoryMarshal.GetReference(encodedMessage), encodedMessage.Length, fFinal: true))
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
-
-                int msgTypeAsInt;
-                int cbSize = sizeof(int);
-                if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, CryptMsgParamType.CMSG_TYPE_PARAM, 0, out msgTypeAsInt, ref cbSize))
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
-
-                return (CryptMsgType)msgTypeAsInt switch
+                using (SafeCryptMsgHandle hCryptMsg = Interop.Crypt32.CryptMsgOpenToDecode(MsgEncodingType.All, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero))
                 {
-                    CryptMsgType.CMSG_DATA => Oid.FromOidValue(Oids.Pkcs7Data, OidGroup.ExtensionOrAttribute),
-                    CryptMsgType.CMSG_SIGNED => Oid.FromOidValue(Oids.Pkcs7Signed, OidGroup.ExtensionOrAttribute),
-                    CryptMsgType.CMSG_ENVELOPED => Oid.FromOidValue(Oids.Pkcs7Enveloped, OidGroup.ExtensionOrAttribute),
-                    CryptMsgType.CMSG_SIGNED_AND_ENVELOPED => Oid.FromOidValue(Oids.Pkcs7SignedEnveloped, OidGroup.ExtensionOrAttribute),
-                    CryptMsgType.CMSG_HASHED => Oid.FromOidValue(Oids.Pkcs7Hashed, OidGroup.ExtensionOrAttribute),
-                    CryptMsgType.CMSG_ENCRYPTED => Oid.FromOidValue(Oids.Pkcs7Encrypted, OidGroup.ExtensionOrAttribute),
-                    _ => throw ErrorCode.CRYPT_E_INVALID_MSG_TYPE.ToCryptographicException(),
-                };
+                    if (hCryptMsg == null || hCryptMsg.IsInvalid)
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+
+                    if (!Interop.Crypt32.CryptMsgUpdate(hCryptMsg, ref MemoryMarshal.GetReference(encodedMessage), encodedMessage.Length, fFinal: true))
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+
+                    int msgTypeAsInt;
+                    int cbSize = sizeof(int);
+                    if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, CryptMsgParamType.CMSG_TYPE_PARAM, 0, out msgTypeAsInt, ref cbSize))
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+
+                    return (CryptMsgType)msgTypeAsInt switch
+                    {
+                        CryptMsgType.CMSG_DATA => Oid.FromOidValue(Oids.Pkcs7Data, OidGroup.ExtensionOrAttribute),
+                        CryptMsgType.CMSG_SIGNED => Oid.FromOidValue(Oids.Pkcs7Signed, OidGroup.ExtensionOrAttribute),
+                        CryptMsgType.CMSG_ENVELOPED => Oid.FromOidValue(Oids.Pkcs7Enveloped, OidGroup.ExtensionOrAttribute),
+                        CryptMsgType.CMSG_SIGNED_AND_ENVELOPED => Oid.FromOidValue(Oids.Pkcs7SignedEnveloped, OidGroup.ExtensionOrAttribute),
+                        CryptMsgType.CMSG_HASHED => Oid.FromOidValue(Oids.Pkcs7Hashed, OidGroup.ExtensionOrAttribute),
+                        CryptMsgType.CMSG_ENCRYPTED => Oid.FromOidValue(Oids.Pkcs7Encrypted, OidGroup.ExtensionOrAttribute),
+                        _ => throw ErrorCode.CRYPT_E_INVALID_MSG_TYPE.ToCryptographicException(),
+                    };
+                }
             }
         }
 
@@ -219,27 +223,35 @@ namespace Internal.Cryptography.Pal.Windows
                 IntPtr hKey;
                 int cbSize = IntPtr.Size;
 
-                if (Interop.Crypt32.CertGetCertificateContextProperty(
-                    hCertContext,
-                    CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
-                    out hKey,
-                    ref cbSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    exception = null;
-                    keySpec = CryptKeySpec.CERT_NCRYPT_KEY_SPEC;
-                    return new SafeProvOrNCryptKeyHandleUwp(hKey, hCertContext);
+                    if (Interop.Crypt32.CertGetCertificateContextProperty(
+                        hCertContext,
+                        CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
+                        out hKey,
+                        ref cbSize))
+                    {
+                        exception = null;
+                        keySpec = CryptKeySpec.CERT_NCRYPT_KEY_SPEC;
+                        return new SafeProvOrNCryptKeyHandleUwp(hKey, hCertContext);
+                    }
                 }
 
-                if (!Interop.Crypt32.CryptAcquireCertificatePrivateKey(
-                    hCertContext,
-                    flags,
-                    IntPtr.Zero,
-                    out hKey,
-                    out keySpec,
-                    out mustFree))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    exception = Marshal.GetHRForLastWin32Error().ToCryptographicException();
-                    return null;
+                    if (!Interop.Crypt32.CryptAcquireCertificatePrivateKey(
+                        hCertContext,
+                        flags,
+                        IntPtr.Zero,
+                        out hKey,
+                        out keySpec,
+                        out mustFree))
+                    {
+                        exception = Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                        return null;
+                    }
                 }
 
                 // We need to know whether we got back a CRYPTPROV or NCrypt handle.

@@ -12,7 +12,7 @@ namespace System.Security.Cryptography.Asn1.Pkcs12
 {
     internal partial struct PfxAsn
     {
-        internal unsafe bool VerifyMac(
+        internal bool VerifyMac(
             ReadOnlySpan<char> macPassword,
             ReadOnlySpan<byte> authSafeContents)
         {
