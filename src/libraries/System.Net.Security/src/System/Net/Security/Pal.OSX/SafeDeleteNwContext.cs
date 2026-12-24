@@ -68,6 +68,7 @@ namespace System.Net.Security
         internal IntPtr StateHandle => _thisHandle.IsAllocated ? GCHandle.ToIntPtr(_thisHandle) : IntPtr.Zero;
 
         private TaskCompletionSource<Exception?> _handshakeCompletionSource = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool IsHandshakeComplete => _handshakeCompletionSource.Task is { IsCompletedSuccessfully: true, Result: null };
 
         // Stops speculative handshake reads at completion; completed-read progress is retained.
         private readonly CancellationTokenSource _handshakeReadCts = new CancellationTokenSource();
@@ -241,7 +242,7 @@ namespace System.Net.Security
 
                                 if (handshakePhase && _handshakeCompletionSource.Task.IsCompleted)
                                 {
-                                    if (_handshakeCompletionSource.Task is { IsCompletedSuccessfully: true, Result: null })
+                                    if (IsHandshakeComplete)
                                     {
                                         // The record just delivered completed the handshake. Leave the
                                         // transport alone until the application starts its own I/O, by
@@ -652,7 +653,7 @@ namespace System.Net.Security
                 {
                     fixed (byte* alpnPtr = alpn)
                     {
-                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired, options.AllowRenegotiation);
+                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired, options.AllowRenegotiation, options.AllowTlsResume && !LocalAppContextSwitches.DisableTlsResume);
                     }
                 }
             }
