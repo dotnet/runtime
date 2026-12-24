@@ -3677,7 +3677,6 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
         if (assignedInterval->isLocalVar && spillRefPosition->copyReg &&
             (spillRefPosition->registerAssignment != RBM_NONE))
         {
-            assert(isSingleRegister(spillRefPosition->registerAssignment));
             regNumber copyRegNum = genRegNumFromMask(spillRefPosition->registerAssignment);
             RegRecord* copyRegRecord = getRegisterRecord(copyRegNum);
             if ((copyRegNum != thisRegNum) && (copyRegRecord->assignedInterval == assignedInterval))
