@@ -544,6 +544,32 @@ if(NOT FEATURE_PORTABLE_HELPERS)
 endif()
 install_static_library(Runtime.WorkstationGC aotsdk nativeaot)
 
+if(NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
+  # Workstation GC with segments instead of regions (IlcGCHeapLayout=Segments).
+  add_library(Runtime.GC.Workstation.Segments OBJECT ${GC_WKS_SVR_SOURCES})
+  if(FEATURE_PERFTRACING)
+    add_dependencies(Runtime.GC.Workstation.Segments aot_eventing_headers)
+  endif()
+  target_compile_definitions(Runtime.GC.Workstation.Segments PRIVATE USE_SEGMENTS)
+  set_target_properties(Runtime.GC.Workstation.Segments PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
+  if(CLR_CMAKE_TARGET_WIN32)
+    set_target_properties(Runtime.GC.Workstation.Segments PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
+  endif()
+
+  add_library(Runtime.WorkstationGC.Segments STATIC
+    ${COMMON_RUNTIME_SOURCES}
+    ${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}
+    $<TARGET_OBJECTS:Runtime.GC.Workstation.Segments>)
+  if(FEATURE_PERFTRACING)
+    add_dependencies(Runtime.WorkstationGC.Segments aot_eventing_headers)
+  endif()
+  target_link_libraries(Runtime.WorkstationGC.Segments PRIVATE aotminipal nativeaot_cdac_contract_descriptor nativeaot_gc_wks_segments_descriptor)
+  if(NOT FEATURE_PORTABLE_HELPERS)
+    target_link_libraries(Runtime.WorkstationGC.Segments PRIVATE Runtime.AsmHelpers)
+  endif()
+  install_static_library(Runtime.WorkstationGC.Segments aotsdk nativeaot)
+endif()
+
 if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(Runtime.GC.Server OBJECT ${GC_WKS_SVR_SOURCES})
   if(FEATURE_PERFTRACING)

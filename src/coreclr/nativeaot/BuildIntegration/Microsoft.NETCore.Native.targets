@@ -139,6 +139,11 @@ The .NET Foundation licenses this file to you under the MIT license.
 
   <!-- The properties below need to be defined only after we've found the correct runtime package reference -->
   <Target Name="SetupProperties" DependsOnTargets="$(IlcSetupPropertiesDependsOn)">
+    <Error Condition="'$(IlcGCHeapLayout)' != '' and '$(IlcGCHeapLayout)' != 'Regions' and '$(IlcGCHeapLayout)' != 'Segments'"
+           Text="IlcGCHeapLayout must be 'Regions' or 'Segments', but it is '$(IlcGCHeapLayout)'." />
+    <Error Condition="'$(IlcGCHeapLayout)' == 'Segments' and ('$(ServerGarbageCollection)' == 'true' or '$(IlcLinkServerGC)' == 'true')"
+           Text="IlcGCHeapLayout=Segments is only available with the workstation GC." />
+
     <ItemGroup>
       <_NETCoreAppFrameworkReference Include="@(ResolvedFrameworkReference)" Condition="'%(ResolvedFrameworkReference.RuntimePackName)' == 'Microsoft.NETCore.App.Runtime.NativeAOT.$(RuntimeIdentifier)'" />
     </ItemGroup>

@@ -41,6 +41,7 @@ The .NET Foundation licenses this file to you under the MIT license.
       <UseSystemZstd Condition="'$(UseSystemZstd)' == '' and !Exists('$(IlcFrameworkNativePath)libzstd.a')">true</UseSystemZstd>
 
       <FullRuntimeName>libRuntime.WorkstationGC</FullRuntimeName>
+      <FullRuntimeName Condition="'$(IlcGCHeapLayout)' == 'Segments'">libRuntime.WorkstationGC.Segments</FullRuntimeName>
       <FullRuntimeName Condition="'$(ServerGarbageCollection)' == 'true' or '$(IlcLinkServerGC)' == 'true'">libRuntime.ServerGC</FullRuntimeName>
 
       <CrossCompileRid />
