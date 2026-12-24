@@ -1324,7 +1324,6 @@ extends:
             postBuildSteps:
               - template: /eng/pipelines/installer/helix.yml
                 parameters:
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   creator: dotnet-bot
             condition:
               or(
@@ -1357,7 +1356,6 @@ extends:
             postBuildSteps:
               - template: /eng/pipelines/installer/helix.yml
                 parameters:
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   creator: dotnet-bot
             condition:
               or(

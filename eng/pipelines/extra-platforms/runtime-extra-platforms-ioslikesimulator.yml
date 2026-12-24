@@ -4,7 +4,7 @@
 #   /azp run runtime-ioslikesimulator
 
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   isExtraPlatformsBuild: false
   isiOSLikeSimulatorOnlyBuild: false
   isRollingBuild: false
