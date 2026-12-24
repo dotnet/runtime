@@ -20,6 +20,10 @@ LSRA_STAT_DEF(STAT_SPILL,               "SpillCount")
 // against copyRegCount.
 LSRA_STAT_DEF(STAT_COPY_REG,             "CopyReg")
 
+// Number of temporary copy registers promoted to become the local's home register,
+// avoiding a spill and a subsequent reload.
+LSRA_STAT_DEF(STAT_COPY_REG_PROMOTION,  "CopyRegPromotion")
+
 // Number of resolution moves inserted in this basic block.
 LSRA_STAT_DEF(STAT_RESOLUTION_MOV,       "ResolutionMovs")
 
