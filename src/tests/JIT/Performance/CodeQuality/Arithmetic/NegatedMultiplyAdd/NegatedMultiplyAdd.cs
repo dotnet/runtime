@@ -32,6 +32,30 @@ public class NegatedMultiplyAddTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SubNegatedInt32(int left, int right)
+    {
+        return unchecked(left - (-right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SubNegatedInt64(long left, long right)
+    {
+        return unchecked(left - (-right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CheckedSubNegatedInt32(int left, int right)
+    {
+        return checked(left - (-right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CheckedSubNegatedInt64(long left, long right)
+    {
+        return checked(left - (-right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int CheckedNegatedAddInt32(int left, int right)
     {
         return checked((-left) + right);
@@ -113,6 +137,19 @@ public class NegatedMultiplyAddTests
             }
         }
 
+        foreach (int left in intValues)
+        {
+            foreach (int right in intValues)
+            {
+                int actual = SubNegatedInt32(left, right);
+                int expected = unchecked(left + right);
+                if (actual != expected)
+                {
+                    return -1;
+                }
+            }
+        }
+
         foreach (long left in longValues)
         {
             foreach (long right in longValues)
@@ -126,7 +163,38 @@ public class NegatedMultiplyAddTests
             }
         }
 
-        // Checked negation of the minimum value must still throw before the multiply.
+        foreach (long left in longValues)
+        {
+            foreach (long right in longValues)
+            {
+                long actual = SubNegatedInt64(left, right);
+                long expected = unchecked(left + right);
+                if (actual != expected)
+                {
+                    return -1;
+                }
+            }
+        }
+
+        // Checked negation of the minimum value must still throw before the enclosing arithmetic operation.
+        try
+        {
+            _ = CheckedSubNegatedInt32(0, int.MinValue);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
+        try
+        {
+            _ = CheckedSubNegatedInt64(0, long.MinValue);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
         try
         {
             _ = CheckedNegatedAddInt32(int.MinValue, int.MinValue);

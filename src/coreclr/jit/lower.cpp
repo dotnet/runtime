@@ -404,6 +404,22 @@ GenTree* Lowering::LowerNode(GenTree* node)
         case GT_OR:
         case GT_XOR:
         {
+            if (node->OperIs(GT_SUB) && m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+                ((node->gtFlags & GTF_SET_FLAGS) == 0))
+            {
+                GenTree* neg = node->gtGetOp2();
+                if (neg->OperIs(GT_NEG) && ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
+                    (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
+                    (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
+                {
+                    node->gtOp2 = neg->gtGetOp1();
+                    node->ChangeOper(GT_ADD);
+                    BlockRange().Remove(neg);
+                    JITDUMP("Lower: fold subtraction with negation into addition.\\n");
+                    DISPTREERANGE(BlockRange(), node);
+                }
+            }
+
             if (m_compiler->opts.OptimizationEnabled())
             {
                 GenTree* nextNode = nullptr;
