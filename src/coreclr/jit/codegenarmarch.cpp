@@ -881,10 +881,21 @@ void CodeGen::genPutArgStk(GenTreePutArgStk* treeNode)
     {
         if (varTypeIsSIMD(source->TypeGet()))
         {
-            assert(!source->isContained());
-
-            regNumber srcReg = genConsumeReg(source);
-            assert((srcReg != REG_NA) && (genIsValidFloatReg(srcReg)));
+            regNumber srcReg;
+            if (source->isContained())
+            {
+#ifdef TARGET_ARM64
+                assert(source->IsVectorZero() && source->TypeIs(TYP_SIMD8));
+                srcReg = REG_ZR;
+#else  // !TARGET_ARM64
+                unreached();
+#endif // !TARGET_ARM64
+            }
+            else
+            {
+                srcReg = genConsumeReg(source);
+                assert((srcReg != REG_NA) && (genIsValidFloatReg(srcReg)));
+            }
 
             assert(compAppleArm64Abi() || treeNode->GetStackByteSize() % TARGET_POINTER_SIZE == 0);
 
@@ -927,12 +938,11 @@ void CodeGen::genPutArgStk(GenTreePutArgStk* treeNode)
         instruction storeIns  = ins_Store(slotType);
         emitAttr    storeAttr = emitTypeSize(slotType);
 
-        // If it is contained then source must be the integer constant zero
+        // If it is contained then source must be a zero constant.
         if (source->isContained())
         {
 #ifdef TARGET_ARM64
-            assert(source->OperIs(GT_CNS_INT));
-            assert(source->AsIntConCommon()->IconValue() == 0);
+            assert((source->IsIntegralConst(0) && !source->IsIconHandle()) || source->IsFloatPositiveZero());
 
             emit->emitIns_S_R(storeIns, storeAttr, REG_ZR, varNumOut, argOffsetOut);
 #else  // !TARGET_ARM64

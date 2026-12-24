@@ -800,6 +800,13 @@ void Lowering::LowerPutArgStk(GenTreePutArgStk* putArgNode)
 {
     GenTree* src = putArgNode->Data();
 
+#ifdef TARGET_ARM64
+    auto isContainableZero = [](GenTree* node) {
+        return (node->IsIntegralConst(0) && !node->IsIconHandle()) || node->IsFloatPositiveZero() ||
+               (node->IsVectorZero() && node->TypeIs(TYP_SIMD8));
+    };
+#endif // TARGET_ARM64
+
     if (src->TypeIs(TYP_STRUCT))
     {
         // STRUCT args (FIELD_LIST / BLK / LCL_VAR / LCL_FLD) will always be contained.
@@ -812,7 +819,26 @@ void Lowering::LowerPutArgStk(GenTreePutArgStk* putArgNode)
             m_compiler->lvaSetVarDoNotEnregister(src->AsLclVar()->GetLclNum()
                                                      DEBUGARG(DoNotEnregisterReason::IsStructArg));
         }
+#ifdef TARGET_ARM64
+        else if (src->OperIs(GT_FIELD_LIST))
+        {
+            for (GenTreeFieldList::Use& use : src->AsFieldList()->Uses())
+            {
+                GenTree* fieldNode = use.GetNode();
+                if (isContainableZero(fieldNode) && (use.GetType() != TYP_SIMD12))
+                {
+                    MakeSrcContained(src, fieldNode);
+                }
+            }
+        }
+#endif // TARGET_ARM64
     }
+#ifdef TARGET_ARM64
+    else if (isContainableZero(src))
+    {
+        MakeSrcContained(putArgNode, src);
+    }
+#endif // TARGET_ARM64
 }
 
 //------------------------------------------------------------------------

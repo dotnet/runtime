@@ -1994,10 +1994,22 @@ void CodeGen::genPutArgStkFieldList(GenTreePutArgStk* putArgStk, unsigned outArg
     const unsigned argOffset = putArgStk->getArgOffset();
     for (GenTreeFieldList::Use& use : putArgStk->gtOp1->AsFieldList()->Uses())
     {
-        GenTree* nextArgNode = use.GetNode();
-        genConsumeReg(nextArgNode);
-
-        regNumber reg             = nextArgNode->GetRegNum();
+        GenTree*  nextArgNode = use.GetNode();
+        regNumber reg;
+#ifdef TARGET_ARM64
+        if (nextArgNode->isContained())
+        {
+            assert((nextArgNode->IsIntegralConst(0) && !nextArgNode->IsIconHandle()) ||
+                   nextArgNode->IsFloatPositiveZero() ||
+                   (nextArgNode->IsVectorZero() && nextArgNode->TypeIs(TYP_SIMD8)));
+            reg = REG_ZR;
+        }
+        else
+#endif // TARGET_ARM64
+        {
+            genConsumeReg(nextArgNode);
+            reg = nextArgNode->GetRegNum();
+        }
         var_types type            = use.GetType();
         unsigned  thisFieldOffset = argOffset + use.GetOffset();
 
