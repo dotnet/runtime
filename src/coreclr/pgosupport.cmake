@@ -102,6 +102,10 @@ if(NOT WIN32)
                             $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-profile-instr-unprofiled>
                             $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-profile-instr-missing>
                         )
+                        if(CLR_CMAKE_HOST_APPLE)
+                            # dsymutil reads the debug info from the object files, so keep the ones that LTO generates.
+                            add_link_options("LINKER:-object_path_lto,${CMAKE_BINARY_DIR}/$<TARGET_PROPERTY:NAME>.lto.o")
+                        endif()
                     endif()
                 endif()
             endif()
