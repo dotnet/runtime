@@ -1355,6 +1355,25 @@ bool Lowering::TryLowerAddForPossibleContainment(GenTreeOp* node, GenTree** next
         GenTree* a = mul->gtGetOp1();
         GenTree* b = mul->gtGetOp2();
 
+        // Transform "-a * -b + c" to "c + a * b".
+        // Removing both negations exposes the multiply-add pattern to containment.
+        if (a->OperIs(GT_NEG) && b->OperIs(GT_NEG) && !(a->gtFlags & GTF_SET_FLAGS) &&
+            !(b->gtFlags & GTF_SET_FLAGS) && !a->gtOverflow() && !b->gtOverflow() && !a->isContained() &&
+            !b->isContained() && !a->gtGetOp1()->isContained() && !b->gtGetOp1()->isContained())
+        {
+            mul->AsOp()->gtOp1 = a->gtGetOp1();
+            mul->AsOp()->gtOp2 = b->gtGetOp1();
+            BlockRange().Remove(a);
+            BlockRange().Remove(b);
+            node->gtOp1 = c;
+            node->gtOp2 = mul;
+
+            ContainCheckNode(node);
+
+            *next = node->gtNext;
+            return true;
+        }
+
         // Transform "-a * b + c" to "c - a * b"
         if (a->OperIs(GT_NEG) && !(a->gtFlags & GTF_SET_FLAGS) && !b->OperIs(GT_NEG) && !a->isContained() &&
             !a->gtGetOp1()->isContained())
