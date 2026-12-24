@@ -78,6 +78,18 @@ struct MulticoreJitPlayerStat
 class MulticoreJitPrepareCodeConfig;
 #endif
 
+// The background thread does not run module initializers. It would run them too early and on a thread that the application
+// does not expect. It would also have to wait for a thread that runs one. The types whose assemblies are not active yet are
+// kept with the code instead, and the thread that uses the code activates them, as if it had compiled the method.
+struct MulticoreJitActivation
+{
+    MethodTable * m_pMT;
+    MulticoreJitActivation * m_pNext;
+
+    static void Delete(MulticoreJitActivation * pActivations);
+    static void EnsureActiveAndDelete(MulticoreJitActivation * pActivations);
+};
+
 class MulticoreJitCodeInfo
 {
 private:
@@ -90,9 +102,10 @@ private:
     };
 
     TADDR m_entryPointAndTierInfo;
+    MulticoreJitActivation * m_pActivations;
 
 public:
-    MulticoreJitCodeInfo() : m_entryPointAndTierInfo{}
+    MulticoreJitCodeInfo() : m_entryPointAndTierInfo{}, m_pActivations(NULL)
     {
         LIMITED_METHOD_CONTRACT;
     }
@@ -133,6 +146,13 @@ public:
 
         return (m_entryPointAndTierInfo & (TADDR)TierInfo::JitSwitchedToOptimized) != 0;
     }
+
+    // What a thread has to activate before it uses the code
+    MulticoreJitActivation * GetActivations() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_pActivations;
+    }
 };
 
 
@@ -163,7 +183,7 @@ public:
 
 #endif
 
-    void StoreMethodCode(MethodDesc * pMethod, MulticoreJitCodeInfo codeInfo);
+    bool StoreMethodCode(MethodDesc * pMethod, MulticoreJitCodeInfo codeInfo);
 
     bool LookupMethodCode(MethodDesc * pMethod);
 
@@ -302,6 +322,12 @@ public:
     static bool IsSupportedModule(Module * pModule, bool fMethodJit);
 
     static FileLoadLevel GetModuleFileLoadLevel(Module * pModule);
+
+    static void CheckAssemblyRefInBackground(Module * pModule, mdAssemblyRef assemblyRef);
+
+    static bool IsPreparingInBackground();
+
+    static void ThrowIfPreparingInBackground();
 
     static bool ModuleHasNoCode(Module * pModule);
 

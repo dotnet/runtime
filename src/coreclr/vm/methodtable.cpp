@@ -7641,6 +7641,54 @@ VOID MethodTable::EnsureInstanceActive()
 
     MethodTable_EnsureInstanceActiveHelper(this, NULL);
 }
+
+static bool TryEnsureInstanceActiveHelper(MethodTable *pMT, EnsureInstanceActiveRecursionDetector* recursionDetectorInput)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pMT->GetAuxiliaryData()->IsEnsuredInstanceActive() ||
+        (recursionDetectorInput != NULL && recursionDetectorInput->IsMethodTableBeingEnsured(pMT)))
+    {
+        return true;
+    }
+
+    EnsureInstanceActiveRecursionDetector recursionDetector(pMT, recursionDetectorInput);
+
+    Assembly * pAssembly = pMT->GetModule()->GetAssembly();
+    if (!pAssembly->IsActive())
+    {
+        if (pAssembly->HasModuleInitializer())
+        {
+            return false;
+        }
+
+        pAssembly->EnsureActive();
+    }
+
+    MethodTable * pParentMT = pMT->GetParentMethodTable();
+    if (pParentMT != NULL && !TryEnsureInstanceActiveHelper(pParentMT, &recursionDetector))
+    {
+        return false;
+    }
+
+    Instantiation inst = pMT->GetInstantiation();
+    for (DWORD i = 0; i < inst.GetNumArgs(); i++)
+    {
+        if (!inst[i].IsTypeDesc() && !TryEnsureInstanceActiveHelper(inst[i].AsMethodTable(), &recursionDetector))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool MethodTable::TryEnsureInstanceActive()
+{
+    STANDARD_VM_CONTRACT;
+
+    return TryEnsureInstanceActiveHelper(this, NULL);
+}
 #endif //!DACCESS_COMPILE
 
 //==========================================================================================

@@ -293,6 +293,10 @@ private:
     HRESULT HandleGenericMethodInfoRecord(unsigned moduleIndex, BYTE * signature, unsigned length);
     void CompileMethodInfoRecord(Module *pModule, MethodDesc *pMethod, bool isGeneric);
 
+    template <typename F>
+    void PrepareMethodRecord(F prepare);
+    bool LoadAssemblyRef(Module * pModule, mdAssemblyRef assemblyRef);
+
     bool CompileMethodDesc(Module * pModule, MethodDesc * pMD);
     HRESULT PlayProfile();
 

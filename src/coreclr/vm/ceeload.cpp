@@ -2443,6 +2443,10 @@ Assembly * Module::LoadAssemblyImpl(mdAssemblyRef kAssemblyRef)
         return pAssembly;
     }
 
+#ifdef FEATURE_MULTICOREJIT
+    MulticoreJitManager::CheckAssemblyRefInBackground(this, kAssemblyRef);
+#endif
+
     {
         PEAssemblyHolder pPEAssembly{ GetPEAssembly()->LoadAssembly(kAssemblyRef) };
         AssemblySpec spec;

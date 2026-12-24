@@ -618,6 +618,7 @@ PCODE MethodDesc::GetMulticoreJitCode(PrepareCodeConfig* pConfig, bool* pWasTier
         if (MulticoreJitManager::IsMethodSupported(this))
         {
             codeInfo = mcJitManager.RequestMethodCode(this); // Query multi-core JIT manager for compiled code
+            MulticoreJitActivation::EnsureActiveAndDelete(codeInfo.GetActivations());
         #ifdef FEATURE_TIERED_COMPILATION
             if (!codeInfo.IsNull())
             {

@@ -65,15 +65,15 @@ MulticoreJitCodeStorage::~MulticoreJitCodeStorage()
 }
 
 
-// Callback from MakeJitWorker to store compiled code, under MethodDesc lock
-void MulticoreJitCodeStorage::StoreMethodCode(MethodDesc * pMD, MulticoreJitCodeInfo codeInfo)
+// Callback from MakeJitWorker to store compiled code, under MethodDesc lock. Returns false if the code is not stored.
+bool MulticoreJitCodeStorage::StoreMethodCode(MethodDesc * pMD, MulticoreJitCodeInfo codeInfo)
 {
     STANDARD_VM_CONTRACT;
 
 #ifdef PROFILING_SUPPORTED
     if (CORProfilerTrackJITInfo())
     {
-        return;
+        return false;
     }
 #endif
 
@@ -100,8 +100,11 @@ void MulticoreJitCodeStorage::StoreMethodCode(MethodDesc * pMD, MulticoreJitCode
             m_nativeCodeMap.Add(pMD, codeInfo);
 
             m_nStored ++;
+            return true;
         }
     }
+
+    return false;
 }
 
 
@@ -473,6 +476,53 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 
 
 
+// The background thread holds locks of the JIT and of the type loader while it prepares a method. Code of the application, such
+// as AssemblyLoadContext.Load or a module initializer, can wait for a lock of the application, and the owner of that lock can
+// wait for the method or the type. The runtime does not detect such a deadlock. So this code does not run while the thread
+// prepares a method:
+// - If the method needs an assembly that is not loaded yet, the thread gives up, loads the assembly without these locks, and
+//   starts with the method again. See PrepareMethodRecord.
+// - Assemblies with a module initializer are activated by the thread that uses the code. See MulticoreJitActivation.
+// - Anything else leaves the method to the thread that calls it.
+
+static thread_local bool          t_isPreparing        = false;
+static thread_local Module *      t_pAssemblyRefModule = NULL;    // the reference to the assembly that is not loaded yet
+static thread_local mdAssemblyRef t_assemblyRef        = mdAssemblyRefNil;
+
+// static
+bool MulticoreJitManager::IsPreparingInBackground()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    return t_isPreparing;
+}
+
+// static
+void MulticoreJitManager::CheckAssemblyRefInBackground(Module * pModule, mdAssemblyRef assemblyRef)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (t_isPreparing && pModule->GetAssemblyIfLoaded(assemblyRef) == NULL)
+    {
+        t_pAssemblyRefModule = pModule;
+        t_assemblyRef        = assemblyRef;
+        ThrowIfPreparingInBackground();
+    }
+}
+
+// static
+void MulticoreJitManager::ThrowIfPreparingInBackground()
+{
+    STANDARD_VM_CONTRACT;
+
+    if (t_isPreparing)
+    {
+        // This error is transient, so it is not remembered for an assembly
+        ThrowHR(MSEE_E_ASSEMBLYLOADINPROGRESS);
+    }
+}
+
+
 // static
 Module * MulticoreJitManager::DecodeModuleFromIndex(void * pModuleContext, DWORD ix)
 {
@@ -512,7 +562,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleRecord(const ModuleRecord * pMod)
 MulticoreJitPrepareCodeConfig::MulticoreJitPrepareCodeConfig(MethodDesc* pMethod) :
     // Method code that was pregenerated and loaded is recorded in the multi-core JIT profile, so enable multi-core JIT to also
     // look up pregenerated code to help parallelize the work
-    PrepareCodeConfig(NativeCodeVersion(pMethod), FALSE, TRUE), m_wasTier0(false)
+    PrepareCodeConfig(NativeCodeVersion(pMethod), FALSE, TRUE), m_wasTier0(false), m_pActivations(NULL)
 {
     WRAPPER_NO_CONTRACT;
 
@@ -525,15 +575,107 @@ BOOL MulticoreJitPrepareCodeConfig::SetNativeCode(PCODE pCode, PCODE * ppAlterna
 {
     WRAPPER_NO_CONTRACT;
 
+    if (t_pAssemblyRefModule != NULL)
+    {
+        // The JIT went on without an assembly, for example it did not inline a method. PrepareMethodRecord tries again.
+        return TRUE;
+    }
+
     MulticoreJitManager & mcJitManager = GetAppDomain()->GetMulticoreJitManager();
-    mcJitManager.GetMulticoreJitCodeStorage().StoreMethodCode(GetMethodDesc(), MulticoreJitCodeInfo(pCode, this));
+    if (mcJitManager.GetMulticoreJitCodeStorage().StoreMethodCode(GetMethodDesc(), MulticoreJitCodeInfo(pCode, this)))
+    {
+        m_pActivations = NULL; // they belong to the stored code now
+    }
     return TRUE;
+}
+
+MulticoreJitPrepareCodeConfig::~MulticoreJitPrepareCodeConfig()
+{
+    WRAPPER_NO_CONTRACT;
+
+    MulticoreJitActivation::Delete(m_pActivations);
+}
+
+void MulticoreJitPrepareCodeConfig::AddActivation(MethodTable * pMT)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pMT == NULL || pMT->TryEnsureInstanceActive())
+    {
+        return;
+    }
+
+    for (MulticoreJitActivation * pActivation = m_pActivations; pActivation != NULL; pActivation = pActivation->m_pNext)
+    {
+        if (pActivation->m_pMT == pMT)
+        {
+            return;
+        }
+    }
+
+    m_pActivations = new MulticoreJitActivation { pMT, m_pActivations };
+}
+
+// See MethodDesc::EnsureActive
+void MulticoreJitPrepareCodeConfig::AddActivations(TypeHandle th, MethodDesc * pMD)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pMD != NULL && pMD->HasMethodInstantiation())
+    {
+        AddActivation(pMD->GetMethodTable());
+
+        if (!pMD->IsGenericMethodDefinition())
+        {
+            Instantiation methodInst = pMD->GetMethodInstantiation();
+            for (DWORD i = 0; i < methodInst.GetNumArgs(); i++)
+            {
+                AddActivation(methodInst[i].GetMethodTable());
+            }
+        }
+    }
+
+    if (!th.IsTypeDesc())
+    {
+        AddActivation(th.AsMethodTable());
+    }
+}
+
+// static
+void MulticoreJitActivation::Delete(MulticoreJitActivation * pActivations)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    while (pActivations != NULL)
+    {
+        MulticoreJitActivation * pNext = pActivations->m_pNext;
+        delete pActivations;
+        pActivations = pNext;
+    }
+}
+
+// static
+void MulticoreJitActivation::EnsureActiveAndDelete(MulticoreJitActivation * pActivations)
+{
+    STANDARD_VM_CONTRACT;
+
+    while (pActivations != NULL)
+    {
+        MethodTable * pMT = pActivations->m_pMT;
+        MulticoreJitActivation * pNext = pActivations->m_pNext;
+        delete pActivations;
+        pActivations = pNext;
+
+        // The rest is not freed if a module initializer fails
+        pMT->EnsureInstanceActive();
+    }
 }
 
 MulticoreJitCodeInfo::MulticoreJitCodeInfo(PCODE entryPoint, const MulticoreJitPrepareCodeConfig *pConfig)
 {
     WRAPPER_NO_CONTRACT;
 
+    m_pActivations = pConfig->GetActivations();
     m_entryPointAndTierInfo = PCODEToPINSTR(entryPoint);
     _ASSERTE(m_entryPointAndTierInfo != (TADDR)NULL);
     _ASSERTE((m_entryPointAndTierInfo & (TADDR)TierInfo::Mask) == 0);
@@ -842,6 +984,56 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
         FALSE); // Don't throw on FileNotFound.
 }
 
+// Runs prepare, which must not run code of the application. If it needs an assembly that is not loaded, loads that assembly and
+// runs prepare again. If it fails for another reason, the thread that calls the method can still compile it, so playback goes on.
+template <typename F>
+void MulticoreJitProfilePlayer::PrepareMethodRecord(F prepare)
+{
+    STANDARD_VM_CONTRACT;
+
+    const MulticoreJitPlayerStat stats = m_stats;
+
+    while (true)
+    {
+        t_pAssemblyRefModule = NULL;
+
+        t_isPreparing = true;
+        EX_TRY
+        {
+            prepare();
+        }
+        EX_CATCH
+        {
+            t_isPreparing = false;
+            RethrowTerminalExceptions();
+        }
+        EX_END_CATCH
+        t_isPreparing = false;
+
+        if (t_pAssemblyRefModule == NULL || !LoadAssemblyRef(t_pAssemblyRefModule, t_assemblyRef))
+        {
+            return;
+        }
+
+        m_stats = stats; // the method counts once
+    }
+}
+
+// Loads the assembly of a reference while the thread holds no locks. Returns false if that fails.
+bool MulticoreJitProfilePlayer::LoadAssemblyRef(Module * pModule, mdAssemblyRef assemblyRef)
+{
+    STANDARD_VM_CONTRACT;
+
+    bool isLoaded = false;
+    EX_TRY
+    {
+        isLoaded = pModule->LoadAssembly(assemblyRef) != NULL;
+    }
+    EX_SWALLOW_NONTERMINAL
+
+    return isLoaded;
+}
+
 HRESULT MulticoreJitProfilePlayer::HandleNonGenericMethodInfoRecord(unsigned moduleIndex, unsigned token)
 {
     STANDARD_VM_CONTRACT;
@@ -864,19 +1056,22 @@ HRESULT MulticoreJitProfilePlayer::HandleNonGenericMethodInfoRecord(unsigned mod
         {
             Module * pModule = mod.m_pModule;
 
-            // Similar to Module::FindMethod + Module::FindMethodThrowing,
-            // except it calls GetMethodDescFromMemberDefOrRefOrSpec with strictMetadataChecks=FALSE to allow generic instantiation
-            MethodDesc * pMethod = NULL;
-            EX_TRY
+            PrepareMethodRecord([&]()
             {
-                pMethod = MemberLoader::GetMethodDescFromMemberDefOrRefOrSpec(pModule, token, NULL, FALSE, FALSE);
-            }
-            EX_CATCH
-            {
-            }
-            EX_END_CATCH
+                // Similar to Module::FindMethod + Module::FindMethodThrowing,
+                // except it calls GetMethodDescFromMemberDefOrRefOrSpec with strictMetadataChecks=FALSE to allow generic instantiation
+                MethodDesc * pMethod = NULL;
+                EX_TRY
+                {
+                    pMethod = MemberLoader::GetMethodDescFromMemberDefOrRefOrSpec(pModule, token, NULL, FALSE, FALSE);
+                }
+                EX_CATCH
+                {
+                }
+                EX_END_CATCH
 
-            CompileMethodInfoRecord(pModule, pMethod, false);
+                CompileMethodInfoRecord(pModule, pMethod, false);
+            });
         }
         else
         {
@@ -918,19 +1113,22 @@ HRESULT MulticoreJitProfilePlayer::HandleGenericMethodInfoRecord(unsigned module
         {
             Module * pModule = mod.m_pModule;
 
-            SigTypeContext typeContext;   // empty type context
-            ZapSig::Context zapSigContext(pModule, (void *)this, ZapSig::MulticoreJitTokens);
-            MethodDesc * pMethod = NULL;
-            EX_TRY
+            PrepareMethodRecord([&]()
             {
-                pMethod = ZapSig::DecodeMethod(pModule, (PCCOR_SIGNATURE)signature, &typeContext, &zapSigContext);
-            }
-            EX_CATCH
-            {
-            }
-            EX_END_CATCH
+                SigTypeContext typeContext;   // empty type context
+                ZapSig::Context zapSigContext(pModule, (void *)this, ZapSig::MulticoreJitTokens);
+                MethodDesc * pMethod = NULL;
+                EX_TRY
+                {
+                    pMethod = ZapSig::DecodeMethod(pModule, (PCCOR_SIGNATURE)signature, &typeContext, &zapSigContext);
+                }
+                EX_CATCH
+                {
+                }
+                EX_END_CATCH
 
-            CompileMethodInfoRecord(pModule, pMethod, true);
+                CompileMethodInfoRecord(pModule, pMethod, true);
+            });
         }
         else
         {

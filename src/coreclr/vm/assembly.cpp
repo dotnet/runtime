@@ -1897,6 +1897,13 @@ void Assembly::EnsureLoadLevel(FileLoadLevel targetLevel)
     TRIGGERSGC ();
     if (IsLoading())
     {
+#ifdef FEATURE_MULTICOREJIT
+        if (targetLevel >= FILE_ACTIVE && MulticoreJitManager::IsPreparingInBackground() && HasModuleInitializer())
+        {
+            MulticoreJitManager::ThrowIfPreparingInBackground();
+        }
+#endif // FEATURE_MULTICOREJIT
+
         AppDomain::GetCurrentDomain()->LoadAssembly(this, targetLevel);
 
         // Enforce the loading requirement.  Note that we may have a deadlock in which case we
@@ -1915,6 +1922,15 @@ void Assembly::EnsureLoadLevel(FileLoadLevel targetLevel)
 }
 
 #include <optdefault.h>
+
+bool Assembly::HasModuleInitializer()
+{
+    STANDARD_VM_CONTRACT;
+
+    MethodTable * pGlobalMT = GetModule()->GetGlobalMethodTable();
+    return pGlobalMT != NULL && pGlobalMT->HasClassConstructor();
+}
+
 CHECK Assembly::CheckLoadLevel(FileLoadLevel requiredLevel, BOOL deadlockOK)
 {
     CONTRACTL

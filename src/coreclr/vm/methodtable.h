@@ -1164,6 +1164,10 @@ public:
 #ifndef DACCESS_COMPILE
     VOID EnsureActive();
     VOID EnsureInstanceActive();
+
+    // Does the same, but never runs a module initializer and never waits for a thread that runs one. Returns false if
+    // EnsureInstanceActive still has to be called.
+    bool TryEnsureInstanceActive();
 #endif
 
     CHECK CheckActivated();

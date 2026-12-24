@@ -99,6 +99,8 @@ public:
         return EnsureLoadLevel(FILE_ACTIVE);
     }
 
+    bool HasModuleInitializer();
+
     // CheckActivated is appropriate for asserts that the assembly can be actively used.
     // Note that this is slightly different from IsActive in that it deals with reentrancy cases properly.
     CHECK CheckActivated();

@@ -151,6 +151,14 @@ void PendingTypeLoadTable::Entry::SetException(Exception *pException)
     m_typeHandle = TypeHandle();
     m_hrResult = COR_E_TYPELOAD;
 
+#ifdef FEATURE_MULTICOREJIT
+    if (MulticoreJitManager::IsPreparingInBackground())
+    {
+        // The background thread gives up where other threads don't. They have to try it themselves.
+        m_hrResult = E_ABORT;
+    }
+#endif // FEATURE_MULTICOREJIT
+
     // we don't care if this fails
     // we already know the HRESULT so if we can't store
     // the details - so be it

@@ -2876,6 +2876,15 @@ void CEEInfo::EnsureActive(TypeHandle th, MethodDesc * pMD)
 {
     STANDARD_VM_CONTRACT;
 
+#ifdef FEATURE_MULTICOREJIT
+    if (m_pPrepareCodeConfig != NULL && m_pPrepareCodeConfig->IsForMulticoreJit())
+    {
+        // Module initializers don't run on the background thread of multi-core JIT, see MulticoreJitActivation
+        static_cast<MulticoreJitPrepareCodeConfig *>(m_pPrepareCodeConfig)->AddActivations(th, pMD);
+        return;
+    }
+#endif // FEATURE_MULTICOREJIT
+
     if (pMD != NULL && pMD->HasMethodInstantiation())
         pMD->EnsureActive();
     if (!th.IsTypeDesc())

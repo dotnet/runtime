@@ -2707,9 +2707,22 @@ class MulticoreJitPrepareCodeConfig : public PrepareCodeConfig
 {
 private:
     bool m_wasTier0;
+    MulticoreJitActivation* m_pActivations;
+
+    void AddActivation(MethodTable* pMT);
 
 public:
     MulticoreJitPrepareCodeConfig(MethodDesc* pMethod);
+    ~MulticoreJitPrepareCodeConfig();
+
+    // Used instead of activating the assemblies of the types
+    void AddActivations(TypeHandle th, MethodDesc* pMD);
+
+    MulticoreJitActivation* GetActivations() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_pActivations;
+    }
 
     bool WasTier0() const
     {

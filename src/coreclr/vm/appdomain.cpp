@@ -3582,6 +3582,10 @@ AppDomain::RaiseAssemblyResolveEvent(
     }
     CONTRACTL_END;
 
+#ifdef FEATURE_MULTICOREJIT
+    MulticoreJitManager::ThrowIfPreparingInBackground();
+#endif
+
     StackSString ssName;
     pSpec->GetDisplayName(0, ssName);
 
@@ -3931,6 +3935,10 @@ HRESULT RuntimeInvokeHostAssemblyResolver(INT_PTR pAssemblyLoadContextToBindWith
         PRECONDITION(ppLoadedAssembly != NULL);
     }
     CONTRACTL_END;
+
+#ifdef FEATURE_MULTICOREJIT
+    MulticoreJitManager::ThrowIfPreparingInBackground();
+#endif
 
     HRESULT hr = E_FAIL;
 
