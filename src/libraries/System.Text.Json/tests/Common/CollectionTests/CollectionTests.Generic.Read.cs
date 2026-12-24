@@ -765,6 +765,22 @@ namespace System.Text.Json.Serialization.Tests
             result = await Serializer.DeserializeWrapper<IReadOnlySet<int>>("[]");
             Assert.Equal(0, result.Count());
         }
+
+        [Theory]
+        [InlineData(typeof(GenericICollectionAndIReadOnlySetWrapper<string>))]
+        [InlineData(typeof(GenericStackAndIReadOnlySetWrapper<string>))]
+        [InlineData(typeof(GenericQueueAndIReadOnlySetWrapper<string>))]
+        [InlineData(typeof(GenericConcurrentStackAndIReadOnlySetWrapper<string>))]
+        [InlineData(typeof(GenericConcurrentQueueAndIReadOnlySetWrapper<string>))]
+        public async Task ReadMutableCollectionImplementingIReadOnlySetT(Type type)
+        {
+            object result = await Serializer.DeserializeWrapper("""["1","2"]""", type);
+
+            Assert.IsType(type, result);
+            IReadOnlySet<string> set = (IReadOnlySet<string>)result;
+            Assert.Equal(2, set.Count);
+            Assert.True(set.SetEquals(["1", "2"]));
+        }
 #endif
 
         [Fact]

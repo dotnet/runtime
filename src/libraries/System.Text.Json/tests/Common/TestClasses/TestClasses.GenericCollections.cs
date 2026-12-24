@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
@@ -949,6 +950,28 @@ namespace System.Text.Json.Serialization.Tests
     {
         internal GenericIReadOnlySetWrapperInternalConstructor() { }
     }
+
+    // Provides the set operations so that mutable collections can implement IReadOnlySet<T> without implementing ISet<T>.
+    public interface IReadOnlySetWithDefaultMembers<T> : IReadOnlySet<T>
+    {
+        bool IReadOnlySet<T>.Contains(T item) => new HashSet<T>(this).Contains(item);
+        bool IReadOnlySet<T>.IsProperSubsetOf(IEnumerable<T> other) => new HashSet<T>(this).IsProperSubsetOf(other);
+        bool IReadOnlySet<T>.IsProperSupersetOf(IEnumerable<T> other) => new HashSet<T>(this).IsProperSupersetOf(other);
+        bool IReadOnlySet<T>.IsSubsetOf(IEnumerable<T> other) => new HashSet<T>(this).IsSubsetOf(other);
+        bool IReadOnlySet<T>.IsSupersetOf(IEnumerable<T> other) => new HashSet<T>(this).IsSupersetOf(other);
+        bool IReadOnlySet<T>.Overlaps(IEnumerable<T> other) => new HashSet<T>(this).Overlaps(other);
+        bool IReadOnlySet<T>.SetEquals(IEnumerable<T> other) => new HashSet<T>(this).SetEquals(other);
+    }
+
+    public class GenericICollectionAndIReadOnlySetWrapper<T> : GenericICollectionWrapper<T>, IReadOnlySetWithDefaultMembers<T> { }
+
+    public class GenericStackAndIReadOnlySetWrapper<T> : Stack<T>, IReadOnlySetWithDefaultMembers<T> { }
+
+    public class GenericQueueAndIReadOnlySetWrapper<T> : Queue<T>, IReadOnlySetWithDefaultMembers<T> { }
+
+    public class GenericConcurrentStackAndIReadOnlySetWrapper<T> : ConcurrentStack<T>, IReadOnlySetWithDefaultMembers<T> { }
+
+    public class GenericConcurrentQueueAndIReadOnlySetWrapper<T> : ConcurrentQueue<T>, IReadOnlySetWithDefaultMembers<T> { }
 #endif
 
     public class GenericIDictionaryWrapper<TKey, TValue> : IDictionary<TKey, TValue>

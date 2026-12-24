@@ -407,6 +407,11 @@ namespace System.Text.Json.SourceGeneration.Tests
 #if NET
         [JsonSerializable(typeof(SimpleTestClassWithStringIReadOnlySetWrapper))]
         [JsonSerializable(typeof(WrapperForIReadOnlySetOfT<string>))]
+        [JsonSerializable(typeof(GenericICollectionAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericStackAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericQueueAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericConcurrentStackAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericConcurrentQueueAndIReadOnlySetWrapper<string>))]
 #endif
         [JsonSerializable(typeof(Dictionary<string, int?>))]
         [JsonSerializable(typeof(Dictionary<ETestEnum, ETestEnum>))]
@@ -860,6 +865,11 @@ namespace System.Text.Json.SourceGeneration.Tests
 #if NET
         [JsonSerializable(typeof(SimpleTestClassWithStringIReadOnlySetWrapper))]
         [JsonSerializable(typeof(WrapperForIReadOnlySetOfT<string>))]
+        [JsonSerializable(typeof(GenericICollectionAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericStackAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericQueueAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericConcurrentStackAndIReadOnlySetWrapper<string>))]
+        [JsonSerializable(typeof(GenericConcurrentQueueAndIReadOnlySetWrapper<string>))]
 #endif
         [JsonSerializable(typeof(Dictionary<string, int?>))]
         [JsonSerializable(typeof(Dictionary<ETestEnum, ETestEnum>))]
