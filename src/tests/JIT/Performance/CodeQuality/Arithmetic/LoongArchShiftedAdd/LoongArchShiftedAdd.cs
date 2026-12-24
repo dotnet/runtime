@@ -43,6 +43,12 @@ public class LoongArchShiftedAdd
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long AddShiftedInt32ToInt64(long baseValue, int index)
+    {
+        return unchecked(baseValue + (long)(index << 3));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static long AddShift1(long baseValue, long index)
     {
         return unchecked(baseValue + (index << 1));
@@ -111,6 +117,14 @@ public class LoongArchShiftedAdd
         {
             foreach (long index in values)
             {
+                foreach (int intIndex in intValues)
+                {
+                    if (AddShiftedInt32ToInt64(baseValue, intIndex) != unchecked(baseValue + (long)(intIndex << 3)))
+                    {
+                        return -1;
+                    }
+                }
+
                 if (AddShift1(baseValue, index) != unchecked(baseValue + (index << 1)) ||
                     AddShift2(baseValue, index) != unchecked(baseValue + (index << 2)) ||
                     AddShift3(baseValue, index) != unchecked(baseValue + (index << 3)) ||
