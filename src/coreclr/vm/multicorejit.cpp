@@ -866,7 +866,7 @@ void MulticoreJitRecorder::PreRecordFirstMethod()
             ULARGE_INTEGER msDelay;
 
             // SetThreadpoolTimer needs delay to be given in 100 ns unit, negative
-            msDelay.QuadPart = (ULONGLONG) -(profileWriteTimeout * 10 * 1000 * 1000);
+            msDelay.QuadPart = (ULONGLONG) -((LONGLONG)profileWriteTimeout * 10 * 1000 * 1000);
             FILETIME ftDueTime;
             ftDueTime.dwLowDateTime = msDelay.u.LowPart;
             ftDueTime.dwHighDateTime = msDelay.u.HighPart;
