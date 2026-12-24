@@ -224,6 +224,11 @@ jobs:
       continueOnError: true
       condition: always()
 
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: '$(Build.StagingDirectory)/HelixLogs'
+        runCondition: always()
+
     - task: PublishPipelineArtifact@1
       inputs:
         targetPath: '$(Build.StagingDirectory)/HelixLogs'

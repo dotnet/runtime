@@ -82,6 +82,11 @@ steps:
   displayName: ${{ format('Summarize ({0}{1} {2})', parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
   condition: always()
 
+- template: /eng/common/core-templates/steps/redact-logs.yml
+  parameters:
+    logsPath: $(Build.SourcesDirectory)/artifacts/log
+    runCondition: always()
+
 - task: PublishPipelineArtifact@1
   displayName: ${{ format('Publish {0} build logs', parameters.toolName) }}
   inputs:

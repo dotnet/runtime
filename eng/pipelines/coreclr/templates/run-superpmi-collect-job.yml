@@ -278,6 +278,11 @@ jobs:
       condition: always()
       continueOnError: true
 
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: $(Build.SourcesDirectory)/artifacts/log
+        runCondition: always()
+
     - task: PublishPipelineArtifact@1
       displayName: Publish SuperPMI build logs
       inputs:
