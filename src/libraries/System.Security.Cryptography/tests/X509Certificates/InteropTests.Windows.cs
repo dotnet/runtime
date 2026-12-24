@@ -18,6 +18,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             using (X509Certificate2 c = new X509Certificate2(TestData.MsCertificate))
             {
                 IntPtr h = c.Handle;
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Crypt32.CERT_CONTEXT* pCertContext = (Interop.Crypt32.CERT_CONTEXT*)h;
@@ -44,6 +45,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests
         {
             IntPtr pCertContext = IntPtr.Zero;
             byte[] rawData = TestData.MsCertificate;
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pRawData = rawData)
@@ -72,41 +74,45 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             }
 
             // Now, create an X509Certificate around our handle.
-            using (X509Certificate2 c = new X509Certificate2(pCertContext))
+            // SAFETY: To be audited
+            unsafe
             {
-                // And release our ref-count on the handle. X509Certificate better be maintaining its own.
-                Interop.Crypt32.CertFreeCertificateContext(pCertContext);
+                using (X509Certificate2 c = new X509Certificate2(pCertContext))
+                {
+                    // And release our ref-count on the handle. X509Certificate better be maintaining its own.
+                    Interop.Crypt32.CertFreeCertificateContext(pCertContext);
 
-                // Now, test various properties to make sure the X509Certificate actually wraps our CERT_CONTEXT.
-                IntPtr h = c.Handle;
-                Assert.Equal(pCertContext, h);
-                pCertContext = IntPtr.Zero;
+                    // Now, test various properties to make sure the X509Certificate actually wraps our CERT_CONTEXT.
+                    IntPtr h = c.Handle;
+                    Assert.Equal(pCertContext, h);
+                    pCertContext = IntPtr.Zero;
 
-                Assert.Equal(rawData, c.GetRawCertData());
-                Assert.Equal(rawData, c.GetRawCertDataString().HexToByteArray());
+                    Assert.Equal(rawData, c.GetRawCertData());
+                    Assert.Equal(rawData, c.GetRawCertDataString().HexToByteArray());
 
-                string issuer = c.Issuer;
-                Assert.Equal(
-                    "CN=Microsoft Code Signing PCA, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
-                    issuer);
+                    string issuer = c.Issuer;
+                    Assert.Equal(
+                        "CN=Microsoft Code Signing PCA, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+                        issuer);
 
-                byte[] expectedPublicKey = (
-                    "3082010a0282010100e8af5ca2200df8287cbc057b7fadeeeb76ac28533f3adb" +
-                    "407db38e33e6573fa551153454a5cfb48ba93fa837e12d50ed35164eef4d7adb" +
-                    "137688b02cf0595ca9ebe1d72975e41b85279bf3f82d9e41362b0b40fbbe3bba" +
-                    "b95c759316524bca33c537b0f3eb7ea8f541155c08651d2137f02cba220b10b1" +
-                    "109d772285847c4fb91b90b0f5a3fe8bf40c9a4ea0f5c90a21e2aae3013647fd" +
-                    "2f826a8103f5a935dc94579dfb4bd40e82db388f12fee3d67a748864e162c425" +
-                    "2e2aae9d181f0e1eb6c2af24b40e50bcde1c935c49a679b5b6dbcef9707b2801" +
-                    "84b82a29cfbfa90505e1e00f714dfdad5c238329ebc7c54ac8e82784d37ec643" +
-                    "0b950005b14f6571c50203010001").HexToByteArray();
+                    byte[] expectedPublicKey = (
+                        "3082010a0282010100e8af5ca2200df8287cbc057b7fadeeeb76ac28533f3adb" +
+                        "407db38e33e6573fa551153454a5cfb48ba93fa837e12d50ed35164eef4d7adb" +
+                        "137688b02cf0595ca9ebe1d72975e41b85279bf3f82d9e41362b0b40fbbe3bba" +
+                        "b95c759316524bca33c537b0f3eb7ea8f541155c08651d2137f02cba220b10b1" +
+                        "109d772285847c4fb91b90b0f5a3fe8bf40c9a4ea0f5c90a21e2aae3013647fd" +
+                        "2f826a8103f5a935dc94579dfb4bd40e82db388f12fee3d67a748864e162c425" +
+                        "2e2aae9d181f0e1eb6c2af24b40e50bcde1c935c49a679b5b6dbcef9707b2801" +
+                        "84b82a29cfbfa90505e1e00f714dfdad5c238329ebc7c54ac8e82784d37ec643" +
+                        "0b950005b14f6571c50203010001").HexToByteArray();
 
-                byte[] publicKey = c.GetPublicKey();
-                Assert.Equal(expectedPublicKey, publicKey);
+                    byte[] publicKey = c.GetPublicKey();
+                    Assert.Equal(expectedPublicKey, publicKey);
 
-                byte[] expectedThumbPrint = "108e2ba23632620c427c570b6d9db51ac31387fe".HexToByteArray();
-                byte[] thumbPrint = c.GetCertHash();
-                Assert.Equal(expectedThumbPrint, thumbPrint);
+                    byte[] expectedThumbPrint = "108e2ba23632620c427c570b6d9db51ac31387fe".HexToByteArray();
+                    byte[] thumbPrint = c.GetCertHash();
+                    Assert.Equal(expectedThumbPrint, thumbPrint);
+                }
             }
         }
     }

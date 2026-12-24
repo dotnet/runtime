@@ -16,7 +16,7 @@ namespace Internal.Cryptography.Pal.Windows
 {
     internal sealed partial class PkcsPalWindows : PkcsPal
     {
-        public sealed override unsafe byte[] Encrypt(CmsRecipientCollection recipients, ContentInfo contentInfo, AlgorithmIdentifier contentEncryptionAlgorithm, X509Certificate2Collection originatorCerts, CryptographicAttributeObjectCollection unprotectedAttributes)
+        public sealed override byte[] Encrypt(CmsRecipientCollection recipients, ContentInfo contentInfo, AlgorithmIdentifier contentEncryptionAlgorithm, X509Certificate2Collection originatorCerts, CryptographicAttributeObjectCollection unprotectedAttributes)
         {
             using (SafeCryptMsgHandle hCryptMsg = EncodeHelpers.CreateCryptMsgHandleToEncode(recipients, contentInfo.ContentType, contentEncryptionAlgorithm, originatorCerts, unprotectedAttributes))
             {
@@ -44,8 +44,12 @@ namespace Internal.Cryptography.Pal.Windows
                     {
                         try
                         {
-                            if (!Interop.Crypt32.CryptMsgUpdate(hCryptMsg, encodedContent, encodedContent.Length, fFinal: true))
-                                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!Interop.Crypt32.CryptMsgUpdate(hCryptMsg, encodedContent, encodedContent.Length, fFinal: true))
+                                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                            }
                         }
                         finally
                         {
@@ -114,6 +118,7 @@ namespace Internal.Cryptography.Pal.Windows
                     // We must keep all the certificates inside recipients alive until the call to CryptMsgOpenToEncode() finishes. The CMSG_ENVELOPED_ENCODE_INFO* structure we passed to it
                     // contains direct pointers to memory owned by the CERT_INFO memory block whose lifetime is that of the certificate.
                     hb.KeepAlive(recipients);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         CMSG_ENVELOPED_ENCODE_INFO* pEnvelopedEncodeInfo = CreateCmsEnvelopedEncodeInfo(recipients, contentEncryptionAlgorithm, originatorCerts, unprotectedAttributes, hb);
@@ -136,74 +141,122 @@ namespace Internal.Cryptography.Pal.Windows
             private static unsafe CMSG_ENVELOPED_ENCODE_INFO* CreateCmsEnvelopedEncodeInfo(CmsRecipientCollection recipients, AlgorithmIdentifier contentEncryptionAlgorithm, X509Certificate2Collection originatorCerts, CryptographicAttributeObjectCollection unprotectedAttributes, HeapBlockRetainer hb)
             {
                 CMSG_ENVELOPED_ENCODE_INFO* pEnvelopedEncodeInfo = (CMSG_ENVELOPED_ENCODE_INFO*)(hb.Alloc(sizeof(CMSG_ENVELOPED_ENCODE_INFO)));
-                pEnvelopedEncodeInfo->cbSize = sizeof(CMSG_ENVELOPED_ENCODE_INFO);
-                pEnvelopedEncodeInfo->hCryptProv = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEnvelopedEncodeInfo->cbSize = sizeof(CMSG_ENVELOPED_ENCODE_INFO);
+                    pEnvelopedEncodeInfo->hCryptProv = IntPtr.Zero;
+                }
 
                 string algorithmOidValue = contentEncryptionAlgorithm.Oid.Value!;
-                pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(algorithmOidValue);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(algorithmOidValue);
 
-                // .NET Framework compat: Though it seems like we could copy over the contents of contentEncryptionAlgorithm.Parameters, that property is for retrieving information from decoded Cms's only, and it
-                // massages the raw data so it wouldn't be usable here anyway. To hammer home that fact, the EncryptedCms constructor rather rudely forces contentEncryptionAlgorithm.Parameters to be the empty array.
-                pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.Parameters.cbData = 0;
-                pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.Parameters.pbData = IntPtr.Zero;
+                    // .NET Framework compat: Though it seems like we could copy over the contents of contentEncryptionAlgorithm.Parameters, that property is for retrieving information from decoded Cms's only, and it
+                    // massages the raw data so it wouldn't be usable here anyway. To hammer home that fact, the EncryptedCms constructor rather rudely forces contentEncryptionAlgorithm.Parameters to be the empty array.
+                    pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.Parameters.cbData = 0;
+                    pEnvelopedEncodeInfo->ContentEncryptionAlgorithm.Parameters.pbData = IntPtr.Zero;
 
-                pEnvelopedEncodeInfo->pvEncryptionAuxInfo = GenerateEncryptionAuxInfoIfNeeded(contentEncryptionAlgorithm, hb);
+                    pEnvelopedEncodeInfo->pvEncryptionAuxInfo = GenerateEncryptionAuxInfoIfNeeded(contentEncryptionAlgorithm, hb);
+                }
 
                 int numRecipients = recipients.Count;
-                pEnvelopedEncodeInfo->cRecipients = numRecipients;
-                pEnvelopedEncodeInfo->rgpRecipients = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEnvelopedEncodeInfo->cRecipients = numRecipients;
+                    pEnvelopedEncodeInfo->rgpRecipients = IntPtr.Zero;
+                }
 
                 CMSG_RECIPIENT_ENCODE_INFO* rgCmsRecipients = (CMSG_RECIPIENT_ENCODE_INFO*)(hb.Alloc(numRecipients, sizeof(CMSG_RECIPIENT_ENCODE_INFO)));
                 for (int index = 0; index < numRecipients; index++)
                 {
-                    rgCmsRecipients[index] = EncodeRecipientInfo(recipients[index], contentEncryptionAlgorithm, hb);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rgCmsRecipients[index] = EncodeRecipientInfo(recipients[index], contentEncryptionAlgorithm, hb);
+                    }
                 }
-                pEnvelopedEncodeInfo->rgCmsRecipients = rgCmsRecipients;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEnvelopedEncodeInfo->rgCmsRecipients = rgCmsRecipients;
+                }
 
                 int numCertificates = originatorCerts.Count;
-                pEnvelopedEncodeInfo->cCertEncoded = numCertificates;
-                pEnvelopedEncodeInfo->rgCertEncoded = null;
-                if (numCertificates != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    DATA_BLOB* pCertEncoded = (DATA_BLOB*)(hb.Alloc(numCertificates, sizeof(DATA_BLOB)));
-                    for (int i = 0; i < numCertificates; i++)
+                    pEnvelopedEncodeInfo->cCertEncoded = numCertificates;
+                    pEnvelopedEncodeInfo->rgCertEncoded = null;
+                    if (numCertificates != 0)
                     {
-                        byte[] certEncoded = originatorCerts[i].Export(X509ContentType.Cert);
-                        pCertEncoded[i].cbData = (uint)(certEncoded.Length);
-                        pCertEncoded[i].pbData = hb.AllocBytes(certEncoded);
+                        DATA_BLOB* pCertEncoded = (DATA_BLOB*)(hb.Alloc(numCertificates, sizeof(DATA_BLOB)));
+                        for (int i = 0; i < numCertificates; i++)
+                        {
+                            byte[] certEncoded = originatorCerts[i].Export(X509ContentType.Cert);
+                            pCertEncoded[i].cbData = (uint)(certEncoded.Length);
+                            pCertEncoded[i].pbData = hb.AllocBytes(certEncoded);
+                        }
+                        pEnvelopedEncodeInfo->rgCertEncoded = pCertEncoded;
                     }
-                    pEnvelopedEncodeInfo->rgCertEncoded = pCertEncoded;
+
+                    pEnvelopedEncodeInfo->cCrlEncoded = 0;
+                    pEnvelopedEncodeInfo->rgCrlEncoded = null;
+
+                    pEnvelopedEncodeInfo->cAttrCertEncoded = 0;
+                    pEnvelopedEncodeInfo->rgAttrCertEncoded = null;
                 }
 
-                pEnvelopedEncodeInfo->cCrlEncoded = 0;
-                pEnvelopedEncodeInfo->rgCrlEncoded = null;
-
-                pEnvelopedEncodeInfo->cAttrCertEncoded = 0;
-                pEnvelopedEncodeInfo->rgAttrCertEncoded = null;
-
                 int numUnprotectedAttributes = unprotectedAttributes.Count;
-                pEnvelopedEncodeInfo->cUnprotectedAttr = numUnprotectedAttributes;
-                pEnvelopedEncodeInfo->rgUnprotectedAttr = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEnvelopedEncodeInfo->cUnprotectedAttr = numUnprotectedAttributes;
+                    pEnvelopedEncodeInfo->rgUnprotectedAttr = null;
+                }
                 if (numUnprotectedAttributes != 0)
                 {
                     CRYPT_ATTRIBUTE* pCryptAttribute = (CRYPT_ATTRIBUTE*)(hb.Alloc(numUnprotectedAttributes, sizeof(CRYPT_ATTRIBUTE)));
                     for (int i = 0; i < numUnprotectedAttributes; i++)
                     {
                         CryptographicAttributeObject attribute = unprotectedAttributes[i];
-                        pCryptAttribute[i].pszObjId = hb.AllocAsciiString(attribute.Oid.Value!);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pCryptAttribute[i].pszObjId = hb.AllocAsciiString(attribute.Oid.Value!);
+                        }
                         AsnEncodedDataCollection values = attribute.Values;
                         int numValues = values.Count;
-                        pCryptAttribute[i].cValue = numValues;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pCryptAttribute[i].cValue = numValues;
+                        }
                         DATA_BLOB* pValues = (DATA_BLOB*)(hb.Alloc(numValues, sizeof(DATA_BLOB)));
                         for (int j = 0; j < numValues; j++)
                         {
                             byte[] rawData = values[j].RawData;
-                            pValues[j].cbData = (uint)(rawData.Length);
-                            pValues[j].pbData = hb.AllocBytes(rawData);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pValues[j].cbData = (uint)(rawData.Length);
+                                pValues[j].pbData = hb.AllocBytes(rawData);
+                            }
                         }
-                        pCryptAttribute[i].rgValue = pValues;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pCryptAttribute[i].rgValue = pValues;
+                        }
                     }
-                    pEnvelopedEncodeInfo->rgUnprotectedAttr = pCryptAttribute;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEnvelopedEncodeInfo->rgUnprotectedAttr = pCryptAttribute;
+                    }
                 }
 
                 return pEnvelopedEncodeInfo;
@@ -216,6 +269,7 @@ namespace Internal.Cryptography.Pal.Windows
             {
                 CMSG_RECIPIENT_ENCODE_INFO recipientEncodeInfo;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     switch (recipient.Certificate.GetKeyAlgorithm())
@@ -252,12 +306,22 @@ namespace Internal.Cryptography.Pal.Windows
                 // It's not about keeping the context alive.)
                 using (SafeCertContextHandle hCertContext = recipient.Certificate.CreateCertContextHandle())
                 {
-                    CERT_CONTEXT* pCertContext = hCertContext.DangerousGetCertContext();
-                    CERT_INFO* pCertInfo = pCertContext->pCertInfo;
+                    CERT_CONTEXT* pCertContext;
+                    CERT_INFO* pCertInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pCertContext = hCertContext.DangerousGetCertContext();
+                        pCertInfo = pCertContext->pCertInfo;
+                    }
 
                     CMSG_KEY_TRANS_RECIPIENT_ENCODE_INFO* pEncodeInfo = (CMSG_KEY_TRANS_RECIPIENT_ENCODE_INFO*)(hb.Alloc(sizeof(CMSG_KEY_TRANS_RECIPIENT_ENCODE_INFO)));
 
-                    pEncodeInfo->cbSize = sizeof(CMSG_KEY_TRANS_RECIPIENT_ENCODE_INFO);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEncodeInfo->cbSize = sizeof(CMSG_KEY_TRANS_RECIPIENT_ENCODE_INFO);
+                    }
 
                     RSAEncryptionPadding? padding = recipient.RSAEncryptionPadding;
 
@@ -284,45 +348,69 @@ namespace Internal.Cryptography.Pal.Windows
 
                     if (padding == RSAEncryptionPadding.Pkcs1)
                     {
-                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.Rsa);
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaPkcsParameters.Length;
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaPkcsParameters);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.Rsa);
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaPkcsParameters.Length;
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaPkcsParameters);
+                        }
                     }
                     else if (padding == RSAEncryptionPadding.OaepSHA1)
                     {
-                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha1Parameters.Length;
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha1Parameters);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha1Parameters.Length;
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha1Parameters);
+                        }
                     }
                     else if (padding == RSAEncryptionPadding.OaepSHA256)
                     {
-                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha256Parameters.Length;
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha256Parameters);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha256Parameters.Length;
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha256Parameters);
+                        }
                     }
                     else if (padding == RSAEncryptionPadding.OaepSHA384)
                     {
-                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha384Parameters.Length;
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha384Parameters);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha384Parameters.Length;
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha384Parameters);
+                        }
                     }
                     else if (padding == RSAEncryptionPadding.OaepSHA512)
                     {
-                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha512Parameters.Length;
-                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha512Parameters);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.RsaOaep);
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = (uint)s_rsaOaepSha512Parameters.Length;
+                            pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = hb.AllocBytes(s_rsaOaepSha512Parameters);
+                        }
                     }
                     else
                     {
                         throw ErrorCode.CRYPT_E_UNKNOWN_ALGO.ToCryptographicException();
                     }
 
-                    pEncodeInfo->pvKeyEncryptionAuxInfo = IntPtr.Zero;
-                    pEncodeInfo->hCryptProv = IntPtr.Zero;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEncodeInfo->pvKeyEncryptionAuxInfo = IntPtr.Zero;
+                        pEncodeInfo->hCryptProv = IntPtr.Zero;
 
-                    pEncodeInfo->RecipientPublicKey = pCertInfo->SubjectPublicKeyInfo.PublicKey;
+                        pEncodeInfo->RecipientPublicKey = pCertInfo->SubjectPublicKeyInfo.PublicKey;
 
-                    pEncodeInfo->RecipientId = EncodeRecipientId(recipient, hCertContext, pCertContext, pCertInfo, hb);
+                        pEncodeInfo->RecipientId = EncodeRecipientId(recipient, hCertContext, pCertContext, pCertInfo, hb);
+                    }
 
                     return pEncodeInfo;
                 }
@@ -337,18 +425,28 @@ namespace Internal.Cryptography.Pal.Windows
                 // bringing in all the SafeCertContextHandle machinery, and embed pointers to them in the memory block we return. Yes, this code is scary.
                 using (SafeCertContextHandle hCertContext = recipient.Certificate.CreateCertContextHandle())
                 {
-                    CERT_CONTEXT* pCertContext = hCertContext.DangerousGetCertContext();
-                    CERT_INFO* pCertInfo = pCertContext->pCertInfo;
+                    CERT_CONTEXT* pCertContext;
+                    CERT_INFO* pCertInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pCertContext = hCertContext.DangerousGetCertContext();
+                        pCertInfo = pCertContext->pCertInfo;
+                    }
 
                     CMSG_KEY_AGREE_RECIPIENT_ENCODE_INFO* pEncodeInfo = (CMSG_KEY_AGREE_RECIPIENT_ENCODE_INFO*)(hb.Alloc(sizeof(CMSG_KEY_AGREE_RECIPIENT_ENCODE_INFO)));
 
-                    pEncodeInfo->cbSize = sizeof(CMSG_KEY_AGREE_RECIPIENT_ENCODE_INFO);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEncodeInfo->cbSize = sizeof(CMSG_KEY_AGREE_RECIPIENT_ENCODE_INFO);
 
-                    pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.Esdh);
-                    pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = 0;
-                    pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = IntPtr.Zero;
+                        pEncodeInfo->KeyEncryptionAlgorithm.pszObjId = hb.AllocAsciiString(Oids.Esdh);
+                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.cbData = 0;
+                        pEncodeInfo->KeyEncryptionAlgorithm.Parameters.pbData = IntPtr.Zero;
 
-                    pEncodeInfo->pvKeyEncryptionAuxInfo = null;
+                        pEncodeInfo->pvKeyEncryptionAuxInfo = null;
+                    }
 
                     string oidValue;
                     AlgId algId = contentEncryptionAlgorithm.Oid.Value!.ToAlgId();
@@ -357,34 +455,46 @@ namespace Internal.Cryptography.Pal.Windows
                     else
                         oidValue = Oids.Cms3DesWrap;
 
-                    pEncodeInfo->KeyWrapAlgorithm.pszObjId = hb.AllocAsciiString(oidValue);
-                    pEncodeInfo->KeyWrapAlgorithm.Parameters.cbData = 0;
-                    pEncodeInfo->KeyWrapAlgorithm.Parameters.pbData = IntPtr.Zero;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEncodeInfo->KeyWrapAlgorithm.pszObjId = hb.AllocAsciiString(oidValue);
+                        pEncodeInfo->KeyWrapAlgorithm.Parameters.cbData = 0;
+                        pEncodeInfo->KeyWrapAlgorithm.Parameters.pbData = IntPtr.Zero;
 
-                    pEncodeInfo->pvKeyWrapAuxInfo = GenerateEncryptionAuxInfoIfNeeded(contentEncryptionAlgorithm, hb);
+                        pEncodeInfo->pvKeyWrapAuxInfo = GenerateEncryptionAuxInfoIfNeeded(contentEncryptionAlgorithm, hb);
 
-                    pEncodeInfo->hCryptProv = IntPtr.Zero;
-                    pEncodeInfo->dwKeySpec = 0;
-                    pEncodeInfo->dwKeyChoice = CmsKeyAgreeKeyChoice.CMSG_KEY_AGREE_EPHEMERAL_KEY_CHOICE;
-                    pEncodeInfo->pEphemeralAlgorithm = (CRYPT_ALGORITHM_IDENTIFIER*)(hb.Alloc(sizeof(CRYPT_ALGORITHM_IDENTIFIER)));
-                    *(pEncodeInfo->pEphemeralAlgorithm) = pCertInfo->SubjectPublicKeyInfo.Algorithm;
+                        pEncodeInfo->hCryptProv = IntPtr.Zero;
+                        pEncodeInfo->dwKeySpec = 0;
+                        pEncodeInfo->dwKeyChoice = CmsKeyAgreeKeyChoice.CMSG_KEY_AGREE_EPHEMERAL_KEY_CHOICE;
+                        pEncodeInfo->pEphemeralAlgorithm = (CRYPT_ALGORITHM_IDENTIFIER*)(hb.Alloc(sizeof(CRYPT_ALGORITHM_IDENTIFIER)));
+                        *(pEncodeInfo->pEphemeralAlgorithm) = pCertInfo->SubjectPublicKeyInfo.Algorithm;
 
-                    pEncodeInfo->UserKeyingMaterial.cbData = 0;
-                    pEncodeInfo->UserKeyingMaterial.pbData = IntPtr.Zero;
+                        pEncodeInfo->UserKeyingMaterial.cbData = 0;
+                        pEncodeInfo->UserKeyingMaterial.pbData = IntPtr.Zero;
+                    }
 
                     CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO* pEncryptedKey = (CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO*)(hb.Alloc(sizeof(CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO)));
 
-                    pEncryptedKey->cbSize = sizeof(CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO);
-                    pEncryptedKey->RecipientPublicKey = pCertInfo->SubjectPublicKeyInfo.PublicKey;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pEncryptedKey->cbSize = sizeof(CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO);
+                        pEncryptedKey->RecipientPublicKey = pCertInfo->SubjectPublicKeyInfo.PublicKey;
 
-                    pEncryptedKey->RecipientId = EncodeRecipientId(recipient, hCertContext, pCertContext, pCertInfo, hb);
-                    pEncryptedKey->Date = default(Interop.Crypt32.FILETIME);
-                    pEncryptedKey->pOtherAttr = null;
+                        pEncryptedKey->RecipientId = EncodeRecipientId(recipient, hCertContext, pCertContext, pCertInfo, hb);
+                        pEncryptedKey->Date = default(Interop.Crypt32.FILETIME);
+                        pEncryptedKey->pOtherAttr = null;
+                    }
 
                     CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO** ppEncryptedKey = (CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO**)(hb.Alloc(sizeof(CMSG_RECIPIENT_ENCRYPTED_KEY_ENCODE_INFO*)));
-                    ppEncryptedKey[0] = pEncryptedKey;
-                    pEncodeInfo->cRecipientEncryptedKeys = 1;
-                    pEncodeInfo->rgpRecipientEncryptedKeys = ppEncryptedKey;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ppEncryptedKey[0] = pEncryptedKey;
+                        pEncodeInfo->cRecipientEncryptedKeys = 1;
+                        pEncodeInfo->rgpRecipientEncryptedKeys = ppEncryptedKey;
+                    }
 
                     return pEncodeInfo;
                 }
@@ -402,8 +512,12 @@ namespace Internal.Cryptography.Pal.Windows
                     case SubjectIdentifierType.IssuerAndSerialNumber:
                         {
                             recipientId.dwIdChoice = CertIdChoice.CERT_ID_ISSUER_SERIAL_NUMBER;
-                            recipientId.u.IssuerSerialNumber.Issuer = pCertInfo->Issuer;
-                            recipientId.u.IssuerSerialNumber.SerialNumber = pCertInfo->SerialNumber;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                recipientId.u.IssuerSerialNumber.Issuer = pCertInfo->Issuer;
+                                recipientId.u.IssuerSerialNumber.SerialNumber = pCertInfo->SerialNumber;
+                            }
                             break;
                         }
 
@@ -413,8 +527,12 @@ namespace Internal.Cryptography.Pal.Windows
                             IntPtr pSki = hb.AllocBytes(ski);
 
                             recipientId.dwIdChoice = CertIdChoice.CERT_ID_KEY_IDENTIFIER;
-                            recipientId.u.KeyId.cbData = (uint)(ski.Length);
-                            recipientId.u.KeyId.pbData = pSki;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                recipientId.u.KeyId.cbData = (uint)(ski.Length);
+                                recipientId.u.KeyId.pbData = pSki;
+                            }
                             break;
                         }
 
@@ -437,6 +555,7 @@ namespace Internal.Cryptography.Pal.Windows
                 if (!(algId == AlgId.CALG_RC2 || algId == AlgId.CALG_RC4))
                     return IntPtr.Zero;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     CMSG_RC2_AUX_INFO* pRc2AuxInfo = (CMSG_RC2_AUX_INFO*)(hb.Alloc(sizeof(CMSG_RC2_AUX_INFO)));

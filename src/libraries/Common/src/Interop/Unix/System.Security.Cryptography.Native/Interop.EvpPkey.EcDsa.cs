@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EcDsaSignHash(
+        private static unsafe partial int CryptoNative_EcDsaSignHash(
             SafeEvpPKeyHandle pkey,
             IntPtr extraHandle,
             ref byte hash,
@@ -25,13 +25,18 @@ internal static partial class Interop
             ReadOnlySpan<byte> hash,
             Span<byte> destination)
         {
-            int written = CryptoNative_EcDsaSignHash(
-                pkey,
-                pkey.ExtraHandle,
-                ref MemoryMarshal.GetReference(hash),
-                hash.Length,
-                ref MemoryMarshal.GetReference(destination),
-                destination.Length);
+            int written;
+            // SAFETY: To be audited
+            unsafe
+            {
+                written = CryptoNative_EcDsaSignHash(
+                    pkey,
+                    pkey.ExtraHandle,
+                    ref MemoryMarshal.GetReference(hash),
+                    hash.Length,
+                    ref MemoryMarshal.GetReference(destination),
+                    destination.Length);
+            }
 
             if (written < 0)
             {
@@ -43,7 +48,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_EcDsaVerifyHash(
+        private static unsafe partial int CryptoNative_EcDsaVerifyHash(
             SafeEvpPKeyHandle pkey,
             IntPtr extraHandle,
             ref byte hash,
@@ -56,13 +61,18 @@ internal static partial class Interop
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> signature)
         {
-            int ret = CryptoNative_EcDsaVerifyHash(
-                pkey,
-                pkey.ExtraHandle,
-                ref MemoryMarshal.GetReference(hash),
-                hash.Length,
-                ref MemoryMarshal.GetReference(signature),
-                signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EcDsaVerifyHash(
+                    pkey,
+                    pkey.ExtraHandle,
+                    ref MemoryMarshal.GetReference(hash),
+                    hash.Length,
+                    ref MemoryMarshal.GetReference(signature),
+                    signature.Length);
+            }
 
             if (ret == 1)
             {

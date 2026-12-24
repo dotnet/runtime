@@ -41,16 +41,20 @@ namespace Internal.Cryptography.Pal.Windows
             return Alloc(cbSize);
         }
 
-        public unsafe IntPtr AllocAsciiString(string s)
+        public IntPtr AllocAsciiString(string s)
         {
             int length = Encoding.ASCII.GetByteCount(s);
             length++; // for null termination
 
             IntPtr pb = Alloc(length);
 
-            var ascii = new Span<byte>((byte*)pb, length);
-            Encoding.ASCII.GetBytes(s, ascii);
-            ascii[^1] = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var ascii = new Span<byte>((byte*)pb, length);
+                Encoding.ASCII.GetBytes(s, ascii);
+                ascii[^1] = 0;
+            }
 
             return pb;
         }
@@ -58,7 +62,11 @@ namespace Internal.Cryptography.Pal.Windows
         public IntPtr AllocBytes(byte[] data)
         {
             IntPtr pData = Alloc(data.Length);
-            Marshal.Copy(data, 0, pData, data.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(data, 0, pData, data.Length);
+            }
             return pData;
         }
 

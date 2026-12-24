@@ -10,7 +10,7 @@ namespace System.Security.Cryptography
 {
     internal static class UniversalCryptoOneShot
     {
-        public static unsafe bool OneShotDecrypt(
+        public static bool OneShotDecrypt(
             ILiteSymmetricCipher cipher,
             PaddingMode paddingMode,
             ReadOnlySpan<byte> input,

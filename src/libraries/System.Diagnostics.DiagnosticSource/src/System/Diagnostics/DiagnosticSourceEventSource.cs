@@ -442,4 +442,11 @@ namespace System.Diagnostics
         }
         #endregion
     }
+
+    internal static class EventSourceBridge
+    {
+        // Let the trimmer remove bridge initialization without changing untrimmed behavior.
+        [FeatureSwitchDefinition("System.Diagnostics.Tracing.EventSource.IsSupported")]
+        internal static bool IsSupported => true;
+    }
 }

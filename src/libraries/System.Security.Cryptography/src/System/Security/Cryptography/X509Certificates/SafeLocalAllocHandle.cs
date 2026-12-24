@@ -20,7 +20,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         protected sealed override bool ReleaseHandle()
         {
-            Marshal.FreeHGlobal(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(handle);
+            }
             return true;
         }
     }

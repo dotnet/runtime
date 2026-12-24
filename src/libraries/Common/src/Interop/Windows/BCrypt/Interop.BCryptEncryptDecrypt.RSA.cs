@@ -69,20 +69,24 @@ internal static partial class Interop
             NTSTATUS status;
             int written;
 
-            fixed (byte* pSource = &MemoryMarshal.GetReference(effectiveSource))
-            fixed (byte* pDest = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                status = BCryptEncrypt(
-                    key,
-                    pSource,
-                    source.Length,
-                    pPaddingInfo,
-                    null,
-                    0,
-                    pDest,
-                    destination.Length,
-                    out written,
-                    dwFlags);
+                fixed (byte* pSource = &MemoryMarshal.GetReference(effectiveSource))
+                fixed (byte* pDest = &MemoryMarshal.GetReference(destination))
+                {
+                    status = BCryptEncrypt(
+                        key,
+                        pSource,
+                        source.Length,
+                        pPaddingInfo,
+                        null,
+                        0,
+                        pDest,
+                        destination.Length,
+                        out written,
+                        dwFlags);
+                }
             }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
@@ -104,20 +108,24 @@ internal static partial class Interop
             NTSTATUS status;
             int written;
 
-            fixed (byte* pSource = &MemoryMarshal.GetReference(source))
-            fixed (byte* pDest = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                status = BCryptDecrypt(
-                    key,
-                    pSource,
-                    source.Length,
-                    pPaddingInfo,
-                    null,
-                    0,
-                    pDest,
-                    destination.Length,
-                    out written,
-                    dwFlags);
+                fixed (byte* pSource = &MemoryMarshal.GetReference(source))
+                fixed (byte* pDest = &MemoryMarshal.GetReference(destination))
+                {
+                    status = BCryptDecrypt(
+                        key,
+                        pSource,
+                        source.Length,
+                        pPaddingInfo,
+                        null,
+                        0,
+                        pDest,
+                        destination.Length,
+                        out written,
+                        dwFlags);
+                }
             }
 
             // Windows 10.1903 can return success when it meant NTE_BUFFER_TOO_SMALL.
@@ -143,20 +151,24 @@ internal static partial class Interop
             throw CreateCryptographicException(status);
         }
 
-        internal static unsafe int BCryptEncryptPkcs1(
+        internal static int BCryptEncryptPkcs1(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> source,
             Span<byte> destination)
         {
-            return BCryptEncryptRsa(
-                key,
-                source,
-                destination,
-                null,
-                BCryptEncryptFlags.BCRYPT_PAD_PKCS1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return BCryptEncryptRsa(
+                    key,
+                    source,
+                    destination,
+                    null,
+                    BCryptEncryptFlags.BCRYPT_PAD_PKCS1);
+            }
         }
 
-        internal static unsafe int BCryptEncryptOaep(
+        internal static int BCryptEncryptOaep(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> source,
             Span<byte> destination,
@@ -167,31 +179,39 @@ internal static partial class Interop
                 BCRYPT_OAEP_PADDING_INFO paddingInfo = default;
                 paddingInfo.pszAlgId = (IntPtr)pHashAlg;
 
-                return BCryptEncryptRsa(
-                    key,
-                    source,
-                    destination,
-                    &paddingInfo,
-                    BCryptEncryptFlags.BCRYPT_PAD_OAEP);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BCryptEncryptRsa(
+                        key,
+                        source,
+                        destination,
+                        &paddingInfo,
+                        BCryptEncryptFlags.BCRYPT_PAD_OAEP);
+                }
             }
         }
 
-        internal static unsafe bool BCryptDecryptPkcs1(
+        internal static bool BCryptDecryptPkcs1(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> source,
             Span<byte> destination,
             out int bytesWritten)
         {
-            return BCryptDecryptRsa(
-                key,
-                source,
-                destination,
-                null,
-                BCryptEncryptFlags.BCRYPT_PAD_PKCS1,
-                out bytesWritten);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return BCryptDecryptRsa(
+                    key,
+                    source,
+                    destination,
+                    null,
+                    BCryptEncryptFlags.BCRYPT_PAD_PKCS1,
+                    out bytesWritten);
+            }
         }
 
-        internal static unsafe bool BCryptDecryptOaep(
+        internal static bool BCryptDecryptOaep(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> source,
             Span<byte> destination,
@@ -203,13 +223,17 @@ internal static partial class Interop
                 BCRYPT_OAEP_PADDING_INFO paddingInfo = default;
                 paddingInfo.pszAlgId = (IntPtr)pHashAlg;
 
-                return BCryptDecryptRsa(
-                    key,
-                    source,
-                    destination,
-                    &paddingInfo,
-                    BCryptEncryptFlags.BCRYPT_PAD_OAEP,
-                    out bytesWritten);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BCryptDecryptRsa(
+                        key,
+                        source,
+                        destination,
+                        &paddingInfo,
+                        BCryptEncryptFlags.BCRYPT_PAD_OAEP,
+                        out bytesWritten);
+                }
             }
         }
     }

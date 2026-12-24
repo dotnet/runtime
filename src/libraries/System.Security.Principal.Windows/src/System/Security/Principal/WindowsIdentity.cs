@@ -141,6 +141,7 @@ namespace System.Security.Principal
                 ReadOnlySpan<byte> sourceName = "CLR\0"u8;
 
                 TOKEN_SOURCE sourceContext = default;
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (!Interop.Advapi32.AllocateLocallyUniqueId(&sourceContext.SourceIdentifier))
@@ -158,6 +159,7 @@ namespace System.Security.Principal
                     // effectively truncating upnBytes to the first (N % 64K) bytes. We'll simulate the same behavior here (albeit in a way that makes it look less accidental.)
                     Array.Resize(ref upnBytes, upnBytes.Length & ushort.MaxValue);
                 }
+                // SAFETY: To be audited
                 unsafe
                 {
                     //
@@ -234,7 +236,13 @@ namespace System.Security.Principal
 
         private static SafeLsaHandle ConnectToLsa()
         {
-            int ntStatus = Interop.SspiCli.LsaConnectUntrusted(out SafeLsaHandle lsaHandle);
+            SafeLsaHandle lsaHandle;
+            int ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.SspiCli.LsaConnectUntrusted(out lsaHandle);
+            }
             if (ntStatus < 0) // non-negative numbers indicate success
                 throw GetExceptionFromNtStatus(ntStatus);
             return lsaHandle;
@@ -243,6 +251,7 @@ namespace System.Security.Principal
         private static int LookupAuthenticationPackage(SafeLsaHandle lsaHandle, string packageName)
         {
             Debug.Assert(!string.IsNullOrEmpty(packageName));
+            // SAFETY: To be audited
             unsafe
             {
                 int packageId;
@@ -266,29 +275,37 @@ namespace System.Security.Principal
             }
 
             // Find out if the specified token is a valid.
-            if (!Interop.Advapi32.GetTokenInformation(
-                    accessToken,
-                    (uint)TokenInformationClass.TokenType,
-                    IntPtr.Zero,
-                    0,
-                    out _) &&
-                Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_INVALID_HANDLE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Argument_InvalidImpersonationToken);
+                if (!Interop.Advapi32.GetTokenInformation(
+                        accessToken,
+                        (uint)TokenInformationClass.TokenType,
+                        IntPtr.Zero,
+                        0,
+                        out _) &&
+                    Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_INVALID_HANDLE)
+                {
+                    throw new ArgumentException(SR.Argument_InvalidImpersonationToken);
+                }
             }
 
             SafeAccessTokenHandle duplicateAccessToken;
-            IntPtr currentProcessHandle = Interop.Kernel32.GetCurrentProcess();
-            if (!Interop.Kernel32.DuplicateHandle(
-                    currentProcessHandle,
-                    accessToken,
-                    currentProcessHandle,
-                    out duplicateAccessToken,
-                    0,
-                    true,
-                    Interop.DuplicateHandleOptions.DUPLICATE_SAME_ACCESS))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
+                IntPtr currentProcessHandle = Interop.Kernel32.GetCurrentProcess();
+                if (!Interop.Kernel32.DuplicateHandle(
+                        currentProcessHandle,
+                        accessToken,
+                        currentProcessHandle,
+                        out duplicateAccessToken,
+                        0,
+                        true,
+                        Interop.DuplicateHandleOptions.DUPLICATE_SAME_ACCESS))
+                {
+                    throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
+                }
             }
 
             return duplicateAccessToken;
@@ -377,7 +394,7 @@ namespace System.Security.Principal
         // Properties.
         //
         // this is defined 'override sealed' for back compat. Il generated is 'virtual final' and this needs to be the same.
-        public sealed override unsafe string? AuthenticationType
+        public sealed override string? AuthenticationType
         {
             get
             {
@@ -394,14 +411,23 @@ namespace System.Security.Principal
                     SafeLsaReturnBufferHandle? pLogonSessionData = null;
                     try
                     {
-                        int status = Interop.SspiCli.LsaGetLogonSessionData(ref authId, out pLogonSessionData);
+                        int status;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            status = Interop.SspiCli.LsaGetLogonSessionData(ref authId, out pLogonSessionData);
+                        }
                         if (status < 0) // non-negative numbers indicate success
                             throw GetExceptionFromNtStatus(status);
 
                         pLogonSessionData.Initialize((uint)sizeof(Interop.SECURITY_LOGON_SESSION_DATA));
 
-                        Interop.SECURITY_LOGON_SESSION_DATA logonSessionData = pLogonSessionData.Read<Interop.SECURITY_LOGON_SESSION_DATA>(0);
-                        return Marshal.PtrToStringUni(logonSessionData.AuthenticationPackage.Buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.SECURITY_LOGON_SESSION_DATA logonSessionData = pLogonSessionData.Read<Interop.SECURITY_LOGON_SESSION_DATA>(0);
+                            return Marshal.PtrToStringUni(logonSessionData.AuthenticationPackage.Buffer);
+                        }
                     }
                     finally
                     {
@@ -483,23 +509,27 @@ namespace System.Security.Principal
 
             try
             {
-                if (til == TokenImpersonationLevel.None &&
-                    !Interop.Advapi32.DuplicateTokenEx(_safeTokenHandle,
-                                                      (uint)TokenAccessLevels.Query,
-                                                      IntPtr.Zero,
-                                                      (uint)TokenImpersonationLevel.Identification,
-                                                      (uint)TokenType.TokenImpersonation,
-                                                      ref token))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
-                }
+                    if (til == TokenImpersonationLevel.None &&
+                        !Interop.Advapi32.DuplicateTokenEx(_safeTokenHandle,
+                                                          (uint)TokenAccessLevels.Query,
+                                                          IntPtr.Zero,
+                                                          (uint)TokenImpersonationLevel.Identification,
+                                                          (uint)TokenType.TokenImpersonation,
+                                                          ref token))
+                    {
+                        throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
+                    }
 
-                // CheckTokenMembership will check if the SID is both present and enabled in the access token.
-                if (!Interop.Advapi32.CheckTokenMembership((til != TokenImpersonationLevel.None ? _safeTokenHandle : token),
-                                                      sid.BinaryForm,
-                                                      ref isMember))
-                {
-                    throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
+                    // CheckTokenMembership will check if the SID is both present and enabled in the access token.
+                    if (!Interop.Advapi32.CheckTokenMembership((til != TokenImpersonationLevel.None ? _safeTokenHandle : token),
+                                                          sid.BinaryForm,
+                                                          ref isMember))
+                    {
+                        throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
+                    }
                 }
             }
             finally
@@ -607,7 +637,11 @@ namespace System.Security.Principal
                 {
                     using (SafeNativeMemoryHandle tokenOwner = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenOwner, nullOnInvalidParam: false)!)
                     {
-                        _owner = new SecurityIdentifier(tokenOwner.Read<IntPtr>(0));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _owner = new SecurityIdentifier(tokenOwner.Read<IntPtr>(0));
+                        }
                     }
                 }
 
@@ -627,7 +661,11 @@ namespace System.Security.Principal
                 {
                     using (SafeNativeMemoryHandle tokenUser = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenUser, nullOnInvalidParam: false)!)
                     {
-                        _user = new SecurityIdentifier(tokenUser!.Read<IntPtr>(0));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _user = new SecurityIdentifier(tokenUser!.Read<IntPtr>(0));
+                        }
                     }
                 }
 
@@ -635,7 +673,7 @@ namespace System.Security.Principal
             }
         }
 
-        public unsafe IdentityReferenceCollection? Groups
+        public IdentityReferenceCollection? Groups
         {
             get
             {
@@ -648,12 +686,21 @@ namespace System.Security.Principal
                     IdentityReferenceCollection groups = new IdentityReferenceCollection();
                     using (SafeNativeMemoryHandle pGroups = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenGroups, nullOnInvalidParam: false)!)
                     {
-                        Interop.TOKEN_GROUPS tokenGroups = pGroups!.Read<Interop.TOKEN_GROUPS>(0);
+                        Interop.TOKEN_GROUPS tokenGroups;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tokenGroups = pGroups!.Read<Interop.TOKEN_GROUPS>(0);
+                        }
                         Interop.SID_AND_ATTRIBUTES[] groupDetails = new Interop.SID_AND_ATTRIBUTES[tokenGroups.GroupCount];
-                        pGroups.ReadArray((uint)sizeof(IntPtr) /* offsetof(Interop.TOKEN_GROUPS, Groups) */,
-                                          groupDetails,
-                                          0,
-                                          groupDetails.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pGroups.ReadArray((uint)sizeof(IntPtr) /* offsetof(Interop.TOKEN_GROUPS, Groups) */,
+                                              groupDetails,
+                                              0,
+                                              groupDetails.Length);
+                        }
 
                         foreach (Interop.SID_AND_ATTRIBUTES group in groupDetails)
                         {
@@ -779,13 +826,21 @@ namespace System.Security.Principal
                 currentContext!,
                 delegate
                 {
-                    if (!Interop.Advapi32.RevertToSelf())
-                        Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.RevertToSelf())
+                            Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+                    }
 
                     s_currentImpersonatedToken.Value = null;
 
-                    if (!token.IsInvalid && !Interop.Advapi32.ImpersonateLoggedOnUser(token))
-                        throw new SecurityException(SR.Argument_ImpersonateUser);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!token.IsInvalid && !Interop.Advapi32.ImpersonateLoggedOnUser(token))
+                            throw new SecurityException(SR.Argument_ImpersonateUser);
+                    }
 
                     s_currentImpersonatedToken.Value = token;
 
@@ -799,13 +854,21 @@ namespace System.Security.Principal
             if (!args.ThreadContextChanged)
                 return; // we handle explicit Value property changes elsewhere.
 
-            if (!Interop.Advapi32.RevertToSelf())
-                Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Advapi32.RevertToSelf())
+                    Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+            }
 
             if (args.CurrentValue != null && !args.CurrentValue.IsInvalid)
             {
-                if (!Interop.Advapi32.ImpersonateLoggedOnUser(args.CurrentValue))
-                    Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Advapi32.ImpersonateLoggedOnUser(args.CurrentValue))
+                        Environment.FailFast(Marshal.GetLastPInvokeErrorMessage());
+                }
             }
         }
 
@@ -848,7 +911,12 @@ namespace System.Security.Principal
             if ((uint)status == Interop.StatusOptions.STATUS_INSUFFICIENT_RESOURCES || (uint)status == Interop.StatusOptions.STATUS_NO_MEMORY)
                 return new OutOfMemoryException();
 
-            uint win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError((uint)status);
+            uint win32ErrorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError((uint)status);
+            }
             return new SecurityException(Marshal.GetPInvokeErrorMessage((int)win32ErrorCode));
         }
 
@@ -878,8 +946,13 @@ namespace System.Security.Principal
         private static SafeAccessTokenHandle GetCurrentProcessToken(TokenAccessLevels desiredAccess, out int hr)
         {
             hr = 0;
-            if (!Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), desiredAccess, out SafeAccessTokenHandle safeTokenHandle))
-                hr = GetHRForWin32Error(Marshal.GetLastPInvokeError());
+            SafeAccessTokenHandle safeTokenHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), desiredAccess, out safeTokenHandle))
+                    hr = GetHRForWin32Error(Marshal.GetLastPInvokeError());
+            }
             return safeTokenHandle;
         }
 
@@ -887,7 +960,7 @@ namespace System.Security.Principal
         ///   Get a property from the current token
         /// </summary>
 
-        private unsafe T GetTokenInformation<T>(TokenInformationClass tokenInformationClass) where T : unmanaged
+        private T GetTokenInformation<T>(TokenInformationClass tokenInformationClass) where T : unmanaged
         {
             Debug.Assert(!_safeTokenHandle.IsInvalid && !_safeTokenHandle.IsClosed, "!m_safeTokenHandle.IsInvalid && !m_safeTokenHandle.IsClosed");
 
@@ -896,7 +969,11 @@ namespace System.Security.Principal
                 Debug.Assert(information!.ByteLength >= (ulong)sizeof(T),
                                 "information.ByteLength >= (ulong)sizeof(T)");
 
-                return information.Read<T>(0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return information.Read<T>(0);
+                }
             }
         }
 
@@ -904,7 +981,12 @@ namespace System.Security.Principal
         {
             using (SafeNativeMemoryHandle pStatistics = GetTokenInformation(safeTokenHandle, TokenInformationClass.TokenStatistics, nullOnInvalidParam: false)!)
             {
-                Interop.TOKEN_STATISTICS statistics = pStatistics!.Read<Interop.TOKEN_STATISTICS>(0);
+                Interop.TOKEN_STATISTICS statistics;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    statistics = pStatistics!.Read<Interop.TOKEN_STATISTICS>(0);
+                }
                 return statistics.AuthenticationId;
             }
         }
@@ -914,11 +996,16 @@ namespace System.Security.Principal
             SafeNativeMemoryHandle safeAllocHandle = new SafeNativeMemoryHandle();
             try
             {
-                Interop.Advapi32.GetTokenInformation(tokenHandle,
-                                                              (uint)tokenInformationClass,
-                                                              safeAllocHandle,
-                                                              0,
-                                                              out uint dwLength);
+                uint dwLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.GetTokenInformation(tokenHandle,
+                                                                  (uint)tokenInformationClass,
+                                                                  safeAllocHandle,
+                                                                  0,
+                                                                  out dwLength);
+                }
                 int dwErrorCode = Marshal.GetLastPInvokeError();
                 switch (dwErrorCode)
                 {
@@ -927,11 +1014,16 @@ namespace System.Security.Principal
                         safeAllocHandle.Dispose();
                         safeAllocHandle = SafeNativeMemoryHandle.Alloc(dwLength);
 
-                        bool result = Interop.Advapi32.GetTokenInformation(tokenHandle,
-                                                                 (uint)tokenInformationClass,
-                                                                 safeAllocHandle,
-                                                                 dwLength,
-                                                                 out _);
+                        bool result;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Advapi32.GetTokenInformation(tokenHandle,
+                                                                     (uint)tokenInformationClass,
+                                                                     safeAllocHandle,
+                                                                     dwLength,
+                                                                     out _);
+                        }
                         if (!result)
                         {
                             throw new SecurityException(Marshal.GetLastPInvokeErrorMessage());
@@ -1083,7 +1175,7 @@ namespace System.Security.Principal
         /// <summary>
         /// Creates a collection of SID claims that represent the users groups.
         /// </summary>
-        private unsafe void AddGroupSidClaims(List<Claim> instanceClaims)
+        private void AddGroupSidClaims(List<Claim> instanceClaims)
         {
             // special case the anonymous identity.
             if (_safeTokenHandle.IsInvalid)
@@ -1095,7 +1187,12 @@ namespace System.Security.Principal
             {
                 // Retrieve the primary group sid
                 safeAllocHandlePrimaryGroup = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenPrimaryGroup);
-                Interop.TOKEN_PRIMARY_GROUP primaryGroup = *(Interop.TOKEN_PRIMARY_GROUP*)(safeAllocHandlePrimaryGroup!.DangerousGetHandle());
+                Interop.TOKEN_PRIMARY_GROUP primaryGroup;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    primaryGroup = *(Interop.TOKEN_PRIMARY_GROUP*)(safeAllocHandlePrimaryGroup!.DangerousGetHandle());
+                }
                 SecurityIdentifier primaryGroupSid = new SecurityIdentifier(primaryGroup.PrimaryGroup);
 
                 // only add one primary group sid
@@ -1103,13 +1200,23 @@ namespace System.Security.Principal
 
                 // Retrieve all group sids, primary group sid is one of them
                 safeAllocHandle = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenGroups);
-                int count = *(int*)safeAllocHandle!.DangerousGetHandle();
+                int count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = *(int*)safeAllocHandle!.DangerousGetHandle();
+                }
                 Interop.SID_AND_ATTRIBUTES* pSidAndAttributes = (Interop.SID_AND_ATTRIBUTES*)
                     ((byte*)safeAllocHandle.DangerousGetHandle() + sizeof(IntPtr) /* offsetof(Interop.TOKEN_GROUPS, Groups) */);
                 Claim claim;
                 for (int i = 0; i < count; i++)
                 {
-                    Interop.SID_AND_ATTRIBUTES group = pSidAndAttributes[i];
+                    Interop.SID_AND_ATTRIBUTES group;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        group = pSidAndAttributes[i];
+                    }
                     uint mask = Interop.SecurityGroups.SE_GROUP_ENABLED | Interop.SecurityGroups.SE_GROUP_LOGON_ID | Interop.SecurityGroups.SE_GROUP_USE_FOR_DENY_ONLY;
                     SecurityIdentifier groupSid = new SecurityIdentifier(group.Sid);
 
@@ -1153,7 +1260,7 @@ namespace System.Security.Principal
         /// <summary>
         /// Creates a Windows SID Claim and adds to collection of claims.
         /// </summary>
-        private unsafe void AddPrimarySidClaim(List<Claim> instanceClaims)
+        private void AddPrimarySidClaim(List<Claim> instanceClaims)
         {
             // special case the anonymous identity.
             if (_safeTokenHandle.IsInvalid)
@@ -1163,7 +1270,12 @@ namespace System.Security.Principal
             try
             {
                 safeAllocHandle = GetTokenInformation(_safeTokenHandle, TokenInformationClass.TokenUser);
-                Interop.SID_AND_ATTRIBUTES user = *(Interop.SID_AND_ATTRIBUTES*)(safeAllocHandle!.DangerousGetHandle());
+                Interop.SID_AND_ATTRIBUTES user;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    user = *(Interop.SID_AND_ATTRIBUTES*)(safeAllocHandle!.DangerousGetHandle());
+                }
                 uint mask = Interop.SecurityGroups.SE_GROUP_USE_FOR_DENY_ONLY;
 
                 SecurityIdentifier sid = new SecurityIdentifier(user.Sid);
@@ -1187,7 +1299,7 @@ namespace System.Security.Principal
             }
         }
 
-        private unsafe void AddDeviceGroupSidClaims(List<Claim> instanceClaims, TokenInformationClass tokenInformationClass)
+        private void AddDeviceGroupSidClaims(List<Claim> instanceClaims, TokenInformationClass tokenInformationClass)
         {
             // special case the anonymous identity.
             if (_safeTokenHandle.IsInvalid)
@@ -1206,12 +1318,22 @@ namespace System.Security.Principal
                     return;
                 }
 
-                int count = *(int*)safeAllocHandle.DangerousGetHandle();
+                int count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = *(int*)safeAllocHandle.DangerousGetHandle();
+                }
                 Interop.SID_AND_ATTRIBUTES* pSidAndAttributes = (Interop.SID_AND_ATTRIBUTES*)
                     ((byte*)safeAllocHandle.DangerousGetHandle() + sizeof(IntPtr) /* offsetof(Interop.TOKEN_GROUPS, Groups) */);
                 for (int i = 0; i < count; i++)
                 {
-                    Interop.SID_AND_ATTRIBUTES group = pSidAndAttributes[i];
+                    Interop.SID_AND_ATTRIBUTES group;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        group = pSidAndAttributes[i];
+                    }
                     uint mask = Interop.SecurityGroups.SE_GROUP_ENABLED | Interop.SecurityGroups.SE_GROUP_LOGON_ID | Interop.SecurityGroups.SE_GROUP_USE_FOR_DENY_ONLY;
                     SecurityIdentifier groupSid = new SecurityIdentifier(group.Sid);
                     string claimType;
@@ -1239,7 +1361,7 @@ namespace System.Security.Principal
             }
         }
 
-        private unsafe void AddTokenClaims(List<Claim> instanceClaims, TokenInformationClass tokenInformationClass, string propertyValue)
+        private void AddTokenClaims(List<Claim> instanceClaims, TokenInformationClass tokenInformationClass, string propertyValue)
         {
             // special case the anonymous identity.
             if (_safeTokenHandle.IsInvalid)
@@ -1251,26 +1373,46 @@ namespace System.Security.Principal
             {
                 safeAllocHandle = GetTokenInformation(_safeTokenHandle, tokenInformationClass);
 
-                Interop.CLAIM_SECURITY_ATTRIBUTES_INFORMATION claimAttributes = *(Interop.CLAIM_SECURITY_ATTRIBUTES_INFORMATION*)(safeAllocHandle!.DangerousGetHandle());
+                Interop.CLAIM_SECURITY_ATTRIBUTES_INFORMATION claimAttributes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    claimAttributes = *(Interop.CLAIM_SECURITY_ATTRIBUTES_INFORMATION*)(safeAllocHandle!.DangerousGetHandle());
+                }
                 // An attribute represents a collection of claims.  Inside each attribute a claim can be multivalued, we create a claim for each value.
                 // It is a ragged multi-dimentional array, where each cell can be of different lengths.
 
                 for (int attribute = 0; attribute < claimAttributes.AttributeCount; attribute++)
                 {
-                    Interop.CLAIM_SECURITY_ATTRIBUTE_V1 windowsClaim = ((Interop.CLAIM_SECURITY_ATTRIBUTE_V1*)claimAttributes.Attribute.pAttributeV1)[attribute];
+                    Interop.CLAIM_SECURITY_ATTRIBUTE_V1 windowsClaim;
 
-                    string name = Marshal.PtrToStringUni(windowsClaim.Name)!;
+                    string name;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        windowsClaim = ((Interop.CLAIM_SECURITY_ATTRIBUTE_V1*)claimAttributes.Attribute.pAttributeV1)[attribute];
+                        name = Marshal.PtrToStringUni(windowsClaim.Name)!;
+                    }
 
                     // the switch was written this way, which appears to have multiple for loops, because each item in the ValueCount is of the same ValueType.  This saves the type check each item.
                     switch (windowsClaim.ValueType)
                     {
                         case Interop.ClaimSecurityAttributeType.CLAIM_SECURITY_ATTRIBUTE_TYPE_STRING:
                             IntPtr[] stringPointers = new IntPtr[windowsClaim.ValueCount];
-                            Marshal.Copy(windowsClaim.Values.ppString, stringPointers, 0, (int)windowsClaim.ValueCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(windowsClaim.Values.ppString, stringPointers, 0, (int)windowsClaim.ValueCount);
+                            }
 
                             for (int item = 0; item < windowsClaim.ValueCount; item++)
                             {
-                                Claim c = new Claim(name, Marshal.PtrToStringUni(stringPointers[item])!, ClaimValueTypes.String, _issuerName, _issuerName, this);
+                                Claim c;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    c = new Claim(name, Marshal.PtrToStringUni(stringPointers[item])!, ClaimValueTypes.String, _issuerName, _issuerName, this);
+                                }
                                 c.Properties.Add(propertyValue, string.Empty);
                                 instanceClaims.Add(c);
                             }
@@ -1278,7 +1420,11 @@ namespace System.Security.Principal
 
                         case Interop.ClaimSecurityAttributeType.CLAIM_SECURITY_ATTRIBUTE_TYPE_INT64:
                             long[] intValues = new long[windowsClaim.ValueCount];
-                            Marshal.Copy(windowsClaim.Values.pInt64, intValues, 0, (int)windowsClaim.ValueCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(windowsClaim.Values.pInt64, intValues, 0, (int)windowsClaim.ValueCount);
+                            }
 
                             for (int item = 0; item < windowsClaim.ValueCount; item++)
                             {
@@ -1291,7 +1437,11 @@ namespace System.Security.Principal
 
                         case Interop.ClaimSecurityAttributeType.CLAIM_SECURITY_ATTRIBUTE_TYPE_UINT64:
                             long[] uintValues = new long[windowsClaim.ValueCount];
-                            Marshal.Copy(windowsClaim.Values.pUint64, uintValues, 0, (int)windowsClaim.ValueCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(windowsClaim.Values.pUint64, uintValues, 0, (int)windowsClaim.ValueCount);
+                            }
 
                             for (int item = 0; item < windowsClaim.ValueCount; item++)
                             {
@@ -1303,7 +1453,11 @@ namespace System.Security.Principal
 
                         case Interop.ClaimSecurityAttributeType.CLAIM_SECURITY_ATTRIBUTE_TYPE_BOOLEAN:
                             long[] boolValues = new long[windowsClaim.ValueCount];
-                            Marshal.Copy(windowsClaim.Values.pUint64, boolValues, 0, (int)windowsClaim.ValueCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(windowsClaim.Values.pUint64, boolValues, 0, (int)windowsClaim.ValueCount);
+                            }
 
                             for (int item = 0; item < windowsClaim.ValueCount; item++)
                             {

@@ -19,6 +19,7 @@ namespace System.Security.Cryptography
 
             int estimatedSize = GetMaxSignatureSize(DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
 
+            // SAFETY: To be audited
             unsafe
             {
                 using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
@@ -38,7 +39,7 @@ namespace System.Security.Cryptography
                 out bytesWritten);
         }
 
-        protected override unsafe bool TrySignHashCore(
+        protected override bool TrySignHashCore(
             ReadOnlySpan<byte> hash,
             Span<byte> destination,
             DSASignatureFormat signatureFormat,
@@ -46,10 +47,14 @@ namespace System.Security.Cryptography
         {
             using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
             {
-                if (!keyHandle.TrySignHash(hash, destination, AsymmetricPaddingMode.None, null, out bytesWritten))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    bytesWritten = 0;
-                    return false;
+                    if (!keyHandle.TrySignHash(hash, destination, AsymmetricPaddingMode.None, null, out bytesWritten))
+                    {
+                        bytesWritten = 0;
+                        return false;
+                    }
                 }
             }
 
@@ -98,6 +103,7 @@ namespace System.Security.Cryptography
 
             using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return keyHandle.VerifyHash(hash, signature, AsymmetricPaddingMode.None, null);

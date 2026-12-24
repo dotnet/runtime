@@ -9,11 +9,11 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct PKCS12_PBES2_EXPORT_PARAMS
+        internal struct PKCS12_PBES2_EXPORT_PARAMS
         {
             internal uint dwSize;
             internal IntPtr hNcryptDescriptor;
-            internal char* pwszPbes2Alg;
+            internal unsafe char* pwszPbes2Alg;
         }
     }
 }

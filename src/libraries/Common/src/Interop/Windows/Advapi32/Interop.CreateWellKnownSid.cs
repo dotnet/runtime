@@ -14,7 +14,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
-        internal static partial int CreateWellKnownSid(
+        internal static unsafe partial int CreateWellKnownSid(
             int sidType,
             byte[]? domainSid,
             byte[] resultSid,
@@ -23,7 +23,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CreateWellKnownSid(
+        internal static unsafe partial bool CreateWellKnownSid(
             int sidType,
             nint domainSid,
             nint resultSid,

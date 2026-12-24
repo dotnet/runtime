@@ -10,14 +10,18 @@ namespace System.Security.Cryptography
     public sealed partial class ChaCha20Poly1305
     {
         public static bool IsSupported { get; } = Interop.OpenSslNoInit.OpenSslIsAvailable &&
-            Interop.Crypto.EvpChaCha20Poly1305() != IntPtr.Zero;
+            /* SAFETY: To be audited */ unsafe(Interop.Crypto.EvpChaCha20Poly1305()) != IntPtr.Zero;
 
         private SafeEvpCipherCtxHandle _ctxHandle;
 
         [MemberNotNull(nameof(_ctxHandle))]
         private void ImportKey(ReadOnlySpan<byte> key)
         {
-            _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(GetCipher(key.Length * 8));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(GetCipher(key.Length * 8));
+            }
 
             Interop.Crypto.CheckValidOpenSslHandle(_ctxHandle);
             Interop.Crypto.EvpCipherSetKeyAndIV(
@@ -122,7 +126,7 @@ namespace System.Security.Cryptography
         {
             switch (keySizeInBits)
             {
-                case 256: return Interop.Crypto.EvpChaCha20Poly1305();
+                case 256: return /* SAFETY: To be audited */ unsafe(Interop.Crypto.EvpChaCha20Poly1305());
                 default:
                     Debug.Fail("Key size should already be validated");
                     return IntPtr.Zero;

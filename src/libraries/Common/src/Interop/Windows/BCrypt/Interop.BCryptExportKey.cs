@@ -14,7 +14,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.BCrypt, StringMarshalling = StringMarshalling.Utf16)]
-        private static partial NTSTATUS BCryptExportKey(
+        private static unsafe partial NTSTATUS BCryptExportKey(
             SafeBCryptKeyHandle hKey,
             IntPtr hExportKey,
             string pszBlobType,
@@ -26,7 +26,12 @@ internal static partial class Interop
         internal static ArraySegment<byte> BCryptExportKey(SafeBCryptKeyHandle key, string blobType)
         {
             int numBytesNeeded;
-            NTSTATUS ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -34,7 +39,11 @@ internal static partial class Interop
             }
 
             byte[] rented = CryptoPool.Rent(numBytesNeeded);
-            ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, rented, numBytesNeeded, out numBytesNeeded, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, rented, numBytesNeeded, out numBytesNeeded, 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -48,7 +57,12 @@ internal static partial class Interop
         internal static T BCryptExportKey<T>(SafeBCryptKeyHandle key, string blobType, Func<byte[], T> callback)
         {
             int numBytesNeeded;
-            NTSTATUS ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -60,7 +74,11 @@ internal static partial class Interop
 
             using (PinAndClear.Track(destination))
             {
-                ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, destination, numBytesNeeded, out numBytesNeeded, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, destination, numBytesNeeded, out numBytesNeeded, 0);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -82,7 +100,12 @@ internal static partial class Interop
         internal static T BCryptExportKey<T>(SafeBCryptKeyHandle key, string blobType, ExportKeyCallback<T> callback)
         {
             int numBytesNeeded;
-            NTSTATUS ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, null, 0, out numBytesNeeded, 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -95,7 +118,11 @@ internal static partial class Interop
             {
                 using (PinAndClear.Track(rented))
                 {
-                    ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, rented, numBytesNeeded, out numBytesNeeded, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ntStatus = BCryptExportKey(key, IntPtr.Zero, blobType, rented, numBytesNeeded, out numBytesNeeded, 0);
+                    }
 
                     if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                     {

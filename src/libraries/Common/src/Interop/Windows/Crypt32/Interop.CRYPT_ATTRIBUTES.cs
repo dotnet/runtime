@@ -8,10 +8,10 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CRYPT_ATTRIBUTES
+        internal struct CRYPT_ATTRIBUTES
         {
             internal int cAttr;
-            internal CRYPT_ATTRIBUTE* rgAttr;
+            internal unsafe CRYPT_ATTRIBUTE* rgAttr;
         }
     }
 }

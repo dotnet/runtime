@@ -4398,9 +4398,12 @@ void CodeGen::genCodeForInitBlkLoop(GenTreeBlk* blkOp)
     //  at a time. Right now we're single-threaded, so regular stores and memory.fill suffice.
     assert(!WASM_THREAD_SUPPORT);
 
-    // FIXME-WASM: We're missing a null check here.
-
     genConsumeOperands(blkOp);
+    if ((blkOp->gtFlags & GTF_IND_NONFAULTING) == 0)
+    {
+        GenTree* dstAddr = blkOp->Addr();
+        genEmitNullCheck(GetMultiUseOperandReg(dstAddr), dstAddr->TypeGet());
+    }
     genWasmZeroInit(blkOp->Size());
 }
 

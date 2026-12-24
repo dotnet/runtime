@@ -26,6 +26,7 @@ namespace System.Security.Cryptography.X509Certificates
 
             bool fromFile = fileName != null;
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pRawData = rawData)
@@ -130,12 +131,16 @@ namespace System.Security.Cryptography.X509Certificates
 
             using (SafeCertContextHandle certContext = certificatePal.GetCertContext())
             {
-                if (certStore.IsInvalid ||
-                    !Interop.Crypt32.CertAddCertificateLinkToStore(certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Exception e = Marshal.GetHRForLastWin32Error().ToCryptographicException();
-                    certStore.Dispose();
-                    throw e;
+                    if (certStore.IsInvalid ||
+                        !Interop.Crypt32.CertAddCertificateLinkToStore(certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
+                    {
+                        Exception e = Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                        certStore.Dispose();
+                        throw e;
+                    }
                 }
             }
 
@@ -173,9 +178,13 @@ namespace System.Security.Cryptography.X509Certificates
                 {
                     using (SafeCertContextHandle certContext = ((CertificatePal)certificates[i].Pal!).GetCertContext())
                     {
-                        if (!Interop.Crypt32.CertAddCertificateLinkToStore(certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                            if (!Interop.Crypt32.CertAddCertificateLinkToStore(certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
+                            {
+                                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                            }
                         }
                     }
                 }
@@ -207,7 +216,11 @@ namespace System.Security.Cryptography.X509Certificates
             //
             // For compat with desktop, ignoring any failures from this call. (It is pretty unlikely to fail, in any case.)
             //
-            _ = Interop.Crypt32.CertControlStore(certStore, Interop.Crypt32.CertControlStoreFlags.None, Interop.Crypt32.CertControlStoreType.CERT_STORE_CTRL_AUTO_RESYNC, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ = Interop.Crypt32.CertControlStore(certStore, Interop.Crypt32.CertControlStoreFlags.None, Interop.Crypt32.CertControlStoreType.CERT_STORE_CTRL_AUTO_RESYNC, IntPtr.Zero);
+            }
 
             return new StorePal(certStore);
         }

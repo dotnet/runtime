@@ -19,7 +19,12 @@ namespace System.Security.Cryptography.X509Certificates
                 throw new ArgumentNullException(nameof(storeHandle));
             }
 
-            SafeCertStoreHandle certStoreHandle = Interop.Crypt32.CertDuplicateStore(storeHandle);
+            SafeCertStoreHandle certStoreHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                certStoreHandle = Interop.Crypt32.CertDuplicateStore(storeHandle);
+            }
             if (certStoreHandle == null || certStoreHandle.IsInvalid)
             {
                 certStoreHandle?.Dispose();
@@ -51,27 +56,35 @@ namespace System.Security.Cryptography.X509Certificates
         {
             using (SafeCertContextHandle certContext = ((CertificatePal)certificate).GetCertContext())
             {
-                if (!Interop.Crypt32.CertAddCertificateContextToStore(_certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_REPLACE_EXISTING_INHERIT_PROPERTIES, IntPtr.Zero))
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Crypt32.CertAddCertificateContextToStore(_certStore, certContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_REPLACE_EXISTING_INHERIT_PROPERTIES, IntPtr.Zero))
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                }
             }
         }
 
-        public unsafe void Remove(ICertificatePal certificate)
+        public void Remove(ICertificatePal certificate)
         {
             using (SafeCertContextHandle existingCertContext = ((CertificatePal)certificate).GetCertContext())
             {
                 SafeCertContextHandle? enumCertContext = null;
                 // We can use DangerousCertContext safely here because GetCertContext returns a duplicated context
                 // that we own and doesn't escape.
-                Interop.Crypt32.CERT_CONTEXT* pCertContext = existingCertContext.DangerousCertContext;
-                if (!Interop.crypt32.CertFindCertificateInStore(_certStore, Interop.Crypt32.CertFindType.CERT_FIND_EXISTING, pCertContext, ref enumCertContext))
-                    return; // The certificate is not present in the store, simply return.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypt32.CERT_CONTEXT* pCertContext = existingCertContext.DangerousCertContext;
+                    if (!Interop.crypt32.CertFindCertificateInStore(_certStore, Interop.Crypt32.CertFindType.CERT_FIND_EXISTING, pCertContext, ref enumCertContext))
+                        return; // The certificate is not present in the store, simply return.
 
-                Interop.Crypt32.CERT_CONTEXT* pCertContextToDelete = enumCertContext.Disconnect();  // CertDeleteCertificateFromContext always frees the context (even on error)
-                enumCertContext.Dispose();
+                    Interop.Crypt32.CERT_CONTEXT* pCertContextToDelete = enumCertContext.Disconnect();  // CertDeleteCertificateFromContext always frees the context (even on error)
+                    enumCertContext.Dispose();
 
-                if (!Interop.Crypt32.CertDeleteCertificateFromStore(pCertContextToDelete))
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    if (!Interop.Crypt32.CertDeleteCertificateFromStore(pCertContextToDelete))
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                }
             }
         }
 
