@@ -595,7 +595,25 @@ public:
         m_dbgAsyncSuspensionPoints = NULL;
         m_dbgAsyncContinuationVars = NULL;
         m_numAsyncContinuationVars = 0;
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+        m_instrumentedTier0 = false;
+        m_allocatedPgoInstrumentation = false;
+#endif
     }
+
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+    bool InstrumentedTier0() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_instrumentedTier0;
+    }
+
+    bool AllocatedPgoInstrumentation() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_allocatedPgoInstrumentation;
+    }
+#endif
 
     // ICorDebugInfo stuff.
     void getVars(CORINFO_METHOD_HANDLE ftn, ULONG32 *cVars, ICorDebugInfo::ILVarInfo **vars,
@@ -711,6 +729,10 @@ protected:
         PgoSource m_pgoSource = PgoSource::Unknown;
     };
     ComputedPgoData*        m_foundPgoData = nullptr;
+#ifdef FEATURE_TIERED_COMPILATION
+    bool                    m_instrumentedTier0 = false;
+    bool                    m_allocatedPgoInstrumentation = false;
+#endif
 
     const COR_ILMETHOD_DECODER* getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder);
 #endif

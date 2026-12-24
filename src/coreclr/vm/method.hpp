@@ -2617,6 +2617,18 @@ public:
 
     bool FinalizeOptimizationTierForTier0Load();
     bool FinalizeOptimizationTierForTier0LoadOrJit();
+
+    NativeCodeVersion::OptimizationTier GetTierToPublish() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_tierToPublish;
+    }
+
+    void SetTierToPublish(NativeCodeVersion::OptimizationTier tier)
+    {
+        LIMITED_METHOD_CONTRACT;
+        m_tierToPublish = tier;
+    }
 #endif
 
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
@@ -2656,6 +2668,7 @@ private:
 private:
     bool m_shouldCountCalls;
     bool m_loadedPrecompiledCode;
+    NativeCodeVersion::OptimizationTier m_tierToPublish = NativeCodeVersion::OptimizationTierUnknown;
 #endif
 
 private:

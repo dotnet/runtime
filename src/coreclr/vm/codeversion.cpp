@@ -361,6 +361,18 @@ void NativeCodeVersion::SetOptimizationTier(OptimizationTier tier)
 {
     STANDARD_VM_CONTRACT;
 
+    if (m_storageKind != StorageKind::Explicit)
+    {
+        IfFailThrow(GetMethodDesc()->EnsureCodeDataExists(nullptr));
+    }
+
+    SetOptimizationTierNoAllocation(tier);
+}
+
+void NativeCodeVersion::SetOptimizationTierNoAllocation(OptimizationTier tier)
+{
+    WRAPPER_NO_CONTRACT;
+
     if (m_storageKind == StorageKind::Explicit)
     {
         AsNode()->SetOptimizationTier(tier);

@@ -12728,6 +12728,19 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     {
         COR_ILMETHOD_DECODER decoder;
         hr = PgoManager::allocPgoInstrumentationBySchema(pMD, getILHeaderForPgo(pMD, &decoder), pSchema, countSchemaItems, pInstrumentationData);
+#ifdef FEATURE_TIERED_COMPILATION
+        if (SUCCEEDED(hr) && *pInstrumentationData != nullptr)
+        {
+            // Root and inlinee probes both need an allocation, so without one
+            // the compiled code collects no profile data.
+            m_allocatedPgoInstrumentation = true;
+
+            if (pMD == m_pMethodBeingCompiled && m_jitFlags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_PGO_INSTR_IF_LOOPS))
+            {
+                m_instrumentedTier0 = true;
+            }
+        }
+#endif
     }
     else
     {
@@ -13740,6 +13753,19 @@ PCODE UnsafeJitFunction(PrepareCodeConfig* config,
 
             sizeOfILCode = jitInfo.getMethodInfoInternal()->ILCodeSize;
             *isTier0 = jitInfo.getJitFlagsInternal()->IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER0);
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+            if (jitInfo.InstrumentedTier0() && !config->JitSwitchedToOptimized() && !config->JitSwitchedToMinOpt())
+            {
+                config->SetTierToPublish(NativeCodeVersion::OptimizationTier0Instrumented);
+            }
+            else if (!jitInfo.AllocatedPgoInstrumentation() && !config->JitSwitchedToMinOpt() &&
+                     nativeCodeVersion.GetOptimizationTier() == NativeCodeVersion::OptimizationTier1Instrumented)
+            {
+                // An instrumented Tier1 body without probes can't produce a profile,
+                // so publish it as the final tier rather than recompiling it.
+                config->SetTierToPublish(NativeCodeVersion::OptimizationTier1);
+            }
+#endif
 
             // We are done
             break;

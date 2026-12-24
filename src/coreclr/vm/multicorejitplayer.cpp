@@ -539,6 +539,7 @@ MulticoreJitCodeInfo::MulticoreJitCodeInfo(PCODE entryPoint, const MulticoreJitP
     _ASSERTE((m_entryPointAndTierInfo & (TADDR)TierInfo::Mask) == 0);
 
 #ifdef FEATURE_TIERED_COMPILATION
+    m_tierToPublish = pConfig->GetTierToPublish();
     if (pConfig->WasTier0())
     {
         m_entryPointAndTierInfo |= (TADDR)TierInfo::WasTier0;
