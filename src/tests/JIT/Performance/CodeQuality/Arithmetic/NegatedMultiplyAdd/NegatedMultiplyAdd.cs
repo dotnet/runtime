@@ -20,6 +20,30 @@ public class NegatedMultiplyAddTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int NegatedAddInt32(int left, int right)
+    {
+        return unchecked((-left) + right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long NegatedAddInt64(long left, long right)
+    {
+        return unchecked((-left) + right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CheckedNegatedAddInt32(int left, int right)
+    {
+        return checked((-left) + right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CheckedNegatedAddInt64(long left, long right)
+    {
+        return checked((-left) + right);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int CheckedMulAddInt32(int left, int right, int addend)
     {
         return checked((-left * -right) + addend);
@@ -55,6 +79,19 @@ public class NegatedMultiplyAddTests
             }
         }
 
+        foreach (int left in intValues)
+        {
+            foreach (int right in intValues)
+            {
+                int actual = NegatedAddInt32(left, right);
+                int expected = unchecked(right - left);
+                if (actual != expected)
+                {
+                    return -1;
+                }
+            }
+        }
+
         long[] longValues =
         {
             long.MinValue, long.MinValue + 1, -3037000500L, -3L, -2L, -1L, 0L, 1L, 2L, 3L, 3037000499L, long.MaxValue
@@ -76,7 +113,38 @@ public class NegatedMultiplyAddTests
             }
         }
 
+        foreach (long left in longValues)
+        {
+            foreach (long right in longValues)
+            {
+                long actual = NegatedAddInt64(left, right);
+                long expected = unchecked(right - left);
+                if (actual != expected)
+                {
+                    return -1;
+                }
+            }
+        }
+
         // Checked negation of the minimum value must still throw before the multiply.
+        try
+        {
+            _ = CheckedNegatedAddInt32(int.MinValue, int.MinValue);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
+        try
+        {
+            _ = CheckedNegatedAddInt64(long.MinValue, long.MinValue);
+            return -1;
+        }
+        catch (OverflowException)
+        {
+        }
+
         try
         {
             _ = CheckedMulAddInt32(int.MinValue, 0, 0);

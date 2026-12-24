@@ -8351,6 +8351,38 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
         GenTree* op2 = node->gtGetOp2();
         LIR::Use use;
 
+        // Canonicalize integral addition with a negated operand to subtraction. This
+        // exposes a single arithmetic operation to instruction selection instead of
+        // requiring a separate negate followed by an add.
+        if (m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+            ((node->gtFlags & GTF_SET_FLAGS) == 0))
+        {
+            GenTree* neg = op1->OperIs(GT_NEG) ? op1 : (op2->OperIs(GT_NEG) ? op2 : nullptr);
+            if ((neg != nullptr) && ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
+                (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
+                (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
+            {
+                GenTree* negOperand = neg->gtGetOp1();
+                if (neg == op1)
+                {
+                    node->gtOp1 = op2;
+                    node->gtOp2 = negOperand;
+                }
+                else
+                {
+                    node->gtOp2 = negOperand;
+                }
+
+                node->ChangeOper(GT_SUB);
+                BlockRange().Remove(neg);
+                op1 = node->gtGetOp1();
+                op2 = node->gtGetOp2();
+
+                JITDUMP("Lower: fold addition with negation into subtraction.\\n");
+                DISPTREERANGE(BlockRange(), node);
+            }
+        }
+
         // It is not the best place to do such simple arithmetic optimizations,
         // but it allows us to avoid `LEA(addr, 0)` nodes and doing that in morph
         // requires more changes. Delete that part if we get an expression optimizer.
