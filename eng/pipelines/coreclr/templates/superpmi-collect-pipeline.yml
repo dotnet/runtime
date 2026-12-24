@@ -277,6 +277,8 @@ extends:
             testGroup: outerloop
             liveLibrariesBuildConfig: Release
             SuperPmiCollect: true
+            # Waits for Helix completion to download .mch files.
+            useHelixMonitor: false
             unifiedArtifactsName: BuildArtifacts_$(osGroup)$(osSubgroup)_$(archType)_$(_BuildConfig)
 
       - template: /eng/pipelines/common/platform-matrix.yml
@@ -322,6 +324,8 @@ extends:
             scenarios:
             - normal
             SuperPmiCollect: true
+            # Waits for Helix completion to download .mch files.
+            useHelixMonitor: false
             SuperPmiCollectionName: libraries_tests
             unifiedArtifactsName: BuildArtifacts_$(osGroup)$(osSubgroup)_$(archType)_Checked
             helixArtifactsName: LibrariesTestArtifacts_$(osGroup)$(osSubgroup)_$(archType)_Checked
@@ -355,6 +359,8 @@ extends:
             scenarios:
             - no_tiered_compilation
             SuperPmiCollect: true
+            # Waits for Helix completion to download .mch files.
+            useHelixMonitor: false
             SuperPmiCollectionName: libraries_tests_no_tiered_compilation
             unifiedArtifactsName: BuildArtifacts_$(osGroup)$(osSubgroup)_$(archType)_Checked
             helixArtifactsName: LibrariesTestArtifacts_$(osGroup)$(osSubgroup)_$(archType)_Checked

@@ -1,5 +1,5 @@
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   continueOnError: 'false'        # optional -- determines whether to continue the build if the step errors
   helixQueues: ''                 # required -- Helix queues
   buildConfig: ''                 # required -- build configuration

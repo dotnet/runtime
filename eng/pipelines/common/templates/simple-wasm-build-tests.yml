@@ -1,6 +1,6 @@
 # run Wasm.Build.Tests with a single threading runtime
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   alwaysRun: false
   isExtraPlatformsBuild: false
   isWasmOnlyBuild: false
