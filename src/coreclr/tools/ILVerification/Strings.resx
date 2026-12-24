@@ -180,6 +180,9 @@
   <data name="Constrained" xml:space="preserve">
     <value>Missing callvirt following constrained prefix.</value>
   </data>
+  <data name="ConstrainedCallThisMismatch" xml:space="preserve">
+    <value>The type of the 'this' argument does not match the type operand of the constrained prefix.</value>
+  </data>
   <data name="ConstrainedCallWithNonByRefThis" xml:space="preserve">
     <value>The 'this' argument to a constrained call must have ByRef type.</value>
   </data>

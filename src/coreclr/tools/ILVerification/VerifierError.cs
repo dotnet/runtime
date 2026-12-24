@@ -148,5 +148,6 @@ namespace ILVerify
         EndfinallyInNestedFilter, // Endfinally inside a filter nested in a finally handler.
         EndfaultInNestedTry, // Endfault inside a try block nested in a fault handler.
         EndfaultInNestedFilter, // Endfault inside a filter nested in a fault handler.
+        ConstrainedCallThisMismatch, // The type of the 'this' argument does not match the type operand of the constrained prefix.
     }
 }

@@ -89,5 +89,19 @@ namespace ILVerification.Tests
 
             Assert.Contains(verifier.Verify(module.PEReader, methodHandle), r => r.Code == VerifierError.FieldAccess);
         }
+
+        [Fact]
+        public static void ConstrainedCallThisMismatchReportsBothTypes()
+        {
+            EcmaModule module = TestDataLoader.GetModuleForTestAssembly("PrefixTests");
+            MetadataReader reader = module.MetadataReader;
+            MethodDefinitionHandle methodHandle = reader.MethodDefinitions
+                .First(h => reader.GetString(reader.GetMethodDefinition(h).Name) == "ConstrainedCallvirt.Int32OnInt16Pointer_Invalid_ConstrainedCallThisMismatch");
+            var verifier = new Verifier((ILVerifyTypeSystemContext)module.Context, new VerifierOptions());
+
+            VerificationResult result = Assert.Single(verifier.Verify(module.PEReader, methodHandle));
+            Assert.Equal("address of Int16", result.GetArgumentValue<string>("Found"));
+            Assert.Equal("address of Int32", result.GetArgumentValue<string>("Expected"));
+        }
     }
 }

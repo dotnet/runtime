@@ -151,7 +151,7 @@
         ret
     }
 
-    .method static public hidebysig void ConstrainedCallvirt.Int32OnInt16Pointer_Invalid_StackUnexpected(int16& p) cil managed
+    .method static public hidebysig void ConstrainedCallvirt.Int32OnInt16Pointer_Invalid_ConstrainedCallThisMismatch(int16& p) cil managed
     {
         ldarg.0
         constrained. [System.Runtime]System.Int32
@@ -160,7 +160,7 @@
         ret
     }
 
-    .method static public hidebysig void ConstrainedCallvirt.SingleOnInt32Pointer_Invalid_StackUnexpected(int32& p) cil managed
+    .method static public hidebysig void ConstrainedCallvirt.SingleOnInt32Pointer_Invalid_ConstrainedCallThisMismatch(int32& p) cil managed
     {
         ldarg.0
         constrained. [System.Runtime]System.Single
@@ -169,7 +169,7 @@
         ret
     }
 
-    .method static public hidebysig void ConstrainedCallvirt.NonImplStructOnImplStructPointer_Invalid_StackUnexpected(valuetype ImplStruct& p) cil managed
+    .method static public hidebysig void ConstrainedCallvirt.NonImplStructOnImplStructPointer_Invalid_ConstrainedCallThisMismatch(valuetype ImplStruct& p) cil managed
     {
         ldarg.0
         constrained. NonImplStruct
@@ -216,7 +216,7 @@
         ret
     }
 
-    .method static public hidebysig void ConstrainedCallvirt.ObjectOnStringPointer_Invalid_StackUnexpected(string& p) cil managed
+    .method static public hidebysig void ConstrainedCallvirt.ObjectOnStringPointer_Invalid_ConstrainedCallThisMismatch(string& p) cil managed
     {
         ldarg.0
         constrained. [System.Runtime]System.Object
@@ -234,11 +234,20 @@
         ret
     }
 
-    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodArrayOnInt32Pointer_Invalid_StackUnexpected.MethodAccess(int32& p) cil managed
+    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodArrayOnInt32Pointer_Invalid_ConstrainedCallThisMismatch.MethodAccess(int32& p) cil managed
     {
         ldarg.0
         constrained. int32[]
         callvirt instance object [System.Runtime]System.Object::MemberwiseClone()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.Int32OnInt32Value_Invalid_ConstrainedCallWithNonByRefThis(int32 i) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Int32
+        callvirt instance string [System.Runtime]System.Object::ToString()
         pop
         ret
     }
