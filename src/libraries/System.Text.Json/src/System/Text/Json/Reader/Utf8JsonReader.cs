@@ -52,6 +52,65 @@ namespace System.Text.Json
 
         internal readonly ReadOnlySpan<byte> OriginalSpan => _sequence.IsEmpty ? _buffer : default;
 
+        // Below this offset, slicing by TokenStartIndex walks few segments and costs no more than locating the
+        // token from the reader's state. It also bounds that walk, so reading many values stays linear.
+        private const int ShortSegmentWalkLength = 64 * 1024;
+
+        /// <summary>
+        /// Returns the position in <see cref="OriginalSequence"/> of the first byte of the current token, which must
+        /// be the start of an object, the start of an array or a string. Returns <see langword="default"/> when
+        /// slicing by <see cref="TokenStartIndex"/> is cheap enough, for use with <see cref="SliceToken"/>.
+        /// </summary>
+        /// <remarks>
+        /// Slicing the sequence by <see cref="TokenStartIndex"/> walks its segments from the start of the input,
+        /// which is quadratic when done for every value in a payload. This normally takes constant time instead.
+        /// A position returned is the same as <c>OriginalSequence.Slice(TokenStartIndex, 1).Start</c>.
+        /// </remarks>
+        internal readonly SequencePosition GetTokenStartPosition()
+        {
+            Debug.Assert(_tokenType is JsonTokenType.StartObject or JsonTokenType.StartArray or JsonTokenType.String);
+
+            // This includes span input, for which the sequence is empty.
+            if (TokenStartIndex < ShortSegmentWalkLength || _sequence.IsSingleSegment)
+            {
+                return default;
+            }
+
+            SequencePosition candidate = default;
+
+            if (_tokenType == JsonTokenType.String && HasValueSequence && ValueSequence.Start.GetInteger() > 0)
+            {
+                // A string that crosses segments: ValueSequence starts one byte after the opening quote, and is
+                // expressed relative to the segment that holds the quote, even if the quote is its last byte.
+                SequencePosition valueStart = ValueSequence.Start;
+                candidate = new SequencePosition(valueStart.GetObject(), valueStart.GetInteger() - 1);
+            }
+            else if (TokenStartIndex >= _totalConsumed)
+            {
+                // The token starts in the current segment.
+                candidate = _sequence.GetPosition(TokenStartIndex - _totalConsumed, _currentPosition);
+            }
+
+            // Verify the candidate, which takes constant time. It can be wrong after Read() has returned false,
+            // because the reader's current segment may then be out of step with the number of bytes consumed.
+            if (candidate.GetObject() is not null &&
+                _sequence.Slice(_sequence.Start, candidate).Length == TokenStartIndex)
+            {
+                return candidate;
+            }
+
+            return _sequence.Slice(TokenStartIndex, 1).Start;
+        }
+
+        /// <summary>
+        /// Returns <c>OriginalSequence.Slice(tokenStartIndex, length)</c>, given what
+        /// <see cref="GetTokenStartPosition"/> returned while the reader was on the token.
+        /// </summary>
+        internal readonly ReadOnlySequence<byte> SliceToken(SequencePosition startPosition, long tokenStartIndex, long length) =>
+            startPosition.GetObject() is null
+                ? _sequence.Slice(tokenStartIndex, length)
+                : _sequence.Slice(startPosition).Slice(0, length);
+
         internal readonly int ValueLength => HasValueSequence ? checked((int)ValueSequence.Length) : ValueSpan.Length;
 
         internal readonly bool AllowMultipleValues => _readerOptions.AllowMultipleValues;
