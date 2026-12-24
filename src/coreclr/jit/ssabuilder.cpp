@@ -1720,12 +1720,10 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     m_defBlocks                  = BitVecOps::MakeEmpty(&m_poTraits);
     m_iteratedDominanceFrontiers = BitVecOps::MakeEmpty(&m_poTraits);
 
-    // Compute iterated dominance frontiers of all real definitions. These are
+    // Compute the iterated dominance frontier of all real definitions. These are
     // the blocks that unpruned phi definitions would be inserted into. We
     // insert the phis lazily to end up with pruned SSA, but we still need to
     // know which blocks are candidates for phis.
-    BlkVector idf(m_compiler->getAllocator(CMK_SSA));
-
     for (UseDefLocation& def : m_defs.BottomUpOrder())
     {
         BasicBlock* block = def.Block;
@@ -1743,15 +1741,10 @@ bool IncrementalSsaBuilder::FinalizeDefs()
             continue;
         }
         BitVecOps::AddElemD(&m_poTraits, m_defBlocks, postorderNum);
-
-        idf.clear();
-        m_compiler->m_domFrontiers->ComputeIteratedDominanceFrontier(block, &idf);
-
-        for (BasicBlock* idfBlock : idf)
-        {
-            BitVecOps::AddElemD(&m_poTraits, m_iteratedDominanceFrontiers, idfBlock->bbPostorderNum);
-        }
     }
+
+    // Compute the union in one traversal so overlapping frontiers are expanded only once.
+    m_compiler->m_domFrontiers->ComputeIteratedDominanceFrontier(m_defBlocks, &m_iteratedDominanceFrontiers);
 
     // The IDF gives a bound on the potential recursion depth of
     // FindOrCreateReachingDef. Limit this to a value we know won't stack
