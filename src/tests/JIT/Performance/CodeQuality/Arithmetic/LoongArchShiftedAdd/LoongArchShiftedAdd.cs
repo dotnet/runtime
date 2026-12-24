@@ -7,6 +7,42 @@ using Xunit;
 public class LoongArchShiftedAdd
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddShift1Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index << 1));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddShift2Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index << 2));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddShift3Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index << 3));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddMultiply2Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index * 2));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddMultiply4Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index * 4));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddMultiply8Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index * 8));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static long AddShift1(long baseValue, long index)
     {
         return unchecked(baseValue + (index << 1));
@@ -45,6 +81,27 @@ public class LoongArchShiftedAdd
     [Fact]
     public static int TestEntryPoint()
     {
+        int[] intValues =
+        {
+            int.MinValue, int.MinValue + 1, -1000000, -9, -1, 0, 1, 9, 1000000, int.MaxValue - 1, int.MaxValue
+        };
+
+        foreach (int baseValue in intValues)
+        {
+            foreach (int index in intValues)
+            {
+                if (AddShift1Int32(baseValue, index) != unchecked(baseValue + (index << 1)) ||
+                    AddShift2Int32(baseValue, index) != unchecked(baseValue + (index << 2)) ||
+                    AddShift3Int32(baseValue, index) != unchecked(baseValue + (index << 3)) ||
+                    AddMultiply2Int32(baseValue, index) != unchecked(baseValue + (index * 2)) ||
+                    AddMultiply4Int32(baseValue, index) != unchecked(baseValue + (index * 4)) ||
+                    AddMultiply8Int32(baseValue, index) != unchecked(baseValue + (index * 8)))
+                {
+                    return -1;
+                }
+            }
+        }
+
         long[] values =
         {
             long.MinValue, long.MinValue + 1, -1000000, -9, -1, 0, 1, 9, 1000000, long.MaxValue - 1, long.MaxValue

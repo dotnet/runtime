@@ -8551,7 +8551,8 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
     // LoongArch64 ALSL.D computes base + (index << scale) in one instruction.
     // Reuse the GT_LEA codegen path for scaled integer additions as well as addresses.
     if (node->OperIs(GT_ADD) && m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
-        ((emitActualTypeSize(node) == EA_8BYTE) || (emitActualTypeSize(node) == EA_BYREF)))
+        ((emitActualTypeSize(node) == EA_4BYTE) || (emitActualTypeSize(node) == EA_8BYTE) ||
+         (emitActualTypeSize(node) == EA_BYREF)))
     {
         GenTree* scaled = node->gtGetOp2();
         GenTree* base   = node->gtGetOp1();
