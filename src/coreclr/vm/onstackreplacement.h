@@ -53,6 +53,14 @@ struct PerPatchpointInfo
 typedef DPTR(PerPatchpointInfo) PTR_PerPatchpointInfo;
 typedef EEPtrPlusIntHashTable JitPatchpointTable;
 
+#ifndef DACCESS_COMPILE
+class EECodeInfo;
+
+// Jits the OSR version of a method for the patchpoint at the given IL offset of the given Tier0 code.
+// Returns NULL if the OSR method can't be created.
+PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOffset);
+#endif // !DACCESS_COMPILE
+
 // OnStackReplacementManager keeps track of mapping from patchpoint id to 
 // per patchpoint info.
 //

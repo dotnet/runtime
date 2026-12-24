@@ -1132,7 +1132,7 @@ FCIMPLEND
 //
 // Returns the address of the jitted code.
 // Returns NULL if osr method can't be created.
-static PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOffset)
+PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOffset)
 {
     STANDARD_VM_CONTRACT;
     PCODE osrVariant = (PCODE)NULL;
@@ -1322,36 +1322,42 @@ static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int
         {
             // Time to create the OSR method.
             //
-            // We currently do this synchronously. We could instead queue
-            // up a request on some worker thread, like we do for
-            // rejitting, and return control to the Tier0 method. It may
-            // eventually return here, if the patchpoint is hit often
-            // enough.
+            // Normally the tiering background worker does this, and control
+            // returns to the Tier0 method. The transition happens the next
+            // time this patchpoint is hit after the OSR method is ready.
             //
-            // There is a chance the async version will create methods
-            // that are never used (just like there is a chance that Tier1
-            // methods are ever called).
+            // There is a chance that this creates methods that are never
+            // used (just like there is a chance that Tier1 methods are
+            // never called).
             //
-            // We want to expose bugs in the jitted code
-            // for OSR methods, so we stick with synchronous creation.
+            // Checked builds create the OSR method synchronously by default
+            // to expose bugs in the jitted code for OSR methods.
             LOG((LF_TIEREDCOMPILATION, LL_INFO10, "PatchpointOptimizationPolicy: patchpoint [%d] (0x%p) TRIGGER at count %d\n", ppId, (void*)ip, hitCount));
 
-            // Invoke the helper to build the OSR method
-            osrMethodCode = JitPatchpointWorker(pMD, codeInfo, ilOffset);
-
-            // If that failed, mark the patchpoint as invalid.
-            if (osrMethodCode == (PCODE)NULL)
+            if (g_pConfig->OSR_BackgroundCompilation() &&
+                GetAppDomain()->GetTieredCompilationManager()->TryAsyncCompileOSRMethod(ip, ilOffset, ppInfo))
             {
-                // Unexpected, but not fatal
-                STRESS_LOG3(LF_TIEREDCOMPILATION, LL_WARNING, "PatchpointOptimizationPolicy: patchpoint (0x%p) OSR method creation failed,"
-                    " marking patchpoint invalid for Method=0x%pM il offset %d\n", (void*)ip, pMD, ilOffset);
-
-                InterlockedOr(&ppInfo->m_flags, (LONG)PerPatchpointInfo::patchpoint_invalid);
+                // The background worker will update the patchpoint info
             }
             else
             {
-                *pIsNewMethod = true;
-                ppInfo->m_osrMethodCode = osrMethodCode;
+                // Invoke the helper to build the OSR method
+                osrMethodCode = JitPatchpointWorker(pMD, codeInfo, ilOffset);
+
+                // If that failed, mark the patchpoint as invalid.
+                if (osrMethodCode == (PCODE)NULL)
+                {
+                    // Unexpected, but not fatal
+                    STRESS_LOG3(LF_TIEREDCOMPILATION, LL_WARNING, "PatchpointOptimizationPolicy: patchpoint (0x%p) OSR method creation failed,"
+                        " marking patchpoint invalid for Method=0x%pM il offset %d\n", (void*)ip, pMD, ilOffset);
+
+                    InterlockedOr(&ppInfo->m_flags, (LONG)PerPatchpointInfo::patchpoint_invalid);
+                }
+                else
+                {
+                    *pIsNewMethod = true;
+                    ppInfo->m_osrMethodCode = osrMethodCode;
+                }
             }
         }
 
