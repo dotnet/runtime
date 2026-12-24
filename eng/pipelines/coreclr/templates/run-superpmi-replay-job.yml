@@ -84,6 +84,8 @@ jobs:
       # Run superpmi replay in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
       parameters:
+        # Waits for Helix completion to download result files.
+        useHelixMonitor: false
         displayName: 'Send job to Helix'
         helixBuild: $(Build.BuildNumber)
         helixSource: $(_HelixSource)

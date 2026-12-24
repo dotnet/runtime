@@ -9,7 +9,7 @@ parameters:
   scenarios: ['WasmTestOnWasmtime']
   shouldContinueOnError: false
   shouldRunSmokeOnly: false
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

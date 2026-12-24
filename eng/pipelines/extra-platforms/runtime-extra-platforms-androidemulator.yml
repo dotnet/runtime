@@ -7,7 +7,7 @@ parameters:
   isExtraPlatformsBuild: false
   isAndroidEmulatorOnlyBuild: false
   isRollingBuild: false
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

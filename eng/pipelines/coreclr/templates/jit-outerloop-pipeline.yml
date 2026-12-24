@@ -14,6 +14,17 @@ extends:
     stages:
     - stage: Build
       jobs:
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          allowNoHelixJobs: true
+          # Keep in sync with the longest test job timeout in run-test-job.yml; the monitor waits on all Helix jobs in the stage.
+          ${{ if in(parameters.testGroup, 'jitstress-isas-x86', 'jitstress-isas-avx512') }}:
+            timeoutInMinutes: 1260
+          ${{ elseif in(parameters.testGroup, 'gcstress-extra', 'r2r-extra', 'pgo', 'pgostress', 'jit-experimental') }}:
+            timeoutInMinutes: 840
+          ${{ else }}:
+            timeoutInMinutes: 720
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
@@ -57,6 +68,7 @@ extends:
           jobParameters:
             testGroup: ${{ parameters.testGroup }}
             liveLibrariesBuildConfig: Release
+            useHelixMonitor: true
             unifiedArtifactsName: BuildArtifacts_$(osGroup)$(osSubgroup)_$(archType)_$(_BuildConfig)
     - ${{ each stage in parameters.stages }}:
         - ${{ stage }}

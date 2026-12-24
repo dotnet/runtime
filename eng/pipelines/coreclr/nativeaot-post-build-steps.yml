@@ -6,7 +6,7 @@ parameters:
   testBuildArgs: ''
   helixQueues: ''
   liveLibrariesBuildConfig: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 steps:
   # Build coreclr native test output and send to helix
