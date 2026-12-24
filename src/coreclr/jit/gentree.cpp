@@ -8493,19 +8493,29 @@ unsigned GenTree::GetScaleIndexShf()
     return 0;
 }
 
-/*****************************************************************************
- *
- *  If the given tree is a scaled index (i.e. "op * 4" or "op << 2") that does
- *  not require an overflow check, returns the multiplier: 2, 4, or 8; otherwise
- *  returns 0. Note that "1" is never returned.
- */
-
+//------------------------------------------------------------------------
+// GetScaledIndex: Get the scale of a multiply or shift used as an index.
+//
+// Returns:
+//    A candidate scale greater than one, or zero. The caller checks
+//    whether the scale is valid for the access width.
+//
 unsigned GenTree::GetScaledIndex()
 {
     if (AsOp()->gtOp1->IsCnsIntOrI())
     {
         return 0;
     }
+
+#ifdef TARGET_ARM64
+    // A 128-bit load or store can scale its index by 16. Keep this
+    // address-specific case out of the arithmetic rewrites in morph.
+    if ((OperIs(GT_LSH) && gtGetOp2()->IsIntegralConst(4)) ||
+        (OperIs(GT_MUL) && !gtOverflow() && gtGetOp2()->IsIntegralConst(16)))
+    {
+        return 16;
+    }
+#endif
 
     switch (gtOper)
     {

@@ -123,6 +123,13 @@ public class ExtendedIndices
         Vector128<byte>[] large = { Vector128.Create((byte)43), default, default };
         CopyVector128ByIndex(ref large[1], -1, 1);
         Assert.Equal(large[0], large[2]);
+
+        large[2] = default;
+        CopyVector128ByNativeIndex(ref large[1], -1, 1);
+        Assert.Equal(large[0], large[2]);
+
+        long[] values = { 11, 22, 33 };
+        Assert.Equal(33L, ReadDoublewordAtStride16(ref values[0], 1));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -139,6 +146,23 @@ public class ExtendedIndices
         // ARM64: ldr {{q[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #4]
         // ARM64: str {{q[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW #4]
         Unsafe.Add(ref start, (nuint)destination) = Unsafe.Add(ref start, source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CopyVector128ByNativeIndex(ref Vector128<byte> start, nint source, nuint destination)
+    {
+        // ARM64: ldr {{q[0-9]+}}, [{{x[0-9]+}}, {{x[0-9]+}}, LSL #4]
+        // ARM64: str {{q[0-9]+}}, [{{x[0-9]+}}, {{x[0-9]+}}, LSL #4]
+        Unsafe.Add(ref start, destination) = Unsafe.Add(ref start, source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ReadDoublewordAtStride16(ref long start, nint index)
+    {
+        // A doubleword load cannot encode a 16-byte stride.
+        // ARM64: lsl {{x[0-9]+}}, {{x[0-9]+}}, #4
+        // ARM64: ldr {{x[0-9]+}}, [{{x[0-9]+}}, {{x[0-9]+}}]
+        return Unsafe.AddByteOffset(ref start, index << 4);
     }
 
     [Fact]
