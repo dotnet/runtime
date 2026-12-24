@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
-        internal static partial uint GetFileType(IntPtr hFile);
+        internal static unsafe partial uint GetFileType(IntPtr hFile);
     }
 }

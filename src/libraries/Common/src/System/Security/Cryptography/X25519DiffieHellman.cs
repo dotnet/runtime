@@ -365,7 +365,7 @@ namespace System.Security.Cryptography
         /// <exception cref="CryptographicException">
         ///   An error occurred while exporting the key.
         /// </exception>
-        public unsafe string ExportSubjectPublicKeyInfoPem()
+        public string ExportSubjectPublicKeyInfoPem()
         {
             ThrowIfDisposed();
             Span<byte> spki = stackalloc byte[SpkiSizeInBytes];

@@ -16,13 +16,21 @@ namespace System.Data
 
         internal static void LocalFree(IntPtr ptr)
         {
-            Marshal.FreeHGlobal(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
         }
 
         internal static void ZeroMemory(IntPtr ptr, int length)
         {
             var zeroes = new byte[length];
-            Marshal.Copy(zeroes, 0, ptr, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(zeroes, 0, ptr, length);
+            }
         }
     }
 }

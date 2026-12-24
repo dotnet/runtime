@@ -5,6 +5,7 @@ using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 // ImmutableSortedDictionary.Node.Search is compiled into a self-recursive fast tail call ("pop ...; jmp Search"). When a GC suspension
@@ -21,6 +22,12 @@ internal class Program
 
     private static int Main()
     {
+        if (!RuntimeFeature.IsMultithreadingSupported)
+        {
+            Console.WriteLine("Skipped: the test requires multithreading.");
+            return 100;
+        }
+
         Thread[] threads = new Thread[CollectingThreads];
         for (int i = 0; i < threads.Length; i++)
         {

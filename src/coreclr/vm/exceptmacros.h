@@ -238,8 +238,10 @@ VOID DECLSPEC_NORETURN RethrowResumeAfterCatchException(const ResumeAfterCatchEx
 #ifdef TARGET_UNIX
 VOID DECLSPEC_NORETURN DispatchManagedException(PAL_SEHException& ex, bool isHardwareException);
 
+// exCopy is 8-byte aligned so that clang's merged 8-byte stores of its fields are naturally aligned. On wasm32 the
+// type's own alignment is only 4 bytes, which lets such a store straddle a page boundary for some stack layouts.
 #define INSTALL_MANAGED_EXCEPTION_DISPATCHER        \
-        PAL_SEHException exCopy;                    \
+        alignas(8) PAL_SEHException exCopy;         \
         bool hasCaughtException = false;            \
         try {
 

@@ -178,7 +178,7 @@ namespace System.Security.Cryptography
             operation, processing another message block, and updating the
             context.
             */
-            public override unsafe void HashCore(byte[] partIn, int ibStart, int cbSize)
+            public override void HashCore(byte[] partIn, int ibStart, int cbSize)
             {
                 int bufferLen;
                 int partInLen = cbSize;
@@ -201,7 +201,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, bufferLen, 64 - bufferLen);
                                 partInBase += (64 - bufferLen);
                                 partInLen -= (64 - bufferLen);
-                                SHATransform(expandedBuffer, stateSHA256, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA256, buffer);
+                                }
                                 bufferLen = 0;
                             }
 
@@ -211,7 +215,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, 0, 64);
                                 partInBase += 64;
                                 partInLen -= 64;
-                                SHATransform(expandedBuffer, stateSHA256, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA256, buffer);
+                                }
                             }
 
                             if (partInLen > 0)
@@ -290,18 +298,22 @@ namespace System.Security.Cryptography
                 uint aa, bb, cc, dd, ee, ff, hh, gg;
                 uint T1;
 
-                a = state[0];
-                b = state[1];
-                c = state[2];
-                d = state[3];
-                e = state[4];
-                f = state[5];
-                g = state[6];
-                h = state[7];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    a = state[0];
+                    b = state[1];
+                    c = state[2];
+                    d = state[3];
+                    e = state[4];
+                    f = state[5];
+                    g = state[6];
+                    h = state[7];
 
-                // fill in the first 16 bytes of W.
-                SHAUtils.DWORDFromBigEndian(expandedBuffer, 16, block);
-                SHA256Expand(expandedBuffer);
+                    // fill in the first 16 bytes of W.
+                    SHAUtils.DWORDFromBigEndian(expandedBuffer, 16, block);
+                    SHA256Expand(expandedBuffer);
+                }
 
                 /* Apply the SHA256 compression function */
                 // We are trying to be smart here and avoid as many copies as we can
@@ -309,55 +321,91 @@ namespace System.Security.Cryptography
                 // forward is >= 20%, so it's worth the pain
                 for (int j = 0; j < 64;)
                 {
-                    T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    }
                     ee = d + T1;
                     aa = T1 + Sigma_0(a) + Maj(a, b, c);
                     j++;
 
-                    T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    }
                     ff = c + T1;
                     bb = T1 + Sigma_0(aa) + Maj(aa, a, b);
                     j++;
 
-                    T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    }
                     gg = b + T1;
                     cc = T1 + Sigma_0(bb) + Maj(bb, aa, a);
                     j++;
 
-                    T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    }
                     hh = a + T1;
                     dd = T1 + Sigma_0(cc) + Maj(cc, bb, aa);
                     j++;
 
-                    T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    }
                     h = aa + T1;
                     d = T1 + Sigma_0(dd) + Maj(dd, cc, bb);
                     j++;
 
-                    T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    }
                     g = bb + T1;
                     c = T1 + Sigma_0(d) + Maj(d, dd, cc);
                     j++;
 
-                    T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    }
                     f = cc + T1;
                     b = T1 + Sigma_0(c) + Maj(c, d, dd);
                     j++;
 
-                    T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    }
                     e = dd + T1;
                     a = T1 + Sigma_0(b) + Maj(b, c, d);
                     j++;
                 }
 
-                state[0] += a;
-                state[1] += b;
-                state[2] += c;
-                state[3] += d;
-                state[4] += e;
-                state[5] += f;
-                state[6] += g;
-                state[7] += h;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state[0] += a;
+                    state[1] += b;
+                    state[2] += c;
+                    state[3] += d;
+                    state[4] += e;
+                    state[5] += f;
+                    state[6] += g;
+                    state[7] += h;
+                }
             }
 
             private static uint Ch(uint x, uint y, uint z)
@@ -397,7 +445,11 @@ namespace System.Security.Cryptography
             {
                 for (int i = 16; i < 64; i++)
                 {
-                    x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    }
                 }
             }
         }
@@ -446,7 +498,7 @@ namespace System.Security.Cryptography
             operation, processing another message block, and updating the
             context.
             */
-            public override unsafe void HashCore(byte[] partIn, int ibStart, int cbSize)
+            public override void HashCore(byte[] partIn, int ibStart, int cbSize)
             {
                 int bufferLen;
                 int partInLen = cbSize;
@@ -469,7 +521,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, bufferLen, 128 - bufferLen);
                                 partInBase += (128 - bufferLen);
                                 partInLen -= (128 - bufferLen);
-                                SHATransform(expandedBuffer, stateSHA384, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA384, buffer);
+                                }
                                 bufferLen = 0;
                             }
 
@@ -479,7 +535,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, 0, 128);
                                 partInBase += 128;
                                 partInLen -= 128;
-                                SHATransform(expandedBuffer, stateSHA384, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA384, buffer);
+                                }
                             }
 
                             if (partInLen > 0)
@@ -573,18 +633,22 @@ namespace System.Security.Cryptography
                 ulong aa, bb, cc, dd, ee, ff, hh, gg;
                 ulong T1;
 
-                a = state[0];
-                b = state[1];
-                c = state[2];
-                d = state[3];
-                e = state[4];
-                f = state[5];
-                g = state[6];
-                h = state[7];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    a = state[0];
+                    b = state[1];
+                    c = state[2];
+                    d = state[3];
+                    e = state[4];
+                    f = state[5];
+                    g = state[6];
+                    h = state[7];
 
-                // fill in the first 16 blocks of W.
-                SHAUtils.QuadWordFromBigEndian(expandedBuffer, 16, block);
-                SHA384Expand(expandedBuffer);
+                    // fill in the first 16 blocks of W.
+                    SHAUtils.QuadWordFromBigEndian(expandedBuffer, 16, block);
+                    SHA384Expand(expandedBuffer);
+                }
 
                 /* Apply the SHA384 compression function */
                 // We are trying to be smart here and avoid as many copies as we can
@@ -592,55 +656,91 @@ namespace System.Security.Cryptography
                 // forward is >= 20%, so it's worth the pain
                 for (int j = 0; j < 80;)
                 {
-                    T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    }
                     ee = d + T1;
                     aa = T1 + Sigma_0(a) + Maj(a, b, c);
                     j++;
 
-                    T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    }
                     ff = c + T1;
                     bb = T1 + Sigma_0(aa) + Maj(aa, a, b);
                     j++;
 
-                    T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    }
                     gg = b + T1;
                     cc = T1 + Sigma_0(bb) + Maj(bb, aa, a);
                     j++;
 
-                    T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    }
                     hh = a + T1;
                     dd = T1 + Sigma_0(cc) + Maj(cc, bb, aa);
                     j++;
 
-                    T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    }
                     h = aa + T1;
                     d = T1 + Sigma_0(dd) + Maj(dd, cc, bb);
                     j++;
 
-                    T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    }
                     g = bb + T1;
                     c = T1 + Sigma_0(d) + Maj(d, dd, cc);
                     j++;
 
-                    T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    }
                     f = cc + T1;
                     b = T1 + Sigma_0(c) + Maj(c, d, dd);
                     j++;
 
-                    T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    }
                     e = dd + T1;
                     a = T1 + Sigma_0(b) + Maj(b, c, d);
                     j++;
                 }
 
-                state[0] += a;
-                state[1] += b;
-                state[2] += c;
-                state[3] += d;
-                state[4] += e;
-                state[5] += f;
-                state[6] += g;
-                state[7] += h;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state[0] += a;
+                    state[1] += b;
+                    state[2] += c;
+                    state[3] += d;
+                    state[4] += e;
+                    state[5] += f;
+                    state[6] += g;
+                    state[7] += h;
+                }
             }
 
             private static ulong RotateRight(ulong x, int n)
@@ -685,7 +785,11 @@ namespace System.Security.Cryptography
             {
                 for (int i = 16; i < 80; i++)
                 {
-                    x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    }
                 }
             }
         }
@@ -734,7 +838,7 @@ namespace System.Security.Cryptography
             operation, processing another message block, and updating the
             context.
             */
-            public override unsafe void HashCore(byte[] partIn, int ibStart, int cbSize)
+            public override void HashCore(byte[] partIn, int ibStart, int cbSize)
             {
                 int bufferLen;
                 int partInLen = cbSize;
@@ -757,7 +861,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, bufferLen, 128 - bufferLen);
                                 partInBase += (128 - bufferLen);
                                 partInLen -= (128 - bufferLen);
-                                SHATransform(expandedBuffer, stateSHA512, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA512, buffer);
+                                }
                                 bufferLen = 0;
                             }
 
@@ -767,7 +875,11 @@ namespace System.Security.Cryptography
                                 Buffer.BlockCopy(partIn, partInBase, _buffer, 0, 128);
                                 partInBase += 128;
                                 partInLen -= 128;
-                                SHATransform(expandedBuffer, stateSHA512, buffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SHATransform(expandedBuffer, stateSHA512, buffer);
+                                }
                             }
 
                             if (partInLen > 0)
@@ -862,18 +974,22 @@ namespace System.Security.Cryptography
                 ulong aa, bb, cc, dd, ee, ff, hh, gg;
                 ulong T1;
 
-                a = state[0];
-                b = state[1];
-                c = state[2];
-                d = state[3];
-                e = state[4];
-                f = state[5];
-                g = state[6];
-                h = state[7];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    a = state[0];
+                    b = state[1];
+                    c = state[2];
+                    d = state[3];
+                    e = state[4];
+                    f = state[5];
+                    g = state[6];
+                    h = state[7];
 
-                // fill in the first 16 blocks of W.
-                SHAUtils.QuadWordFromBigEndian(expandedBuffer, 16, block);
-                SHA512Expand(expandedBuffer);
+                    // fill in the first 16 blocks of W.
+                    SHAUtils.QuadWordFromBigEndian(expandedBuffer, 16, block);
+                    SHA512Expand(expandedBuffer);
+                }
 
                 /* Apply the SHA512 compression function */
                 // We are trying to be smart here and avoid as many copies as we can
@@ -881,55 +997,91 @@ namespace System.Security.Cryptography
                 // forward is >= 20%, so it's worth the pain
                 for (int j = 0; j < 80;)
                 {
-                    T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = h + Sigma_1(e) + Ch(e, f, g) + _K[j] + expandedBuffer[j];
+                    }
                     ee = d + T1;
                     aa = T1 + Sigma_0(a) + Maj(a, b, c);
                     j++;
 
-                    T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = g + Sigma_1(ee) + Ch(ee, e, f) + _K[j] + expandedBuffer[j];
+                    }
                     ff = c + T1;
                     bb = T1 + Sigma_0(aa) + Maj(aa, a, b);
                     j++;
 
-                    T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = f + Sigma_1(ff) + Ch(ff, ee, e) + _K[j] + expandedBuffer[j];
+                    }
                     gg = b + T1;
                     cc = T1 + Sigma_0(bb) + Maj(bb, aa, a);
                     j++;
 
-                    T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = e + Sigma_1(gg) + Ch(gg, ff, ee) + _K[j] + expandedBuffer[j];
+                    }
                     hh = a + T1;
                     dd = T1 + Sigma_0(cc) + Maj(cc, bb, aa);
                     j++;
 
-                    T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ee + Sigma_1(hh) + Ch(hh, gg, ff) + _K[j] + expandedBuffer[j];
+                    }
                     h = aa + T1;
                     d = T1 + Sigma_0(dd) + Maj(dd, cc, bb);
                     j++;
 
-                    T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = ff + Sigma_1(h) + Ch(h, hh, gg) + _K[j] + expandedBuffer[j];
+                    }
                     g = bb + T1;
                     c = T1 + Sigma_0(d) + Maj(d, dd, cc);
                     j++;
 
-                    T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = gg + Sigma_1(g) + Ch(g, h, hh) + _K[j] + expandedBuffer[j];
+                    }
                     f = cc + T1;
                     b = T1 + Sigma_0(c) + Maj(c, d, dd);
                     j++;
 
-                    T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        T1 = hh + Sigma_1(f) + Ch(f, g, h) + _K[j] + expandedBuffer[j];
+                    }
                     e = dd + T1;
                     a = T1 + Sigma_0(b) + Maj(b, c, d);
                     j++;
                 }
 
-                state[0] += a;
-                state[1] += b;
-                state[2] += c;
-                state[3] += d;
-                state[4] += e;
-                state[5] += f;
-                state[6] += g;
-                state[7] += h;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state[0] += a;
+                    state[1] += b;
+                    state[2] += c;
+                    state[3] += d;
+                    state[4] += e;
+                    state[5] += f;
+                    state[6] += g;
+                    state[7] += h;
+                }
             }
 
             private static ulong Ch(ulong x, ulong y, ulong z)
@@ -969,7 +1121,11 @@ namespace System.Security.Cryptography
             {
                 for (int i = 16; i < 80; i++)
                 {
-                    x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        x[i] = sigma_1(x[i - 2]) + x[i - 7] + sigma_0(x[i - 15]) + x[i - 16];
+                    }
                 }
             }
         }
@@ -984,7 +1140,13 @@ namespace System.Security.Cryptography
                 int j;
 
                 for (i = 0, j = 0; i < digits; i++, j += 4)
-                    x[i] = (uint)((block[j] << 24) | (block[j + 1] << 16) | (block[j + 2] << 8) | block[j + 3]);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        x[i] = (uint)((block[j] << 24) | (block[j + 1] << 16) | (block[j + 2] << 8) | block[j + 3]);
+                    }
+                }
             }
 
             // encodes x (DWORD) into block (unsigned char), most significant byte first.
@@ -1010,12 +1172,18 @@ namespace System.Security.Cryptography
                 int j;
 
                 for (i = 0, j = 0; i < digits; i++, j += 8)
-                    x[i] = (
-                            (((ulong)block[j]) << 56) | (((ulong)block[j + 1]) << 48) |
-                            (((ulong)block[j + 2]) << 40) | (((ulong)block[j + 3]) << 32) |
-                            (((ulong)block[j + 4]) << 24) | (((ulong)block[j + 5]) << 16) |
-                            (((ulong)block[j + 6]) << 8) | ((ulong)block[j + 7])
-                            );
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        x[i] = (
+                                (((ulong)block[j]) << 56) | (((ulong)block[j + 1]) << 48) |
+                                (((ulong)block[j + 2]) << 40) | (((ulong)block[j + 3]) << 32) |
+                                (((ulong)block[j + 4]) << 24) | (((ulong)block[j + 5]) << 16) |
+                                (((ulong)block[j + 6]) << 8) | ((ulong)block[j + 7])
+                                );
+                    }
+                }
             }
 
             // encodes x (DWORD) into block (unsigned char), most significant byte first.

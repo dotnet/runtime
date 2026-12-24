@@ -21,11 +21,17 @@ internal static partial class Interop
             SafeBCryptAlgorithmHandle hAlgorithm,
             int keyLength)
         {
-            NTSTATUS status = BCryptGenerateKeyPair(
-                hAlgorithm,
-                out SafeBCryptKeyHandle hKey,
-                keyLength,
-                0);
+            SafeBCryptKeyHandle hKey;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptGenerateKeyPair(
+                    hAlgorithm,
+                    out hKey,
+                    keyLength,
+                    0);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {

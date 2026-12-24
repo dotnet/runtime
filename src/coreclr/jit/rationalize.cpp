@@ -2782,7 +2782,7 @@ void Rationalizer::RewriteParameterField(BasicBlock* block, GenTreeLclFld* fld)
             continue;
         }
 
-        if (!Compiler::gtCanExtractRegisterField(genIsValidFloatReg(segment.GetRegister()), fld->TypeGet(),
+        if (!Compiler::gtCanExtractRegisterField(segment.GetRegisterType(), fld->TypeGet(),
                                                  fld->GetLclOffs() - segment.Offset))
         {
             continue;

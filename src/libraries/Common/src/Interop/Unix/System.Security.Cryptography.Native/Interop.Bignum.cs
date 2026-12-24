@@ -10,13 +10,13 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BigNumDestroy")]
-        internal static partial void BigNumDestroy(IntPtr a);
+        internal static unsafe partial void BigNumDestroy(IntPtr a);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BigNumToBinary")]
-        private static partial int BigNumToBinary(SafeBignumHandle a, Span<byte> to);
+        private static unsafe partial int BigNumToBinary(SafeBignumHandle a, Span<byte> to);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetBigNumBytes")]
-        private static partial int GetBigNumBytes(SafeBignumHandle a);
+        private static unsafe partial int GetBigNumBytes(SafeBignumHandle a);
 
         internal static byte[]? ExtractBignum(IntPtr bignum, int targetSize)
         {
@@ -28,14 +28,19 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe byte[]? ExtractBignum(SafeBignumHandle? bignum, int targetSize)
+        internal static byte[]? ExtractBignum(SafeBignumHandle? bignum, int targetSize)
         {
             if (bignum == null || bignum.IsInvalid)
             {
                 return null;
             }
 
-            int compactSize = GetBigNumBytes(bignum);
+            int compactSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                compactSize = GetBigNumBytes(bignum);
+            }
 
             if (targetSize < compactSize)
             {
@@ -51,7 +56,11 @@ internal static partial class Interop
             int offset = targetSize - compactSize;
 
             byte[] buf = new byte[targetSize];
-            BigNumToBinary(bignum, buf.AsSpan(offset));
+            // SAFETY: To be audited
+            unsafe
+            {
+                BigNumToBinary(bignum, buf.AsSpan(offset));
+            }
 
             return buf;
         }

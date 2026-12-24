@@ -12,6 +12,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool ImpersonateLoggedOnUser(SafeAccessTokenHandle userToken);
+        internal static unsafe partial bool ImpersonateLoggedOnUser(SafeAccessTokenHandle userToken);
     }
 }

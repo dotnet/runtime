@@ -31,7 +31,7 @@ internal static partial class Interop
         // layout for these members (new members are only appended to the end), and the
         // members use 8-byte alignment, matching the natural alignment used here.
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct @kinfo_proc
+        public struct @kinfo_proc
         {
             private ulong p_forw;               /* PTR: linked run/sleep queue. */
             private ulong p_back;
@@ -202,7 +202,11 @@ internal static partial class Interop
 
             byte* pBuffer = null;
             uint bytesLength = 0;
-            Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength);
+            }
 
             count = (int)(bytesLength / (uint)sizeof(kinfo_proc));
 

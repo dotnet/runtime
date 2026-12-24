@@ -93,7 +93,7 @@ namespace System.DirectoryServices
 
         internal DirectoryVirtualListView VLVResponse => RetrieveVLVResponse();
 
-        private unsafe byte[] RetrieveDirectorySynchronizationCookie()
+        private byte[] RetrieveDirectorySynchronizationCookie()
         {
             if (_disposed)
                 throw new ObjectDisposedException(GetType().Name);
@@ -104,8 +104,13 @@ namespace System.DirectoryServices
             SearchObject.GetColumn(Handle, _adsDirsynCookieName, (INTPTR_INTPTRCAST)pColumn);
             try
             {
-                AdsValue* pValue = column.pADsValues;
-                byte[] value = (byte[])new AdsValueHelper(*pValue).GetValue();
+                byte[] value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AdsValue* pValue = column.pADsValues;
+                    value = (byte[])new AdsValueHelper(*pValue).GetValue();
+                }
 
                 return value;
             }
@@ -121,7 +126,7 @@ namespace System.DirectoryServices
             }
         }
 
-        private unsafe DirectoryVirtualListView RetrieveVLVResponse()
+        private DirectoryVirtualListView RetrieveVLVResponse()
         {
             if (_disposed)
                 throw new ObjectDisposedException(GetType().Name);
@@ -132,8 +137,13 @@ namespace System.DirectoryServices
             SearchObject.GetColumn(Handle, _adsVLVResponseName, (INTPTR_INTPTRCAST)pColumn);
             try
             {
-                AdsValue* pValue = column.pADsValues;
-                DirectoryVirtualListView value = (DirectoryVirtualListView)new AdsValueHelper(*pValue).GetVlvValue();
+                DirectoryVirtualListView value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AdsValue* pValue = column.pADsValues;
+                    value = (DirectoryVirtualListView)new AdsValueHelper(*pValue).GetVlvValue();
+                }
                 return value;
             }
             finally
@@ -177,10 +187,22 @@ namespace System.DirectoryServices
                     _rootEntry.Dispose();
 
                 if (_adsDirsynCookieName != (IntPtr)0)
-                    Marshal.FreeCoTaskMem(_adsDirsynCookieName);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(_adsDirsynCookieName);
+                    }
+                }
 
                 if (_adsVLVResponseName != (IntPtr)0)
-                    Marshal.FreeCoTaskMem(_adsVLVResponseName);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(_adsVLVResponseName);
+                    }
+                }
 
                 _disposed = true;
             }
@@ -295,7 +317,7 @@ namespace System.DirectoryServices
                 }
             }
 
-            private unsafe SearchResult GetCurrentResult()
+            private SearchResult GetCurrentResult()
             {
                 SearchResult entry = new SearchResult(_parentCredentials, _parentAuthenticationType);
                 int hr = 0;
@@ -311,14 +333,27 @@ namespace System.DirectoryServices
                         try
                         {
                             int numValues = column.dwNumValues;
-                            AdsValue* pValue = column.pADsValues;
+                            AdsValue* pValue;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pValue = column.pADsValues;
+                            }
                             object[] values = new object[numValues];
                             for (int i = 0; i < numValues; i++)
                             {
-                                values[i] = new AdsValueHelper(*pValue).GetValue();
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    values[i] = new AdsValueHelper(*pValue).GetValue();
+                                }
                                 pValue++;
                             }
-                            entry.Properties.Add(Marshal.PtrToStringUni(pszColumnName)!, new ResultPropertyValueCollection(values));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                entry.Properties.Add(Marshal.PtrToStringUni(pszColumnName)!, new ResultPropertyValueCollection(values));
+                            }
                         }
                         finally
                         {
@@ -333,7 +368,11 @@ namespace System.DirectoryServices
                     }
                     finally
                     {
-                        Interop.Activeds.FreeADsMem(pszColumnName);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Activeds.FreeADsMem(pszColumnName);
+                        }
                     }
                     hr = _results.SearchObject.GetNextColumnName(_results.Handle, (INTPTR_INTPTRCAST)(&pszColumnName));
                 }
@@ -443,7 +482,11 @@ namespace System.DirectoryServices
 
             private void CleanLastError()
             {
-                Interop.Activeds.ADsSetLastError(Interop.Errors.ERROR_SUCCESS, null, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Activeds.ADsSetLastError(Interop.Errors.ERROR_SUCCESS, null, null);
+                }
             }
 
             private int GetLastError(ref int errorCode)
@@ -451,7 +494,11 @@ namespace System.DirectoryServices
                 char[] errorBuffer = Array.Empty<char>();
                 char[] nameBuffer = Array.Empty<char>();
                 errorCode = Interop.Errors.ERROR_SUCCESS;
-                return Interop.Activeds.ADsGetLastError(out errorCode, errorBuffer, errorBuffer.Length, nameBuffer, nameBuffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Activeds.ADsGetLastError(out errorCode, errorBuffer, errorBuffer.Length, nameBuffer, nameBuffer.Length);
+                }
             }
         }
     }

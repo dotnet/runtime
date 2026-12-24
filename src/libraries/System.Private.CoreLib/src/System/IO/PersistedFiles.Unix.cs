@@ -62,6 +62,7 @@ namespace System.IO
 
         internal static string GetHomeDirectoryFromPasswd()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 // First try with a buffer that should suffice for 99% of cases.
@@ -99,13 +100,22 @@ namespace System.IO
         {
             // Call getpwuid_r to get the passwd struct
             Interop.Sys.Passwd passwd;
-            int error = Interop.Sys.GetPwUidR(Interop.Sys.GetEUid(), out passwd, buf, bufLen);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.GetPwUidR(Interop.Sys.GetEUid(), out passwd, buf, bufLen);
+            }
 
             // If the call succeeds, give back the home directory path retrieved
             if (error == 0)
             {
-                Debug.Assert(passwd.HomeDirectory != null);
-                path = Utf8StringMarshaller.ConvertToManaged(passwd.HomeDirectory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(passwd.HomeDirectory != null);
+                    path = Utf8StringMarshaller.ConvertToManaged(passwd.HomeDirectory);
+                }
                 return true;
             }
 

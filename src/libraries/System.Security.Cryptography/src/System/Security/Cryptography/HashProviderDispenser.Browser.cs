@@ -64,7 +64,7 @@ namespace System.Security.Cryptography
                 throw new UnreachableException();
             }
 
-            public static unsafe int MacData(
+            public static int MacData(
                 string hashAlgorithmId,
                 ReadOnlySpan<byte> key,
                 ReadOnlySpan<byte> source,
@@ -92,7 +92,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public static unsafe HashProvider CreateMacProvider(string hashAlgorithmId, ReadOnlySpan<byte> key)
+        public static HashProvider CreateMacProvider(string hashAlgorithmId, ReadOnlySpan<byte> key)
         {
             switch (hashAlgorithmId)
             {

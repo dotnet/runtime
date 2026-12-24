@@ -7055,36 +7055,24 @@ unsigned NaturalLoopIterInfo::VarLimit()
 // loop condition is "i RELOP arr.len".
 //
 // Parameters:
-//   comp  - Compiler instance
 //   index - [out] Array index information
 //
-// Returns:
-//   True if the array length was extracted.
-//
 // Remarks:
-//   Only valid if HasArrayLengthLimit is true.
+//   Only valid if HasArrayLengthLimit is true, which implies the array is a local.
 //
-bool NaturalLoopIterInfo::ArrLenLimit(Compiler* comp, ArrIndex* index)
+void NaturalLoopIterInfo::ArrLenLimit(ArrIndex* index)
 {
     assert(HasArrayLengthLimit);
 
     GenTree* limit = LimitBase();
     assert(limit->OperIs(GT_ARR_LENGTH));
 
-    // Check if we have a.length or a[i][j].length
-    if (limit->AsArrLen()->ArrRef()->OperIs(GT_LCL_VAR))
-    {
-        index->arrLcl  = limit->AsArrLen()->ArrRef()->AsLclVarCommon()->GetLclNum();
-        index->arrType = limit->AsArrLen()->ArrRef()->TypeGet();
-        index->rank    = 0;
-        return true;
-    }
-    // We have a[i].length, extract a[i] pattern.
-    else if (limit->AsArrLen()->ArrRef()->OperIs(GT_COMMA))
-    {
-        return comp->optReconstructArrIndex(limit->AsArrLen()->ArrRef(), index);
-    }
-    return false;
+    GenTree* const arr = limit->AsArrLen()->ArrRef();
+    assert(arr->OperIs(GT_LCL_VAR));
+
+    index->arrLcl  = arr->AsLclVarCommon()->GetLclNum();
+    index->arrType = arr->TypeGet();
+    index->rank    = 0;
 }
 
 //------------------------------------------------------------------------

@@ -738,7 +738,7 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
 
             assert(genIsValidFloatReg(tmpReg));
 
-            emitAttr attr = emitTypeSize(srcNode->TypeGet());
+            emitAttr attr = emitActualTypeSize(srcNode);
 
             if (attr != EA_8BYTE)
             {
@@ -1237,7 +1237,7 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
     regNumber dst       = lclNode->GetRegNum();
     GenTree*  op1       = lclNode->gtGetOp1();
     GenTree*  actualOp1 = op1->gtSkipReloadOrCopy();
-    unsigned  regCount  = actualOp1->GetMultiRegCount(m_compiler);
+    unsigned  regCount  = actualOp1->GetMultiRegCount();
     assert(op1->IsMultiRegNode());
     genConsumeRegs(op1);
 

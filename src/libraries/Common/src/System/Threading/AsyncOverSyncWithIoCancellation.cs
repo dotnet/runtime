@@ -46,7 +46,12 @@ namespace System.Threading
             // in response to the cancellation token having cancellation requested.  If the handle is invalid,
             // which could happen if OpenThread fails, skip attempts at cancellation. The handle needs to be
             // opened with THREAD_TERMINATE in order to be able to call CancelSynchronousIo.
-            SafeThreadHandle handle = Interop.Kernel32.OpenThread(Interop.Kernel32.THREAD_TERMINATE, bInheritHandle: false, Interop.Kernel32.GetCurrentThreadId());
+            SafeThreadHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.OpenThread(Interop.Kernel32.THREAD_TERMINATE, bInheritHandle: false, Interop.Kernel32.GetCurrentThreadId());
+            }
             if (!handle.IsInvalid)
             {
                 _threadHandle = handle;
@@ -255,10 +260,14 @@ namespace System.Threading
                     SpinWait sw = default;
                     while (Volatile.Read(ref instance._continueTryingToCancel))
                     {
-                        if (Interop.Kernel32.CancelSynchronousIo(instance._threadHandle!))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Successfully canceled I/O.
-                            break;
+                            if (Interop.Kernel32.CancelSynchronousIo(instance._threadHandle!))
+                            {
+                                // Successfully canceled I/O.
+                                break;
+                            }
                         }
 
                         if (Marshal.GetLastPInvokeError() != Interop.Errors.ERROR_NOT_FOUND)

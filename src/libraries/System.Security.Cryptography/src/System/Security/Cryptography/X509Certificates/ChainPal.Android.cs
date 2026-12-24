@@ -161,7 +161,12 @@ namespace System.Security.Cryptography.X509Certificates
                             customTrustCerts[customIdx] = handle.DangerousGetHandle();
                         }
 
-                        int res = Interop.AndroidCrypto.X509ChainSetCustomTrustStore(_chainContext, customTrustCerts, customTrustCerts.Length);
+                        int res;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            res = Interop.AndroidCrypto.X509ChainSetCustomTrustStore(_chainContext, customTrustCerts, customTrustCerts.Length);
+                        }
                         if (res != 1)
                         {
                             throw new CryptographicException();
@@ -213,7 +218,11 @@ namespace System.Security.Cryptography.X509Certificates
                     {
                         Interop.AndroidCrypto.ValidationError error = errors[i];
                         chainStatus[i] = ValidationErrorToChainStatus(error);
-                        Marshal.FreeHGlobal(error.Message);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(error.Message);
+                        }
                     }
 
                     ChainStatus = chainStatus;
@@ -221,7 +230,12 @@ namespace System.Security.Cryptography.X509Certificates
                 }
 
                 byte checkedRevocation;
-                int res = Interop.AndroidCrypto.X509ChainValidate(_chainContext, revocationMode, revocationFlag, out checkedRevocation);
+                int res;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    res = Interop.AndroidCrypto.X509ChainValidate(_chainContext, revocationMode, revocationFlag, out checkedRevocation);
+                }
                 if (res != 1)
                     throw new CryptographicException();
 
@@ -352,7 +366,11 @@ namespace System.Security.Cryptography.X509Certificates
                 {
                     Interop.AndroidCrypto.ValidationError error = errors[i];
                     X509ChainStatus chainStatus = ValidationErrorToChainStatus(error);
-                    Marshal.FreeHGlobal(error.Message);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(error.Message);
+                    }
 
                     if (!statusByIndex.TryGetValue(error.Index, out List<X509ChainStatus>? value))
                     {
@@ -371,11 +389,15 @@ namespace System.Security.Cryptography.X509Certificates
                 X509ChainStatusFlags statusFlags = (X509ChainStatusFlags)error.Status;
                 Debug.Assert(statusFlags != X509ChainStatusFlags.NoError);
 
-                return new X509ChainStatus
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Status = statusFlags,
-                    StatusInformation = Marshal.PtrToStringUni(error.Message)
-                };
+                    return new X509ChainStatus
+                    {
+                        Status = statusFlags,
+                        StatusInformation = Marshal.PtrToStringUni(error.Message)
+                    };
+                }
             }
 
             private static void CheckPolicies(

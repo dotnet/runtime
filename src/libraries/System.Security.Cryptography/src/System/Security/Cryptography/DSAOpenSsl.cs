@@ -45,7 +45,12 @@ namespace System.Security.Cryptography
 
             ThrowIfNotSupported();
             // If dsa is valid it has already been up-ref'd, so we can just use this handle as-is.
-            SafeDsaHandle key = Interop.Crypto.EvpPkeyGetDsa(pkeyHandle);
+            SafeDsaHandle key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = Interop.Crypto.EvpPkeyGetDsa(pkeyHandle);
+            }
             if (key.IsInvalid)
             {
                 key.Dispose();
@@ -88,16 +93,25 @@ namespace System.Security.Cryptography
         public SafeEvpPKeyHandle DuplicateKeyHandle()
         {
             SafeDsaHandle currentKey = GetKey();
-            SafeEvpPKeyHandle pkeyHandle = Interop.Crypto.EvpPkeyCreate();
+            SafeEvpPKeyHandle pkeyHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pkeyHandle = Interop.Crypto.EvpPkeyCreate();
+            }
 
             try
             {
                 // Wrapping our key in an EVP_PKEY will up_ref our key.
                 // When the EVP_PKEY is Disposed it will down_ref the key.
                 // So everything should be copacetic.
-                if (!Interop.Crypto.EvpPkeySetDsa(pkeyHandle, currentKey))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    if (!Interop.Crypto.EvpPkeySetDsa(pkeyHandle, currentKey))
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
                 }
 
                 return pkeyHandle;

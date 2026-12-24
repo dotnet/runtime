@@ -30,7 +30,12 @@ namespace System.Security.Cryptography
 
         internal static byte[] HashData(ReadOnlySpan<byte> source)
         {
-            byte[] buffer = GC.AllocateUninitializedArray<byte>(THash.HashSizeInBytes);
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = GC.AllocateUninitializedArray<byte>(THash.HashSizeInBytes);
+            }
 
             int written = HashData(source, buffer.AsSpan());
             Debug.Assert(written == buffer.Length);

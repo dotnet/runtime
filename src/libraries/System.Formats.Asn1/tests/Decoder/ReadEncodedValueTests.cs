@@ -131,6 +131,7 @@ namespace System.Formats.Asn1.Tests.Decoder
             // OCTET STRING ((int.MaxValue - 6) bytes), span will be inflated to make it look valid.
             byte[] data = "04847FFFFFF9".HexToByteArray();
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* ptr = data)

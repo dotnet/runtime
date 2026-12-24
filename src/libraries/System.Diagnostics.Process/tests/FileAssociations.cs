@@ -20,7 +20,11 @@ namespace System.Diagnostics.Tests
 
             if (commit)
             {
-                Interop.SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, IntPtr.Zero, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, IntPtr.Zero, IntPtr.Zero);
+                }
             }
 
             static bool SetCurrentUserRegistryKey(string keyPath, string value)

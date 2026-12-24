@@ -28,7 +28,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            Interop.Crypt32.CertFreeCertificateContext(handle); // CertFreeCertificateContext always returns TRUE so no point in checking.
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypt32.CertFreeCertificateContext(handle); // CertFreeCertificateContext always returns TRUE so no point in checking.
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

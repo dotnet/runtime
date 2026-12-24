@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, EntryPoint = "GetWindowsAccountDomainSid", SetLastError = true)]
-        internal static partial int GetWindowsAccountDomainSid(
+        internal static unsafe partial int GetWindowsAccountDomainSid(
             byte[] sid,
             byte[] resultSid,
             ref uint resultSidLength);

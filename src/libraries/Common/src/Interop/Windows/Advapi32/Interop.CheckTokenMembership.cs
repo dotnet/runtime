@@ -12,7 +12,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CheckTokenMembership(
+        internal static unsafe partial bool CheckTokenMembership(
             SafeAccessTokenHandle TokenHandle,
             byte[] SidToCheck,
             [MarshalAs(UnmanagedType.Bool)] ref bool IsMember);

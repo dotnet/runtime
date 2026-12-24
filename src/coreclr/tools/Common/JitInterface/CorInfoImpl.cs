@@ -41,7 +41,8 @@ using DependencyListEntry = ILCompiler.DependencyAnalysisFramework.DependencyNod
 using DependencyNode = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>;
 using IDependencySink = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.IDependencySink;
 
-#pragma warning disable IDE0060
+// Generated callbacks call instance methods and pass arguments the implementation may not use.
+#pragma warning disable CA1822, IDE0060
 
 namespace Internal.JitInterface
 {
@@ -1317,9 +1318,7 @@ namespace Internal.JitInterface
             return (uint)result;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void setMethodAttribs(CORINFO_METHOD_STRUCT_* ftn, CorInfoMethodRuntimeFlags attribs)
-#pragma warning restore CA1822 // Mark members as static
         {
             // TODO: Inlining
         }
@@ -1445,10 +1444,8 @@ namespace Internal.JitInterface
             MethodDesc calleeMethod = HandleToObject(calleeHnd);
 
 #if !READYTORUN
-            // Some thunks, like DIM instantiation thunks, are compiled as async but are not
-            // async in the type system. They do not support the suspension points that
-            // inlining an async callee would introduce.
-            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.IsAsyncCall())
+            // Inlining an async callee can introduce suspension points in the root method.
+            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.CanHaveAsyncSuspensionPoints())
             {
                 return CorInfoInline.INLINE_FAIL;
             }
@@ -1487,14 +1484,12 @@ namespace Internal.JitInterface
             }
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportTailCallDecision(CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* calleeHnd, bool fIsTailPrefix, CorInfoTailCall tailCallResult, byte* reason)
-#pragma warning restore CA1822 // Mark members as static
         {
 #if READYTORUN
             // R2R/interpreter transitions do not preserve tail calls, and explicit tail calls that cannot be
             // fast are demoted to regular calls. Leave methods with explicit tail calls to the interpreter.
-            if (fIsTailPrefix && MethodBeingCompiled.Context.Target.Architecture == TargetArchitecture.Wasm32)
+            if (fIsTailPrefix && MethodBeingCompiled.Context.Target.IsWasm)
             {
                 throw new RequiresRuntimeJitException(nameof(reportTailCallDecision));
             }
@@ -1805,9 +1800,7 @@ namespace Internal.JitInterface
             return ObjectToHandle(method);
         }
 
-#pragma warning disable CA1822 // The ReadyToRun implementation uses the compilation.
         private bool IsTypeVersionResilientForComparer(TypeDesc type)
-#pragma warning restore CA1822
         {
 #if READYTORUN
             // A type (or one of its base types) can gain IEquatable<T> or IComparable<T> across version bubbles
@@ -2379,10 +2372,8 @@ namespace Internal.JitInterface
             return index < (uint)inst.Length ? ObjectToHandle(inst[(int)index]) : null;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_CLASS_STRUCT_* getMethodInstantiationArgument(CORINFO_METHOD_STRUCT_* ftn, uint index)
         {
-#pragma warning restore CA1822 // Mark members as static
             return null;
         }
 
@@ -2509,16 +2500,12 @@ namespace Internal.JitInterface
             return null;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void* LongLifetimeMalloc(nuint sz)
-#pragma warning restore CA1822 // Mark members as static
         {
             return NativeMemory.Alloc(sz);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void LongLifetimeFree(void* obj)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(obj);
         }
@@ -3484,9 +3471,7 @@ namespace Internal.JitInterface
             return (void*)ObjectToHandle(_compilation.GetFieldRvaData(fd));
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CorInfoIsAccessAllowedResult canAccessClass(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_HELPER_DESC pAccessHelper)
-#pragma warning restore CA1822 // Mark members as static
         {
             // TODO: Access check
             return CorInfoIsAccessAllowedResult.CORINFO_ACCESS_ALLOWED;
@@ -3498,18 +3483,14 @@ namespace Internal.JitInterface
             return PrintFromUtf16(field.GetName(), buffer, bufferSize, requiredBufferSize);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private uint getThreadLocalFieldInfo(CORINFO_FIELD_STRUCT_* fld, bool isGCType)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Implemented for JIT only for now.
 
             return 0;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void getThreadLocalStaticBlocksInfo(CORINFO_THREAD_STATIC_BLOCKS_INFO* pInfo)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Implemented for JIT only for now.
         }
@@ -3595,45 +3576,33 @@ namespace Internal.JitInterface
             extendOthers = true;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportRichMappings(InlineTreeNode* inlineTree, uint numInlineTree, RichOffsetMapping* mappings, uint numMappings)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(inlineTree);
             NativeMemory.Free(mappings);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportAsyncDebugInfo(AsyncInfo* asyncInfo, AsyncSuspensionPoint* suspensionPoints, AsyncContinuationVarInfo* vars, uint numVars)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(suspensionPoints);
             NativeMemory.Free(vars);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportMetadata(byte* key, void* value, nuint length)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void* allocateArray(nuint cBytes)
-#pragma warning restore CA1822 // Mark members as static
         {
             return NativeMemory.Alloc(cBytes);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void freeArray(void* array)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(array);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_ARG_LIST_STRUCT_* getArgNext(CORINFO_ARG_LIST_STRUCT_* args)
-#pragma warning restore CA1822 // Mark members as static
         {
             return (CORINFO_ARG_LIST_STRUCT_*)((int)args + 1);
         }
@@ -3713,9 +3682,7 @@ namespace Internal.JitInterface
             };
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool runWithErrorTrap(void* function, void* parameter)
-#pragma warning restore CA1822 // Mark members as static
         {
             // This method is completely handled by the C++ wrapper to the JIT-EE interface,
             // and should never reach the managed implementation.
@@ -3723,9 +3690,7 @@ namespace Internal.JitInterface
             throw new NotSupportedException("runWithErrorTrap");
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool runWithSPMIErrorTrap(void* function, void* parameter)
-#pragma warning restore CA1822 // Mark members as static
         {
             // This method is completely handled by the C++ wrapper to the JIT-EE interface,
             // and should never reach the managed implementation.
@@ -4334,9 +4299,7 @@ namespace Internal.JitInterface
         private void* GetCookieForInterpreterCalliSig(CORINFO_SIG_INFO* szMetaSig)
         { throw new NotImplementedException("GetCookieForInterpreterCalliSig"); }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_JUST_MY_CODE_HANDLE_* getJustMyCodeHandle(CORINFO_METHOD_STRUCT_* method, ref CORINFO_JUST_MY_CODE_HANDLE_* ppIndirection)
-#pragma warning restore CA1822 // Mark members as static
         {
             ppIndirection = null;
             return null;
@@ -4376,9 +4339,7 @@ namespace Internal.JitInterface
         private void MethodCompileComplete(CORINFO_METHOD_STRUCT_* methHnd)
         { throw new NotImplementedException("MethodCompileComplete"); }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool getTailCallHelpers(ref CORINFO_RESOLVED_TOKEN callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, ref CORINFO_TAILCALL_HELPERS pResult)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Slow tailcalls are not supported yet
             // https://github.com/dotnet/runtime/issues/35423
@@ -4637,9 +4598,7 @@ namespace Internal.JitInterface
             return (void*)GetPin(_gcInfo);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool logMsg(uint level, byte* fmt, IntPtr args)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Console.WriteLine(Marshal.PtrToStringUTF8((IntPtr)fmt));
             return false;
@@ -4653,9 +4612,7 @@ namespace Internal.JitInterface
             return 1;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportFatalError(CorJitResult result)
-#pragma warning restore CA1822 // Mark members as static
         {
             // We could add some logging here, but for now it's unnecessary.
             // CompileMethod is going to fail with this CorJitResult anyway.
@@ -4991,6 +4948,8 @@ namespace Internal.JitInterface
                     return (uint)CorInfoArch.CORINFO_ARCH_RISCV64;
                 case TargetArchitecture.Wasm32:
                     return (uint)CorInfoArch.CORINFO_ARCH_WASM32;
+                case TargetArchitecture.Wasm64:
+                    return (uint)CorInfoArch.CORINFO_ARCH_WASM64;
                 default:
                     throw new NotImplementedException("Expected target architecture is not supported");
             }
@@ -5132,12 +5091,7 @@ namespace Internal.JitInterface
                 flags.Set(CorJitFlag.CORJIT_FLAG_SOFTFP_ABI);
             }
 
-            if (this.MethodBeingCompiled.IsAsyncCall()
-#if !READYTORUN
-                || (_compilation.TypeSystemContext.IsSpecialUnboxingThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfSpecialUnboxingThunk(this.MethodBeingCompiled).IsAsyncCall())
-                || (_compilation.TypeSystemContext.IsDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled).IsAsyncCall())
-#endif
-                )
+            if (this.MethodBeingCompiled.IsAsyncCall())
             {
                 flags.Set(CorJitFlag.CORJIT_FLAG_ASYNC);
 
@@ -5146,7 +5100,7 @@ namespace Internal.JitInterface
             }
 
 #if READYTORUN
-            if (this.MethodBeingCompiled.Context.Target.Architecture == TargetArchitecture.Wasm32)
+            if (this.MethodBeingCompiled.Context.Target.IsWasm)
             {
                 flags.Set(CorJitFlag.CORJIT_FLAG_PORTABLE_ENTRY_POINTS);
                 if (_methodCodeNode.IsJitHelper)

@@ -11,6 +11,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool CryptDestroyHash(IntPtr hHash);
+        public static unsafe partial bool CryptDestroyHash(IntPtr hHash);
     }
 }

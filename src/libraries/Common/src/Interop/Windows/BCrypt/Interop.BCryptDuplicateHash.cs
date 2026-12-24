@@ -12,7 +12,12 @@ internal static partial class Interop
         internal static SafeBCryptHashHandle BCryptDuplicateHash(SafeBCryptHashHandle hHash)
         {
             SafeBCryptHashHandle newHash;
-            NTSTATUS status = BCryptDuplicateHash(hHash, out newHash, IntPtr.Zero, 0, 0);
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptDuplicateHash(hHash, out newHash, IntPtr.Zero, 0, 0);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {
@@ -25,7 +30,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.BCrypt)]
-        private static partial NTSTATUS BCryptDuplicateHash(
+        private static unsafe partial NTSTATUS BCryptDuplicateHash(
             SafeBCryptHashHandle hHash,
             out SafeBCryptHashHandle phNewHash,
             IntPtr pbHashObject,

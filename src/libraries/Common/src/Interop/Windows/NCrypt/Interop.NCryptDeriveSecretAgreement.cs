@@ -23,7 +23,7 @@ internal static partial class Interop
         /// </summary>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.NCrypt)]
-        private static partial ErrorCode NCryptSecretAgreement(
+        private static unsafe partial ErrorCode NCryptSecretAgreement(
             SafeNCryptKeyHandle hPrivKey,
             SafeNCryptKeyHandle hPubKey,
             out SafeNCryptSecretHandle phSecret,
@@ -37,11 +37,17 @@ internal static partial class Interop
             SafeNCryptKeyHandle privateKey,
             SafeNCryptKeyHandle otherPartyPublicKey)
         {
-            ErrorCode error = NCryptSecretAgreement(
-                privateKey,
-                otherPartyPublicKey,
-                out SafeNCryptSecretHandle secretAgreement,
-                0);
+            SafeNCryptSecretHandle secretAgreement;
+            ErrorCode error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = NCryptSecretAgreement(
+                    privateKey,
+                    otherPartyPublicKey,
+                    out secretAgreement,
+                    0);
+            }
 
             if (error != ErrorCode.ERROR_SUCCESS)
             {

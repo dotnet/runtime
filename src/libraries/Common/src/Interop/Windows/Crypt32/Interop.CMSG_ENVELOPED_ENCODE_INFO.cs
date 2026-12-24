@@ -9,7 +9,7 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CMSG_ENVELOPED_ENCODE_INFO
+        internal struct CMSG_ENVELOPED_ENCODE_INFO
         {
             internal int cbSize;
             internal IntPtr hCryptProv;
@@ -24,15 +24,15 @@ internal static partial class Interop
 
             // If rgCmsRecipients != NULL, then, the above rgpRecipients must be
             // NULL.
-            internal CMSG_RECIPIENT_ENCODE_INFO* rgCmsRecipients;
+            internal unsafe CMSG_RECIPIENT_ENCODE_INFO* rgCmsRecipients;
             internal int cCertEncoded;
-            internal DATA_BLOB* rgCertEncoded;
+            internal unsafe DATA_BLOB* rgCertEncoded;
             internal int cCrlEncoded;
-            internal DATA_BLOB* rgCrlEncoded;
+            internal unsafe DATA_BLOB* rgCrlEncoded;
             internal int cAttrCertEncoded;
-            internal DATA_BLOB* rgAttrCertEncoded;
+            internal unsafe DATA_BLOB* rgAttrCertEncoded;
             internal int cUnprotectedAttr;
-            internal CRYPT_ATTRIBUTE* rgUnprotectedAttr;
+            internal unsafe CRYPT_ATTRIBUTE* rgUnprotectedAttr;
         }
     }
 }

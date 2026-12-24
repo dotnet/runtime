@@ -18,13 +18,17 @@ namespace System.DirectoryServices.ActiveDirectory
         internal ReplicationFailure(IntPtr addr, DirectoryServer server, Hashtable table)
         {
             DS_REPL_KCC_DSA_FAILURE failure = new DS_REPL_KCC_DSA_FAILURE();
-            Marshal.PtrToStructure(addr, failure);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(addr, failure);
 
-            _sourceDsaDN = Marshal.PtrToStringUni(failure.pszDsaDN);
-            SourceServerGuid = failure.uuidDsaObjGuid;
-            FirstFailureTime = DateTime.FromFileTime(failure.ftimeFirstFailure);
-            ConsecutiveFailureCount = failure.cNumFailures;
-            lastResult = failure.dwLastResult;
+                _sourceDsaDN = Marshal.PtrToStringUni(failure.pszDsaDN);
+                SourceServerGuid = failure.uuidDsaObjGuid;
+                FirstFailureTime = DateTime.FromFileTime(failure.ftimeFirstFailure);
+                ConsecutiveFailureCount = failure.cNumFailures;
+                lastResult = failure.dwLastResult;
+            }
 
             _server = server;
             _nameTable = table;

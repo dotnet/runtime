@@ -73,13 +73,18 @@ namespace System.Diagnostics
                 return false;
             }
 
-            int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
-            if (signalNumber == 0)
-            {
-                throw new PlatformNotSupportedException();
-            }
 
-            int killResult = Interop.Sys.Kill(_processId, signalNumber);
+            int killResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
+                if (signalNumber == 0)
+                {
+                    throw new PlatformNotSupportedException();
+                }
+                killResult = Interop.Sys.Kill(_processId, signalNumber);
+            }
             if (killResult != 0)
             {
                 Interop.Error error = Interop.Sys.GetLastError();
@@ -134,7 +139,12 @@ namespace System.Diagnostics
                 for (int i = stoppedProcesses.Count - 1; i >= 0; i--)
                 {
                     Process process = stoppedProcesses[i];
-                    int killResult = Interop.Sys.Kill(process._processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
+                    int killResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        killResult = Interop.Sys.Kill(process._processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
+                    }
                     if (killResult != 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -173,7 +183,12 @@ namespace System.Diagnostics
 
             // Stop the process, so it won't start additional children.
             // This is best effort: kill can return before the process is stopped.
-            int stopResult = Interop.Sys.Kill(_processId, Interop.Sys.GetPlatformSIGSTOP());
+            int stopResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                stopResult = Interop.Sys.Kill(_processId, Interop.Sys.GetPlatformSIGSTOP());
+            }
             if (stopResult != 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -364,7 +379,12 @@ namespace System.Diagnostics
                         break;
                 }
 
-                int result = Interop.Sys.SetPriority(Interop.Sys.PriorityWhich.PRIO_PROCESS, _processId, pri);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.SetPriority(Interop.Sys.PriorityWhich.PRIO_PROCESS, _processId, pri);
+                }
                 if (result == -1)
                 {
                     throw new Win32Exception(); // match Windows exception
@@ -470,7 +490,11 @@ namespace System.Diagnostics
             {
                 // Look up the number of ticks per second in the system's configuration,
                 // then use that to convert to a TimeSpan
-                ticksPerSecond = Interop.Sys.SysConf(Interop.Sys.SysConfName._SC_CLK_TCK);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ticksPerSecond = Interop.Sys.SysConf(Interop.Sys.SysConfName._SC_CLK_TCK);
+                }
                 if (ticksPerSecond <= 0)
                 {
                     throw new Win32Exception();

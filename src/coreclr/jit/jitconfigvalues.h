@@ -929,6 +929,9 @@ RELEASE_CONFIG_INTEGER(JitWasmFunclets, "JitWasmFunclets", 1)
 // Method filter for WASM performance instrumentation profiler. Uses standard MethodSet pattern format.
 // Same key as the interpreter's InterpConfig.WasmPerformanceInstrumentation so both engines share it.
 RELEASE_CONFIG_METHODSET(WasmPerformanceInstrumentation, "WasmPerformanceInstrumentation")
+RELEASE_CONFIG_INTEGER(JitWasmEnableNewRegAlloc, "JitWasmEnableNewRegAlloc", 1)
+CONFIG_STRING(JitWasmDisableNewRegAllocRange, "JitWasmDisableNewRegAllocRange")
+CONFIG_STRING(JitWasmNewRegAllocRange, "JitWasmNewRegAllocRange")
 #endif // defined(TARGET_WASMARCH)
 
 // Allow to enregister locals with struct type.

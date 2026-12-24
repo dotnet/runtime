@@ -249,7 +249,7 @@ namespace System.IO.Hashing
             uint s1 = adler & 0xFFFF;
             uint s2 = (adler >> 16) & 0xFFFF;
 
-            ref byte sourceRef = ref MemoryMarshal.GetReference(source);
+            ref byte sourceRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(source));
             int length = source.Length;
 
             Vector128<sbyte> tap1 = Vector128.Create(32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17);
@@ -268,9 +268,15 @@ namespace System.IO.Hashing
 
                 do
                 {
-                    Vector128<byte> bytes1 = Vector128.LoadUnsafe(ref sourceRef);
-                    Vector128<byte> bytes2 = Vector128.LoadUnsafe(ref sourceRef, 16);
-                    sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+                    Vector128<byte> bytes1;
+                    Vector128<byte> bytes2;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytes1 = Vector128.LoadUnsafe(ref sourceRef);
+                        bytes2 = Vector128.LoadUnsafe(ref sourceRef, 16);
+                        sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+                    }
 
                     vps += vs1;
 
@@ -369,50 +375,54 @@ namespace System.IO.Hashing
             uint s1 = adler & 0xFFFF;
             uint s2 = (adler >> 16) & 0xFFFF;
 
-            ref byte sourceRef = ref MemoryMarshal.GetReference(source);
-            int length = source.Length;
-
-            Vector256<sbyte> weights = Vector256.Create(32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
-
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                int n = Math.Min(length, NMax);
-                int blocks = n / BlockSize;
-                n = blocks * BlockSize;
-                length -= n;
+                ref byte sourceRef = ref MemoryMarshal.GetReference(source);
+                int length = source.Length;
 
-                Vector256<uint> vs1 = Vector256.CreateScalar(s1);
-                Vector256<uint> vs2 = Vector256.CreateScalar(s2);
-                Vector256<uint> vs3 = Vector256<uint>.Zero;
+                Vector256<sbyte> weights = Vector256.Create(32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
 
                 do
                 {
-                    Vector256<byte> data = Vector256.LoadUnsafe(ref sourceRef);
-                    sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+                    int n = Math.Min(length, NMax);
+                    int blocks = n / BlockSize;
+                    n = blocks * BlockSize;
+                    length -= n;
 
-                    Vector256<uint> vs1_0 = vs1;
-                    vs1 += Avx2.SumAbsoluteDifferences(data, Vector256<byte>.Zero).AsUInt32();
-                    vs3 += vs1_0;
+                    Vector256<uint> vs1 = Vector256.CreateScalar(s1);
+                    Vector256<uint> vs2 = Vector256.CreateScalar(s2);
+                    Vector256<uint> vs3 = Vector256<uint>.Zero;
 
-                    Vector256<short> mad = Avx2.MultiplyAddAdjacent(data, weights);
-                    vs2 += Avx2.MultiplyAddAdjacent(mad, Vector256<short>.One).AsUInt32();
+                    do
+                    {
+                        Vector256<byte> data = Vector256.LoadUnsafe(ref sourceRef);
+                        sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+
+                        Vector256<uint> vs1_0 = vs1;
+                        vs1 += Avx2.SumAbsoluteDifferences(data, Vector256<byte>.Zero).AsUInt32();
+                        vs3 += vs1_0;
+
+                        Vector256<short> mad = Avx2.MultiplyAddAdjacent(data, weights);
+                        vs2 += Avx2.MultiplyAddAdjacent(mad, Vector256<short>.One).AsUInt32();
+                    }
+                    while (--blocks > 0);
+
+                    vs3 <<= 5;
+                    vs2 += vs3;
+
+                    s1 = (uint)Vector256.Sum(vs1.AsUInt64()); // SumAbsoluteDifferences stores the results in the even lanes
+                    s2 = Vector256.Sum(vs2);
+
+                    s1 %= ModBase;
+                    s2 %= ModBase;
                 }
-                while (--blocks > 0);
+                while (length >= BlockSize);
 
-                vs3 <<= 5;
-                vs2 += vs3;
-
-                s1 = (uint)Vector256.Sum(vs1.AsUInt64()); // SumAbsoluteDifferences stores the results in the even lanes
-                s2 = Vector256.Sum(vs2);
-
-                s1 %= ModBase;
-                s2 %= ModBase;
-            }
-            while (length >= BlockSize);
-
-            if (length > 0)
-            {
-                UpdateScalarTail(ref sourceRef, length, ref s1, ref s2);
+                if (length > 0)
+                {
+                    UpdateScalarTail(ref sourceRef, length, ref s1, ref s2);
+                }
             }
 
             return (s2 << 16) | s1;
@@ -428,58 +438,62 @@ namespace System.IO.Hashing
             uint s1 = adler & 0xFFFF;
             uint s2 = (adler >> 16) & 0xFFFF;
 
-            ref byte sourceRef = ref MemoryMarshal.GetReference(source);
-            int length = source.Length;
-
-            Vector512<sbyte> weights = Vector512.Create(
-                32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
-                32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
-
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                int n = Math.Min(length, NMax);
-                int blocks = n / BlockSize;
-                n = blocks * BlockSize;
-                length -= n;
+                ref byte sourceRef = ref MemoryMarshal.GetReference(source);
+                int length = source.Length;
 
-                Vector512<uint> vs1 = Vector512.CreateScalar(s1);
-                Vector512<uint> vs2 = Vector512.CreateScalar(s2);
-                Vector512<uint> vs3 = Vector512<uint>.Zero;
+                Vector512<sbyte> weights = Vector512.Create(
+                    32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+                    32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
 
                 do
                 {
-                    Vector512<byte> data = Vector512.LoadUnsafe(ref sourceRef);
-                    sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+                    int n = Math.Min(length, NMax);
+                    int blocks = n / BlockSize;
+                    n = blocks * BlockSize;
+                    length -= n;
 
-                    Vector512<uint> vs1_0 = vs1;
-                    vs1 += Avx512BW.SumAbsoluteDifferences(data, Vector512<byte>.Zero).AsUInt32();
-                    vs3 += vs1_0;
-                    vs2 += Avx512BW.MultiplyAddAdjacent(Avx512BW.MultiplyAddAdjacent(data, weights), Vector512<short>.One).AsUInt32();
+                    Vector512<uint> vs1 = Vector512.CreateScalar(s1);
+                    Vector512<uint> vs2 = Vector512.CreateScalar(s2);
+                    Vector512<uint> vs3 = Vector512<uint>.Zero;
 
-                    Vector256<uint> sumLo = Avx2.SumAbsoluteDifferences(data.GetLower(), Vector256<byte>.Zero).AsUInt32();
-                    vs2 += Vector512.Create(sumLo << 5, Vector256<uint>.Zero);
+                    do
+                    {
+                        Vector512<byte> data = Vector512.LoadUnsafe(ref sourceRef);
+                        sourceRef = ref Unsafe.Add(ref sourceRef, BlockSize);
+
+                        Vector512<uint> vs1_0 = vs1;
+                        vs1 += Avx512BW.SumAbsoluteDifferences(data, Vector512<byte>.Zero).AsUInt32();
+                        vs3 += vs1_0;
+                        vs2 += Avx512BW.MultiplyAddAdjacent(Avx512BW.MultiplyAddAdjacent(data, weights), Vector512<short>.One).AsUInt32();
+
+                        Vector256<uint> sumLo = Avx2.SumAbsoluteDifferences(data.GetLower(), Vector256<byte>.Zero).AsUInt32();
+                        vs2 += Vector512.Create(sumLo << 5, Vector256<uint>.Zero);
+                    }
+                    while (--blocks > 0);
+
+                    vs3 <<= 6;
+                    vs2 += vs3;
+
+                    s1 = (uint)Vector512.Sum(vs1.AsUInt64());
+                    s2 = Vector512.Sum(vs2);
+
+                    s1 %= ModBase;
+                    s2 %= ModBase;
                 }
-                while (--blocks > 0);
+                while (length >= BlockSize);
 
-                vs3 <<= 6;
-                vs2 += vs3;
+                if (length >= Vector256<byte>.Count)
+                {
+                    return UpdateVector256((s2 << 16) | s1, MemoryMarshal.CreateReadOnlySpan(ref sourceRef, length));
+                }
 
-                s1 = (uint)Vector512.Sum(vs1.AsUInt64());
-                s2 = Vector512.Sum(vs2);
-
-                s1 %= ModBase;
-                s2 %= ModBase;
-            }
-            while (length >= BlockSize);
-
-            if (length >= Vector256<byte>.Count)
-            {
-                return UpdateVector256((s2 << 16) | s1, MemoryMarshal.CreateReadOnlySpan(ref sourceRef, length));
-            }
-
-            if (length > 0)
-            {
-                UpdateScalarTail(ref sourceRef, length, ref s1, ref s2);
+                if (length > 0)
+                {
+                    UpdateScalarTail(ref sourceRef, length, ref s1, ref s2);
+                }
             }
 
             return (s2 << 16) | s1;
@@ -489,10 +503,14 @@ namespace System.IO.Hashing
         {
             Debug.Assert(length is > 0 and < NMax);
 
-            foreach (byte b in MemoryMarshal.CreateReadOnlySpan(ref sourceRef, length))
+            // SAFETY: To be audited
+            unsafe
             {
-                s1 += b;
-                s2 += s1;
+                foreach (byte b in MemoryMarshal.CreateReadOnlySpan(ref sourceRef, length))
+                {
+                    s1 += b;
+                    s2 += s1;
+                }
             }
 
             s1 %= ModBase;

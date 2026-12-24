@@ -203,6 +203,11 @@ jobs:
             --diff_dir   "%HELIX_WORKITEM_UPLOAD_ROOT%"
             --testresults "%HELIX_WORKITEM_ROOT%\testResults.xml"
             --target_arch_os $(target_crossgen2_os)_$(targetarch)
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: $(Build.SourcesDirectory)/artifacts/log
+        runCondition: always()
+
     # Publish log
     - task: PublishPipelineArtifact@1
       displayName: Publish log

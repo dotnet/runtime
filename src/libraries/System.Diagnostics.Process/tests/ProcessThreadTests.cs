@@ -148,7 +148,12 @@ namespace System.Diagnostics.Tests
                 // that there's at least one thread greater than the current time we previously grabbed.
                 await Task.Factory.StartNew(() =>
                 {
-                    int newThreadId = GetCurrentThreadId();
+                    int newThreadId;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        newThreadId = GetCurrentThreadId();
+                    }
 
                     // Retry to handle the race where the newly started thread is not yet visible via Process.Threads.
                     ProcessThread newThread = null;
