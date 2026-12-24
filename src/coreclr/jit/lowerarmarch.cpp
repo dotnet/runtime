@@ -700,8 +700,13 @@ GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
 
         if (binOp->OperIs(GT_SUB))
         {
-            // Attempt to optimize for umsubl/smsubl.
             GenTree* next;
+            if (TryLowerSubForPossibleContainment(binOp, &next))
+            {
+                return next;
+            }
+
+            // Attempt to optimize for umsubl/smsubl.
             if (TryLowerAddSubToMulLongOp(binOp, &next))
             {
                 return next;
@@ -1419,6 +1424,71 @@ bool Lowering::TryLowerAddForPossibleContainment(GenTreeOp* node, GenTree** next
 
     return false;
 }
+
+//------------------------------------------------------------------------
+// TryLowerSubForPossibleContainment: expose a multiply-add when subtracting
+// a product with one negated factor.
+//
+// Arguments:
+//    node - the subtraction node
+//    next - [out] next node to lower if this function returns true
+//
+// Return Value:
+//    false if no changes were made
+//
+bool Lowering::TryLowerSubForPossibleContainment(GenTreeOp* node, GenTree** next)
+{
+    assert(node->OperIs(GT_SUB));
+
+    if (!m_compiler->opts.OptimizationEnabled() || node->isContained() || !varTypeIsIntegral(node) ||
+        node->gtOverflow() || (node->gtFlags & GTF_SET_FLAGS) != 0 || node->gtGetOp1()->isContained())
+    {
+        return false;
+    }
+
+    GenTree* mul = node->gtGetOp2();
+    if (!mul->OperIs(GT_MUL) || mul->isContained() || mul->gtOverflow() ||
+        (mul->gtFlags & GTF_SET_FLAGS) != 0 || (mul->TypeGet() != node->TypeGet()))
+    {
+        return false;
+    }
+
+    GenTree* op1 = mul->gtGetOp1();
+    GenTree* op2 = mul->gtGetOp2();
+    GenTree* neg = op1->OperIs(GT_NEG) ? op1 : (op2->OperIs(GT_NEG) ? op2 : nullptr);
+    if ((neg == nullptr) || neg->isContained() || neg->gtOverflow() ||
+        ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) != 0) || (neg->TypeGet() != node->TypeGet()) ||
+        neg->gtGetOp1()->isContained() || neg->gtGetOp1()->IsCnsIntOrI() ||
+        (neg->gtGetOp1()->TypeGet() != node->TypeGet()))
+    {
+        return false;
+    }
+
+    GenTree* other = (neg == op1) ? op2 : op1;
+    if (other->isContained() || (other->TypeGet() != node->TypeGet()))
+    {
+        return false;
+    }
+
+    if (neg == op1)
+    {
+        mul->gtOp1 = neg->gtGetOp1();
+    }
+    else
+    {
+        mul->gtOp2 = neg->gtGetOp1();
+    }
+
+    BlockRange().Remove(neg);
+    node->ChangeOper(GT_ADD);
+
+    JITDUMP("Lower: fold subtraction of a negated product into multiply-add.\\n");
+    ContainCheckNode(node);
+
+    *next = node->gtNext;
+    return true;
+}
+
 #endif
 
 #ifdef FEATURE_HW_INTRINSICS

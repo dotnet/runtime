@@ -20,6 +20,18 @@ public class NegatedMultiplyAddTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SubNegatedMulAddInt32(int left, int right, int addend)
+    {
+        return unchecked(left - (right * -addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SubNegatedMulAddInt64(long left, long right, long addend)
+    {
+        return unchecked(left - (right * -addend));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int NegatedAddInt32(int left, int right)
     {
         return unchecked((-left) + right);
@@ -107,6 +119,22 @@ public class NegatedMultiplyAddTests
         {
             foreach (int right in intValues)
             {
+                foreach (int addend in intValues)
+                {
+                    int actual = SubNegatedMulAddInt32(left, right, addend);
+                    int expected = unchecked(left + (right * addend));
+                    if (actual != expected)
+                    {
+                        return -1;
+                    }
+                }
+            }
+        }
+
+        foreach (int left in intValues)
+        {
+            foreach (int right in intValues)
+            {
                 int actual = NegatedAddInt32(left, right);
                 int expected = unchecked(right - left);
                 if (actual != expected)
@@ -120,6 +148,22 @@ public class NegatedMultiplyAddTests
         {
             long.MinValue, long.MinValue + 1, -3037000500L, -3L, -2L, -1L, 0L, 1L, 2L, 3L, 3037000499L, long.MaxValue
         };
+
+        foreach (long left in longValues)
+        {
+            foreach (long right in longValues)
+            {
+                foreach (long addend in longValues)
+                {
+                    long actual = SubNegatedMulAddInt64(left, right, addend);
+                    long expected = unchecked(left + (right * addend));
+                    if (actual != expected)
+                    {
+                        return -1;
+                    }
+                }
+            }
+        }
 
         foreach (long left in longValues)
         {
