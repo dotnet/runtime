@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 using Xunit;
 
 public class ExtendedIndices
@@ -62,6 +63,83 @@ public class ExtendedIndices
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void WriteCheckedOffset(ref long p, int offset) => Unsafe.AddByteOffset(ref p, checked((nuint)offset)) = 42;
+
+    [Fact]
+    public static void VectorByteOffsets()
+    {
+        byte[] left = new byte[64];
+        byte[] right = new byte[64];
+        for (int i = 0; i < left.Length; i++)
+        {
+            left[i] = (byte)i;
+            right[i] = (byte)(i + 1);
+        }
+
+        byte[] expected = (byte[])left.Clone();
+        for (int i = 17; i < 17 + Vector128<byte>.Count; i++)
+        {
+            expected[i] ^= right[i];
+        }
+        XorVector128(ref left[0], ref right[0], 17);
+        Assert.Equal(expected, left);
+
+        Array.Copy(expected, 0, expected, 48, Vector64<byte>.Count);
+        CopyVector64(ref left[16], -16, 32);
+        Assert.Equal(expected, left);
+
+        Assert.Throws<OverflowException>(() => ReadCheckedVector(ref left[16], -1));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void XorVector128(ref byte left, ref byte right, uint offset)
+    {
+        // BitArray uses the same byte offset for both loads and the store.
+        // ARM64: ldr {{q[0-9]+}}, [{{x[0-9]+}}, [[IDX:w[0-9]+]], UXTW]
+        // ARM64: ldr {{q[0-9]+}}, [{{x[0-9]+}}, [[IDX]], UXTW]
+        // ARM64: str {{q[0-9]+}}, [{{x[0-9]+}}, [[IDX]], UXTW]
+        var result = Vector128.LoadUnsafe(ref left, offset) ^ Vector128.LoadUnsafe(ref right, offset);
+        result.StoreUnsafe(ref left, offset);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CopyVector64(ref byte start, int source, uint destination)
+    {
+        // ARM64: ldr {{d[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW]
+        // ARM64: str {{d[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW]
+        Vector64.LoadUnsafe(ref start, (nuint)(nint)source).StoreUnsafe(ref start, destination);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Vector128<byte> ReadCheckedVector(ref byte start, int offset)
+        => Vector128.LoadUnsafe(ref start, checked((nuint)offset));
+
+    [Fact]
+    public static void VectorIndices()
+    {
+        Vector64<byte>[] small = { Vector64.Create((byte)42), default, default };
+        CopyVector64ByIndex(ref small[1], -1, 1);
+        Assert.Equal(small[0], small[2]);
+
+        Vector128<byte>[] large = { Vector128.Create((byte)43), default, default };
+        CopyVector128ByIndex(ref large[1], -1, 1);
+        Assert.Equal(large[0], large[2]);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CopyVector64ByIndex(ref Vector64<byte> start, int source, uint destination)
+    {
+        // ARM64: ldr {{d[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #3]
+        // ARM64: str {{d[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW #3]
+        Unsafe.Add(ref start, (nuint)destination) = Unsafe.Add(ref start, source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CopyVector128ByIndex(ref Vector128<byte> start, int source, uint destination)
+    {
+        // ARM64: ldr {{q[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, SXTW #4]
+        // ARM64: str {{q[0-9]+}}, [{{x[0-9]+}}, {{w[0-9]+}}, UXTW #4]
+        Unsafe.Add(ref start, (nuint)destination) = Unsafe.Add(ref start, source);
+    }
 
     [Fact]
     public static void SpanLoad()

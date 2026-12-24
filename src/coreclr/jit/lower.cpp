@@ -8283,7 +8283,7 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
 #ifdef TARGET_ARM64
 
     // An extended index leaves no room for an additional scale or displacement.
-    if ((index != nullptr) && (scale == 1) && (offset == 0) && !varTypeIsStruct(targetType))
+    if ((index != nullptr) && (scale == 1) && (offset == 0) && CanContainIndirAddr(parent->AsIndir()))
     {
         // SXTW/UXTW extend a 32-bit byte offset without performing an overflow check.
         if (index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&

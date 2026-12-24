@@ -589,6 +589,27 @@ public:
 
     bool IsContainableLclAddr(GenTreeLclFld* lclAddr, ValueSize accessSize) const;
 
+#ifdef TARGET_ARMARCH
+    // Can this access use a contained address? Check the address shape and
+    // ordering constraints separately. SIMD12 needs two memory accesses.
+    static bool CanContainIndirAddr(GenTreeIndir* indir)
+    {
+#ifdef TARGET_ARM64
+        if (indir->TypeIs(TYP_SIMD8, TYP_SIMD16))
+        {
+            return true;
+        }
+
+        // SVE stack slots use a dedicated addressing mode scaled by VL or PL.
+        if (indir->TypeIs(TYP_SIMD, TYP_MASK))
+        {
+            return indir->Addr()->OperIs(GT_LCL_ADDR);
+        }
+#endif
+        return varTypeIsArithmetic(indir) || varTypeIsGC(indir);
+    }
+#endif // TARGET_ARMARCH
+
 #ifdef TARGET_ARM64
     bool TryContainBinaryOperand(GenTreeOp* parent, GenTree* operand) const;
     bool TryContainExtendedOperand(GenTreeOp* parent, GenTree* operand) const;
