@@ -1113,8 +1113,8 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
     else if (!tree->isContained() && (tree->OperIsShift() || source->isContained()) &&
              m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && !tree->gtSetFlags())
     {
-        // We don'thave any specific register requirements here, so skip the logic that
-        // reserves RCX or preferences the source reg.
+        // BMI2 provides a three-operand form, so we do not need to reserve RCX.
+        // Prefer the result to reuse the source register when the source is dying.
         // Prefer the result to reuse the source register when the source is dying.
         // BMI2 shifts have a three-operand form, so this is a coalescing preference only;
         // it does not constrain the source when its value remains live.
