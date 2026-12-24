@@ -612,6 +612,8 @@ unsigned MulticoreJitRecorder::GetOrAddModuleIndex(Module * pModule)
         {
             return UINT_MAX;
         }
+
+        m_ModuleList[slot].flags |= MulticoreJitManager::GetLoadContextFlag(pModule, m_pBinder);
     }
 
     return slot;
@@ -1382,7 +1384,7 @@ void MulticoreJitManager::RecordModuleLoad(Module * pModule, FileLoadLevel loadL
 {
     STANDARD_VM_CONTRACT;
 
-
+    m_moduleLoadCount.Increment();
 
     if (m_fRecorderActive)
     {

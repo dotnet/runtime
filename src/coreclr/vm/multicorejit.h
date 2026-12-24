@@ -211,6 +211,7 @@ private:
     bool                    m_fRecorderActive;         // Manager open for recording/event, turned on when initialized properly, turned off when at full capacity
     CrstExplicitInit        m_playerLock;              // Thread protection (accessing m_pMulticoreJitRecorder)
     MulticoreJitPlayerStat  m_stats;                   // Statistics: normally gathered by player, written to profile
+    MulticoreJitCounter     m_moduleLoadCount;         // Incremented when a module reaches a load level, tells the player to look for new modules
 
     MulticoreJitCodeStorage m_MulticoreJitCodeStorage;
 
@@ -251,6 +252,13 @@ public:
         LIMITED_METHOD_CONTRACT;
 
         return m_ProfileSession;
+    }
+
+    inline MulticoreJitCounter & GetModuleLoadCount()
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        return m_moduleLoadCount;
     }
 
     // Check for environment variable to automatically start multicore JIT
@@ -302,6 +310,8 @@ public:
     static bool IsSupportedModule(Module * pModule, bool fMethodJit);
 
     static FileLoadLevel GetModuleFileLoadLevel(Module * pModule);
+
+    static unsigned short GetLoadContextFlag(Module * pModule, AssemblyBinder * pProfileBinder);
 
     static bool ModuleHasNoCode(Module * pModule);
 

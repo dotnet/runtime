@@ -191,6 +191,11 @@ inline unsigned RoundUp(unsigned val)
 // First 16 bits are reserved for CorAssemblyFlags.  Use the last bit (bit 31) to allow for expansion of CorAssemblyFlags.
 const unsigned int VERSIONFLAG_LOADCTX_LOADFROM = 0x40000000;
 
+// Flags of a module record, neither of them is set if the module is in the load context of the profile
+const unsigned short MODULE_FLAG_DEFAULT_CONTEXT = 0x2; // the module is in the default load context, the profile is not
+const unsigned short MODULE_FLAG_OTHER_CONTEXT   = 0x4; // the module is in another load context, the player can't load it by name
+const unsigned short MODULE_FLAG_CONTEXT_MASK    = MODULE_FLAG_DEFAULT_CONTEXT | MODULE_FLAG_OTHER_CONTEXT;
+
 // Module record stored in the profile without the name
 
 class ModuleRecord
@@ -232,6 +237,13 @@ public:
     const char * GetAssemblyName() const
     {
         return GetModuleName() + RoundUp(lenModuleName); // after the module name
+    }
+
+    unsigned short GetLoadContextFlag() const
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        return flags & MODULE_FLAG_CONTEXT_MASK;
     }
 
     void SetLoadLevel(FileLoadLevel loadLevel)
@@ -282,6 +294,7 @@ private:
     unsigned                           m_nMissingModule;
 
     int                                m_nLoadedModuleCount;
+    LONG                               m_moduleLoadCount;       // Value of MulticoreJitManager::GetModuleLoadCount at the last check
 
     unsigned                           m_headerModuleCount;
     unsigned                           m_moduleCount;
@@ -320,7 +333,7 @@ public:
 
     HRESULT OnModule(Module * pModule);
 
-    Module * GetModuleFromIndex(DWORD ix) const;
+    Module * GetModuleFromIndex(DWORD ix);
 };
 
 
