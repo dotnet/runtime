@@ -3684,6 +3684,13 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
                 assignedInterval->physReg     = copyRegNum;
                 assignedInterval->assignedReg = copyRegRecord;
 
+                // The copy register was released after its temporary use. Make it
+                // unavailable again and restore its live-range and spill metadata now
+                // that it is the interval's home register.
+                setRegInUse(copyRegNum, assignedInterval->registerType);
+                updateNextIntervalRef(copyRegNum, assignedInterval);
+                updateSpillCost(copyRegNum, assignedInterval);
+
                 // insertCopyOrReload uses this bit to distinguish a temporary copy
                 // from a copy that updates the local's home register in CodeGen.
                 spillRefPosition->copyReg = false;
