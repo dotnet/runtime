@@ -191,6 +191,9 @@ inline unsigned RoundUp(unsigned val)
 // First 16 bits are reserved for CorAssemblyFlags.  Use the last bit (bit 31) to allow for expansion of CorAssemblyFlags.
 const unsigned int VERSIONFLAG_LOADCTX_LOADFROM = 0x40000000;
 
+// Flags of a module record
+const unsigned short MODULE_FLAG_IN_MEMORY = 0x1;       // the module was loaded from memory, it can't be loaded by name
+
 // Module record stored in the profile without the name
 
 class ModuleRecord
@@ -232,6 +235,13 @@ public:
     const char * GetAssemblyName() const
     {
         return GetModuleName() + RoundUp(lenModuleName); // after the module name
+    }
+
+    bool IsInMemory() const
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        return (flags & MODULE_FLAG_IN_MEMORY) != 0;
     }
 
     void SetLoadLevel(FileLoadLevel loadLevel)

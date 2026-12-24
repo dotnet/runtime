@@ -310,6 +310,7 @@ bool RecorderModuleInfo::SetModule(Module * pMod)
     STANDARD_VM_CONTRACT;
 
     pModule   = pMod;
+    flags     = MulticoreJitManager::IsInMemoryModule(pMod) ? MODULE_FLAG_IN_MEMORY : 0;
 
     LPCUTF8 pModuleName = pMod->GetSimpleName();
     unsigned lenModuleName = (unsigned) strlen(pModuleName);

@@ -303,6 +303,8 @@ public:
 
     static FileLoadLevel GetModuleFileLoadLevel(Module * pModule);
 
+    static bool IsInMemoryModule(Module * pModule);
+
     static bool ModuleHasNoCode(Module * pModule);
 
     static DWORD EncodeModuleHelper(void * pModuleContext,
