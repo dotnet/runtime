@@ -411,7 +411,7 @@ namespace System.Security.Cryptography.Pkcs
             return bags;
         }
 
-        internal unsafe byte[] Encrypt(
+        internal byte[] Encrypt(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
             PbeParameters pbeParameters)

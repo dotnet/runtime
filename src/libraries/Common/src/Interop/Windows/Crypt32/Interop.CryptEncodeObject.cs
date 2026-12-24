@@ -10,7 +10,11 @@ internal static partial class Interop
     {
         internal static unsafe bool CryptEncodeObject(MsgEncodingType dwCertEncodingType, CryptDecodeObjectStructType lpszStructType, void* pvStructInfo, byte[]? pbEncoded, ref int pcbEncoded)
         {
-            return CryptEncodeObject(dwCertEncodingType, (nint)lpszStructType, pvStructInfo, pbEncoded, ref pcbEncoded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CryptEncodeObject(dwCertEncodingType, (nint)lpszStructType, pvStructInfo, pbEncoded, ref pcbEncoded);
+            }
         }
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
