@@ -11,7 +11,7 @@ internal static partial class Interop
     {
         // defined as union in CLAIM_SECURITY_ATTRIBUTES_INFORMATION
         [FieldOffset(0)]
-        public IntPtr pAttributeV1;
+        public unsafe IntPtr pAttributeV1;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -56,23 +56,23 @@ internal static partial class Interop
     {
         // PLONG64->__int64*
         [FieldOffset(0)]
-        public IntPtr pInt64;
+        public unsafe IntPtr pInt64;
 
         // PDWORD64->unsigned __int64*
         [FieldOffset(0)]
-        public IntPtr pUint64;
+        public unsafe IntPtr pUint64;
 
         // PWSTR*
         [FieldOffset(0)]
-        public IntPtr ppString;
+        public unsafe IntPtr ppString;
 
         // PCLAIM_SECURITY_ATTRIBUTE_FQBN_VALUE->_CLAIM_SECURITY_ATTRIBUTE_FQBN_VALUE*
         [FieldOffset(0)]
-        public IntPtr pFqbn;
+        public unsafe IntPtr pFqbn;
 
         // PCLAIM_SECURITY_ATTRIBUTE_OCTET_STRING_VALUE->_CLAIM_SECURITY_ATTRIBUTE_OCTET_STRING_VALUE*
         [FieldOffset(0)]
-        public IntPtr pOctetString;
+        public unsafe IntPtr pOctetString;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
