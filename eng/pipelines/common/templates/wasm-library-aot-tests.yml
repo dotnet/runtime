@@ -11,7 +11,7 @@ parameters:
   shouldRunSmokeOnly: false
   shouldContinueOnError: false
   scenarios: []
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

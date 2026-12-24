@@ -13,7 +13,7 @@ parameters:
   nativeAotTest: false
   runtimeFlavor: 'mono'
   runtimeVariant: 'monointerpreter'
-  useHelixMonitor: false
+  useHelixMonitor: true
   llvmAotStepContainer: ''
   scenarios:
     - normal
