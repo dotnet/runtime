@@ -299,6 +299,8 @@ extends:
         - template: /eng/pipelines/cdac/cdac-helix-test-leg.yml
           parameters:
             nameSuffix: CdacDumpTest
+            # Waits for Helix completion to download dumps.
+            useHelixMonitor: false
             platforms: ${{ parameters.cdacDumpPlatforms }}
             prepareParameters:
               cdacTestConfig: Debug
@@ -358,6 +360,8 @@ extends:
         - template: /eng/pipelines/cdac/cdac-helix-test-leg.yml
           parameters:
             nameSuffix: CdacXPlatDumpGen
+            # Waits for Helix completion to download dumps.
+            useHelixMonitor: false
             platforms: ${{ parameters.cdacXPlatDumpPlatforms }}
             prepareParameters:
               cdacTestConfig: Debug

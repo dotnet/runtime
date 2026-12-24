@@ -4,7 +4,7 @@ parameters:
   preTestSteps: []
   isExtraPlatformsBuild: false
   platforms: []
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

@@ -12,7 +12,7 @@ parameters:
   helixSource: ''
   helixQueues: ''
   helixType: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
   scenarios: ''
   timeoutPerTestCollectionInMinutes: ''
   timeoutPerTestInMinutes: ''
@@ -51,6 +51,7 @@ steps:
       /p:TargetOSSubgroup=${{ parameters.osSubgroup }}
       /p:Configuration=${{ parameters.buildConfig }}
       /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }}
+      ${{ iif(eq(parameters.useHelixMonitor, true), '', '/p:EnableAzurePipelinesReporter=false') }}
       ${{ parameters.extraHelixArguments }}
     condition: ${{ parameters.condition }}
     shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
@@ -82,7 +83,5 @@ steps:
       _SuperPmiDiffType: ${{ parameters.SuperPmiDiffType }}
       _SuperPmiBaseJitOptions: ${{ parameters.SuperPmiBaseJitOptions }}
       _SuperPmiDiffJitOptions: ${{ parameters.SuperPmiDiffJitOptions }}
-      ${{ if and(eq(parameters.publishTestResults, 'true'), ne(parameters.useHelixMonitor, true)) }}:
-        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       # TODO: remove NUGET_PACKAGES once https://github.com/dotnet/arcade/issues/1578 is fixed
       NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages

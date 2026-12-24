@@ -4,7 +4,7 @@ parameters:
   isWasmOnlyBuild: false
   platforms: []
   extraBuildArgs: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
   readyToRun: false
 
 jobs:

@@ -11,7 +11,7 @@ parameters:
     default: ''
   - name: useHelixMonitor
     type: boolean
-    default: false
+    default: true
 
 jobs:
 # Build CoreCLR + libraries for wasm, build the wasm HardwareIntrinsics tests,

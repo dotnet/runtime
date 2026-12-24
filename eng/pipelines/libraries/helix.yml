@@ -12,7 +12,7 @@ parameters:
   condition: always()
   extraHelixArguments: ''
   shouldContinueOnError: false
-  useHelixMonitor: false
+  useHelixMonitor: true
   scenarios: ''
   SuperPmiCollect: ''
   SuperPmiCollectionType: ''
@@ -29,15 +29,13 @@ steps:
           /p:TestRunNamePrefixSuffix=${{ parameters.testRunNamePrefixSuffix }}
           /p:HelixBuild=$(Build.BuildNumber)
           /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }}
+          ${{ iif(eq(parameters.useHelixMonitor, true), '', '/p:EnableAzurePipelinesReporter=false') }}
           ${{ parameters.extraHelixArguments }}
           /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/SendToHelix.binlog
   displayName: Send to Helix
   condition: and(succeeded(), ${{ parameters.condition }})
   continueOnError: ${{ eq(parameters.shouldContinueOnError, true) }}
   env:
-    # SuperPMI collection waits for Helix to download .mch files and does not publish test results.
-    ${{ if and(ne(parameters.useHelixMonitor, true), ne(parameters.SuperPmiCollect, true)) }}:
-      SYSTEM_ACCESSTOKEN: $(System.AccessToken) # We need to set this env var to publish helix results to Azure Dev Ops
     _Scenarios: ${{ join(',', parameters.scenarios) }} # Pass scenarios to MSBuild as env var to avoid need of escaping comma separated list
     _SuperPmiCollect: ${{ parameters.SuperPmiCollect }}
     _SuperPmiCollectionType: ${{ parameters.SuperPmiCollectionType }}
