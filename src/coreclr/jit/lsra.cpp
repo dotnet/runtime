@@ -3670,41 +3670,26 @@ void LinearScan::unassignPhysReg(RegRecord* regRec, RefPosition* spillRefPositio
         // otherwise it would not be active
         assert(spillRefPosition != nullptr);
 
-        // A copyReg inserted for a local can become its new home register if the
-        // original register is now being evicted and the copied value is still
-        // resident in the copy register. Promote the copy instead of spilling the
-        // value to the stack and reloading it at a later use.
-        if (assignedInterval->isLocalVar && spillRefPosition->copyReg &&
-            (spillRefPosition->registerAssignment != RBM_NONE))
+#if 0
+        // TODO-CQ: Enable this and insert an explicit GT_COPY (otherwise there's no way to communicate
+        // to codegen that we want the copyReg to be the new home location).
+        // If the last reference was a copyReg, and we're spilling the register
+        // it was copied from, then make the copyReg the new primary location
+        // if possible
+        if (spillRefPosition->copyReg)
         {
+            regNumber copyFromRegNum = victimAssignedReg;
             regNumber copyRegNum = genRegNumFromMask(spillRefPosition->registerAssignment);
-            RegRecord* copyRegRecord = getRegisterRecord(copyRegNum);
-            if ((copyRegNum != thisRegNum) && (copyRegRecord->assignedInterval == assignedInterval))
+            if (copyFromRegNum == thisRegNum &&
+                getRegisterRecord(copyRegNum)->assignedInterval == assignedInterval)
             {
-                assignedInterval->physReg     = copyRegNum;
-                assignedInterval->assignedReg = copyRegRecord;
-
-                // The copy register was released after its temporary use. Make it
-                // unavailable again and restore its live-range and spill metadata now
-                // that it is the interval's home register.
-                setRegInUse(copyRegNum, assignedInterval->registerType);
-                updateNextIntervalRef(copyRegNum, assignedInterval);
-                updateSpillCost(copyRegNum, assignedInterval);
-
-                // Convert the temporary copy into an explicit home-register move.
-                // resolveLocalRef will then emit GT_COPY and update the local's
-                // register location in CodeGen.
-                assert(!spillRefPosition->moveReg);
-                spillRefPosition->copyReg = false;
-                spillRefPosition->moveReg = true;
-                setIntervalAsSplit(assignedInterval);
-
-                INTRACK_STATS(updateLsraStat(STAT_COPY_REG_PROMOTION, spillRefPosition->bbNum));
-                JITDUMP("Promote copy register %s as new home for local interval %u; avoid spill from %s\n",
-                        getRegName(copyRegNum), assignedInterval->varNum, getRegName(thisRegNum));
+                assert(copyRegNum != thisRegNum);
+                assignedInterval->physReg = copyRegNum;
+                assignedInterval->assignedReg = this->getRegisterRecord(copyRegNum);
                 return;
             }
         }
+#endif // 0
 
 #ifdef DEBUG
         // With JitStressRegs == 0x80 (LSRA_EXTEND_LIFETIMES), we may have a RefPosition
