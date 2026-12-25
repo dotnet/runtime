@@ -33,6 +33,8 @@ set(GC_WKS_SVR_SOURCES
 
 set(COMMON_RUNTIME_SOURCES
     AsmOffsetsVerify.cpp
+    asyncstackwalkerinternal.cpp
+    ${RUNTIME_DIR}/AsyncStackWalker.cpp
     rhassert.cpp
     ${RUNTIME_DIR}/MathHelpers.cpp
     ${RUNTIME_DIR}/MiscNativeHelpers.cpp

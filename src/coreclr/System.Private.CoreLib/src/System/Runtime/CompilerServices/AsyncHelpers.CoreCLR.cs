@@ -942,11 +942,22 @@ namespace System.Runtime.CompilerServices
             // NOTE, any changes done to this method need to be replicated in InstrumentedDispatchContinuations as well.
             private unsafe void DispatchContinuations()
             {
+                ref RuntimeAsyncAwaitState awaitState = ref t_runtimeAsyncAwaitState;
+                ref AsyncDispatcherInfo* refDispatcherInfo = ref AsyncDispatcherInfo.t_current;
+
+                AsyncDispatcherInfo asyncDispatcherInfo;
+                asyncDispatcherInfo.Next = refDispatcherInfo;
+                asyncDispatcherInfo.NextContinuation = MoveContinuationState();
+                asyncDispatcherInfo.CurrentTask = this;
+                // Publish before checking instrumentation so a callstack sample either sees this dispatcher
+                // or this check sees the instrumentation enabled before the sample.
+                refDispatcherInfo = &asyncDispatcherInfo;
+
                 if (AsyncInstrumentation.IsActive && AsyncInstrumentation.LoadFlags(out AsyncInstrumentation.Flags flags))
                 {
                     if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags) || AsyncInstrumentation.IsEnabled.AsyncDebugger(flags))
                     {
-                        InstrumentedDispatchContinuations(flags);
+                        InstrumentedDispatchContinuations(flags, ref asyncDispatcherInfo);
                         return;
                     }
                 }
@@ -956,18 +967,9 @@ namespace System.Runtime.CompilerServices
                 // zeroed by prolog.
                 RuntimeAsyncStackState stackState;
 
-                ref RuntimeAsyncAwaitState awaitState = ref t_runtimeAsyncAwaitState;
                 awaitState.Push(&stackState);
 
                 AsyncContexts contexts = new AsyncContexts(awaitState.CurrentThread!);
-
-                ref AsyncDispatcherInfo* refDispatcherInfo = ref AsyncDispatcherInfo.t_current;
-
-                AsyncDispatcherInfo asyncDispatcherInfo;
-                asyncDispatcherInfo.Next = refDispatcherInfo;
-                asyncDispatcherInfo.NextContinuation = MoveContinuationState();
-                asyncDispatcherInfo.CurrentTask = this;
-                refDispatcherInfo = &asyncDispatcherInfo;
 
                 while (true)
                 {
@@ -1054,13 +1056,10 @@ namespace System.Runtime.CompilerServices
                     {
                         if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags) || AsyncInstrumentation.IsEnabled.AsyncDebugger(flags))
                         {
-                            SetContinuationState(asyncDispatcherInfo.NextContinuation);
-
                             contexts.Pop(awaitState.CurrentThread!);
                             awaitState.Pop();
-                            refDispatcherInfo = asyncDispatcherInfo.Next;
 
-                            InstrumentedDispatchContinuations(flags);
+                            InstrumentedDispatchContinuations(flags, ref asyncDispatcherInfo);
                             return;
                         }
                     }
@@ -1069,7 +1068,8 @@ namespace System.Runtime.CompilerServices
 
             [StackTraceHidden]
             // Diagnostic tooling depends on this name when classifying async callstack frames.
-            private unsafe void InstrumentedDispatchContinuations(AsyncInstrumentation.Flags flags)
+            // Continues a dispatcher already published by DispatchContinuations.
+            private unsafe void InstrumentedDispatchContinuations(AsyncInstrumentation.Flags flags, ref AsyncDispatcherInfo asyncDispatcherInfo)
             {
                 // Intentionally skip initialization for this state; the Push
                 // call below will initialize non-GC refs, and GC refs will be
@@ -1082,11 +1082,6 @@ namespace System.Runtime.CompilerServices
                 AsyncContexts contexts = new AsyncContexts(awaitState.CurrentThread!);
 
                 ref AsyncDispatcherInfo* refDispatcherInfo = ref AsyncDispatcherInfo.t_current;
-
-                AsyncDispatcherInfo asyncDispatcherInfo;
-                asyncDispatcherInfo.Next = refDispatcherInfo;
-                asyncDispatcherInfo.NextContinuation = MoveContinuationState();
-                refDispatcherInfo = &asyncDispatcherInfo;
 
                 RuntimeAsyncInstrumentationHelpers.ResumeRuntimeAsyncContext(this, ref asyncDispatcherInfo, flags, asyncDispatcherInfo.NextContinuation);
 
@@ -1829,6 +1824,11 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static void AwaitSuspendedRuntimeAsyncContext(ref AsyncDispatcherInfo info, AsyncInstrumentation.Flags flags, Continuation curContinuation, Continuation newContinuation, Continuation? nextContinuation)
             {
+                if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags))
+                {
+                    info.AsyncProfilerInfo.CurrentContinuation = null;
+                }
+
                 if (AsyncInstrumentation.IsEnabled.SuspendAsyncContext(flags))
                 {
                     if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags))
@@ -1864,6 +1864,7 @@ namespace System.Runtime.CompilerServices
             {
                 if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags))
                 {
+                    info.AsyncProfilerInfo.CurrentContinuation = null;
                     AsyncProfiler.ContinuationWrapper.UnwindIndex(ref info.AsyncProfilerInfo, unwindedFrames);
                 }
 
@@ -1885,6 +1886,7 @@ namespace System.Runtime.CompilerServices
             {
                 if (AsyncInstrumentation.IsEnabled.AsyncProfiler(flags))
                 {
+                    info.AsyncProfilerInfo.CurrentContinuation = null;
                     AsyncProfiler.ContinuationWrapper.UnwindIndex(ref info.AsyncProfilerInfo, unwindedFrames);
                 }
 
@@ -1930,6 +1932,7 @@ namespace System.Runtime.CompilerServices
                     }
 
                     AsyncProfiler.ContinuationWrapper.IncrementIndex(ref info.AsyncProfilerInfo);
+                    info.AsyncProfilerInfo.CurrentContinuation = null;
                 }
 
                 if (AsyncInstrumentation.IsEnabled.AsyncDebugger(flags) && AsyncInstrumentation.IsEnabled.CompleteAsyncMethod(flags))

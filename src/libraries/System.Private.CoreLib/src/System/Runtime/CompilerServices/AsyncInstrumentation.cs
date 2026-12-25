@@ -146,31 +146,48 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static Flags SynchronizeFlags()
         {
-            if (IsTplSupported)
+            // Must not throw, dispatchers call this while published in AsyncDispatcherInfo.t_current.
+            try
             {
-                _ = TplEventSource.Log; // Touch TplEventSource to trigger static constructor which will initialize TPL flags if EventSource is supported.
-            }
-
-            if (IsAsyncProfilerSupported)
-            {
-                _ = AsyncProfilerEventSource.Log; // Touch AsyncProfilerEventSource to trigger static constructor which will initialize async profiler flags if EventSource is supported.
-            }
-
-            lock (s_lock)
-            {
-                // Read Task.s_asyncDebuggingEnabled live: unlike the profiler and TPL clients (which push their
-                // state via UpdateAsyncProfilerFlags/UpdateTplFlags), the debugger sets s_asyncDebuggingEnabled
-                // directly and, in the same update, sets the Flags.Synchronize bit on s_activeFlags to trigger this
-                // re-sync. Keep this a live read and keep the Synchronize bit value/composition stable; the debugger
-                // depends on it to make the AsyncDebugger client observable at the instrumentation checkpoints.
-                Flags asyncDebuggerActiveFlags = Flags.Disabled;
-                if (Task.s_asyncDebuggingEnabled)
+                if (IsTplSupported)
                 {
-                    asyncDebuggerActiveFlags = DefaultDebuggerFlags | Flags.AsyncDebugger;
+                    _ = TplEventSource.Log; // Touch TplEventSource to trigger static constructor which will initialize TPL flags if EventSource is supported.
                 }
 
-                s_activeFlags = (s_asyncProfilerActiveFlags | s_tplActiveFlags | asyncDebuggerActiveFlags) & ~Flags.Synchronize;
-                return s_activeFlags;
+                if (IsAsyncProfilerSupported)
+                {
+                    _ = AsyncProfilerEventSource.Log; // Touch AsyncProfilerEventSource to trigger static constructor which will initialize async profiler flags if EventSource is supported.
+                }
+            }
+            catch
+            {
+                // A failed EventSource never initializes, so its client simply stays disabled.
+            }
+
+            try
+            {
+                lock (s_lock)
+                {
+                    // Read Task.s_asyncDebuggingEnabled live: unlike the profiler and TPL clients (which push their
+                    // state via UpdateAsyncProfilerFlags/UpdateTplFlags), the debugger sets s_asyncDebuggingEnabled
+                    // directly and, in the same update, sets the Flags.Synchronize bit on s_activeFlags to trigger this
+                    // re-sync. Keep this a live read and keep the Synchronize bit value/composition stable; the debugger
+                    // depends on it to make the AsyncDebugger client observable at the instrumentation checkpoints.
+                    Flags asyncDebuggerActiveFlags = Flags.Disabled;
+                    if (Task.s_asyncDebuggingEnabled)
+                    {
+                        asyncDebuggerActiveFlags = DefaultDebuggerFlags | Flags.AsyncDebugger;
+                    }
+
+                    s_activeFlags = (s_asyncProfilerActiveFlags | s_tplActiveFlags | asyncDebuggerActiveFlags) & ~Flags.Synchronize;
+                    return s_activeFlags;
+                }
+            }
+            catch (ThreadInterruptedException)
+            {
+                // Re-arm the interrupt for the caller's next wait and keep Synchronize set so the next check retries.
+                Thread.CurrentThread.Interrupt();
+                return s_activeFlags & ~Flags.Synchronize;
             }
         }
 

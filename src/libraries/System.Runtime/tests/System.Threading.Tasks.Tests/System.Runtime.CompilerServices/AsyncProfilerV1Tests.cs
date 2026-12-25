@@ -1266,6 +1266,7 @@ namespace System.Threading.Tasks.Tests
             yield return new object[] { (long)ResumeStateMachineAsyncCallstackKeyword, new AsyncEventID[] { AsyncEventID.ResetAsyncThreadContext, AsyncEventID.AsyncProfilerMetadata, AsyncEventID.ResumeStateMachineAsyncCallstack, AsyncEventID.AppendStateMachineAsyncCallstack } };
             yield return new object[] { (long)ResumeStateMachineAsyncMethodKeyword, new AsyncEventID[] { AsyncEventID.ResetAsyncThreadContext, AsyncEventID.AsyncProfilerMetadata, AsyncEventID.ResumeStateMachineAsyncMethod } };
             yield return new object[] { (long)CompleteStateMachineAsyncMethodKeyword, new AsyncEventID[] { AsyncEventID.ResetAsyncThreadContext, AsyncEventID.AsyncProfilerMetadata, AsyncEventID.CompleteStateMachineAsyncMethod } };
+            yield return new object[] { (long)SampledStateMachineAsyncCallstackKeyword, new AsyncEventID[] { AsyncEventID.ResetAsyncThreadContext, AsyncEventID.AsyncProfilerMetadata, AsyncEventID.SampledStateMachineAsyncCallstack } };
         }
 
         [RuntimeAsyncMethodGeneration(false)]

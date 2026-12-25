@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
+using System.Threading;
 using System.Threading.Tasks;
 using Serializer = System.Runtime.CompilerServices.AsyncProfiler.EventBuffer.Serializer;
 
@@ -11,6 +12,257 @@ namespace System.Runtime.CompilerServices
 {
     internal static partial class AsyncProfiler
     {
+        internal static void RequestAsyncCallstackSampling()
+        {
+            // A pending sampler hasn't read the configuration yet, so it covers this request too.
+            if (RuntimeFeature.IsMultithreadingSupported && IsEnabled.AnySampledAsyncCallstackEvents(Config.ActiveEventKeywords) && Interlocked.Exchange(ref s_asyncCallstackSamplingPending, 1) == 0)
+            {
+                // Sampling is best effort; threads still report their callstacks once they reach instrumented code.
+                try
+                {
+                    // EventSource commands hold the listener lock, so sample on a thread that does not own it.
+                    // Use a dedicated thread so thread pool starvation cannot delay the one-shot sample.
+                    new Thread(static () =>
+                    {
+                        try
+                        {
+                            SampleAsyncCallstacks();
+                        }
+                        catch
+                        {
+                        }
+                    })
+                    {
+                        IsBackground = true,
+                        Name = ".NET Async Callstack Sampler"
+                    }.UnsafeStart();
+                }
+                catch
+                {
+                    Volatile.Write(ref s_asyncCallstackSamplingPending, 0);
+                }
+            }
+        }
+
+        private static readonly Lock s_asyncCallstackSamplingLock = new();
+        private static int s_asyncCallstackSamplingPending;
+
+        private const uint InitialSampledDispatcherCapacity = 1024;
+        private const uint InitialSampledFrameCapacity = 4 * 1024;
+        private const int MaxAsyncCallstackSamplingAttempts = 3;
+        // Larger samples are skipped, leaving threads to report once they reach instrumented code.
+        private const uint MaxSampledDispatcherCapacity = 64 * 1024;
+        private const uint MaxSampledFrameCapacity = 1024 * 1024;
+
+        private static unsafe void SampleAsyncCallstacks()
+        {
+            // Don't wait for an in-progress sample once the session is gone.
+            if (!IsEnabled.AnySampledAsyncCallstackEvents(Config.ActiveEventKeywords))
+            {
+                // Recheck after clearing, a session enabled before the clear skipped starting its own sampler.
+                Interlocked.Exchange(ref s_asyncCallstackSamplingPending, 0);
+                if (!IsEnabled.AnySampledAsyncCallstackEvents(Config.ActiveEventKeywords))
+                {
+                    return;
+                }
+            }
+
+            using var samplingScope = s_asyncCallstackSamplingLock.EnterScope();
+
+            // Requests from here on need a new sample, since this one may have read the configuration before they were made.
+            Interlocked.Exchange(ref s_asyncCallstackSamplingPending, 0);
+
+            if (!IsEnabled.AnySampledAsyncCallstackEvents(Config.ActiveEventKeywords))
+            {
+                return;
+            }
+
+            AsyncStackWalker.Initialize();
+
+            uint dispatcherCapacity = InitialSampledDispatcherCapacity;
+            uint frameCapacity = InitialSampledFrameCapacity;
+
+            for (int attempt = 0; attempt < MaxAsyncCallstackSamplingAttempts; attempt++)
+            {
+                var dispatchers = new AsyncStackWalker.Dispatcher[dispatcherCapacity];
+                var frames = new AsyncStackWalker.Frame[frameCapacity];
+                AsyncStackWalker.CaptureContext context = new()
+                {
+                    DispatcherCapacity = dispatcherCapacity,
+                    FrameCapacity = frameCapacity,
+                };
+
+                int sampled;
+                fixed (AsyncStackWalker.Dispatcher* pDispatchers = dispatchers)
+                fixed (AsyncStackWalker.Frame* pFrames = frames)
+                {
+                    context.Dispatchers = pDispatchers;
+                    context.Frames = pFrames;
+                    sampled = AsyncStackWalker.CaptureAsyncCallstacks(&context);
+                }
+
+                if (sampled == 0)
+                {
+                    return;
+                }
+
+                if (context.DispatcherCount <= dispatcherCapacity && context.FrameCount <= frameCapacity)
+                {
+                    EmitAsyncCallstackSamples(context.Timestamp, dispatchers.AsSpan(0, (int)context.DispatcherCount), frames.AsSpan(0, (int)context.FrameCount));
+                    return;
+                }
+
+                if (context.DispatcherCount > MaxSampledDispatcherCapacity || context.FrameCount > MaxSampledFrameCapacity)
+                {
+                    return;
+                }
+
+                // Counts report the capacity needed; add headroom for threads that progress between suspensions.
+                dispatcherCapacity = Math.Clamp(context.DispatcherCount + context.DispatcherCount / 4, dispatcherCapacity, MaxSampledDispatcherCapacity);
+                frameCapacity = Math.Clamp(context.FrameCount + context.FrameCount / 4, frameCapacity, MaxSampledFrameCapacity);
+            }
+        }
+
+        private static void EmitAsyncCallstackSamples(ulong sampleTimestamp, ReadOnlySpan<AsyncStackWalker.Dispatcher> dispatchers, ReadOnlySpan<AsyncStackWalker.Frame> frames)
+        {
+            AsyncThreadContext context = AsyncThreadContext.AcquireTransient();
+            EventKeywords activeEventKeywords = Config.ActiveEventKeywords;
+
+            try
+            {
+                context.Flush();
+                Config.EmitAsyncProfilerMetadataIfNeeded(context, force: true);
+
+                int position = 0;
+
+                while (position < dispatchers.Length)
+                {
+                    int start = position;
+                    ulong threadId = dispatchers[start].ThreadId;
+                    int dispatcherCount = 0;
+
+                    while (position < dispatchers.Length && dispatchers[position].ThreadId == threadId)
+                    {
+                        if (IsSampledDispatcher(activeEventKeywords, dispatchers[position].Kind))
+                        {
+                            dispatcherCount++;
+                        }
+                        position++;
+                    }
+
+                    int dispatcherIndex = 0;
+                    for (int i = position - 1; i >= start; i--)
+                    {
+                        ref readonly AsyncStackWalker.Dispatcher dispatcher = ref dispatchers[i];
+                        if (!IsSampledDispatcher(activeEventKeywords, dispatcher.Kind))
+                        {
+                            continue;
+                        }
+
+                        if (!AsyncCallstack.EmitEvent(context, sampleTimestamp, dispatcherIndex++, dispatcherCount, in dispatcher, frames.Slice((int)dispatcher.FrameOffset, (int)dispatcher.FrameCount)))
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                context.Flush();
+                AsyncThreadContext.Release(context);
+            }
+        }
+
+        private static bool IsSampledDispatcher(EventKeywords eventKeywords, AsyncStackWalker.DispatcherKind kind) => kind switch
+        {
+            AsyncStackWalker.DispatcherKind.RuntimeAsync => IsEnabled.SampledRuntimeAsyncCallstackEvent(eventKeywords),
+            AsyncStackWalker.DispatcherKind.StateMachine => IsEnabled.SampledStateMachineAsyncCallstackEvent(eventKeywords),
+            _ => false,
+        };
+
+        private static partial class AsyncCallstack
+        {
+            private ref struct CaptureSampledAsyncCallstackState : ICaptureAsyncCallstack
+            {
+                public ReadOnlySpan<AsyncStackWalker.Frame> Frames;
+                public bool StateMachine;
+                public ulong LastMethodId;
+                public byte Count;
+
+                public bool Capture(scoped Span<byte> buffer, ref int index, out byte count)
+                {
+                    count = Count;
+                    if (index > buffer.Length)
+                    {
+                        return false;
+                    }
+
+                    int maxFrameSize = StateMachine ? MaxStateMachineAsyncMethodFrameSize : MaxRuntimeAsyncMethodFrameSize;
+                    int remainingFrames = (buffer.Length - index) / maxFrameSize;
+                    int maxFrames = Math.Min(Math.Min(byte.MaxValue, Frames.Length), Count + remainingFrames);
+                    while (Count < maxFrames)
+                    {
+                        ulong methodId = Frames[Count].MethodId;
+                        index += Count == 0
+                            ? Serializer.WriteCompressedUInt64(buffer.Slice(index), methodId)
+                            : Serializer.WriteCompressedInt64(buffer.Slice(index), (long)(methodId - LastMethodId));
+                        if (StateMachine)
+                        {
+                            index += Serializer.WriteCompressedInt32(buffer.Slice(index), (int)Frames[Count].State);
+                        }
+                        LastMethodId = methodId;
+                        Count++;
+                    }
+
+                    count = Count;
+                    return Count == Frames.Length || Count == byte.MaxValue;
+                }
+
+                public static int MaxAsyncMethodFrameSize => MaxStateMachineAsyncMethodFrameSize;
+            }
+
+            public static bool EmitEvent(AsyncThreadContext context, ulong sampleTimestamp, int dispatcherIndex, int dispatcherCount, in AsyncStackWalker.Dispatcher dispatcher, ReadOnlySpan<AsyncStackWalker.Frame> frames)
+            {
+                // Sample prefix (thread, timestamp, index, count) followed by the regular callstack payload.
+                const int MaxPayloadHeaderSize = 5 * Serializer.MaxCompressedUInt64Size + 3;
+                bool stateMachine = dispatcher.Kind == AsyncStackWalker.DispatcherKind.StateMachine;
+                AsyncEventID eventId = stateMachine ? AsyncEventID.SampledStateMachineAsyncCallstack : AsyncEventID.SampledRuntimeAsyncCallstack;
+                ref EventBuffer buffer = ref context.EventBuffer;
+                long currentTimestamp = Stopwatch.GetTimestamp();
+                if (!Serializer.AsyncEventHeader(context, ref buffer, currentTimestamp, currentTimestamp - context.LastEventTimestamp, eventId, EventManifest.SampledAsyncCallstackPayloadLengthFieldSize, MaxPayloadHeaderSize, out int payloadOffset, out Serializer.AsyncEventHeaderRollbackData rollbackData))
+                {
+                    return false;
+                }
+
+                // Payload identifies the observed thread/time; the event header remains the producer's publication time.
+                buffer.Index += Serializer.WriteCompressedUInt64(buffer.Data.AsSpan(buffer.Index), dispatcher.ThreadId);
+                buffer.Index += Serializer.WriteCompressedUInt64(buffer.Data.AsSpan(buffer.Index), sampleTimestamp);
+                buffer.Index += Serializer.WriteCompressedUInt64(buffer.Data.AsSpan(buffer.Index), (uint)dispatcherIndex);
+                buffer.Index += Serializer.WriteCompressedUInt64(buffer.Data.AsSpan(buffer.Index), (uint)dispatcherCount);
+                buffer.Data[buffer.Index++] = 0; // Reserved callstack ID, as in the regular callstack payload.
+                buffer.Data[buffer.Index++] = (byte)dispatcher.ContinuationIndex;
+                int frameCountOffset = buffer.Index++;
+                buffer.Index += Serializer.WriteCompressedUInt64(buffer.Data.AsSpan(buffer.Index), dispatcher.DispatcherId);
+
+                CaptureSampledAsyncCallstackState state = new()
+                {
+                    Frames = frames,
+                    StateMachine = stateMachine,
+                };
+                int startIndex = buffer.Index;
+                int currentIndex = startIndex;
+                if (!state.Capture(buffer.Data, ref currentIndex, out byte count))
+                {
+                    return EmitAsyncCallstackOverflow(context, eventId, MaxPayloadHeaderSize, payloadOffset, in rollbackData, frameCountOffset, startIndex, currentIndex, ref state);
+                }
+
+                buffer.Data[frameCountOffset] = count;
+                buffer.Index += currentIndex - startIndex;
+                Serializer.WriteAsyncEventPayloadLength(ref buffer, eventId, EventManifest.SampledAsyncCallstackPayloadLengthFieldSize, payloadOffset);
+                return true;
+            }
+        }
+
         internal static partial class DispatcherIds
         {
             public static ulong GetDispatcherId(Task dispatcher) => (ulong)dispatcher.Id;
@@ -24,7 +276,8 @@ namespace System.Runtime.CompilerServices
 
                 if (v2 != null && (v1 == null || (void*)v2 < (void*)v1))
                 {
-                    return v2->AsyncProfilerInfo.DispatcherId;
+                    // Uninstrumented dispatchers never initialize DispatcherId, but it always equals the task id.
+                    return Unsafe.IsNullRef(ref v2->AsyncProfilerInfo.ContinuationTable) ? GetDispatcherId(v2->CurrentTask!) : v2->AsyncProfilerInfo.DispatcherId;
                 }
                 else if (v1 != null)
                 {
@@ -533,7 +786,12 @@ namespace System.Runtime.CompilerServices
                 if (stateMachineAsyncInfo == null || (runtimeAsyncInfo != null && (void*)runtimeAsyncInfo < (void*)stateMachineAsyncInfo))
                 {
                     ResumeAsyncCallstacks(runtimeAsyncInfo->Next, stateMachineAsyncInfo, context);
-                    ResumeAsyncContext.Resume(ref *runtimeAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *runtimeAsyncInfo), Config.ActiveEventKeywords);
+
+                    // Uninstrumented dispatchers have uninitialized profiler state and never emit a matching suspend or complete.
+                    if (!Unsafe.IsNullRef(ref runtimeAsyncInfo->AsyncProfilerInfo.ContinuationTable))
+                    {
+                        ResumeAsyncContext.Resume(ref *runtimeAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *runtimeAsyncInfo), Config.ActiveEventKeywords);
+                    }
                 }
                 else
                 {
@@ -553,7 +811,7 @@ namespace System.Runtime.CompilerServices
                 public ulong LastNativeIP;
                 public byte Count;
 
-                public bool Capture(byte[] buffer, ref int index, out byte count)
+                public bool Capture(scoped Span<byte> buffer, ref int index, out byte count)
                 {
                     bool result = CaptureRuntimeAsyncCallstack(buffer, ref index, ref this);
                     count = Count;
@@ -584,7 +842,7 @@ namespace System.Runtime.CompilerServices
                 EmitAsyncCallstack(context, currentTimestamp, currentTimestamp - context.LastEventTimestamp, AsyncEventID.ResumeRuntimeAsyncCallstack, 0, dispatcherId, continuationIndex, ref state);
             }
 
-            private static bool CaptureRuntimeAsyncCallstack(byte[] buffer, ref int index, ref CaptureRuntimeAsyncCallstackState state)
+            private static bool CaptureRuntimeAsyncCallstack(scoped Span<byte> buffer, ref int index, ref CaptureRuntimeAsyncCallstackState state)
             {
                 if (index > buffer.Length)
                 {
@@ -604,7 +862,7 @@ namespace System.Runtime.CompilerServices
 
                 byte maxAsyncCallstackFrames = (byte)Math.Min(byte.MaxValue, state.Count + remainingFrames);
 
-                Span<byte> callstackSpan = buffer.AsSpan(index);
+                Span<byte> callstackSpan = buffer.Slice(index);
 
                 ulong currentNativeIP = 0;
                 ulong previousNativeIP = state.LastNativeIP;

@@ -43,6 +43,8 @@ namespace System.Threading.Tasks.Tests
         ResetAsyncContinuationWrapperIndex = 21,
         AsyncProfilerMetadata = 22,
         AsyncProfilerSyncClock = 23,
+        SampledRuntimeAsyncCallstack = 24,
+        SampledStateMachineAsyncCallstack = 25,
     }
 
     public enum AsyncCallstackType : byte
@@ -93,6 +95,8 @@ namespace System.Threading.Tasks.Tests
                 new EventManifestEntry(AsyncEventID.ResetAsyncContinuationWrapperIndex, 1, NoPayload),
                 new EventManifestEntry(AsyncEventID.AsyncProfilerMetadata, 1, UShortPayloadLength),
                 new EventManifestEntry(AsyncEventID.AsyncProfilerSyncClock, 1, BytePayloadLength),
+                new EventManifestEntry(AsyncEventID.SampledRuntimeAsyncCallstack, 1, UShortPayloadLength),
+                new EventManifestEntry(AsyncEventID.SampledStateMachineAsyncCallstack, 1, UShortPayloadLength),
             ];
         }
     }
@@ -114,6 +118,9 @@ namespace System.Threading.Tasks.Tests
         // metadata-trimmed).
         public static bool IsCoreClrJitRuntime =>
             !PlatformDetection.IsNativeAot;
+
+        public static bool IsCoreClrJitRuntimeAndThreadingSupported =>
+            IsCoreClrJitRuntime && PlatformDetection.IsMultithreadingSupported;
 
         // Async dispatch-frame NAME contract (shared helpers; V1-specific tests live in AsyncProfilerV1Tests.cs
         // and V2-specific tests in AsyncProfilerV2Tests.cs).
@@ -263,8 +270,8 @@ namespace System.Threading.Tasks.Tests
 
             Assert.True(matched == expectedLeafToRoot.Length,
                 $"Expected async boundary frames [{string.Join(" -> ", expectedLeafToRoot)}] (leaf->root) were not all " +
-                $"present in order. Captured boundaries (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
-                $"Captured diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
+                $"present in order. Sampled boundaries (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
+                $"Sampled diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
         }
 
         // Asserts each expected fragment appears (as a substring of a declaring type name) as an ordered
@@ -287,8 +294,8 @@ namespace System.Threading.Tasks.Tests
 
             Assert.True(matched == expectedFragmentsLeafToRoot.Length,
                 $"Expected frames [{string.Join(" -> ", expectedFragmentsLeafToRoot)}] (leaf->root) were not all present " +
-                $"in order. Captured declaring types (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
-                $"Captured diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
+                $"in order. Sampled declaring types (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
+                $"Sampled diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
         }
 
         private const string AsyncProfilerEventSourceName = "System.Runtime.CompilerServices.AsyncProfilerEventSource";
@@ -317,6 +324,8 @@ namespace System.Threading.Tasks.Tests
         private const EventKeywords ResumeStateMachineAsyncCallstackKeyword = (EventKeywords)0x8000;
         private const EventKeywords ResumeStateMachineAsyncMethodKeyword = (EventKeywords)0x10000;
         private const EventKeywords CompleteStateMachineAsyncMethodKeyword = (EventKeywords)0x20000;
+        private const EventKeywords SampledRuntimeAsyncCallstackKeyword = (EventKeywords)0x40000;
+        private const EventKeywords SampledStateMachineAsyncCallstackKeyword = (EventKeywords)0x80000;
 
         private const EventKeywords AllRuntimeAsyncKeywords =
             CreateRuntimeAsyncContextKeyword |
@@ -328,7 +337,8 @@ namespace System.Threading.Tasks.Tests
             ResumeRuntimeAsyncCallstackKeyword |
             SuspendRuntimeAsyncCallstackKeyword |
             ResumeRuntimeAsyncMethodKeyword |
-            CompleteRuntimeAsyncMethodKeyword;
+            CompleteRuntimeAsyncMethodKeyword |
+            SampledRuntimeAsyncCallstackKeyword;
 
         private const EventKeywords AllStateMachineAsyncKeywords =
             CreateStateMachineAsyncContextKeyword |
@@ -338,7 +348,8 @@ namespace System.Threading.Tasks.Tests
             UnwindStateMachineAsyncExceptionKeyword |
             ResumeStateMachineAsyncCallstackKeyword |
             ResumeStateMachineAsyncMethodKeyword |
-            CompleteStateMachineAsyncMethodKeyword;
+            CompleteStateMachineAsyncMethodKeyword |
+            SampledStateMachineAsyncCallstackKeyword;
 
         private const EventKeywords AllKeywords =
             AllRuntimeAsyncKeywords |
@@ -806,6 +817,12 @@ namespace System.Threading.Tasks.Tests
                     ReadCompressedUInt64(buffer, ref index); // utcSync
                     return true;
                 }
+                case AsyncEventID.SampledRuntimeAsyncCallstack:
+                case AsyncEventID.SampledStateMachineAsyncCallstack:
+                {
+                    ReadSampledCallstack(buffer, ref index, eventId);
+                    return true;
+                }
                 default:
                 {
                     return false;
@@ -914,6 +931,58 @@ namespace System.Threading.Tasks.Tests
 
         private readonly record struct EventBufferHeader(byte Version, uint TotalSize, uint AsyncThreadContextId, ulong OsThreadId, uint EventCount, ulong StartTimestamp, ulong EndTimestamp);
 
+        private sealed record SampledCallstack(ulong TargetThreadId, long SampleTimestamp,
+            int DispatcherIndex, int DispatcherCount, ulong DispatcherId, byte ContinuationIndex,
+            List<(ulong MethodId, int State)> Frames,
+            AsyncCallstackType CallstackType = AsyncCallstackType.Runtime);
+
+        private static SampledCallstack ReadSampledCallstack(ReadOnlySpan<byte> buffer, ref int index, AsyncEventID eventId)
+        {
+            ulong threadId = ReadCompressedUInt64(buffer, ref index);
+            long timestamp = checked((long)ReadCompressedUInt64(buffer, ref index));
+            int dispatcherIndex = checked((int)ReadCompressedUInt32(buffer, ref index));
+            int dispatcherCount = checked((int)ReadCompressedUInt32(buffer, ref index));
+            AsyncCallstackType callstackType = eventId == AsyncEventID.SampledStateMachineAsyncCallstack ? AsyncCallstackType.StateMachine : AsyncCallstackType.Runtime;
+            index++; // Reserved callstack ID.
+            byte continuationIndex = buffer[index++];
+            byte frameCount = buffer[index++];
+            ulong dispatcherId = ReadCompressedUInt64(buffer, ref index);
+            var frames = new List<(ulong, int)>(frameCount);
+            ulong ip = 0;
+            for (int i = 0; i < frameCount; i++)
+            {
+                ip = i == 0 ? ReadCompressedUInt64(buffer, ref index) : (ulong)((long)ip + ReadCompressedInt64(buffer, ref index));
+                frames.Add((ip, callstackType == AsyncCallstackType.StateMachine ? ReadCompressedInt32(buffer, ref index) : 0));
+            }
+            return new SampledCallstack(threadId, timestamp, dispatcherIndex, dispatcherCount,
+                dispatcherId, continuationIndex, frames, callstackType);
+        }
+
+        // Groups sampled dispatcher segments by snapshot timestamp and returns a thread's complete chain.
+        private sealed class SampledAsyncStateTable
+        {
+            private readonly Dictionary<(ulong ThreadId, long SampleTimestamp), List<SampledCallstack>> _samples = new();
+
+            public void Observe(ParsedEvent evt)
+            {
+                if (evt.Sampled is { } sample)
+                {
+                    var key = (sample.TargetThreadId, sample.SampleTimestamp);
+                    if (!_samples.TryGetValue(key, out List<SampledCallstack>? dispatchers))
+                    {
+                        _samples[key] = dispatchers = new List<SampledCallstack>();
+                    }
+                    dispatchers.Add(sample);
+                }
+            }
+
+            public IReadOnlyList<SampledCallstack>? Lookup(ulong threadId, long sampleTimestamp) =>
+                _samples.TryGetValue((threadId, sampleTimestamp), out List<SampledCallstack>? samples) &&
+                    samples.Count == samples[0].DispatcherCount
+                    ? samples.OrderBy(part => part.DispatcherIndex).ToArray()
+                    : null;
+        }
+
         private static EventBufferHeader? ParseEventBufferHeader(ReadOnlySpan<byte> buffer)
         {
             if (buffer.Length < HeaderSize || buffer[0] != 1)
@@ -953,6 +1022,7 @@ namespace System.Threading.Tasks.Tests
 
             public ulong SyncClockQpc { get; init; }
             public ulong SyncClockUtc { get; init; }
+            public SampledCallstack? Sampled { get; init; }
 
             public bool HasMarkerFrame(string markerMethodName)
             {
@@ -991,6 +1061,10 @@ namespace System.Threading.Tasks.Tests
 
             public ParsedEventStream(List<ParsedEvent> events)
             {
+                foreach (ParsedEvent evt in events)
+                {
+                    SampledStates.Observe(evt);
+                }
                 // Stable sort by timestamp: events that share a Stopwatch tick keep their original
                 // parse (emission) order, which preserves each thread's relative event order. The
                 // input list is built in emission order by the parser. List<T>.Sort is an UNSTABLE
@@ -1003,6 +1077,7 @@ namespace System.Threading.Tasks.Tests
 
             // All events in timestamp order.
             public IReadOnlyList<ParsedEvent> All => _events;
+            public SampledAsyncStateTable SampledStates { get; } = new();
 
             // All distinct event IDs present in the stream.
             public IEnumerable<AsyncEventID> EventIds => _events.Select(e => e.EventId).Distinct();
@@ -1204,9 +1279,12 @@ namespace System.Threading.Tasks.Tests
             }
 
             // Get callstack events (of specified type) that contain the marker method in their frames.
-            // Results are in timestamp order.
+            // Results are in timestamp order. StateMachine resume callstacks are merged with their subsequent
+            // Append events (see MergedResumeCallstacks), since the Resume event alone can legitimately be
+            // partial when the dispatcher resumes before the parent continuation has registered.
             public List<ParsedEvent> CallstacksWithMarker(AsyncEventID callstackEventId, string markerMethodName) =>
-                _events.Where(e => e.EventId == callstackEventId && e.HasMarkerFrame(markerMethodName)).ToList();
+                (callstackEventId == AsyncEventID.ResumeStateMachineAsyncCallstack ? MergedResumeCallstacks() : _events)
+                    .Where(e => e.EventId == callstackEventId && e.HasMarkerFrame(markerMethodName)).ToList();
 
             // Reconstructs full resume callstacks by merging each ResumeAsyncCallstack with any subsequent
             // AppendAsyncCallstack events for the same context, up until the next Suspend/Complete on that
@@ -1405,6 +1483,15 @@ namespace System.Threading.Tasks.Tests
 
                         AsyncEventID.AsyncProfilerSyncClock =>
                             ParseSyncClockEvent(baseTimestamp, osThreadId, 0, 0, buffer, ref index),
+
+                        AsyncEventID.SampledRuntimeAsyncCallstack or AsyncEventID.SampledStateMachineAsyncCallstack =>
+                            new ParsedEvent
+                            {
+                                EventId = eventId,
+                                Timestamp = baseTimestamp,
+                                OsThreadId = osThreadId,
+                                Sampled = ReadSampledCallstack(buffer, ref index, eventId),
+                            },
 
                         _ => ParseUnknownEvent(eventId, baseTimestamp, osThreadId, 0, 0, buffer, ref index)
                     };
@@ -1702,18 +1789,35 @@ namespace System.Threading.Tasks.Tests
             public ConcurrentQueue<EventWrittenEventArgs> Events { get; } = new();
         }
 
+        // Drops events published before the scenario but keeps metadata buffers: enable-time callstack
+        // sampling may publish the revision's only metadata event before the scenario starts.
+        private static void ClearExceptMetadata(CollectedEvents collected)
+        {
+            int count = collected.Events.Count;
+            for (int i = 0; i < count && collected.Events.TryDequeue(out EventWrittenEventArgs? evt); i++)
+            {
+                var single = new CollectedEvents();
+                single.Events.Enqueue(evt);
+                if (ParseAllEvents(single).MetadataEvents.Count > 0)
+                {
+                    collected.Events.Enqueue(evt);
+                }
+            }
+        }
+
         private static Task<CollectedEvents> CollectValueTaskEventsAsync(EventKeywords keywords, Func<ValueTask> scenario)
             => CollectEventsAsync(keywords, () => scenario().AsTask());
 
         private static async Task<CollectedEvents> CollectEventsAsync(EventKeywords keywords, Func<Task> scenario)
         {
             var result = new CollectedEvents();
-            using (var listener = CreateListener(keywords))
+            using (var listener = new TestEventListener())
             {
                 await listener.RunWithCallbackAsync(result.Events.Enqueue, async () =>
                 {
+                    listener.AddSource(AsyncProfilerEventSourceName, EventLevel.Informational, keywords);
                     SendFlushCommand();
-                    result.Events.Clear();
+                    ClearExceptMetadata(result);
 
                     // Clear SynchronizationContext so RuntimeAsync continuations don't capture
                     // xunit's context, which would cause per-frame re-queuing instead of inlining.
@@ -1753,12 +1857,13 @@ namespace System.Threading.Tasks.Tests
         private static CollectedEvents CollectEvents(EventKeywords keywords, Action<CollectedEvents, EventKeywords> callback)
         {
             var result = new CollectedEvents();
-            using (var listener = CreateListener(keywords))
+            using (var listener = new TestEventListener())
             {
                 listener.RunWithCallback(result.Events.Enqueue, () =>
                 {
+                    listener.AddSource(AsyncProfilerEventSourceName, EventLevel.Informational, keywords);
                     SendFlushCommand();
-                    result.Events.Clear();
+                    ClearExceptMetadata(result);
 
                     callback(result, keywords);
                 });
@@ -2194,6 +2299,7 @@ namespace System.Threading.Tasks.Tests
                             AsyncEventID.ResetAsyncContinuationWrapperIndex => OutputResetAsyncContinuationWrapperIndexEvent(),
                             AsyncEventID.AsyncProfilerMetadata => OutputAsyncProfilerMetadataEvent(buffer.Slice(index)),
                             AsyncEventID.AsyncProfilerSyncClock => OutputAsyncProfilerSyncClockEvent(buffer.Slice(index)),
+                            AsyncEventID.SampledRuntimeAsyncCallstack or AsyncEventID.SampledStateMachineAsyncCallstack => OutputSampledAsyncCallstackEvent(eventId, buffer.Slice(index)),
 
                             _ => throw new InvalidOperationException($"Unknown eventId {eventId}."),
                         };
@@ -2211,6 +2317,16 @@ namespace System.Threading.Tasks.Tests
             }
 
             private const int OutputEventSeparatorWidth = 80;
+
+            private static int OutputSampledAsyncCallstackEvent(AsyncEventID eventId, ReadOnlySpan<byte> buffer)
+            {
+                int index = 0;
+                SampledCallstack sample = ReadSampledCallstack(buffer, ref index, eventId);
+                Console.WriteLine($"  Sampled thread {sample.TargetThreadId} at {sample.SampleTimestamp}, " +
+                    $"dispatcher {sample.DispatcherIndex}/{sample.DispatcherCount}: {sample.DispatcherId} ({sample.CallstackType}), " +
+                    $"frames {sample.Frames.Count}");
+                return index;
+            }
 
             private static void OutputHeader()
             {
