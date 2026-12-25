@@ -2,13 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Buffers.Text;
 using System.Diagnostics;
-using System.Text.Encodings.Web;
-
-#if !NET
 using System.Runtime.CompilerServices;
+#if NET
+using System.Runtime.Intrinsics;
 #endif
+using System.Text.Encodings.Web;
 
 namespace System.Text.Json
 {
@@ -56,12 +55,6 @@ namespace System.Text.Json
             }
         }
 #endif
-
-#if NET
-        private const string HexFormatString = "X4";
-#endif
-
-        private static readonly StandardFormat s_hexStandardFormat = new StandardFormat('X', 4);
 
         private static bool NeedsEscaping(byte value) => AllowList[value] == 0;
 
@@ -151,96 +144,135 @@ namespace System.Text.Json
             Debug.Assert(indexOfFirstByteToEscape >= 0 && indexOfFirstByteToEscape < value.Length);
 
             value.Slice(0, indexOfFirstByteToEscape).CopyTo(destination);
-            written = indexOfFirstByteToEscape;
-            consumed = indexOfFirstByteToEscape;
 
-            if (encoder is not null)
+            if (encoder is not null && !ReferenceEquals(encoder, JavaScriptEncoder.Default))
             {
-                destination = destination.Slice(indexOfFirstByteToEscape);
-                value = value.Slice(indexOfFirstByteToEscape);
-                EscapeString(value, destination, encoder, ref consumed, ref written, isFinalBlock);
+                written = indexOfFirstByteToEscape;
+                consumed = indexOfFirstByteToEscape;
+                EscapeString(value.Slice(indexOfFirstByteToEscape), destination.Slice(indexOfFirstByteToEscape), encoder, ref consumed, ref written, isFinalBlock);
+                return;
             }
-            else
+
+            // For performance when the default encoder is used, perform escaping here for ASCII and on the
+            // first occurrence of a non-ASCII character, fall back to JavaScriptEncoder.Default.
+            int index = indexOfFirstByteToEscape;
+            int writtenLocal = indexOfFirstByteToEscape;
+
+            Debug.Assert(NeedsEscaping(value[index]));
+
+#if NET
+            const int InlineScanLength = 16;
+#endif
+
+            while (true)
             {
-                // For performance when no encoder is specified, perform escaping here for Ascii and on the
-                // first occurrence of a non-Ascii character, then call into the default encoder.
-                while (indexOfFirstByteToEscape < value.Length)
+                byte val = value[index];
+                if (!IsAsciiValue(val))
                 {
-                    byte val = value[indexOfFirstByteToEscape];
-                    if (IsAsciiValue(val))
+                    break;
+                }
+
+                writtenLocal += EscapeNextBytes(val, destination, writtenLocal);
+                index++;
+
+#if NET
+                // Keep short runs and sub-Vector128 tails inline to avoid SearchValues call overhead.
+                int inlineEnd = value.Length - index < InlineScanLength + Vector128<byte>.Count ? value.Length : index + InlineScanLength;
+#else
+                int inlineEnd = value.Length;
+#endif
+                while (index < inlineEnd)
+                {
+                    byte next = value[index];
+                    if (NeedsEscaping(next))
                     {
-                        if (NeedsEscaping(val))
-                        {
-                            EscapeNextBytes(val, destination, ref written);
-                            indexOfFirstByteToEscape++;
-                            consumed++;
-                        }
-                        else
-                        {
-                            destination[written] = val;
-                            written++;
-                            indexOfFirstByteToEscape++;
-                            consumed++;
-                        }
-                    }
-                    else
-                    {
-                        // Fall back to default encoder.
-                        destination = destination.Slice(written);
-                        value = value.Slice(indexOfFirstByteToEscape);
-                        EscapeString(value, destination, JavaScriptEncoder.Default, ref consumed, ref written, isFinalBlock);
                         break;
                     }
+
+                    destination[writtenLocal++] = next;
+                    index++;
                 }
+
+                if (index == value.Length)
+                {
+                    consumed = index;
+                    written = writtenLocal;
+                    return;
+                }
+
+#if NET
+                if (index == inlineEnd)
+                {
+                    ReadOnlySpan<byte> remaining = value.Slice(index);
+                    int nextSafeLength = remaining.IndexOfAnyExcept(s_allowedBytes);
+                    if (nextSafeLength < 0)
+                    {
+                        remaining.CopyTo(destination.Slice(writtenLocal));
+                        consumed = value.Length;
+                        written = writtenLocal + remaining.Length;
+                        return;
+                    }
+
+                    if (nextSafeLength > 0)
+                    {
+                        remaining.Slice(0, nextSafeLength).CopyTo(destination.Slice(writtenLocal));
+                        writtenLocal += nextSafeLength;
+                        index += nextSafeLength;
+                    }
+                }
+#endif
             }
+
+            consumed = index;
+            written = writtenLocal;
+            EscapeString(value.Slice(index), destination.Slice(writtenLocal), JavaScriptEncoder.Default, ref consumed, ref written, isFinalBlock);
         }
 
-        private static void EscapeNextBytes(byte value, Span<byte> destination, ref int totalWritten)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int EscapeNextBytes(byte value, Span<byte> destination, int totalWritten)
         {
+            Debug.Assert(IsAsciiValue(value));
+            Debug.Assert(NeedsEscaping(value));
+
             // Slice the span so the JIT can see that no bounds checks are needed below
             destination = destination.Slice(totalWritten, JsonConstants.MaxExpansionFactorWhileEscaping);
-            int written = 0;
 
-            destination[written++] = (byte)'\\';
+            destination[0] = (byte)'\\';
             switch (value)
             {
                 case JsonConstants.Quote:
                     // Optimize for the common quote case.
-                    destination[written++] = (byte)'u';
-                    destination[written++] = (byte)'0';
-                    destination[written++] = (byte)'0';
-                    destination[written++] = (byte)'2';
-                    destination[written++] = (byte)'2';
-                    break;
+                    destination[1] = (byte)'u';
+                    destination[2] = (byte)'0';
+                    destination[3] = (byte)'0';
+                    destination[4] = (byte)'2';
+                    destination[5] = (byte)'2';
+                    return 6;
                 case JsonConstants.LineFeed:
-                    destination[written++] = (byte)'n';
-                    break;
+                    destination[1] = (byte)'n';
+                    return 2;
                 case JsonConstants.CarriageReturn:
-                    destination[written++] = (byte)'r';
-                    break;
+                    destination[1] = (byte)'r';
+                    return 2;
                 case JsonConstants.Tab:
-                    destination[written++] = (byte)'t';
-                    break;
+                    destination[1] = (byte)'t';
+                    return 2;
                 case JsonConstants.BackSlash:
-                    destination[written++] = (byte)'\\';
-                    break;
+                    destination[1] = (byte)'\\';
+                    return 2;
                 case JsonConstants.BackSpace:
-                    destination[written++] = (byte)'b';
-                    break;
+                    destination[1] = (byte)'b';
+                    return 2;
                 case JsonConstants.FormFeed:
-                    destination[written++] = (byte)'f';
-                    break;
+                    destination[1] = (byte)'f';
+                    return 2;
                 default:
-                    destination[written++] = (byte)'u';
-
-                    bool result = Utf8Formatter.TryFormat(value, destination.Slice(written), out int bytesWritten, format: s_hexStandardFormat);
-                    Debug.Assert(result);
-                    Debug.Assert(bytesWritten == 4);
-                    written += bytesWritten;
-                    break;
+                    destination[1] = (byte)'u';
+                    destination[2] = (byte)'0';
+                    destination[3] = (byte)'0';
+                    HexConverter.ToBytesBuffer(value, destination, 4);
+                    return 6;
             }
-
-            totalWritten += written;
         }
 
         private static bool IsAsciiValue(byte value) => value <= LastAsciiCharacter;
@@ -275,112 +307,135 @@ namespace System.Text.Json
             Debug.Assert(indexOfFirstByteToEscape >= 0 && indexOfFirstByteToEscape < value.Length);
 
             value.Slice(0, indexOfFirstByteToEscape).CopyTo(destination);
-            written = indexOfFirstByteToEscape;
-            consumed = indexOfFirstByteToEscape;
 
-            if (encoder is not null)
+            if (encoder is not null && !ReferenceEquals(encoder, JavaScriptEncoder.Default))
             {
-                destination = destination.Slice(indexOfFirstByteToEscape);
-                value = value.Slice(indexOfFirstByteToEscape);
-                EscapeString(value, destination, encoder, ref consumed, ref written, isFinalBlock);
+                written = indexOfFirstByteToEscape;
+                consumed = indexOfFirstByteToEscape;
+                EscapeString(value.Slice(indexOfFirstByteToEscape), destination.Slice(indexOfFirstByteToEscape), encoder, ref consumed, ref written, isFinalBlock);
+                return;
             }
-            else
+
+            // For performance when the default encoder is used, perform escaping here for ASCII and on the
+            // first occurrence of a non-ASCII character, fall back to JavaScriptEncoder.Default.
+            int index = indexOfFirstByteToEscape;
+            int writtenLocal = indexOfFirstByteToEscape;
+
+            Debug.Assert(!IsAsciiValue(value[index]) || NeedsEscapingNoBoundsCheck(value[index]));
+
+#if NET
+            const int InlineScanLength = 16;
+#endif
+
+            while (true)
             {
-                // For performance when no encoder is specified, perform escaping here for Ascii and on the
-                // first occurrence of a non-Ascii character, then call into the default encoder.
-                while (indexOfFirstByteToEscape < value.Length)
+                char val = value[index];
+                if (!IsAsciiValue(val))
                 {
-                    char val = value[indexOfFirstByteToEscape];
-                    if (IsAsciiValue(val))
+                    break;
+                }
+
+                writtenLocal += EscapeNextChars(val, destination, writtenLocal);
+                index++;
+
+#if NET
+                // Keep short runs and sub-Vector128 tails inline to avoid SearchValues call overhead.
+                int inlineEnd = value.Length - index < InlineScanLength + Vector128<ushort>.Count ? value.Length : index + InlineScanLength;
+#else
+                int inlineEnd = value.Length;
+#endif
+                while (index < inlineEnd)
+                {
+                    char next = value[index];
+                    if (!IsAsciiValue(next) || NeedsEscapingNoBoundsCheck(next))
                     {
-                        if (NeedsEscapingNoBoundsCheck(val))
-                        {
-                            EscapeNextChars(val, destination, ref written);
-                            indexOfFirstByteToEscape++;
-                            consumed++;
-                        }
-                        else
-                        {
-                            destination[written] = val;
-                            written++;
-                            indexOfFirstByteToEscape++;
-                            consumed++;
-                        }
-                    }
-                    else
-                    {
-                        // Fall back to default encoder.
-                        destination = destination.Slice(written);
-                        value = value.Slice(indexOfFirstByteToEscape);
-                        EscapeString(value, destination, JavaScriptEncoder.Default, ref consumed, ref written, isFinalBlock);
                         break;
                     }
+
+                    destination[writtenLocal++] = next;
+                    index++;
                 }
+
+                if (index == value.Length)
+                {
+                    consumed = index;
+                    written = writtenLocal;
+                    return;
+                }
+
+#if NET
+                if (index == inlineEnd)
+                {
+                    ReadOnlySpan<char> remaining = value.Slice(index);
+                    int nextSafeLength = remaining.IndexOfAnyExcept(s_allowedChars);
+                    if (nextSafeLength < 0)
+                    {
+                        remaining.CopyTo(destination.Slice(writtenLocal));
+                        consumed = value.Length;
+                        written = writtenLocal + remaining.Length;
+                        return;
+                    }
+
+                    if (nextSafeLength > 0)
+                    {
+                        remaining.Slice(0, nextSafeLength).CopyTo(destination.Slice(writtenLocal));
+                        writtenLocal += nextSafeLength;
+                        index += nextSafeLength;
+                    }
+                }
+#endif
             }
+
+            consumed = index;
+            written = writtenLocal;
+            EscapeString(value.Slice(index), destination.Slice(writtenLocal), JavaScriptEncoder.Default, ref consumed, ref written, isFinalBlock);
         }
 
-        private static void EscapeNextChars(char value, Span<char> destination, ref int totalWritten)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int EscapeNextChars(char value, Span<char> destination, int totalWritten)
         {
             Debug.Assert(IsAsciiValue(value));
+            Debug.Assert(NeedsEscapingNoBoundsCheck(value));
 
             // Slice the span so the JIT can see that no bounds checks are needed below
             destination = destination.Slice(totalWritten, JsonConstants.MaxExpansionFactorWhileEscaping);
-            int written = 0;
 
-            destination[written++] = '\\';
+            destination[0] = '\\';
             switch ((byte)value)
             {
                 case JsonConstants.Quote:
                     // Optimize for the common quote case.
-                    destination[written++] = 'u';
-                    destination[written++] = '0';
-                    destination[written++] = '0';
-                    destination[written++] = '2';
-                    destination[written++] = '2';
-                    break;
+                    destination[1] = 'u';
+                    destination[2] = '0';
+                    destination[3] = '0';
+                    destination[4] = '2';
+                    destination[5] = '2';
+                    return 6;
                 case JsonConstants.LineFeed:
-                    destination[written++] = 'n';
-                    break;
+                    destination[1] = 'n';
+                    return 2;
                 case JsonConstants.CarriageReturn:
-                    destination[written++] = 'r';
-                    break;
+                    destination[1] = 'r';
+                    return 2;
                 case JsonConstants.Tab:
-                    destination[written++] = 't';
-                    break;
+                    destination[1] = 't';
+                    return 2;
                 case JsonConstants.BackSlash:
-                    destination[written++] = '\\';
-                    break;
+                    destination[1] = '\\';
+                    return 2;
                 case JsonConstants.BackSpace:
-                    destination[written++] = 'b';
-                    break;
+                    destination[1] = 'b';
+                    return 2;
                 case JsonConstants.FormFeed:
-                    destination[written++] = 'f';
-                    break;
+                    destination[1] = 'f';
+                    return 2;
                 default:
-                    destination[written++] = 'u';
-#if NET
-                    int intChar = value;
-                    intChar.TryFormat(destination.Slice(written), out int charsWritten, HexFormatString);
-                    Debug.Assert(charsWritten == 4);
-                    written += charsWritten;
-#else
-                    written = WriteHex(value, destination, written);
-#endif
-                    break;
+                    destination[1] = 'u';
+                    destination[2] = '0';
+                    destination[3] = '0';
+                    HexConverter.ToCharsBuffer((byte)value, destination, 4);
+                    return 6;
             }
-
-            totalWritten += written;
         }
-
-#if !NET
-        private static int WriteHex(int value, Span<char> destination, int written)
-        {
-            destination[written++] = HexConverter.ToCharUpper(value >> 12);
-            destination[written++] = HexConverter.ToCharUpper(value >> 8);
-            destination[written++] = HexConverter.ToCharUpper(value >> 4);
-            destination[written++] = HexConverter.ToCharUpper(value);
-            return written;
-        }
-#endif
     }
 }
