@@ -721,10 +721,9 @@ namespace System.IO
         {
             // SequentialScan is a perf hint that requires extra sys-call on non-Windows OSes.
             FileOptions options = OperatingSystem.IsWindows() ? FileOptions.SequentialScan : FileOptions.None;
-            using (SafeFileHandle sfh = OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, options))
+            using (SafeFileHandle sfh = OpenHandleForRead(path, options, out long fileLength))
             {
-                long fileLength = 0;
-                if (sfh.CanSeek && (fileLength = sfh.GetFileLength()) > Array.MaxLength)
+                if (fileLength > Array.MaxLength)
                 {
                     throw new IOException(SR.IO_FileTooLong2GB);
                 }
@@ -1205,10 +1204,9 @@ namespace System.IO
 
             // SequentialScan is a perf hint that requires extra sys-call on non-Windows OSes.
             FileOptions options = FileOptions.Asynchronous | (OperatingSystem.IsWindows() ? FileOptions.SequentialScan : FileOptions.None);
-            SafeFileHandle sfh = OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, options);
+            SafeFileHandle sfh = OpenHandleForRead(path, options, out long fileLength);
 
-            long fileLength = 0L;
-            if (sfh.CanSeek && (fileLength = sfh.GetFileLength()) > Array.MaxLength)
+            if (fileLength > Array.MaxLength)
             {
                 sfh.Dispose();
                 return Task.FromException<byte[]>(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.IO_FileTooLong2GB)));
