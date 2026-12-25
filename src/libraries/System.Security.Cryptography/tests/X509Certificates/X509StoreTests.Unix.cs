@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
@@ -88,6 +89,50 @@ namespace System.Security.Cryptography.X509Certificates.Tests
                     Assert.Equal(3, store.Certificates.Count);
                 }
             }, new RemoteInvokeOptions { StartInfo = psi }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [OuterLoop("Waits for the machine store recheck interval to elapse")]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        private void X509Store_MachineStoreRecheckRestartsInterval()
+        {
+            string sslCertDir = GetTestFilePath();
+            Directory.CreateDirectory(sslCertDir);
+            File.WriteAllBytes(Path.Combine(sslCertDir, "1.pem"), TestData.SelfSigned1PemBytes);
+
+            var psi = new ProcessStartInfo();
+            psi.Environment.Add("SSL_CERT_DIR", sslCertDir);
+            psi.Environment.Add("SSL_CERT_FILE", "/nonexisting");
+            RemoteExecutor.Invoke(certDir =>
+            {
+                TimeSpan recheckInterval = TimeSpan.FromSeconds(5);
+                TimeSpan pastRecheckInterval = recheckInterval + TimeSpan.FromSeconds(1);
+
+                Assert.Equal(1, GetMachineRootCount());
+                Thread.Sleep(pastRecheckInterval);
+
+                Stopwatch sinceRecheck = Stopwatch.StartNew();
+                Assert.Equal(1, GetMachineRootCount());
+                File.WriteAllBytes(Path.Combine(certDir, "2.pem"), TestData.SelfSigned2PemBytes);
+                int count = GetMachineRootCount();
+
+                if (sinceRecheck.Elapsed < recheckInterval)
+                {
+                    Assert.Equal(1, count);
+                }
+
+                Thread.Sleep(pastRecheckInterval);
+                Assert.Equal(2, GetMachineRootCount());
+            }, sslCertDir, new RemoteInvokeOptions { StartInfo = psi }).Dispose();
+
+            static int GetMachineRootCount()
+            {
+                using (var store = new X509Store(StoreName.Root, StoreLocation.LocalMachine))
+                {
+                    store.Open(OpenFlags.OpenExistingOnly);
+                    return store.Certificates.Count;
+                }
+            }
         }
 
         public static bool NotRunningAsRootAndRemoteExecutorSupported => !Environment.IsPrivilegedProcess && RemoteExecutor.IsSupported;
