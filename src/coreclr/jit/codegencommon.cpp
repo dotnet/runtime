@@ -2509,7 +2509,7 @@ void CodeGen::genEmitMachineCode()
 
         if (dspMetrics)
         {
-            printf(", num cse %d num cand %d", m_compiler->optCSEcount, m_compiler->optCSECandidateCount);
+            printf(", num cse %d num cand %d", m_compiler->Metrics.CseCount, m_compiler->optCSECandidateCount);
 
             CSE_HeuristicCommon* const cseHeuristic = m_compiler->optGetCSEheuristic();
             if (cseHeuristic != nullptr)

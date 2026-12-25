@@ -195,6 +195,21 @@ int Compiler::optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDs
     return score + ((preferOp2) ? 1 : -1);
 }
 
+// Redirect a local read to a proven replacement and record its SSA use.
+void Compiler::optPropagateSsaLocal(
+    BasicBlock* block, Statement* stmt, GenTreeLclVarCommon* read, unsigned srcLclNum, unsigned srcSsaNum)
+{
+    assert(read->OperIs(GT_LCL_VAR, GT_LCL_FLD) && ((read->gtFlags & GTF_VAR_DEF) == 0));
+    LclVarDsc* srcDsc = lvaGetDesc(srcLclNum);
+    read->SetLclNum(srcLclNum);
+    srcDsc->RecordSsaUse(read, srcSsaNum, block);
+    if (srcDsc->RequiresGlobRefFlag())
+    {
+        read->gtFlags |= GTF_GLOB_REF;
+    }
+    gtUpdateSideEffects(stmt, read);
+}
+
 //------------------------------------------------------------------------------
 // optCopyProp : Perform copy propagation on a given tree as we walk the graph and if it is a local
 //               variable, then look up all currently live definitions and check if any of those
@@ -356,12 +371,7 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         unsigned newSsaNum = newLclVarDsc->GetSsaNumForSsaDef(newLclSsaDef);
         assert(newSsaNum != SsaConfig::RESERVED_SSA_NUM);
 
-        tree->AsLclVarCommon()->SetLclNum(newLclNum);
-        tree->AsLclVarCommon()->SetSsaNum(newSsaNum);
-        if (newLclVarDsc->RequiresGlobRefFlag())
-        {
-            tree->gtFlags |= GTF_GLOB_REF;
-        }
+        optPropagateSsaLocal(block, stmt, tree, newLclNum, newSsaNum);
 
         // Uses of a loop header phi that were numbered before the phi was renumbered
         // (see fgValueNumberBlocks) still carry its original phi VN. Give them the VN
@@ -384,8 +394,6 @@ bool Compiler::optCopyProp(BasicBlock*          block,
                 parent = parent->gtGetParent(nullptr);
             }
         }
-        gtUpdateSideEffects(stmt, tree);
-        newLclSsaDef->AddUse(block);
 
 #ifdef DEBUG
         if (verbose)
