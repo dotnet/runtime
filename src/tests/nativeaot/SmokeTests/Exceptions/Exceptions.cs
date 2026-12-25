@@ -162,6 +162,8 @@ public class BringUpTest
 
         TestFirstChanceExceptionEvent();
 
+        TestFirstChanceExceptionEventIsNotReentrant();
+
         TestUnwindInFunclet();
 
         if (!OperatingSystem.IsAndroid())
@@ -295,6 +297,53 @@ public class BringUpTest
         {
         }
         AppDomain.CurrentDomain.FirstChanceException -= handler;
+    }
+
+    static void TestFirstChanceExceptionEventIsNotReentrant()
+    {
+        int outerCount = 0;
+        int nestedCount = 0;
+        Exception outer = new Exception("Outer");
+        Exception nested = new Exception("Nested");
+        EventHandler<FirstChanceExceptionEventArgs> handler = (_, e) =>
+        {
+            if (e.Exception == nested)
+            {
+                nestedCount++;
+            }
+            else if (e.Exception == outer)
+            {
+                outerCount++;
+                try
+                {
+                    throw nested;
+                }
+                catch (Exception ex) when (ex == nested)
+                {
+                }
+            }
+        };
+
+        AppDomain.CurrentDomain.FirstChanceException += handler;
+        for (int i = 0; i < 2; i++)
+        {
+            try
+            {
+                throw outer;
+            }
+            catch (Exception ex) when (ex == outer)
+            {
+            }
+        }
+        AppDomain.CurrentDomain.FirstChanceException -= handler;
+
+        // The exception thrown by the handler must not be reported, and the second
+        // outer exception must be reported once the first notification has completed.
+        if (outerCount != 2 || nestedCount != 0)
+        {
+            Console.WriteLine($"Unexpected FirstChanceException notifications: outer {outerCount}, nested {nestedCount}");
+            Environment.Exit(Fail);
+        }
     }
 
     static bool FilterWithStackTrace(Exception e)
