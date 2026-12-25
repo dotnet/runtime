@@ -50,23 +50,39 @@ bool Lowering::IsCallTargetInRange(void* addr)
 //
 bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
 {
+    // Make sure we have an actual immediate
+    if (!childNode->OperIsConst())
+    {
+        return false;
+    }
+
     if (!varTypeIsFloating(parentNode->TypeGet()))
     {
-#ifdef TARGET_ARM64
-        if (parentNode->OperIsCompare() && childNode->IsFloatPositiveZero())
-        {
-            // Contain 0.0 constant in fcmp on arm64
-            // TODO: Enable for arm too (vcmp)
-
-            // We currently don't emit these for floating points
-            assert(!parentNode->OperIs(GT_TEST_EQ, GT_TEST_NE));
-            return true;
-        }
-#endif
-
-        // Make sure we have an actual immediate
         if (!childNode->IsCnsIntOrI())
+        {
+#ifdef TARGET_ARM64
+            if (childNode->IsFloatPositiveZero())
+            {
+                if (parentNode->OperIsCompare())
+                {
+                    // Contain 0.0 constant in fcmp on arm64
+                    // TODO: Enable for arm too (vcmp)
+
+                    // We currently don't emit these for floating points
+                    assert(!parentNode->OperIs(GT_TEST_EQ, GT_TEST_NE));
+                    return true;
+                }
+
+                return parentNode->OperIs(GT_PUTARG_STK, GT_FIELD_LIST);
+            }
+
+            if (childNode->IsVectorZero() && childNode->TypeIs(TYP_SIMD8))
+            {
+                return parentNode->OperIs(GT_PUTARG_STK, GT_FIELD_LIST);
+            }
+#endif
             return false;
+        }
         if (childNode->AsIntCon()->ImmedValNeedsReloc(m_compiler))
         {
             if (m_compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI) && TargetOS::IsWindows &&
@@ -152,6 +168,9 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
                 if (immVal == 0)
                     return true;
                 break;
+            case GT_PUTARG_STK:
+            case GT_FIELD_LIST:
+                return (immVal == 0) && !childNode->IsIconHandle();
 #endif
 
             default:
@@ -800,13 +819,6 @@ void Lowering::LowerPutArgStk(GenTreePutArgStk* putArgNode)
 {
     GenTree* src = putArgNode->Data();
 
-#ifdef TARGET_ARM64
-    auto isContainableZero = [](GenTree* node) {
-        return (node->IsIntegralConst(0) && !node->IsIconHandle()) || node->IsFloatPositiveZero() ||
-               (node->IsVectorZero() && node->TypeIs(TYP_SIMD8));
-    };
-#endif // TARGET_ARM64
-
     if (src->TypeIs(TYP_STRUCT))
     {
         // STRUCT args (FIELD_LIST / BLK / LCL_VAR / LCL_FLD) will always be contained.
@@ -825,7 +837,7 @@ void Lowering::LowerPutArgStk(GenTreePutArgStk* putArgNode)
             for (GenTreeFieldList::Use& use : src->AsFieldList()->Uses())
             {
                 GenTree* fieldNode = use.GetNode();
-                if (isContainableZero(fieldNode) && (use.GetType() != TYP_SIMD12))
+                if ((use.GetType() != TYP_SIMD12) && IsContainableImmed(src, fieldNode))
                 {
                     MakeSrcContained(src, fieldNode);
                 }
@@ -834,7 +846,7 @@ void Lowering::LowerPutArgStk(GenTreePutArgStk* putArgNode)
 #endif // TARGET_ARM64
     }
 #ifdef TARGET_ARM64
-    else if (isContainableZero(src))
+    else if (IsContainableImmed(putArgNode, src))
     {
         MakeSrcContained(putArgNode, src);
     }
