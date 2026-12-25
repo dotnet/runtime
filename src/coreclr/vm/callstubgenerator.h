@@ -147,7 +147,6 @@ class CallStubGenerator
 #if defined(TARGET_APPLE)
         SwiftSelf,
         SwiftSelfByRef,
-        SwiftError,
         SwiftIndirectResult,
 #endif // TARGET_APPLE
 #endif // TARGET_ARM64
@@ -229,7 +228,8 @@ class CallStubGenerator
         bool isLowered;         // True if this is part of a lowered struct
     };
 
-    void RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilder &swiftSigBuilder, CQuickArray<SwiftLoweringElement> &swiftLoweringInfo, int &swiftIndirectResultCount);
+    void RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilder &swiftSigBuilder, CQuickArray<SwiftLoweringElement> &swiftLoweringInfo, int &swiftIndirectResultCount, int &swiftErrorIndex);
+    void EmitSwiftErrorRoutineIfAtIndex(int argIndex, int &swiftErrorIndex, int32_t &interpreterStackOffset, PCODE *pRoutines);
     bool ProcessSwiftSpecialArgument(MethodTable* pArgMT, int interpStackSlotSize, int32_t &interpreterStackOffset, PCODE *pRoutines);
     void EmitSwiftLoweredElementRoutine(SwiftLoweringElement &elem, ArgLocDesc &argLocDesc, PCODE *pRoutines);
     void EmitSwiftReturnLoweringRoutines(PCODE *pRoutines);
