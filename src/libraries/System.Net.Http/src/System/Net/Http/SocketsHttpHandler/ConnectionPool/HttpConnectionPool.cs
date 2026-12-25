@@ -838,7 +838,11 @@ namespace System.Net.Http
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 Debug.Assert(e is not HttpRequestException);
-                throw new HttpRequestException(HttpRequestError.ProxyTunnelError, SR.net_http_proxy_tunnel_error, e);
+                // A transport failure during negotiation is safe to retry: the request has not been sent yet.
+                RequestRetryType retry = e is IOException and not SocksException && !cancellationToken.IsCancellationRequested
+                    ? RequestRetryType.RetryOnNextProxy
+                    : RequestRetryType.NoRetry;
+                throw new HttpRequestException(HttpRequestError.ProxyTunnelError, SR.net_http_proxy_tunnel_error, e, retry);
             }
 
             return stream;

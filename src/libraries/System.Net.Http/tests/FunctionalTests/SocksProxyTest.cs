@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Test.Common;
+using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
@@ -124,6 +126,56 @@ namespace System.Net.Http.Functional.Tests
     {
         public SocksProxyTest_Http1_Async(ITestOutputHelper helper) : base(helper) { }
         protected override Version UseVersion => HttpVersion.Version11;
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public async Task SocksNegotiationDisconnect_TriesNextProxy()
+        {
+            await LoopbackServer.CreateClientAndServerAsync(
+                async httpProxyUri =>
+                {
+                    var socksProxyUri = new Uri("socks5://socks.example.invalid:1080");
+                    var socksTransport = new MemoryStream();
+                    using var handler = new SocketsHttpHandler
+                    {
+                        Proxy = OrderedProxy.Create(socksProxyUri, httpProxyUri),
+                        ConnectCallback = (context, cancellationToken) =>
+                            context.DnsEndPoint.Port == socksProxyUri.Port && context.DnsEndPoint.Host == socksProxyUri.Host
+                                ? ValueTask.FromResult<Stream>(socksTransport)
+                                : new ValueTask<Stream>(DefaultConnectCallback(context.DnsEndPoint, cancellationToken))
+                    };
+                    using var client = new HttpClient(handler);
+
+                    Assert.Equal("Fallback", await client.GetStringAsync("http://example.invalid/"));
+                    Assert.Equal(new byte[] { 5, 1, 0 }, socksTransport.ToArray());
+                },
+                server => server.HandleRequestAsync(content: "Fallback"));
+        }
+
+        public class OrderedProxy : DispatchProxy
+        {
+            private object _multiProxy;
+
+            public static IWebProxy Create(Uri first, Uri second)
+            {
+                // Implement the handler's internal interface without exposing it to the test assembly.
+                Assembly assembly = typeof(SocketsHttpHandler).Assembly;
+                Type interfaceType = assembly.GetType("System.Net.Http.IMultiWebProxy", throwOnError: true);
+                var proxy = (OrderedProxy)DispatchProxy.Create(interfaceType, typeof(OrderedProxy));
+                object failedProxyCache = Activator.CreateInstance(assembly.GetType("System.Net.Http.FailedProxyCache", throwOnError: true));
+                proxy._multiProxy = interfaceType.GetMethod("GetMultiProxy").ReturnType.GetMethod("CreateFromProxies")
+                    .Invoke(null, new object[] { failedProxyCache, new[] { first, second } });
+                return (IWebProxy)proxy;
+            }
+
+            protected override object Invoke(MethodInfo targetMethod, object[] args) =>
+                targetMethod.Name switch
+                {
+                    "GetMultiProxy" => _multiProxy,
+                    nameof(IWebProxy.IsBypassed) => false,
+                    "get_Credentials" => null,
+                    _ => throw new NotSupportedException(targetMethod.Name)
+                };
+        }
     }
 
     [SkipOnPlatform(TestPlatforms.Browser, "UseProxy not supported on Browser")]

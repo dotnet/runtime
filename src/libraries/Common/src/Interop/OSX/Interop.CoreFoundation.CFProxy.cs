@@ -54,6 +54,7 @@ internal static partial class Interop
             internal static readonly string? kCFProxyTypeFTP;
             internal static readonly string? kCFProxyTypeHTTP;
             internal static readonly string? kCFProxyTypeHTTPS;
+            internal static readonly string? kCFProxyTypeNone;
             internal static readonly string? kCFProxyTypeSOCKS;
 
             private static readonly IntPtr kCFProxyAutoConfigurationJavaScriptKey;
@@ -75,6 +76,7 @@ internal static partial class Interop
                     kCFProxyTypeFTP = LoadCFStringSymbol(lib, "kCFProxyTypeFTP");
                     kCFProxyTypeHTTP = LoadCFStringSymbol(lib, "kCFProxyTypeHTTP");
                     kCFProxyTypeHTTPS = LoadCFStringSymbol(lib, "kCFProxyTypeHTTPS");
+                    kCFProxyTypeNone = LoadCFStringSymbol(lib, "kCFProxyTypeNone");
                     kCFProxyTypeSOCKS = LoadCFStringSymbol(lib, "kCFProxyTypeSOCKS");
 
                     kCFProxyAutoConfigurationJavaScriptKey = LoadSymbol(lib, "kCFProxyAutoConfigurationJavaScriptKey");

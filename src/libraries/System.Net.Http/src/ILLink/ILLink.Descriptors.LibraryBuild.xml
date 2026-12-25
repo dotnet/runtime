@@ -8,5 +8,12 @@
       <!-- called through UnsafeAccessor by System.Net.Http tests -->
       <method name="ExperimentalDangerousDoNotPartitionConnectionPoolBySni" />
     </type>
+    <!-- Used through reflection by the SOCKS proxy fallback test, even on platforms without a system multi-proxy provider. -->
+    <type fullname="System.Net.Http.FailedProxyCache">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="System.Net.Http.MultiProxy">
+      <method name="CreateFromProxies" />
+    </type>
   </assembly>
 </linker>
