@@ -260,5 +260,33 @@ namespace System.IO.Tests
                 writeHandle.Dispose();
             }
         }
+
+        [Fact]
+        public async Task Read_Directory_ThrowsUnauthorizedAccessExceptionAsync()
+        {
+            string dirPath = GetTestFilePath();
+            Directory.CreateDirectory(dirPath);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await File.ReadAllBytesAsync(dirPath));
+        }
+
+        [ConditionalFact(typeof(MountHelper), nameof(MountHelper.CanCreateSymbolicLinks))]
+        public async Task Read_SymbolicLink_ReadsTargetContentAsync()
+        {
+            string targetPath = GetTestFilePath();
+            string linkPath = GetRandomLinkPath();
+            byte[] expected = Enumerable.Range(0, 2000).Select(i => (byte)(i % 251)).ToArray();
+
+            await File.WriteAllBytesAsync(targetPath, expected);
+            Assert.True(MountHelper.CreateSymbolicLink(linkPath, targetPath, isDirectory: false));
+
+            Assert.Equal(expected, await File.ReadAllBytesAsync(linkPath));
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        public async Task Read_DevNull_ReturnsEmptyArrayAsync()
+        {
+            Assert.Empty(await File.ReadAllBytesAsync("/dev/null"));
+        }
     }
 }
