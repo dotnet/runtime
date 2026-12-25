@@ -197,7 +197,9 @@ namespace System.Runtime.Loader
         public void StartProfileOptimization(string? profile)
         {
 #if FEATURE_MULTITHREADING
-            StartProfile(profile, _nativeAssemblyLoadContext);
+            // Multi-core JIT doesn't keep the native load context alive, so it must not get one that can be unloaded.
+            // Zero stands for the default load context.
+            StartProfile(profile, IsCollectible ? IntPtr.Zero : _nativeAssemblyLoadContext);
 #endif
         }
 
