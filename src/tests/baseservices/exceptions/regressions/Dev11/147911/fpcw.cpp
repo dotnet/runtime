@@ -31,7 +31,9 @@ int TestDivByZero(void)
     // DivByZero
     printf("DivByZero: ");
 
-    // Enable all FP exceptions
+    // Enable all FP exceptions. Clear any pending exception flags first, otherwise
+    // unmasking them causes the next "waiting" FPU instruction to raise an exception.
+    _clearfp();
     int err = _controlfp_s(&fpcw, 0, _MCW_EM);
     if (err)
     {
@@ -83,6 +85,8 @@ int TestDivByZero(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
@@ -95,7 +99,9 @@ int TestUnderflow(void)
     // Underflow
     printf("Underflow: ");
 
-    // Enable all FP exceptions
+    // Enable all FP exceptions. Clear any pending exception flags first, otherwise
+    // unmasking them causes the next "waiting" FPU instruction to raise an exception.
+    _clearfp();
     int err = _controlfp_s(&fpcw, 0, _MCW_EM);
     if (err)
     {
@@ -146,6 +152,8 @@ int TestUnderflow(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
@@ -158,7 +166,9 @@ int TestOverflow(void)
     // Overflow
     printf("Overflow: ");
 
-    // Enable all FP exceptions
+    // Enable all FP exceptions. Clear any pending exception flags first, otherwise
+    // unmasking them causes the next "waiting" FPU instruction to raise an exception.
+    _clearfp();
     int err = _controlfp_s(&fpcw, 0, _MCW_EM);
     if (err)
     {
@@ -210,6 +220,8 @@ int TestOverflow(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
