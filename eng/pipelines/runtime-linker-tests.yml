@@ -58,6 +58,17 @@ extends:
         displayName: Evaluate Paths
         jobs:
           - template: /eng/pipelines/common/evaluate-default-paths.yml
+            parameters:
+              extraSubsets:
+              - subset: browser_trimming_tests
+                include:
+                - eng/pipelines/runtime-linker-tests.yml
+                - eng/pipelines/libraries/execute-trimming-tests-steps.yml
+                - eng/Subsets.props
+                - eng/testing/linker/*
+                - eng/wasm/WasmPInvokeModules.props
+                - src/libraries/tests.proj
+                - src/libraries/**/TrimmingTests/*
 
     - stage: Build
       jobs:
@@ -125,3 +136,29 @@ extends:
               - template: /eng/pipelines/libraries/execute-trimming-tests-steps.yml
                 parameters:
                   extraTestArgs: '/p:ToolsConfiguration=Debug'
+
+      #
+      # Build Release config vertical for Browser-wasm and run the trimmed apps on V8
+      #
+      - template: /eng/pipelines/common/platform-matrix.yml
+        parameters:
+          jobTemplate: /eng/pipelines/common/global-build-job.yml
+          buildConfig: release
+          platforms:
+          - browser_wasm
+          jobParameters:
+            testGroup: innerloop
+            timeoutInMinutes: 120
+            nameSuffix: Runtime_Release
+            condition:
+              or(
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_browser_trimming_tests.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_wasm_specific_except_wbt.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_tools_illink.containsChange'], true),
+                eq(variables['isRollingBuild'], true))
+            buildArgs: -s clr.runtime+clr.hosts+clr.nativecorelib+libs+host.native+tools.illink -c $(_BuildConfig) /p:ToolsConfiguration=Debug
+            postBuildSteps:
+              - template: /eng/pipelines/libraries/execute-trimming-tests-steps.yml
+                parameters:
+                  extraTestArgs: '/p:ToolsConfiguration=Debug'
+                  runAotTests: false
