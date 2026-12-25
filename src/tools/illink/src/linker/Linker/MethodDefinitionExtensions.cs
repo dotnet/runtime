@@ -21,6 +21,16 @@ namespace Mono.Linker
             return method.IsConstructor && !method.IsStatic;
         }
 
+        internal static bool HasOutParameters(this MethodDefinition method)
+        {
+            if (method.HasParameters)
+                foreach (var parameter in method.Parameters)
+                    if (parameter.IsOut)
+                        return true;
+
+            return false;
+        }
+
         public static bool IsIntrinsic(this MethodDefinition method)
         {
             if (!method.HasCustomAttributes)

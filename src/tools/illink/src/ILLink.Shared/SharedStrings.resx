@@ -459,6 +459,18 @@
   <data name="XmlInvalidValueForStubMessage" xml:space="preserve">
     <value>Invalid value for '{0}' stub.</value>
   </data>
+  <data name="XmlCannotStubMethodWithOutParameterTitle" xml:space="preserve">
+    <value>Cannot stub a method with an out parameter</value>
+  </data>
+  <data name="XmlCannotStubMethodWithOutParameterMessage" xml:space="preserve">
+    <value>Cannot stub method '{0}' because it has an out parameter.</value>
+  </data>
+  <data name="XmlCannotStubConstructorWithoutBaseDefaultConstructorTitle" xml:space="preserve">
+    <value>Cannot stub a constructor without a parameterless base constructor</value>
+  </data>
+  <data name="XmlCannotStubConstructorWithoutBaseDefaultConstructorMessage" xml:space="preserve">
+    <value>Cannot stub constructor '{0}' because base type '{1}' does not have a parameterless constructor.</value>
+  </data>
   <data name="XmlUnkownBodyModificationTitle" xml:space="preserve">
     <value>The value of the body attribute used in the substitution XML is invalid (the only supported options are remove and stub).</value>
   </data>
