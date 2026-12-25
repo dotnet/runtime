@@ -296,6 +296,7 @@ Compiler::Compiler(ArenaAllocator*       arena,
     , impPendingBlockMembers(CompAllocator(arena, CMK_Generic))
     , impSpillCliquePredMembers(CompAllocator(arena, CMK_Generic))
     , impSpillCliqueSuccMembers(CompAllocator(arena, CMK_Generic))
+    , impSpillCliqueTemps(nullptr)
     , genIPmappings(CompAllocator(arena, CMK_DebugInfo))
     , genRichIPmappings(CompAllocator(arena, CMK_DebugInfo))
 {
