@@ -923,9 +923,10 @@ internal static class R2RAssert
         var failures = new List<string>();
         var resumptionStubTargets = new HashSet<uint>();
         var storeMultiTargets = new List<(string Owner, uint Target)>();
+        List<ReadyToRunMethod> methods = GetAllMethods(reader);
         int checkedMethodCount = 0;
 
-        foreach (ReadyToRunMethod method in GetAllMethods(reader))
+        foreach (ReadyToRunMethod method in methods)
         {
             if (method.Fixups is null)
                 continue;
@@ -950,12 +951,27 @@ internal static class R2RAssert
 
                 foundResumptionStub = true;
                 resumptionStubTargets.Add(targetIndex);
-                uint expectedIndex = checked((uint)(method.EntryPointRuntimeFunctionId + method.RuntimeFunctionCount - 1));
-                if (targetIndex != expectedIndex)
+                ReadyToRunMethod? stub = methods.Find(candidate =>
+                    candidate.EntryPointRuntimeFunctionId == targetIndex &&
+                    HasSignaturePrefix(candidate, "[RESUME]") &&
+                    StripAsyncMethodPrefix(candidate.SignatureString) == StripAsyncMethodPrefix(method.SignatureString));
+                if (stub is null)
+                {
+                    failures.Add($"'{method.SignatureString}' has no [RESUME] entry at RuntimeFunctions index {targetIndex}.");
+                    continue;
+                }
+
+                int expectedIndex = method.RuntimeFunctions[^1].Id + 1;
+                while (!reader.TryReadWasmRuntimeFunction(expectedIndex, out _, out _, out _))
+                {
+                    expectedIndex++;
+                }
+
+                if (targetIndex != expectedIndex || stub.GcInfo is null)
                 {
                     failures.Add(
                         $"'{method.SignatureString}' has {kind} target {targetIndex}; " +
-                        $"expected RuntimeFunctions index {expectedIndex}.");
+                        $"expected a resumption stub with GC info at RuntimeFunctions index {expectedIndex}.");
                 }
             }
 

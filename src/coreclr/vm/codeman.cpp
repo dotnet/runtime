@@ -1295,8 +1295,7 @@ PTR_VOID GetUnwindDataBlob(TADDR unwindInfoBase, PTR_RUNTIME_FUNCTION pRuntimeFu
 #elif defined(TARGET_WASMARCH)
     PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction)));
     PTR_BYTE pUnwindData = pUnwindInfo;
-    DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
-    DecodeULEB128AsU32(&pUnwindData); // Read the function length in virtual IP units
+    ReadWasmUnwindData(&pUnwindData);
     *pSize = static_cast<SIZE_T>(pUnwindData - pUnwindInfo);
     return pUnwindInfo;
 #else
@@ -5955,9 +5954,11 @@ static TADDR GetWasmVirtualIPFromRuntimeFunction(ReadyToRunInfo* pR2RInfo, PTR_R
     if (pHasSingleVirtualIP != nullptr)
     {
         PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(pR2RInfo->GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction));
-        DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
+        UINT32 frameSize;
+        UINT32 virtualIPCount;
+        DecodeWasmUnwindInfo(ReadWasmUnwindData(&pUnwindData), frameSize, virtualIPCount);
         // Two virtual IP units cover the prolog and the sole observable IP (1).
-        *pHasSingleVirtualIP = DecodeULEB128AsU32(&pUnwindData) == 2;
+        *pHasSingleVirtualIP = virtualIPCount == 4;
     }
     return pR2RInfo->GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(pRuntimeFunction);
 }
@@ -6846,19 +6847,6 @@ PTR_ReadyToRunInfo ReadyToRunJitManager::JitTokenToReadyToRunInfo(const METHODTO
     return MethodToken.m_pRangeSection->_pR2RModule->GetReadyToRunInfo();
 }
 
-UINT32 ReadyToRunJitManager::JitTokenToGCInfoVersion(const METHODTOKEN& MethodToken)
-{
-    CONTRACTL{
-        NOTHROW;
-        GC_NOTRIGGER;
-        SUPPORTS_DAC;
-    } CONTRACTL_END;
-
-    READYTORUN_HEADER * header = JitTokenToReadyToRunInfo(MethodToken)->GetReadyToRunHeader();
-
-    return GCInfoToken::ReadyToRunVersionToGcInfoVersion(header->MajorVersion, header->MinorVersion);
-}
-
 PTR_RUNTIME_FUNCTION ReadyToRunJitManager::JitTokenToRuntimeFunction(const METHODTOKEN& MethodToken)
 {
     CONTRACTL {
@@ -6902,9 +6890,7 @@ GCInfoToken ReadyToRunJitManager::GetGCInfoToken(const METHODTOKEN& MethodToken)
 
     // GCInfo immediately follows unwind data
     PTR_BYTE gcInfo = dac_cast<PTR_BYTE>(pUnwindData) + nUnwindDataSize;
-    UINT32 gcInfoVersion = JitTokenToGCInfoVersion(MethodToken);
-
-    return{ gcInfo, gcInfoVersion };
+    return{ gcInfo, GCINFO_VERSION };
 }
 
 unsigned ReadyToRunJitManager::InitializeEHEnumeration(const METHODTOKEN& MethodToken, EH_CLAUSE_ENUMERATOR* pEnumState)
