@@ -734,8 +734,31 @@ namespace Microsoft.Extensions.Options.Generators
             if (constructorParameters.Length == 1 && constructorParameters[0].Name == "otherProperty" && constructorParameters[0].Type.SpecialType == SpecialType.System_String)
             {
                 _optionsSourceGenContext.EnsureTrackingAttribute(attribute.AttributeClass!.Name, createValue: true, out HashSet<object>? trackedTypeList);
-                trackedTypeList!.Add((modelType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), (string)attribute.ConstructorArguments[0].Value!));
+                string otherProperty = (string)attribute.ConstructorArguments[0].Value!;
+                trackedTypeList!.Add((modelType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), otherProperty, HasPropertyOrField(modelType, otherProperty)));
                 attributeFullQualifiedName = $"{Emitter.StaticGeneratedValidationAttributesClassesNamespace}.{Emitter.StaticAttributeClassNamePrefix}{_optionsSourceGenContext.Suffix}_{attribute.AttributeClass!.Name}";
+            }
+        }
+
+        // Whether the name is a single property or field of the type. Anything else, such as "A.B",
+        // can't be found by CompareAttribute, so it must not become a member access in generated code.
+        private static bool HasPropertyOrField(ITypeSymbol type, string? name)
+        {
+            if (name is null || !SyntaxFacts.IsValidIdentifier(name))
+            {
+                return false;
+            }
+
+            IEnumerable<ITypeSymbol> types = type.TypeKind == TypeKind.Interface ? new[] { type }.Concat(type.AllInterfaces) : GetBaseTypesAndSelf(type);
+
+            return types.Any(t => t.GetMembers(name).Any(member => member is IPropertySymbol or IFieldSymbol));
+
+            static IEnumerable<ITypeSymbol> GetBaseTypesAndSelf(ITypeSymbol type)
+            {
+                for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
+                {
+                    yield return current;
+                }
             }
         }
 

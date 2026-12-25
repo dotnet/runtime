@@ -654,11 +654,20 @@ namespace Microsoft.Extensions.Options.Generators
 
             foreach (var obj in data)
             {
-                (string type, string property) = ((string, string))obj;
+                (string type, string property, bool isMember) = ((string, string, bool))obj;
                 sb.Append(first ? $"if " : $"{padding}else if ");
-                sb.AppendLine($"(validationContext.ObjectInstance is {type} && OtherProperty == \"{property}\")");
+                sb.AppendLine($"(validationContext.ObjectInstance is {type} && OtherProperty == {SymbolDisplay.FormatLiteral(property, quote: true)})");
                 sb.AppendLine($"{padding}{{");
-                sb.AppendLine($"{padding}    result = Equals(value, (({type})validationContext.ObjectInstance).{EscapeIdentifier(property)});");
+                if (isMember)
+                {
+                    sb.AppendLine($"{padding}    result = Equals(value, (({type})validationContext.ObjectInstance).{EscapeIdentifier(property)});");
+                }
+                else
+                {
+                    // same failure as the reflection-based CompareAttribute
+                    string message = SymbolDisplay.FormatLiteral($"Could not find a property named {property}.", quote: true);
+                    sb.AppendLine($"{padding}    return new {StaticValidationResultType}({message});");
+                }
                 sb.AppendLine($"{padding}}}");
                 first = false;
             }
