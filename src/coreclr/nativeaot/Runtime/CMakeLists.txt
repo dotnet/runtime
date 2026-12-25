@@ -545,7 +545,7 @@ endif()
 install_static_library(Runtime.WorkstationGC aotsdk nativeaot)
 
 # The workstation GC already uses segments on 32-bit platforms and WebAssembly.
-if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6 OR CLR_CMAKE_TARGET_ARCH_I386))
+if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_I386))
   # Workstation GC with segments instead of regions (IlcGCFlavor=SegmentsGC).
   add_library(Runtime.GC.Segments OBJECT ${GC_WKS_SVR_SOURCES})
   if(FEATURE_PERFTRACING)
