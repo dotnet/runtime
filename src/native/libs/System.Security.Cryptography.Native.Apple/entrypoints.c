@@ -162,6 +162,7 @@ static const Entry s_cryptoAppleNative[] =
     DllImportEntry(AppleCryptoNative_NwConnectionReceive)
     DllImportEntry(AppleCryptoNative_NwConnectionCancel)
     DllImportEntry(AppleCryptoNative_GetConnectionInfo)
+    DllImportEntry(AppleCryptoNative_NwCopyPeerCertificates)
 };
 
 EXTERN_C const void* CryptoAppleResolveDllImport(const char* name);

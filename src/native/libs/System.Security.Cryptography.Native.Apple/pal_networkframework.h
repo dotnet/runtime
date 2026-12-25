@@ -52,7 +52,7 @@ PALEXPORT int32_t AppleCryptoNative_Init(StatusUpdateCallback statusFunc, WriteC
 PALEXPORT void* AppleCryptoNative_NwIdentityCreate(void* identity, CFArrayRef intermediateCertificates);
 PALEXPORT void AppleCryptoNative_NwIdentityRelease(void* identity);
 
-PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation);
+PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation, int32_t allowTlsResume);
 PALEXPORT int32_t AppleCryptoNative_NwConnectionStart(nw_connection_t connection, void* context);
 PALEXPORT void AppleCryptoNative_NwConnectionSend(nw_connection_t connection, void* context, uint8_t* buffer, int length, CompletionCallback completionCallback);
 PALEXPORT void AppleCryptoNative_NwConnectionReceive(nw_connection_t connection, void* context, uint32_t length, ReadCompletionCallback readCompletionCallback);
@@ -61,6 +61,7 @@ PALEXPORT void AppleCryptoNative_NwConnectionCancel(nw_connection_t connection);
 PALEXPORT int32_t AppleCryptoNative_NwFramerDeliverInput(nw_framer_t framer, void* context, const uint8_t* data, int dataLength, CompletionCallback completionCallback);
 
 PALEXPORT int32_t AppleCryptoNative_GetConnectionInfo(nw_connection_t connection, void* context, PAL_SslProtocol* pProtocol, uint16_t* pCipherSuiteOut, char* negotiatedAlpn, int32_t* negotiatedAlpnLength, char* serverName, int32_t* serverNameLength);
+PALEXPORT int32_t AppleCryptoNative_NwCopyPeerCertificates(nw_connection_t connection, void* context, CFArrayRef* certificatesOut);
 
 #ifdef __cplusplus
 }

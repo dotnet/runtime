@@ -25,6 +25,10 @@ namespace System.Net.Security
         /// <summary>
         ///  Gets or sets a value that indicates whether the SslStream should allow TLS resumption.
         /// </summary>
+        /// <remarks>
+        /// Setting this property to <see langword="true"/> permits but does not require resumption.
+        /// Whether a session resumes depends on the TLS provider and the client.
+        /// </remarks>
         public bool AllowTlsResume
         {
             get => _allowTlsResume;
