@@ -73,10 +73,17 @@ namespace System.Text.Json.SourceGeneration
             // successive model snapshots and only propagate changes downstream when the model structurally
             // differs. This ensures source generation is fully incremental: re-emitting code only when
             // the serialization spec actually changes, not on every keystroke or positional shift.
-            IncrementalValuesProvider<ContextGenerationSpec?> sourceGenerationSpecs =
-                contextGenerationSpecs.Select(static (t, _) => t.Item1);
+            var sourceGenerationSpecs = contextGenerationSpecs
+                .Where(static t => t.Item1 is not null)
+                .Select(static (t, _) => t.Item1!);
 
-            context.RegisterSourceOutput(sourceGenerationSpecs, EmitSource);
+            var hintNames = sourceGenerationSpecs.Select(static (spec, _) => spec.ContextType)
+                .Collect()
+                .Select(static (types, _) => GetContextHintNames(types));
+
+            var namedSpecs = sourceGenerationSpecs.Combine(hintNames)
+                .Select(static (pair, _) => (pair.Left, pair.Right[pair.Left.ContextType]));
+            context.RegisterSourceOutput(namedSpecs, EmitSource);
 
             // Project to just the diagnostics, discarding the model. ImmutableArray<Diagnostic> does not
             // implement value equality, so Roslyn's incremental pipeline uses reference equality for these
@@ -90,12 +97,9 @@ namespace System.Text.Json.SourceGeneration
             context.RegisterSourceOutput(diagnostics, EmitDiagnostics);
         }
 
-        private void EmitSource(SourceProductionContext sourceProductionContext, ContextGenerationSpec? contextGenerationSpec)
+        private void EmitSource(SourceProductionContext sourceProductionContext, (ContextGenerationSpec Spec, string HintName) input)
         {
-            if (contextGenerationSpec is null)
-            {
-                return;
-            }
+            var (contextGenerationSpec, hintName) = input;
 
             OnSourceEmitting?.Invoke(ImmutableArray.Create(contextGenerationSpec));
 
@@ -108,7 +112,7 @@ namespace System.Text.Json.SourceGeneration
             try
             {
                 Emitter emitter = new(sourceProductionContext);
-                emitter.Emit(contextGenerationSpec);
+                emitter.Emit(contextGenerationSpec, hintName);
             }
             finally
             {
