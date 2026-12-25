@@ -31,17 +31,7 @@ namespace System.IO
 
         public override string Name => _name ??= Path.GetFileName(OriginalPath);
 
-        public long Length
-        {
-            get
-            {
-                if ((Attributes & FileAttributes.Directory) == FileAttributes.Directory)
-                {
-                    throw new FileNotFoundException(SR.Format(SR.IO_FileNotFound_FileName, FullPath), FullPath);
-                }
-                return LengthCore;
-            }
-        }
+        public long Length => LengthCore;
 
         public string? DirectoryName => Path.GetDirectoryName(FullPath);
 
