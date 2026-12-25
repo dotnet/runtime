@@ -100,6 +100,7 @@ internal sealed partial class ExecutionManagerCore<T> : IExecutionManager
         Filter = 0x1,
         Finally = 0x2,
         Fault = 0x4,
+        R2RTypeImport = 0x40,
         CachedClass = 0x10000000,
     }
 
@@ -863,9 +864,17 @@ internal sealed partial class ExecutionManagerCore<T> : IExecutionManager
 
             if (IsTypedHandler(flags))
             {
-                if (HasCachedTypeHandle(entry) && !isR2R) // Dynamic method path: we only have a cached type handle, no token.
+                if (jitManager is ReadyToRunJitManager r2r && (entry.Flags & (uint)ExceptionClauseFlags_1.R2RTypeImport) != 0)
+                {
+                    typeHandle = new TargetNUInt(r2r.ReadCatchTypeImport(range, entry.ClassToken).Value);
+                }
+                else if (!isR2R && HasCachedTypeHandle(entry))
                 {
                     typeHandle = ((EEExceptionClause)entry).TypeHandle;
+                }
+
+                if (typeHandle is not null)
+                {
                     TargetPointer objectMethodTable = _target.ReadPointer(
                         _target.ReadGlobalPointer(Constants.Globals.ObjectMethodTable));
                     isCatchAllHandler = typeHandle.Value.Value == objectMethodTable.Value;

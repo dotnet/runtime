@@ -176,7 +176,7 @@ public class ExceptionHandlingInfoDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "EH clause enumeration was added after net10.0")]
-    public void GetExceptionClauses_TypedClauseHasModuleAddr(TestConfiguration config)
+    public void GetExceptionClauses_TypedClauseIdentifiesCatchType(TestConfiguration config)
     {
         InitializeDumpTest(config);
 
@@ -184,8 +184,17 @@ public class ExceptionHandlingInfoDumpTests : DumpTestBase
         List<ExceptionClauseInfo> clauses = Target.Contracts.ExecutionManager.GetExceptionClauses(codeBlock);
 
         ExceptionClauseInfo typedClause = clauses.First(c => c.ClauseType == ExceptionClauseInfo.ExceptionClauseFlags.Typed);
-        Assert.NotNull(typedClause.ModuleAddr);
-        Assert.NotEqual(TargetPointer.Null, typedClause.ModuleAddr.Value);
-        Assert.NotNull(typedClause.ClassToken);
+        if (typedClause.TypeHandle is { } handle)
+        {
+            Assert.NotEqual(0UL, handle.Value);
+            Assert.Null(typedClause.ClassToken);
+            Assert.Null(typedClause.ModuleAddr);
+        }
+        else
+        {
+            Assert.NotNull(typedClause.ModuleAddr);
+            Assert.NotEqual(TargetPointer.Null, typedClause.ModuleAddr.Value);
+            Assert.NotNull(typedClause.ClassToken);
+        }
     }
 }

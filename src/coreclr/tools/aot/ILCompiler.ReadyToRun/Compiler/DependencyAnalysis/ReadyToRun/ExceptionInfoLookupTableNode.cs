@@ -25,16 +25,19 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public int Offset => 0;
 
         private ArrayBuilder<byte> _ehInfoBuilder;
+        private readonly List<Relocation> _relocs = new();
 
         public EHInfoNode()
         {
             _ehInfoBuilder = default(ArrayBuilder<byte>);
         }
 
-        public int AddEHInfo(byte[] ehInfo)
+        public int AddEHInfo(ObjectData ehInfo)
         {
             int offset = _ehInfoBuilder.Count;
-            _ehInfoBuilder.Append(ehInfo);
+            _ehInfoBuilder.Append(ehInfo.Data);
+            foreach (Relocation reloc in ehInfo.Relocs)
+                _relocs.Add(new Relocation(reloc.RelocType, offset + reloc.Offset, reloc.Target));
             return offset;
         }
 
@@ -48,7 +51,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
-            return new ObjectData(_ehInfoBuilder.ToArray(), Array.Empty<Relocation>(), alignment: 4, definedSymbols: new ISymbolDefinitionNode[] { this });
+            return new ObjectData(_ehInfoBuilder.ToArray(), _relocs.ToArray(), alignment: 4, definedSymbols: new ISymbolDefinitionNode[] { this });
         }
 
         protected override string GetName(NodeFactory context)
@@ -98,7 +101,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 if (ehInfo != null && ehInfo.Data.Length != 0)
                 {
                     _methodNodes.Add(method);
-                    _ehInfoOffsets.Add(_ehInfoNode.AddEHInfo(ehInfo.Data));
+                    _ehInfoOffsets.Add(_ehInfoNode.AddEHInfo(ehInfo));
                 }
             }
         }

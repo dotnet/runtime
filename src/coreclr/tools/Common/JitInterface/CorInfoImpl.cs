@@ -213,7 +213,7 @@ namespace Internal.JitInterface
             }
         }
 
-        private CORINFO_MODULE_STRUCT_* _methodScope; // Needed to resolve CORINFO_EH_CLAUSE tokens
+        private CORINFO_MODULE_STRUCT_* _methodScope;
 
         public static IEnumerable<PgoSchemaElem> ConvertTypeHandleHistogramsToCompactTypeHistogramFormat(PgoSchemaElem[] pgoData, CompilationModuleGroup compilationModuleGroup)
         {
@@ -1508,6 +1508,7 @@ namespace Internal.JitInterface
             clause.HandlerOffset = (uint)ehRegion.HandlerOffset;
             clause.HandlerLength = (uint)ehRegion.HandlerLength;
             clause.ClassTokenOrOffset = (uint)((ehRegion.Kind == ILExceptionRegionKind.Filter) ? ehRegion.FilterOffset : ehRegion.ClassToken);
+            clause.CatchType = null;
         }
 
         private CORINFO_CLASS_STRUCT_* getMethodClass(CORINFO_METHOD_STRUCT_* method)

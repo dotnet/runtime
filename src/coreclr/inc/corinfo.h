@@ -1722,9 +1722,10 @@ struct CORINFO_EH_CLAUSE
     uint32_t                    HandlerLength;
     union
     {
-        uint32_t                ClassToken;       // use for type-based exception handlers
+        uint32_t                ClassToken;       // IL catch type token (also used by the interpreter)
         uint32_t                FilterOffset;     // use for filter-based exception handlers (COR_ILEXCEPTION_FILTER is set)
     };
+    CORINFO_CLASS_HANDLE       CatchType;        // resolved catch type for native code (setEHinfo only)
 };
 
 enum CorInfoArch

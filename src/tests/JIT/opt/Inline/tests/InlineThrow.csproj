@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <DebugType>None</DebugType>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Inlinethrow.cs" />
+    <Compile Include="Inlinethrow.cs">
+      <HasDisasmCheck>true</HasDisasmCheck>
+    </Compile>
+    <ProjectReference Include="InlineCatchLibrary.csproj" />
   </ItemGroup>
 </Project>

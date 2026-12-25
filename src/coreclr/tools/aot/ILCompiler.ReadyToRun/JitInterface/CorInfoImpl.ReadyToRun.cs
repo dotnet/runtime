@@ -1761,38 +1761,42 @@ namespace Internal.JitInterface
             TryEnd = 2,
             HandlerOffset = 3,
             HandlerEnd = 4,
-            ClassTokenOrOffset = 5,
+            TypeImportRvaOrFilterOffset = 5,
 
             Length
         }
 
         private ObjectNode.ObjectData EncodeEHInfo()
         {
+            const uint TypeImportFlag = 0x0040; // COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT
             int totalClauses = _ehClauses.Length;
             byte[] ehInfoData = new byte[(int)EHInfoFields.Length * sizeof(uint) * totalClauses];
+            List<Relocation> relocs = new();
 
             for (int i = 0; i < totalClauses; i++)
             {
                 ref CORINFO_EH_CLAUSE clause = ref _ehClauses[i];
                 int clauseOffset = (int)EHInfoFields.Length * sizeof(uint) * i;
-                CORINFO_EH_CLAUSE_FLAGS flags = clause.Flags;
-                uint classTokenOrOffset = clause.ClassTokenOrOffset;
-                if (flags == CORINFO_EH_CLAUSE_FLAGS.CORINFO_EH_CLAUSE_NONE
-                    && MethodBeingCompiled.IsCompilerGeneratedILBodyForAsync()
-                    && ((TypeDesc)ResolveTokenInScope(_compilation.GetMethodIL(MethodBeingCompiled), MethodBeingCompiled, (mdToken)classTokenOrOffset)).IsWellKnownType(WellKnownType.Exception))
+                uint flags = (uint)clause.Flags;
+                int typeOrFilterOffset = clauseOffset + (int)EHInfoFields.TypeImportRvaOrFilterOffset * sizeof(uint);
+                if (clause.CatchType != null)
                 {
-                    flags |= CORINFO_EH_CLAUSE_FLAGS.CORINFO_EH_CLAUSE_R2R_SYSTEM_EXCEPTION;
-                    classTokenOrOffset = 0;
+                    flags |= TypeImportFlag;
+                    Import import = GetTypeHandleImport(HandleToObject(clause.CatchType));
+                    relocs.Add(new Relocation(RelocType.IMAGE_REL_BASED_ADDR32NB, typeOrFilterOffset, import));
                 }
-                Array.Copy(BitConverter.GetBytes((uint)flags), 0, ehInfoData, clauseOffset + (int)EHInfoFields.Flags * sizeof(uint), sizeof(uint));
+                else
+                {
+                    Array.Copy(BitConverter.GetBytes(clause.ClassTokenOrOffset), 0, ehInfoData, typeOrFilterOffset, sizeof(uint));
+                }
+                Array.Copy(BitConverter.GetBytes(flags), 0, ehInfoData, clauseOffset + (int)EHInfoFields.Flags * sizeof(uint), sizeof(uint));
                 Array.Copy(BitConverter.GetBytes((uint)clause.TryOffset), 0, ehInfoData, clauseOffset + (int)EHInfoFields.TryOffset * sizeof(uint), sizeof(uint));
                 // JIT in fact returns the end offset in the length field
                 Array.Copy(BitConverter.GetBytes((uint)(clause.TryLength)), 0, ehInfoData, clauseOffset + (int)EHInfoFields.TryEnd * sizeof(uint), sizeof(uint));
                 Array.Copy(BitConverter.GetBytes((uint)clause.HandlerOffset), 0, ehInfoData, clauseOffset + (int)EHInfoFields.HandlerOffset * sizeof(uint), sizeof(uint));
                 Array.Copy(BitConverter.GetBytes((uint)(clause.HandlerLength)), 0, ehInfoData, clauseOffset + (int)EHInfoFields.HandlerEnd * sizeof(uint), sizeof(uint));
-                Array.Copy(BitConverter.GetBytes(classTokenOrOffset), 0, ehInfoData, clauseOffset + (int)EHInfoFields.ClassTokenOrOffset * sizeof(uint), sizeof(uint));
             }
-            return new ObjectNode.ObjectData(ehInfoData, Array.Empty<Relocation>(), alignment: 1, definedSymbols: Array.Empty<ISymbolDefinitionNode>());
+            return new ObjectNode.ObjectData(ehInfoData, relocs.ToArray(), alignment: 1, definedSymbols: Array.Empty<ISymbolDefinitionNode>());
         }
 
         /// <summary>
@@ -3916,37 +3920,13 @@ namespace Internal.JitInterface
 
         private void setEHinfo(uint EHnumber, ref CORINFO_EH_CLAUSE clause)
         {
-            // Filters, finallys, and faults don't have class token in the clause.ClassTokenOrOffset
-            if ((clause.Flags & (CORINFO_EH_CLAUSE_FLAGS.CORINFO_EH_CLAUSE_FILTER | CORINFO_EH_CLAUSE_FLAGS.CORINFO_EH_CLAUSE_FINALLY | CORINFO_EH_CLAUSE_FLAGS.CORINFO_EH_CLAUSE_FAULT)) == 0)
+            if (clause.CatchType != null)
             {
-                if (clause.ClassTokenOrOffset != 0)
-                {
-                    MethodIL methodIL = _compilation.GetMethodIL(MethodBeingCompiled);
-                    mdToken classToken = (mdToken)clause.ClassTokenOrOffset;
-                    TypeDesc clauseType = (TypeDesc)ResolveTokenInScope(methodIL, MethodBeingCompiled, classToken);
-
-                    CORJIT_FLAGS flags = default(CORJIT_FLAGS);
-                    getJitFlags(ref flags, 0);
-
-                    if (flags.IsSet(CorJitFlag.CORJIT_FLAG_IL_STUB))
-                    {
-                        // IL stub tokens are 'private' and do not resolve correctly in their parent module's metadata.
-
-                        // Currently, the only place we are using a token here is for a COM-to-CLR exception-to-HRESULT
-                        // mapping catch clause.  We want this catch clause to catch all exceptions, so we override the
-                        // token to be mdTypeRefNil, which used by the EH system to mean catch (...)
-                        Debug.Assert(clauseType.IsObject);
-                        clause.ClassTokenOrOffset = 0;
-                    }
-                    else
-                    {
-                        // For all clause types add fixup to ensure the types are loaded before the code of the method
-                        // containing the catch blocks is executed. This ensures that a failure to load the types would
-                        // not happen when the exception handling is in progress and it is looking for a catch handler.
-                        // At that point, we could only fail fast.
-                        classMustBeLoadedBeforeCodeIsRun(clauseType);
-                    }
-                }
+                Import import = GetTypeHandleImport(HandleToObject(clause.CatchType));
+                if (import.Table.IsEager)
+                    AddAdditionalDependency(import, "Catch type");
+                else
+                    AddPrecodeFixup(import);
             }
 
             _ehClauses[EHnumber] = clause;

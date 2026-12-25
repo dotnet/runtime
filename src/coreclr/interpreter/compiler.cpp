@@ -1906,7 +1906,7 @@ void InterpCompiler::BuildEHInfo()
     for (unsigned int i = 0; i < getEHcount(m_methodInfo); i++)
     {
         CORINFO_EH_CLAUSE clause;
-        CORINFO_EH_CLAUSE nativeClause;
+        CORINFO_EH_CLAUSE nativeClause{};
 
         getEHinfo(m_methodInfo, i, &clause);
 
