@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection.ServiceLookup;
@@ -240,6 +241,13 @@ namespace Microsoft.Extensions.DependencyInjection
                 return;
             }
 
+            if (descriptor.IsKeyedService && descriptor.ServiceKey == KeyedService.AnyKey && HasInheritedServiceKey(descriptor))
+            {
+                // The key of an AnyKey registration is only known at resolution time, so constructor
+                // parameters that inherit it cannot be validated against a concrete registration here.
+                return;
+            }
+
             try
             {
                 ServiceCallSite? callSite = CallSiteFactory.GetCallSite(descriptor, new CallSiteChain());
@@ -252,6 +260,31 @@ namespace Microsoft.Extensions.DependencyInjection
             {
                 throw new InvalidOperationException($"Error while validating the service descriptor '{descriptor}': {e.Message}", e);
             }
+        }
+
+        private static bool HasInheritedServiceKey(ServiceDescriptor descriptor)
+        {
+            Type? implementationType = descriptor.GetImplementationType();
+            if (implementationType == null)
+            {
+                return false;
+            }
+
+            foreach (ConstructorInfo constructor in implementationType.GetConstructors())
+            {
+                foreach (ParameterInfo parameter in constructor.GetParameters())
+                {
+                    foreach (object attribute in parameter.GetCustomAttributes(inherit: true))
+                    {
+                        if (attribute is FromKeyedServicesAttribute { LookupMode: ServiceKeyLookupMode.InheritKey })
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
         }
 
         private ServiceAccessor CreateServiceAccessor(ServiceIdentifier serviceIdentifier)
