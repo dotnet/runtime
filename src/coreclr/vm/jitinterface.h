@@ -65,6 +65,10 @@ bool SigInfoFlagsAreValid (CORINFO_SIG_INFO *sig)
 
 void InitJITAllocationHelpers();
 
+#ifdef TARGET_WASMARCH
+extern "C" int32_t WasmAllowFastAllocationHelpers();
+#endif // TARGET_WASMARCH
+
 void InitJITWriteBarrierHelpers();
 
 PCODE UnsafeJitFunction(PrepareCodeConfig* config,

@@ -92,6 +92,9 @@ static Object* AllocateObject(MethodTable* pMT, uint32_t uFlags, intptr_t numEle
 }
 
 ALLOC_FCDECL2(Object*, RhpNewVariableSizeObject, MethodTable* pMT, intptr_t numElements);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewVariableSizeObject")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL2(Object*, RhpNewVariableSizeObject, MethodTable* pMT, intptr_t numElements)
 {
     WRAPPER_NO_CONTRACT;
@@ -175,6 +178,9 @@ static Object* NewArrayFastAlign8Core(MethodTable* pMT, intptr_t size CALLER_STA
 }
 
 ALLOC_FCDECL2(Object*, RhpNewArrayFastAlign8, MethodTable* pMT, intptr_t size);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewArrayFastAlign8")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL2(Object*, RhpNewArrayFastAlign8, MethodTable* pMT, intptr_t size)
 {
     FCALL_CONTRACT;
@@ -194,6 +200,9 @@ FCIMPLEND
 #endif // FEATURE_64BIT_ALIGNMENT
 
 ALLOC_FCDECL2(Object*, RhpNewArrayFast, MethodTable* pMT, intptr_t size);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewArrayFast")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL2(Object*, RhpNewArrayFast, MethodTable* pMT, intptr_t size)
 {
     FCALL_CONTRACT;
@@ -214,6 +223,9 @@ FCIMPL2(Object*, RhpNewArrayFast, MethodTable* pMT, intptr_t size)
 FCIMPLEND
 
 ALLOC_FCDECL2(Object*, RhpNewPtrArrayFast, MethodTable* pMT, intptr_t size);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewPtrArrayFast")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL2(Object*, RhpNewPtrArrayFast, MethodTable* pMT, intptr_t size)
 {
     WRAPPER_NO_CONTRACT;
@@ -232,6 +244,9 @@ FCIMPL2(Object*, RhpNewPtrArrayFast, MethodTable* pMT, intptr_t size)
 FCIMPLEND
 
 ALLOC_FCDECL1(Object*, RhpNewFast, MethodTable* pMT);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewFast")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL1(Object*, RhpNewFast, MethodTable* pMT)
 {
     FCALL_CONTRACT;
@@ -277,6 +292,9 @@ FCIMPLEND
 #endif // FEATURE_NATIVEAOT
 
 ALLOC_FCDECL1(Object*, RhpNewFastAlign8, MethodTable* pMT);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewFastAlign8")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL1(Object*, RhpNewFastAlign8, MethodTable* pMT)
 {
     FCALL_CONTRACT;
@@ -317,6 +335,9 @@ FCIMPL1(Object*, RhpNewFastAlign8, MethodTable* pMT)
 FCIMPLEND
 
 ALLOC_FCDECL1(Object*, RhpNewFastMisalign, MethodTable* pMT);
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_NATIVEAOT)
+__attribute__((export_name("RhpNewFastMisalign")))
+#endif // TARGET_WASMARCH && !FEATURE_NATIVEAOT
 FCIMPL1(Object*, RhpNewFastMisalign, MethodTable* pMT)
 {
     FCALL_CONTRACT;
