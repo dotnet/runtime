@@ -6,6 +6,26 @@ For WebAssembly documentation including building, testing, and debugging, see [W
 
 Build the runtime with `/p:WasmEnableThreads=true` to enable experimental support for multi-threading.
 
+For the CoreCLR Browser wasm32 interpreter, this property builds a separate
+`Microsoft.NETCore.App.Runtime.multithread.browser-wasm` pack. The browser
+loader starts an Emscripten owner Worker, which starts managed Main on a
+separate pthread. The page must be cross-origin isolated and the browser must
+support module Workers and `Atomics.waitAsync`.
+
+The page does not instantiate the native Wasm runtime. It receives the shared
+memory and can use `localHeapView*()` to obtain a view of the current buffer.
+Obtain a fresh view after memory growth.
+
+After `runMain()` completes, `getAssemblyExports()` exposes asynchronous
+`Task<int>` exports with one `int` argument. Binding and invoking an export
+use a mailbox with four independently owned binary frames. The page publishes
+a request, managed Main claims the frame and publishes a reply, and the page
+reclaims the frame after reading the reply. Requests can complete out of order.
+When all frames are in use, new requests are rejected. Closing the mailbox
+rejects pending requests and prevents frame reuse.
+Synchronous exports, other signatures, and `setModuleImports()` across the
+Worker boundary are not supported yet.
+
 ## Building sample apps
 
 Sample apps use the "public" properties `WasmEnableThreads` to enable the relevant functionality.

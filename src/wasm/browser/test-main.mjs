@@ -219,19 +219,23 @@ let runtimeExit = (code, reason) => {
     console.log(`test-main failed early ${code} ${reason} ${new Error().stack}`);
 };
 
+function exitThreadedBrowser(code, reason) {
+    try {
+        exit(code, reason);
+    } catch (error) {
+        if (error?.status !== code) throw error;
+    }
+
+    // The runtime owner has no access to the page's XHarness completion element.
+    if (reason) console.error(reason);
+    const marker = document.createElement("label");
+    marker.id = "tests_done";
+    marker.textContent = String(code);
+    document.body.appendChild(marker);
+    console.log(`WASM EXIT ${code}`);
+}
+
 const App = {
-    create_function(...args) {
-        const code = args.pop();
-        const arg_count = args.length;
-        args.push("INTERNAL");
-
-        const userFunction = new Function(...args, code);
-        return function (...args) {
-            args[arg_count] = globalThis.App.runtime.INTERNAL;
-            return userFunction(...args);
-        };
-    },
-
     invoke_js(js_code) {
         const closedEval = function (Module, INTERNAL, code) {
             return eval(code);
@@ -303,6 +307,9 @@ async function run() {
 
         App.runtime = await dotnet.create();
         App.runArgs = runArgs
+        if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && App.runtime.runtimeBuildInfo.wasmEnableThreads) {
+            runtimeExit = exitThreadedBrowser;
+        }
 
         // after console proxy was setup, see https://github.com/dotnet/runtime/issues/101169
         if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && isFirefox) {
@@ -324,7 +331,7 @@ async function run() {
                 const app_args = runArgs.applicationArguments.slice(2);
                 const now = Date.now();
                 const result = await App.runtime.runMain(main_assembly_name, app_args);
-                console.log(`test-main.mjs exiting ${app_args.length > 1 ? main_assembly_name + " " + app_args[0] : main_assembly_name} after ${(Date.now() - now) / 60000} minutes with result ${result} and linear memory ${App.runtime.Module.HEAPU8.length} bytes`);
+                console.log(`test-main.mjs exiting ${app_args.length > 1 ? main_assembly_name + " " + app_args[0] : main_assembly_name} after ${(Date.now() - now) / 60000} minutes with result ${result} and linear memory ${App.runtime.localHeapViewU8().length} bytes`);
                 runtimeExit(result);
             } catch (error) {
                 if (error.name != "ExitStatus") {

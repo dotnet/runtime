@@ -62,6 +62,7 @@ jobs:
             parameters:
               publishArtifactsForWorkload: true
               publishWBT: true
+              buildThreadedRuntimePack: true
         extraVariablesTemplates:
           - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
             parameters:

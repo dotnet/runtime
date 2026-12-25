@@ -147,7 +147,27 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_CallJSExport")]
-        public static void CallJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
+        public static void CallJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer) =>
+            InvokeJSExport(methodHandle, argumentsBuffer);
+
+#if FEATURE_BROWSER_MAIN_INTEROP
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_CallCausalJSExport")]
+        public static void CallCausalJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer, int address, int generation)
+        {
+            JSFunctionBinding.CausalExportScope? previous = JSFunctionBinding.CurrentCausalExport;
+            JSFunctionBinding.CurrentCausalExport = new JSFunctionBinding.CausalExportScope(address, generation);
+            try
+            {
+                InvokeJSExport(methodHandle, argumentsBuffer);
+            }
+            finally
+            {
+                JSFunctionBinding.CurrentCausalExport = previous;
+            }
+        }
+#endif
+
+        private static void InvokeJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
         {
             ref JSMarshalerArgument argException = ref argumentsBuffer[0]; // initialized by caller in alloc_stack_frame()
             var ctx = argException.AssertCurrentThreadContext();

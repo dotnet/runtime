@@ -12,7 +12,8 @@ export function SystemJS_RandomBytes(bufferPtr: number, bufferLength: number): n
 
     if (!globalThis.crypto || !globalThis.crypto.getRandomValues) {
         if (!_ems_.DOTNET.cryptoWarnOnce) {
-            _ems_.dotnetLogger.debug("This engine doesn't support crypto.getRandomValues. Please use a modern version or provide polyfill for 'globalThis.crypto.getRandomValues'.");
+            const logger = _ems_.DOTNET.wasmEnableThreads ? console : _ems_.dotnetLogger;
+            logger.debug("This engine doesn't support crypto.getRandomValues. Please use a modern version or provide polyfill for 'globalThis.crypto.getRandomValues'.");
             _ems_.DOTNET.cryptoWarnOnce = true;
         }
         return -1;
@@ -22,11 +23,12 @@ export function SystemJS_RandomBytes(bufferPtr: number, bufferLength: number): n
     // cannot use build-time constants. wasm64 passes a non-negative offset.
     if (bufferPtr < 0)
         bufferPtr = bufferPtr >>> 0;
-    const memoryView = _ems_.dotnetApi.localHeapViewU8();
+    // Managed pthreads can request random bytes before the runtime API is attached.
+    const memoryView = _ems_.DOTNET.wasmEnableThreads ? _ems_.HEAPU8 : _ems_.dotnetApi.localHeapViewU8();
     const targetView = memoryView.subarray(bufferPtr, bufferPtr + bufferLength);
 
     // When threading is enabled, Chrome doesn't want SharedArrayBuffer to be passed to crypto APIs
-    const needsCopy = _ems_.dotnetBrowserUtilsExports.arrayBufferNeedsCopy(memoryView.buffer);
+    const needsCopy = _ems_.DOTNET.wasmEnableThreads || _ems_.dotnetBrowserUtilsExports.arrayBufferNeedsCopy(memoryView.buffer);
     const targetBuffer = needsCopy
         ? new Uint8Array(bufferLength)
         : targetView as Uint8Array<ArrayBuffer>;

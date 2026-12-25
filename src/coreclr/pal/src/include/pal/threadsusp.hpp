@@ -45,6 +45,9 @@ namespace CorUnix
         private:
             BOOL m_fSelfsusp; // TRUE if thread is self suspending and while thread is self suspended
             int m_nBlockingPipe; // blocking pipe used for a process that was created suspended
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+            int32_t m_startSuspended = 0;
+#endif
             pthread_mutex_t m_ptmSuspmutex; // thread's suspension mutex, which is used to synchronize suspension and resumption attempts
             BOOL m_fSuspmutexInitialized;
 

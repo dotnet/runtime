@@ -99,7 +99,7 @@ bool minipal_initialize_memory_barrier_process_wide(void)
     }
 
 #ifdef HOST_WASMARCH
-    // browser/wasm is currently single threaded
+    // WebAssembly has no process-wide memory barrier to initialize.
 #elif defined(HOST_APPLE)
     // Apple platforms do not support membarrier, so we use a different mechanism
     if (minipal_detect_rosetta())
@@ -166,7 +166,7 @@ void minipal_memory_barrier_process_wide(void)
     assert(s_initializedMemoryBarrierSuccessfullyInitialized);
 
 #ifdef HOST_WASMARCH
-    // browser/wasm is currently single threaded
+    // WebAssembly cannot flush the store buffers of other threads.
 #elif defined(HOST_APPLE)
     int status;
     if (s_serializeAppleMemoryBarrier)

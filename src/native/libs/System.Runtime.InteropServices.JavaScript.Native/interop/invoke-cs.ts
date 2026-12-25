@@ -2,18 +2,23 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import BuildConfiguration from "consts:configuration";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import type { BindingClosureCS, BoundMarshalerToCs, CSFnHandle, JSFunctionSignature } from "./types";
+import type { MainInteropFrame } from "./managed-exports";
 
 import { dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
 import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
-import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureVersion, jsInteropState } from "./marshal";
+import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResType, getSignatureVersion, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
 import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
+
+type MainInteropExport = (argument: number, frame: MainInteropFrame) => unknown;
+export const mainInteropExports = new WeakMap<Function, MainInteropExport>();
 
 export async function getAssemblyExports(assemblyName: string): Promise<any> {
     assertJsInterop();
@@ -68,10 +73,16 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
         isDisposed: false,
     };
     let boundFn: Function;
+    let invokeScoped: MainInteropExport | undefined;
 
     if (isAsync) {
         if (argsCount == 1 && resConverter) {
-            boundFn = bindFn_1RA(closure);
+            const invoke = bindFn_1RA(closure);
+            boundFn = WasmEnableThreads ? (argument: unknown) => invoke(argument) : invoke;
+            if (WasmEnableThreads && getTypeKind(getSignatureResType(signature, resSig)) === MarshalerKind.Int32
+                && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
+                invokeScoped = invoke;
+            }
         } else if (argsCount == 2 && resConverter) {
             boundFn = bindFn_2RA(closure);
         } else {
@@ -107,6 +118,9 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     }
 
     (<any>boundFn)[boundCsFunctionSymbol] = closure;
+    if (WasmEnableThreads && invokeScoped) {
+        mainInteropExports.set(boundFn, invokeScoped);
+    }
 
     walkExportsToSeFunction(assemblyName, namespaceName, shortClassName, methodName, signatureHash, boundFn);
     endMeasure(mark, MeasuredBlock.bindCsFunction, fullyQualifiedName);
@@ -189,7 +203,7 @@ function bindFn_1RA(closure: BindingClosureCS) {
     const resConverter = closure.resConverter!;
     const fqn = closure.fullyQualifiedName;
     (<any>closure) = null;
-    return function bindFn_1RA(arg1: any) {
+    return function bindFn_1RA(arg1: unknown, frame?: MainInteropFrame) {
         const mark = startMeasure();
         assertRuntimeRunning();
         const sp = Module.stackSave();
@@ -203,7 +217,7 @@ function bindFn_1RA(closure: BindingClosureCS) {
 
             try {
                 // call C# side
-                invokeJSExport(methodHandle, args);
+                invokeJSExport(methodHandle, args, frame);
             } catch (ex) {
                 // the throw unwinds past endMarshalTaskToJs, which would otherwise adopt it
                 releaseEagerTaskHolder(promise);

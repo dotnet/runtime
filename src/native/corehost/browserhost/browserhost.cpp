@@ -4,6 +4,18 @@
 #include <cstdio>
 #include <vector>
 
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <cerrno>
+#include <emscripten/eventloop.h>
+#include <emscripten/proxying.h>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <pthread.h>
+#include <string>
+#endif
+
 #include <pal.h>
 #include <minipal/utils.h>
 #include <host_runtime_contract.h>
@@ -52,8 +64,53 @@ extern "C"
     const void* CompressionResolveDllImport(const char* name);
 #endif // not GEN_PINVOKE
 
+#ifndef __EMSCRIPTEN_PTHREADS__
     bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
+#endif
 }
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+struct RegisteredAssembly
+{
+    void* data;
+    uint32_t size;
+};
+
+// The binder can probe from any pthread, independently of the JavaScript realm that loaded the image.
+static std::mutex s_loadedAssembliesLock;
+static std::map<std::string, RegisteredAssembly, std::less<>> s_loadedAssemblies;
+
+extern "C" void BrowserHost_RegisterAssembly(const char* path, void* data, uint32_t size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    s_loadedAssemblies.insert_or_assign(path, RegisteredAssembly{ data, size });
+}
+
+static bool BrowserHost_ExternalAssemblyProbe(const char* path, void** data, int64_t* size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    auto assembly = s_loadedAssemblies.find(path);
+    if (assembly == s_loadedAssemblies.end())
+    {
+        const char* lastSlash = strrchr(path, '/');
+        if (lastSlash != nullptr)
+        {
+            assembly = s_loadedAssemblies.find(lastSlash + 1);
+        }
+    }
+
+    if (assembly == s_loadedAssemblies.end())
+    {
+        *data = nullptr;
+        *size = 0;
+        return false;
+    }
+
+    *data = assembly->second.data;
+    *size = assembly->second.size;
+    return true;
+}
+#endif
 
 // The current CoreCLR instance details.
 static void* CurrentClrInstance;
@@ -155,3 +212,167 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 
     return latched_exit_code;
 }
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+extern "C" void BrowserHost_NotifyMainRequest(int status);
+extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(bool (*post)(void (*)(void*), void*, bool*));
+extern "C" void SystemInteropJS_StartMainInterop(uint32_t mailbox, const char* loader, const char* runtime);
+
+static pthread_t s_mainThread;
+static em_proxying_queue* s_mainQueue;
+static std::mutex s_mainDispatchLock;
+static bool s_mainStopping;
+
+static bool PostMainContinuation(void (*callback)(void*), void* arg, bool* stopping = nullptr)
+{
+    std::lock_guard lock(s_mainDispatchLock);
+    if (stopping != nullptr)
+        *stopping = s_mainStopping;
+    return !s_mainStopping && emscripten_proxy_async(s_mainQueue, s_mainThread, callback, arg);
+}
+
+struct MainRequest
+{
+    const char* assemblyPath;
+    int count;
+    const char** first;
+    const char** second;
+    int status;
+};
+
+static void* InitializeMainThread(void* arg)
+{
+    std::unique_ptr<MainRequest> request(static_cast<MainRequest*>(arg));
+    const int status = BrowserHost_InitializeDotnet(request->count, request->first, request->second);
+    if (status == 0)
+    {
+        CoreCLR_SetBrowserMainThreadDispatcher(&PostMainContinuation);
+        // Return to the Worker event loop without releasing this pthread.
+        emscripten_runtime_keepalive_push();
+    }
+    BrowserHost_NotifyMainRequest(status);
+    return nullptr;
+}
+
+extern "C" int BrowserHost_StartMainThread(int count, const char** keys, const char** values)
+{
+    auto request = std::unique_ptr<MainRequest>(new (std::nothrow) MainRequest{ nullptr, count, keys, values, 0 });
+    if (!request)
+        return ENOMEM;
+
+    s_mainQueue = em_proxying_queue_create();
+    if (s_mainQueue == nullptr)
+        return ENOMEM;
+
+    pthread_attr_t attributes;
+    int result = pthread_attr_init(&attributes);
+    if (result == 0)
+    {
+        // Match the native stack size previously used by Main on the owner.
+        result = pthread_attr_setstacksize(&attributes, 2 * 1024 * 1024);
+        if (result == 0)
+        {
+            MainRequest* argument = request.release();
+            result = pthread_create(&s_mainThread, &attributes, &InitializeMainThread, argument);
+            if (result != 0)
+                request.reset(argument);
+        }
+        pthread_attr_destroy(&attributes);
+    }
+
+    if (result != 0)
+    {
+        em_proxying_queue_destroy(s_mainQueue);
+        s_mainQueue = nullptr;
+    }
+    return result;
+}
+
+extern "C" int BrowserHost_PostMainAssembly(const char* path, int argc, const char** argv)
+{
+    auto* request = new (std::nothrow) MainRequest{ path, argc, argv, nullptr, 0 };
+    if (request == nullptr)
+        return ENOMEM;
+
+    if (!emscripten_proxy_callback(s_mainQueue, s_mainThread,
+        [](void* arg)
+        {
+            auto* request = static_cast<MainRequest*>(arg);
+            BrowserHost_ExecuteAssembly(request->assemblyPath, request->count, request->first);
+            request->status = executeAssemblyFailed ? -1 : 0;
+        },
+        [](void* arg)
+        {
+            std::unique_ptr<MainRequest> request(static_cast<MainRequest*>(arg));
+            BrowserHost_NotifyMainRequest(request->status);
+        },
+        [](void* arg)
+        {
+            delete static_cast<MainRequest*>(arg);
+            BrowserHost_NotifyMainRequest(-1);
+        }, request))
+    {
+        delete request;
+        return EINVAL;
+    }
+
+    return 0;
+}
+
+extern "C" int BrowserHost_StartMainInterop(uint32_t mailbox, const char* loader, const char* runtime)
+{
+    struct InteropRequest
+    {
+        const char* loader;
+        const char* runtime;
+        uint32_t mailbox;
+    };
+
+    InteropRequest* request = new (std::nothrow) InteropRequest{ loader, runtime, mailbox };
+    if (request == nullptr)
+        return ENOMEM;
+
+    if (!PostMainContinuation([](void* arg)
+    {
+        std::unique_ptr<InteropRequest> request(static_cast<InteropRequest*>(arg));
+        SystemInteropJS_StartMainInterop(request->mailbox, request->loader, request->runtime);
+    }, request))
+    {
+        delete request;
+        return EINVAL;
+    }
+
+    return 0;
+}
+
+extern "C" bool BrowserHost_StopMainThread()
+{
+    std::lock_guard lock(s_mainDispatchLock);
+    if (s_mainStopping)
+        return false;
+    s_mainStopping = emscripten_proxy_async(s_mainQueue, s_mainThread,
+        [](void*)
+        {
+            // Unwind only after Emscripten has returned from processing its proxy queue.
+            emscripten_async_call([](void*)
+            {
+                emscripten_runtime_keepalive_pop();
+                pthread_exit(nullptr);
+            }, nullptr, 0);
+        }, nullptr);
+    return s_mainStopping;
+}
+
+extern "C" int BrowserHost_TryJoinMainThread()
+{
+    const int result = pthread_tryjoin_np(s_mainThread, nullptr);
+    if (result == EBUSY)
+        return 1;
+    if (result != 0)
+        return -result;
+
+    em_proxying_queue_destroy(s_mainQueue);
+    s_mainQueue = nullptr;
+    return 0;
+}
+#endif

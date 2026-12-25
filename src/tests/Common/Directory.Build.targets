@@ -126,6 +126,10 @@
       <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
     </Copy>
 
+    <!-- A previous single-threaded layout may still contain the R2R WebCIL image. -->
+    <Delete Files="$(CORE_ROOT)\System.Private.CoreLib.wasm"
+            Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'" />
+
   </Target>
 
   <!-- At this point Common test dependencies don't have any native components -->

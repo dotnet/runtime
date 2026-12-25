@@ -5,18 +5,24 @@ import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 export function SystemJS_MarkAsyncMain(): void {
     _ems_.DOTNET.isAsyncMain = true;
+    _ems_.DOTNET.keepCorerunAsyncMainAlive?.();
 }
 
 export function SystemJS_ResolveMainPromise(exitCode: number): void {
     if (_ems_.DOTNET.isAsyncMain) {
-        // ignore first synchronous call and keep running the event loop
-        // until AsyncHelpers.HandleAsyncEntryPoint calls it again with the real exit code
+        // Ignore the synchronous wrapper result; AsyncHelpers reports the real exit code.
         _ems_.DOTNET.isAsyncMain = false;
         return;
     }
 
+    _ems_._SystemJS_ResolveAsyncMainPromise(exitCode);
+}
+
+export function SystemJS_ResolveAsyncMainPromise(exitCode: number): void {
     if (_ems_.dotnetLoaderExports.resolveRunMainPromise) {
         _ems_.dotnetLoaderExports.resolveRunMainPromise(exitCode);
+    } else if (_ems_.DOTNET.completeCorerunAsyncMain) {
+        _ems_.DOTNET.completeCorerunAsyncMain(exitCode);
     } else {
         // this is for corerun, which does not use the promise
         _ems_.EXITSTATUS = exitCode;
@@ -35,6 +41,10 @@ export function SystemJS_RejectMainPromise(messagePtr: number, messageLength: nu
     error.stack = stackTrace;
     if (_ems_.dotnetLoaderExports.rejectRunMainPromise) {
         _ems_.dotnetLoaderExports.rejectRunMainPromise(error);
+    } else if (_ems_.DOTNET.completeCorerunAsyncMain) {
+        // eslint-disable-next-line no-console
+        console.error(stackTrace ? `${message}\n${stackTrace}` : message);
+        _ems_.DOTNET.completeCorerunAsyncMain(-1);
     } else {
         // this is for corerun, which does not use the promise
         _ems_.EXITSTATUS = -1;

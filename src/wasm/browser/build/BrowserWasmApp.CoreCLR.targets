@@ -104,6 +104,7 @@
   <ItemGroup>
     <_WasmOptFeatureFlag Include="@(_WasmOptBaselineFeatureFlag)" />
     <_WasmOptFeatureFlag Include="--enable-relaxed-simd" />
+    <_WasmOptFeatureFlag Include="--enable-threads" Condition="'$(WasmEnableThreads)' == 'true'" />
   </ItemGroup>
 
   <!-- Allow running/debugging from VS -->
@@ -525,6 +526,7 @@
       <_EmccCommonFlags Include="-fwasm-exceptions" />
       <_EmccCommonFlags Include="-sWASM_LEGACY_EXCEPTIONS=0" />
       <_EmccCommonFlags Include="-msimd128" />
+      <_EmccCommonFlags Include="-pthread" Condition="'$(WasmEnableThreads)' == 'true'" />
       <_EmccCommonFlags Condition="'$(_CoreCLRBrowserArchitecture)' == 'wasm64'" Include="-m64" />
     </ItemGroup>
 

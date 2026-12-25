@@ -36,6 +36,14 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_InitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
     _BrowserHost_ExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
     _BrowserHost_ShutdownDotnet: (exitCode: number) => number;
+    _BrowserHost_RegisterAssembly: (path: VoidPtr, data: number, size: number) => void;
+    _BrowserHost_StartMainThread: (count: number, keys: CharPtrPtr, values: CharPtrPtr) => number;
+    _BrowserHost_StartMainInterop: (mailbox: number, loader: CharPtr, runtime: CharPtr) => number;
+    _BrowserHost_NotifyMainRequest: (status: number) => void;
+    _BrowserHost_PostMainAssembly: (path: CharPtr, argc: number, argv: VoidPtr) => number;
+    _BrowserHost_StopMainThread: () => boolean;
+    _BrowserHost_TryJoinMainThread: () => number;
+    _SystemJS_ResolveAsyncMainPromise: (exitCode: number) => void;
     _wasm_load_icu_data: (dataPtr: VoidPtr) => number;
     _SystemInteropJS_GetManagedStackTrace: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallDelegate: (args: JSMarshalerArguments) => void;
@@ -43,6 +51,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => void;
+    _SystemInteropJS_CallCausalJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments, address: number, generation: number) => void;
 
     FS: {
         createPath: (parent: string, path: string, canRead?: boolean, canWrite?: boolean) => string;
@@ -52,6 +61,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     ENV: any;
 
     DOTNET: {
+        wasmEnableThreads: boolean;
         lastScheduledTimerId?: number;
         lastScheduledThreadPoolId?: number;
         backgroundJobChannel?: MessageChannel | null;
@@ -61,11 +71,15 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         cryptoWarnOnce?: boolean;
         isAborting?: boolean;
         isAsyncMain?: boolean;
+        keepCorerunAsyncMainAlive?: () => void;
+        completeCorerunAsyncMain?: (exitCode: number) => void;
         gitHash?: string;
     }
     DOTNET_INTEROP: {
         gitHash?: string;
+        dotnetInitializeModule: (internals: InternalExchange) => void;
     };
+    libBrowserUtilsFn: (exports: { dotnetInitializeModule?: (internals: InternalExchange) => void }) => void;
     BROWSER_HOST: {};
     BROWSER_UTILS: {};
 

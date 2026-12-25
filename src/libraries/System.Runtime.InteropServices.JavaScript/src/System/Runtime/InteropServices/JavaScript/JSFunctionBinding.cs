@@ -16,7 +16,7 @@ namespace System.Runtime.InteropServices.JavaScript
     [CLSCompliant(false)]
     [SupportedOSPlatform("browser")]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public sealed class JSFunctionBinding
+    public sealed partial class JSFunctionBinding
     {
         /// <summary>
         /// This API supports JSImport infrastructure and is not intended to be used directly from your code.
@@ -147,6 +147,9 @@ namespace System.Runtime.InteropServices.JavaScript
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Runtime.InteropServices.JavaScript.JavaScriptExports", "System.Runtime.InteropServices.JavaScript")]
         // PromiseHolderCount has no callers here, it is read by the leak tests through UnsafeAccessor
         [DynamicDependency("get_PromiseHolderCount", typeof(JSFunctionBinding))]
+#if FEATURE_BROWSER_MAIN_INTEROP
+        [DynamicDependency(nameof(InvokeWithCausalCallback), typeof(JSFunctionBinding))]
+#endif
         public static JSFunctionBinding BindJSFunction(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
             if (RuntimeInformation.OSArchitecture is not (Architecture.Wasm or Architecture.Wasm64))
@@ -267,6 +270,20 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal static unsafe void InvokeJSImportImpl(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
         {
+#if FEATURE_BROWSER_MAIN_INTEROP
+            if (signature._isCausalImport)
+            {
+                InvokeCausalImport(arguments);
+                return;
+            }
+
+            // Generated stubs cache the binding across threads, but its JS function handle is realm-local.
+            if (signature._importThread != Thread.CurrentThread)
+            {
+                throw new PlatformNotSupportedException(SR.JSImportUnavailableOnThread);
+            }
+#endif
+
             ref JSMarshalerArgument exc = ref arguments[0];
             ref JSMarshalerArgument res = ref arguments[1];
 #if FEATURE_WASM_MANAGED_THREADS
@@ -441,11 +458,26 @@ namespace System.Runtime.InteropServices.JavaScript
 
         internal static unsafe JSFunctionBinding BindJSImportImpl(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
+#if FEATURE_BROWSER_MAIN_INTEROP
+            if (moduleName == "dotnet:main-interop")
+            {
+                return BindCausalImport(functionName, signatures);
+            }
+#endif
+
             var signature = JSHostImplementation.GetMethodSignature(signatures, functionName, moduleName);
 
 #if !FEATURE_WASM_MANAGED_THREADS
 
             nint exceptionPtr = Interop.Runtime.BindJSImportST(signature.Header);
+            JSHostImplementation.FreeMethodSignatureBuffer(signature);
+
+#if FEATURE_BROWSER_MAIN_INTEROP
+            if (exceptionPtr == -1)
+            {
+                throw new PlatformNotSupportedException(SR.JSImportUnavailableOnThread);
+            }
+#endif
             if (exceptionPtr != IntPtr.Zero)
             {
                 var message = Marshal.PtrToStringUni(exceptionPtr)!;
@@ -453,8 +485,9 @@ namespace System.Runtime.InteropServices.JavaScript
                 throw new JSException(message);
             }
 
-            JSHostImplementation.FreeMethodSignatureBuffer(signature);
-
+#if FEATURE_BROWSER_MAIN_INTEROP
+            signature._importThread = Thread.CurrentThread;
+#endif
 #endif
 
             return signature;

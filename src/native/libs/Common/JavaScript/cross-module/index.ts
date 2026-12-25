@@ -156,6 +156,7 @@ export function dotnetUpdateInternalsSubscriber() {
             registerPdbBytes: table[4],
             instantiateWebcilModule: table[5],
             getLoadedAssemblyBytes: table[6],
+            startMainInterop: table[7],
         };
         Object.assign(native, nativeLocal);
     }
@@ -169,6 +170,7 @@ export function dotnetUpdateInternalsSubscriber() {
             SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: table[3],
             SystemInteropJS_BindAssemblyExports: table[4],
             SystemInteropJS_CallJSExport: table[5],
+            SystemInteropJS_CallCausalJSExport: table[6],
         };
         Object.assign(interop, interopLocal);
     }

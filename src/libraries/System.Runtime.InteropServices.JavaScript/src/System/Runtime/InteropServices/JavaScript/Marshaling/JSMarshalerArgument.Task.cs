@@ -213,13 +213,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
 
-#if FEATURE_WASM_MANAGED_THREADS
-            // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
-            // that is: synchronous marshaling and eventually message to the target thread, which need to arrive before the resolve message
-            task.ContinueWith(Complete, taskHolder, ctx.AsyncTaskScheduler!);
-#else
-            task.ContinueWith(Complete, taskHolder, TaskScheduler.Current);
-#endif
+            task.ContinueWith(Complete, taskHolder, GetPromiseCompletionScheduler(ctx));
 
             static void Complete(Task task, object? th)
             {
@@ -299,13 +293,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
 
-#if FEATURE_WASM_MANAGED_THREADS
-            // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
-            // that is: synchronous marshaling and eventually message to the target thread, which need to arrive before the resolve message
-            task.ContinueWith(Complete, taskHolder, ctx.AsyncTaskScheduler!);
-#else
-            task.ContinueWith(Complete, taskHolder, TaskScheduler.Current);
-#endif
+            task.ContinueWith(Complete, taskHolder, GetPromiseCompletionScheduler(ctx));
 
             static void Complete(Task task, object? th)
             {
@@ -346,9 +334,9 @@ namespace System.Runtime.InteropServices.JavaScript
 
             if (canMarshalTaskResultOnSameCall && task.IsCompleted)
             {
-                if (task.Exception != null)
+                if (!task.IsCompletedSuccessfully)
                 {
-                    Exception ex = task.Exception;
+                    Exception ex = task.Exception ?? (Exception)new TaskCanceledException(task);
                     ToJS(ex);
                     slot.ElementKind = slot.Kind;
                     slot.Kind = MarshalerKind.TaskRejected;
@@ -378,20 +366,14 @@ namespace System.Runtime.InteropServices.JavaScript
 
             var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
 
-#if FEATURE_WASM_MANAGED_THREADS
-            // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
-            // that is: synchronous marshaling and eventually message to the target thread, which need to arrive before the resolve message
-            task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), ctx.AsyncTaskScheduler!);
-#else
-            task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), TaskScheduler.Current);
-#endif
+            task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), GetPromiseCompletionScheduler(ctx));
 
             static void Complete(Task<T> task, object? thm)
             {
                 var hm = (HolderAndMarshaler<T>)thm!;
-                if (task.Exception != null)
+                if (!task.IsCompletedSuccessfully)
                 {
-                    RejectPromise(hm.TaskHolder, task.Exception);
+                    RejectPromise(hm.TaskHolder, task.Exception ?? (Exception)new TaskCanceledException(task));
                 }
                 else
                 {
@@ -399,6 +381,19 @@ namespace System.Runtime.InteropServices.JavaScript
                     ResolvePromise(hm.TaskHolder, result, hm.Marshaler);
                 }
             }
+        }
+
+        private static TaskScheduler GetPromiseCompletionScheduler(JSProxyContext context)
+        {
+#if FEATURE_WASM_MANAGED_THREADS
+            // The target must receive the promise before it receives the completion message.
+            return context.AsyncTaskScheduler!;
+#elif FEATURE_BROWSER_MAIN_INTEROP
+            // The promise belongs to the Main Worker even if the Task completes on the pool.
+            return TaskScheduler.FromCurrentSynchronizationContext();
+#else
+            return TaskScheduler.Current;
+#endif
         }
 
 #if !DEBUG

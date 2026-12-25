@@ -848,7 +848,7 @@ public:
         }
         CONTRACTL_END;
 
-        return g_TrapReturningThreads & 1 ||
+        return LoadTrapReturningThreads() & 1 ||
             HasThreadStateOpportunistic(TS_CatchAtSafePoint);
     }
 #endif // DACCESS_COMPILE
@@ -1267,9 +1267,9 @@ public:
         //   ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING **  |
         // ------------------------------------------------------------------------
 
-        m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+        StorePreemptiveGCDisabled(1);
 
-        if (g_TrapReturningThreads)
+        if (LoadTrapReturningThreads())
         {
             RareDisablePreemptiveGC();
         }
@@ -1313,7 +1313,16 @@ public:
         //   ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING ** WARNING **  |
         // ------------------------------------------------------------------------
 
-        m_fPreemptiveGCDisabled.StoreWithoutBarrier(0);
+        StorePreemptiveGCDisabled(0);
+#endif
+    }
+
+    void StorePreemptiveGCDisabled(ULONG mode) noexcept
+    {
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+        __atomic_store_n(m_fPreemptiveGCDisabled.GetPointer(), mode, __ATOMIC_SEQ_CST);
+#else
+        m_fPreemptiveGCDisabled.StoreWithoutBarrier(mode);
 #endif
     }
 
@@ -1339,7 +1348,11 @@ public:
     BOOL PreemptiveGCDisabledOther()
     {
         LIMITED_METHOD_CONTRACT;
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+        return __atomic_load_n(m_fPreemptiveGCDisabled.GetPointer(), __ATOMIC_SEQ_CST);
+#else
         return (m_fPreemptiveGCDisabled);
+#endif
     }
 
 #ifdef ENABLE_CONTRACTS_IMPL

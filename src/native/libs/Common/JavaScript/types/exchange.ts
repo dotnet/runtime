@@ -7,7 +7,7 @@ import type { check, error, info, warn, debug, fastCheck, normalizeException } f
 import type { resolveRunMainPromise, rejectRunMainPromise, getRunMainPromise, abortStartup } from "../loader/run";
 import type { addOnExitListener, exit, isExited, isRuntimeRunning, quitNow } from "../loader/exit";
 
-import type { initializeCoreCLR } from "../host/host";
+import type { initializeCoreCLR, startMainInterop } from "../host/host";
 import type { installVfsFile, registerDllBytes, loadIcuData, registerPdbBytes, instantiateWebcilModule, getLoadedAssemblyBytes } from "../host/assets";
 import type { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "../loader/promise-completion-source";
 import type { fetchSatelliteAssemblies, fetchLazyAssembly } from "../loader/assets";
@@ -116,6 +116,7 @@ export type BrowserHostExports = {
     registerPdbBytes: typeof registerPdbBytes
     instantiateWebcilModule: typeof instantiateWebcilModule
     getLoadedAssemblyBytes: typeof getLoadedAssemblyBytes
+    startMainInterop: typeof startMainInterop
 }
 
 export type BrowserHostExportsTable = [
@@ -126,6 +127,7 @@ export type BrowserHostExportsTable = [
     typeof registerPdbBytes,
     typeof instantiateWebcilModule,
     typeof getLoadedAssemblyBytes,
+    typeof startMainInterop,
 ]
 
 export type InteropJavaScriptExports = {
@@ -135,6 +137,7 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    SystemInteropJS_CallCausalJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallCausalJSExport"] | undefined,
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -144,6 +147,7 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    EmsAmbientSymbolsType["_SystemInteropJS_CallCausalJSExport"] | undefined,
 ]
 
 export type NativeBrowserExports = {

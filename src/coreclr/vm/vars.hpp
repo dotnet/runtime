@@ -19,6 +19,7 @@ typedef LPVOID  DictionaryEntry;
 #include "util.hpp"
 #include <corpriv.h>
 #include <cordbpriv.h>
+#include <minipal/memorybarrierprocesswide.h>
 
 
 #include "eeprofinterfaces.h"
@@ -325,6 +326,15 @@ GARY_DECL(TypeHandle, g_pPredefinedArrayTypes, ELEMENT_TYPE_MAX);
 // There could be several active reasons for thread trapping at a time, like aborting multiple threads,
 // thus g_TrapReturningThreads value could be > 3.
 extern "C" volatile int32_t g_TrapReturningThreads;
+
+inline int32_t LoadTrapReturningThreads()
+{
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+    return __atomic_load_n(&g_TrapReturningThreads, __ATOMIC_SEQ_CST);
+#else
+    return g_TrapReturningThreads;
+#endif
+}
 
 #ifdef _DEBUG
 // next two variables are used to enforce an ASSERT in Thread::DbgFindThread

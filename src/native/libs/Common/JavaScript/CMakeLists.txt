@@ -45,11 +45,14 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/lib-initializers.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/logging.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/main-interop.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/owner-worker.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/per-module.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/polyfills.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/promise-completion-source.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/run.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/types.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/main-interop-mailbox.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/per-module/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/types/consts.d.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/types/ems-ambient.ts"
@@ -109,6 +112,7 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/invoke-cs.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/invoke-js.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/lazy.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/main-interop.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/managed-exports.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/marshal-to-cs.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/System.Runtime.InteropServices.JavaScript.Native/interop/marshal-to-js.ts"
@@ -145,7 +149,7 @@ set(ROLLUP_OUTPUTS
 
 add_custom_command(
     OUTPUT ${ROLLUP_OUTPUTS}
-    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},TargetArchitecture:${CLR_CMAKE_TARGET_ARCH},StaticLibDestination:${STATIC_LIB_DESTINATION}"
+    COMMAND npm run rollup:cmake -- "Configuration:${CMAKE_BUILD_TYPE},ProductVersion:${CMAKE_PRODUCT_VERSION},ContinuousIntegrationBuild:${CMAKE_CONTINUOUS_INTEGRATION_BUILD},TargetArchitecture:${CLR_CMAKE_TARGET_ARCH},StaticLibDestination:${STATIC_LIB_DESTINATION},WasmEnableThreads:$<IF:$<BOOL:${CLR_CMAKE_WASM_ENABLE_THREADS}>,true,false>"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     COMMENT "Running 'npm run rollup' to generate JavaScript bundles"
     DEPENDS ${ROLLUP_TS_SOURCES}

@@ -799,13 +799,11 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             observer(task);
             if (mode == "pending")
             {
-                await Task.Yield();
-                tcs.SetResult();
+                await Task.Run(tcs.SetResult);
             }
             else if (mode == "faulted-later")
             {
-                await Task.Yield();
-                tcs.SetException(new ArgumentException("boom"));
+                await Task.Run(() => tcs.SetException(new ArgumentException("boom")));
             }
 
             string? outcome = await GetLastOutcome();

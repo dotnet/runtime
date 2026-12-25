@@ -12,6 +12,17 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace System.Runtime.InteropServices.JavaScript.Tests
 {
+    public class BrowserPthreadJSImportTest
+    {
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported), nameof(PlatformDetection.IsWasmThreadingSupported))]
+        public async Task GlobalThisRequiresInitializedRealm()
+        {
+            using JSObject globalThis = JSHost.GlobalThis;
+            Assert.Equal("function", globalThis.GetTypeOfProperty("Array"));
+            await Task.Run(() => Assert.Throws<PlatformNotSupportedException>(() => JSHost.GlobalThis));
+        }
+    }
+
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
         [Fact]
@@ -471,15 +482,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Func<double, double, double> doubleThrows = Utils.CreateFunctionDoubleDoubleDouble("a", "b", "throw Error('test '+a+' '+b);");
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
             Assert.Equal("Error: test 1 2", ex.Message);
-
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("create_function", ex.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", ex.StackTrace);
-            }
+            Assert.Contains("createFunction", ex.StackTrace);
         }
 
         [Fact]
@@ -1771,35 +1774,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_EchoAction()
         {
-            bool called = false;
+            Thread callingThread = Thread.CurrentThread;
+            int calls = 0;
             Action expected = () =>
             {
-                called = true;
+                Assert.Same(callingThread, Thread.CurrentThread);
+                calls++;
             };
             var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
             Assert.NotEqual(expected, actual);
-            Assert.False(called);
+            Assert.Equal(0, calls);
             actual();
-            Assert.True(called);
-        }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void JsImportCallback_EchoActionThrows_MT()
-        {
-            bool called = false;
-            Action expected = () =>
-            {
-                called = true;
-            };
-            var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
-            Assert.NotEqual(expected, actual);
-            Assert.False(called);
-            // with deputy thread, call back to C# from synchronous JS function is not allowed
-            Assert.Throws<JSException>(()=>actual());
-            Assert.False(called);
+            Assert.Equal(1, calls);
         }
 
         [Fact]
@@ -2091,22 +2080,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow0 = Assert.Throws<JSException>(() => JavaScriptTestHelper.throw0());
             Assert.Contains("throw-0-msg", exThrow0.Message);
             Assert.DoesNotContain(" at ", exThrow0.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw0fn", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw0fn", exThrow0.StackTrace);
 
             var exThrow1 = Assert.Throws<JSException>(() => throw1(value));
             Assert.Contains("throw1-msg", exThrow1.Message);
             Assert.DoesNotContain(" at ", exThrow1.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw1fn", exThrow1.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw1fn", exThrow1.StackTrace);
 
             // anything is a system.object, sometimes it would be JSObject wrapper
             if (typeof(T).IsPrimitive)

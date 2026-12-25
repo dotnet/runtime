@@ -23,7 +23,7 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(0);
+                    ResolveAsyncMainPromise(0);
                 }
             }, TaskScheduler.Default);
         }
@@ -43,11 +43,20 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(t.Result);
+                    ResolveAsyncMainPromise(t.Result);
                 }
             }, TaskScheduler.Default);
-            // dummy exit code, real exit code will be passed via SystemJS_ResolveMainPromise
+            // The async completion supplies the real exit code.
             return 0x0BADF00D;
+        }
+
+        private static void ResolveAsyncMainPromise(int exitCode)
+        {
+#if FEATURE_MULTITHREADING
+            SystemJS_ResolveAsyncMainPromise(exitCode);
+#else
+            SystemJS_ResolveMainPromise(exitCode);
+#endif
         }
 
         private static void CancelMainPromise()
@@ -73,7 +82,12 @@ namespace System.Runtime.CompilerServices
             [MarshalAs(UnmanagedType.LPWStr)] string pMessage, int messageLength,
             [MarshalAs(UnmanagedType.LPWStr)] string pStackTrace, int stackTraceLength);
 
+#if FEATURE_MULTITHREADING
+        [LibraryImport(RuntimeHelpers.QCall)]
+        private static partial void SystemJS_ResolveAsyncMainPromise(int exitCode);
+#else
         [LibraryImport(RuntimeHelpers.QCall)]
         private static partial void SystemJS_ResolveMainPromise(int exitCode);
+#endif
     }
 }

@@ -5,6 +5,7 @@ parameters:
   osGroup: ''
   publishArtifactsForWorkload: always()
   publishWBT: always()
+  buildThreadedRuntimePack: false
 
 steps:
 
@@ -23,6 +24,25 @@ steps:
         bin/Crossgen2Tasks/**
       TargetFolder: '$(Build.StagingDirectory)/IntermediateArtifacts'
       CleanTargetFolder: true
+
+  - ${{ if eq(parameters.buildThreadedRuntimePack, true) }}:
+    # Stage the single-threaded artifacts before reusing the Browser build outputs for MT.
+    - template: /eng/pipelines/common/templates/global-build-step.yml
+      parameters:
+        displayName: Build threaded Browser runtime pack for WBT
+        buildArgs: -s clr+libs -c Release -rc $(_BuildConfig) /p:WasmEnableThreads=true /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/ThreadedWbtPack.binlog
+        condition: and(succeeded(), ${{ parameters.publishArtifactsForWorkload }})
+
+    - task: CopyFiles@2
+      displayName: Add threaded Browser pack to the WBT feed
+      condition: and(succeeded(), ${{ parameters.publishArtifactsForWorkload }})
+      inputs:
+        SourceFolder: '$(Build.SourcesDirectory)/artifacts'
+        Contents: |
+          packages/$(_BuildConfig)/Shipping/Microsoft.NETCore.App.Runtime.multithread.browser-wasm.*.nupkg
+          !**/*.symbols.nupkg
+        TargetFolder: '$(Build.StagingDirectory)/IntermediateArtifacts'
+        CleanTargetFolder: false
 
   - task: PublishPipelineArtifact@1
     displayName: Publish intermediate artifacts
