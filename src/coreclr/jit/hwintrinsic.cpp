@@ -2459,6 +2459,7 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
 
             case 1:
                 op1 = getArgForHWIntrinsic(sigReader.GetOp1Type(), sigReader.op1ClsHnd);
+                op1 = addRangeCheckIfNeeded(intrinsic, op1, immLowerBound, immUpperBound);
                 break;
 
             default:
