@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Reflection.Metadata.MetadataUpdater">
+      <method signature="System.Boolean IsHotReloadAvailable()" body="stub" value="false" />
+    </type>
+  </assembly>
+</linker>

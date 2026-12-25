@@ -85,6 +85,13 @@
   <Import Project="$(CoreClrProjectRoot)targetdefines.props" />
   <Import Project="$(CoreClrProjectRoot)clr.featuredefines.props" />
 
+  <PropertyGroup Condition="'$(BrowserProductionCoreLib)' == 'true'">
+    <DefineConstants>$(DefineConstants);BROWSER_PRODUCTION_CORELIB</DefineConstants>
+    <IntermediateOutputPath>$(IntermediateOutputPath)browser-production\</IntermediateOutputPath>
+    <OutputPath>$(OutputPath)browser-production\</OutputPath>
+    <ILLinkSubstitutionsLibraryBuildXml>$(ILLinkDirectory)ILLink.Substitutions.BrowserProduction.xml</ILLinkSubstitutionsLibraryBuildXml>
+  </PropertyGroup>
+
   <!-- Sources -->
   <ItemGroup>
     <Compile Include="$(BclSourcesRoot)\Internal\VersionResilientHashCode.CoreCLR.cs" />

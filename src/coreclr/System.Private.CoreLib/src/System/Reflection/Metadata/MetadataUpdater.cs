@@ -19,6 +19,8 @@ namespace System.Reflection.Metadata
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool IsApplyUpdateSupported();
 
+        private static bool IsHotReloadAvailable() => true;
+
         /// <summary>
         /// Updates the specified assembly using the provided metadata, IL and PDB deltas.
         /// </summary>
@@ -44,6 +46,11 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
+            if (!IsHotReloadAvailable())
+            {
+                throw new PlatformNotSupportedException();
+            }
+
             unsafe
             {
                 RuntimeAssembly rtAsm = runtimeAssembly;
@@ -63,6 +70,6 @@ namespace System.Reflection.Metadata
         /// Returns true if the apply assembly update is enabled and available.
         /// </summary>
         [FeatureSwitchDefinition("System.Reflection.Metadata.MetadataUpdater.IsSupported")]
-        public static bool IsSupported { get; } = IsApplyUpdateSupported();
+        public static bool IsSupported { get; } = IsHotReloadAvailable() && IsApplyUpdateSupported();
     }
 }
