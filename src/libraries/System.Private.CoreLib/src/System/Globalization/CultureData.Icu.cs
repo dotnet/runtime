@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
@@ -363,8 +363,14 @@ namespace System.Globalization
 #endif
         }
 
-        // use the fallback which is to return NativeName
-        private static string? IcuGetRegionDisplayName() => null;
+        private string? IcuGetRegionDisplayName(string cultureName)
+        {
+#if TARGET_BROWSER
+            return JSGetNativeRegionDisplayName(cultureName, CultureInfo.CurrentUICulture.Name);
+#else
+            return IcuGetLocaleInfo(cultureName, LocaleStringData.LocalizedCountryName, CultureInfo.CurrentUICulture.Name);
+#endif
+        }
 
         internal static bool IcuIsEnsurePredefinedLocaleName(string name)
         {
