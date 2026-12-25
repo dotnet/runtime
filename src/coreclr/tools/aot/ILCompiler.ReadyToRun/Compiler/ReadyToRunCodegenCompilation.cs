@@ -677,12 +677,16 @@ namespace ILCompiler
 
             if (!NodeFactory.CompilationModuleGroup.VersionsWithModule(defType.Module))
             {
-                // Valuetypes with non-versionable attribute are candidates for fixed layout. Reject the rest.
-                return type is MetadataType metadataType && metadataType.IsNonVersionable();
+                // Types with the non-versionable attribute are candidates for fixed layout. Reject the rest.
+                if (!defType.IsNonVersionable())
+                {
+                    return false;
+                }
             }
 
             // If the above condition passed, check that all instance fields have fixed layout as well. In particular,
-            // it is important for generic types with non-versionable layout (e.g. Nullable<T>)
+            // it is important for generic types with non-versionable layout (e.g. Nullable<T>), whose instantiation
+            // arguments may come from outside the version bubble.
             foreach (var field in type.GetFields())
             {
                 // Only instance fields matter here
