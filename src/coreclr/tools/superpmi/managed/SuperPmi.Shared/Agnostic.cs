@@ -772,6 +772,7 @@ public struct Agnostic_GetWasmTypeSymbol
 public struct Agnostic_ResolveVirtualMethodKey
 {
     public ulong virtualMethod;
+    public ulong callerMethod;
     public ulong objClass;
     public ulong context;
     public uint pResolvedTokenVirtualMethodNonNull;
