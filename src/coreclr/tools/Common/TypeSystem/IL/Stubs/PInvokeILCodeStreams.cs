@@ -12,6 +12,7 @@ namespace Internal.IL.Stubs
         public ILCodeStream ReturnValueMarshallingCodeStream { get; }
         public ILCodeStream UnmarshallingCodestream { get; }
         public ILCodeStream CleanupCodeStream { get; }
+        public ILCodeStream ReturnValueCleanupCodeStream { get; }
         public PInvokeILCodeStreams()
         {
             Emitter = new ILEmitter();
@@ -26,13 +27,15 @@ namespace Internal.IL.Stubs
             // to managed one.
             // - UnmarshallingCodestream is used to propagate [out] native arguments values to
             // managed ones.
-            // - CleanupCodestream is used to perform a guaranteed cleanup
+            // - CleanupCodestream is used to perform a guaranteed cleanup of arguments.
+            // - ReturnValueCleanupCodeStream cleans up the return value after the arguments.
             FunctionPointerLoadStream = Emitter.NewCodeStream();
             MarshallingCodeStream = Emitter.NewCodeStream();
             CallsiteSetupCodeStream = Emitter.NewCodeStream();
             ReturnValueMarshallingCodeStream = Emitter.NewCodeStream();
             UnmarshallingCodestream = Emitter.NewCodeStream();
             CleanupCodeStream = Emitter.NewCodeStream();
+            ReturnValueCleanupCodeStream = Emitter.NewCodeStream();
         }
 
         public PInvokeILCodeStreams(ILEmitter emitter, ILCodeStream codeStream)
