@@ -137,7 +137,8 @@ namespace ILLink.RoslynAnalyzer
         /// <remarks>
         /// Only trivia inside the declaration's own span counts, since its leading trivia can hold the inactive branch
         /// of a preceding declaration. The inactive text is parsed on its own, so only syntactic pointer operations are
-        /// found; calls to caller-unsafe members can't be told apart from other calls without binding.
+        /// found; calls to caller-unsafe members can't be told apart from other calls without binding, and pointer types
+        /// stand in for pointer element access. A <c>stackalloc</c> needs no unsafe context since dotnet/roslyn#86294.
         /// </remarks>
         internal static bool ContainsInactiveUnsafeCode(SyntaxNode declaration) =>
             declaration.DescendantTrivia().Any(trivia =>
@@ -150,8 +151,6 @@ namespace ILLink.RoslynAnalyzer
                         or SyntaxKind.AddressOfExpression
                         or SyntaxKind.PointerType
                         or SyntaxKind.FunctionPointerType
-                        or SyntaxKind.StackAllocArrayCreationExpression
-                        or SyntaxKind.ImplicitStackAllocArrayCreationExpression
                         or SyntaxKind.FixedStatement));
     }
 }

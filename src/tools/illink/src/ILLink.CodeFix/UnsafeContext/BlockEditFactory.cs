@@ -27,6 +27,14 @@ namespace ILLink.CodeFix.UnsafeContext
         {
             var edits = ImmutableArray.CreateBuilder<UnsafeContextEdit>();
 
+            // A stray ';' on the same line (`M(); ;`) moves into the block with the statement before it.
+            while (last < list.Count - 1
+                && list[last + 1] is EmptyStatementSyntax
+                && !list[last].GetLastToken().EndsLine)
+            {
+                last++;
+            }
+
             // An adjacent placeholder block is extended rather than given a sibling.
             int extendedFirst = first > 0 && PlaceholderContexts.IsExtendableBlock(list[first - 1]) ? first - 1 : first;
             int extendedLast = last < list.Count - 1 && PlaceholderContexts.IsExtendableBlock(list[last + 1]) ? last + 1 : last;
@@ -62,6 +70,31 @@ namespace ILLink.CodeFix.UnsafeContext
             Coverage coverage = StatementShape.CountLeaves(statement, targets);
             bool isProportionate = coverage.IsBalanced && !StatementShape.CoversBodyOnlyForHeader(statement, targets);
             return EmbeddedBlockEdit.TryCreate(statement, context.Formatting, coverage, isProportionate) is { } edit ? [edit] : [];
+        }
+
+        /// <summary>
+        /// Returns the block wrapping a whole single-line body in which no other block or wrapper fits, laying the body out
+        /// on multiple lines: an accessor of a single-line property (e.g. around a <c>fixed</c> statement, whose
+        /// initializer takes no wrapper), or a lambda or statement body such as <c>() =&gt; { M(); }</c> or
+        /// <c>if (c) { M(); return; }</c> (an expression statement takes no wrapper either).
+        /// </summary>
+        public static ImmutableArray<UnsafeContextEdit> CreateForSingleLineBody(StatementList list, TargetSet targets, PlanningContext context)
+        {
+            if (list.Owner is not BlockSyntax block
+                || !block.Statements.All(CanEnclose)
+                || block.ContainsDirectives)
+            {
+                return [];
+            }
+
+            Coverage coverage = default;
+            foreach (StatementSyntax statement in block.Statements)
+                coverage += CountRangeLeaves(statement, targets);
+
+            UnsafeContextEdit? edit = block.Parent is AccessorDeclarationSyntax
+                ? SingleLineAccessorBlockEdit.TryCreate(block, context.Formatting, coverage, coverage.IsBalanced)
+                : SingleLineBlockEdit.TryCreateInline(block, context.Formatting, coverage, coverage.IsBalanced);
+            return edit is not null ? [edit] : [];
         }
 
         /// <summary>

@@ -14,6 +14,7 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace ILLink.CodeFix
 {
@@ -91,9 +92,9 @@ namespace ILLink.CodeFix
         }
 
         /// <summary>
-        /// Returns the document IDs containing partial type declarations that carry the <c>unsafe</c> modifier in source.
+        /// Returns the partial type declarations that carry the <c>unsafe</c> modifier in source.
         /// </summary>
-        private static async Task<ImmutableArray<DocumentId>> GetPartsWithUnsafeModifierAsync(
+        private static async Task<ImmutableArray<(DocumentId Document, TextSpan Span)>> GetPartsWithUnsafeModifierAsync(
             Document document,
             SyntaxNode declaration,
             CancellationToken cancellationToken)
@@ -103,7 +104,7 @@ namespace ILLink.CodeFix
                 return [];
 
             Solution solution = document.Project.Solution;
-            var parts = ImmutableArray.CreateBuilder<DocumentId>();
+            var parts = ImmutableArray.CreateBuilder<(DocumentId, TextSpan)>();
             foreach (SyntaxReference reference in symbol.DeclaringSyntaxReferences)
             {
                 SyntaxNode part = reference.GetSyntax(cancellationToken);
@@ -112,8 +113,8 @@ namespace ILLink.CodeFix
 
                 // A modifier in a generated part cannot be edited, and for the interop generators it is also
                 // what keeps the generated stub legal under the legacy rules, so it has to stay.
-                if (solution.GetDocumentId(part.SyntaxTree) is { } partId && !parts.Contains(partId))
-                    parts.Add(partId);
+                if (solution.GetDocumentId(part.SyntaxTree) is { } partId)
+                    parts.Add((partId, part.Span));
             }
 
             return parts.ToImmutable();
@@ -124,29 +125,25 @@ namespace ILLink.CodeFix
         /// </summary>
         private static async Task<Solution> RemoveUnsafeModifierFromPartsAsync(
             Solution solution,
-            ImmutableArray<DocumentId> parts,
+            ImmutableArray<(DocumentId Document, TextSpan Span)> parts,
             CancellationToken cancellationToken)
         {
-            foreach (DocumentId partId in parts)
+            // Later parts of a document first, so the spans of earlier ones stay valid.
+            foreach ((DocumentId partId, TextSpan span) in parts.OrderByDescending(static p => p.Span.Start))
             {
                 if (solution.GetDocument(partId) is not { } part
-                    || await part.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } partRoot)
+                    || await part.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } partRoot
+                    || partRoot.FindNode(span, getInnermostNodeForTie: true) is not BaseTypeDeclarationSyntax type
+                    || type.Span != span)
                 {
                     continue;
                 }
 
-                foreach (BaseTypeDeclarationSyntax type in partRoot.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
-                {
-                    if (!UnsafeMigrationSyntaxHelpers.HasModifier(type, SyntaxKind.UnsafeKeyword))
-                        continue;
-
-                    Document changed = await UnsafeModifierCodeFixHelpers.RemoveUnsafeModifierAsync(
-                        part,
-                        type,
-                        cancellationToken).ConfigureAwait(false);
-                    solution = changed.Project.Solution;
-                    break;
-                }
+                Document changed = await UnsafeModifierCodeFixHelpers.RemoveUnsafeModifierAsync(
+                    part,
+                    type,
+                    cancellationToken).ConfigureAwait(false);
+                solution = changed.Project.Solution;
             }
 
             return solution;

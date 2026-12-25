@@ -138,6 +138,9 @@
   <data name="AddUnsafeToExternCodeFixTitle" xml:space="preserve">
     <value>Mark extern member 'unsafe'</value>
   </data>
+  <data name="AddUnsafeToConstructorCodeFixTitle" xml:space="preserve">
+    <value>Mark constructor 'unsafe' to call a requires-unsafe constructor from its initializer</value>
+  </data>
   <data name="AddSafeCodeFixTitle" xml:space="preserve">
     <value>Mark member 'safe'</value>
   </data>

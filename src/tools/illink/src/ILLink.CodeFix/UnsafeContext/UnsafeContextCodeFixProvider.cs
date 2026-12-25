@@ -1,8 +1,10 @@
 // Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ILLink.CodeFix.UnsafeContext;
@@ -31,20 +33,43 @@ namespace ILLink.CodeFix
         internal const string ExpressionFirstEquivalenceKey = nameof(UnsafeContextCodeFixProvider) + "." + nameof(UnsafeContextPolicy.ExpressionFirst);
         internal const string BodyWideEquivalenceKey = nameof(UnsafeContextCodeFixProvider) + "." + nameof(UnsafeContextPolicy.BodyWide);
 
-        private static readonly FixAllProvider s_fixAllProvider = FixAllProvider.Create(async (context, document, diagnostics) =>
+        // Roslyn's document-based Fix All (FixAllProvider.Create) skips generated documents, but checked-in generated
+        // code must compile under the updated rules too; UnsafeContextFacts.IsEnabled excludes build outputs.
+        private sealed class DocumentFixAllProvider : FixAllProvider
         {
-            var result = await UnsafeContextDocumentFixer.FixAsync(
-                document,
-                diagnostics,
-                GetPolicy(context.CodeActionEquivalenceKey),
-                focus: null,
-                context.CancellationToken).ConfigureAwait(false);
-            return result?.Document;
-        });
+            public override IEnumerable<FixAllScope> GetSupportedFixAllScopes() =>
+                [FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution];
+
+            public override async Task<CodeAction?> GetFixAsync(FixAllContext fixAllContext)
+            {
+                UnsafeContextPolicy policy = GetPolicy(fixAllContext.CodeActionEquivalenceKey);
+                (DocumentId Id, Document? Fixed)[] results = await Task.WhenAll(UnsafeMigrationFixAllProvider.GetDocuments(fixAllContext).Select(async document =>
+                {
+                    ImmutableArray<Diagnostic> diagnostics = await fixAllContext.GetDocumentDiagnosticsAsync(document).ConfigureAwait(false);
+                    UnsafeContextFixResult? result = diagnostics.IsEmpty
+                        ? null
+                        : await UnsafeContextDocumentFixer.FixAsync(document, diagnostics, policy, focus: null, fixAllContext.CancellationToken).ConfigureAwait(false);
+                    return (document.Id, result?.Document);
+                })).ConfigureAwait(false);
+
+                Solution solution = fixAllContext.Solution;
+                foreach ((DocumentId id, Document? fixedDocument) in results)
+                {
+                    if (fixedDocument is not null)
+                        solution = solution.WithDocumentText(id, await fixedDocument.GetTextAsync(fixAllContext.CancellationToken).ConfigureAwait(false));
+                }
+
+                return solution == fixAllContext.Solution
+                    ? null
+                    : CodeAction.Create("Fix all occurrences", _ => Task.FromResult(solution), fixAllContext.CodeActionEquivalenceKey);
+            }
+        }
 
         public override ImmutableArray<string> FixableDiagnosticIds => UnsafeContextFacts.FixableDiagnosticIds;
 
-        public override FixAllProvider GetFixAllProvider() => s_fixAllProvider;
+        public override FixAllProvider GetFixAllProvider() => DocumentFixAllProviderInstance;
+
+        private static readonly DocumentFixAllProvider DocumentFixAllProviderInstance = new();
 
         /// <summary>Registers the preferred fix, plus the expression-first and body-wide variants when they differ.</summary>
         public override async Task RegisterCodeFixesAsync(CodeFixContext context)
