@@ -12,6 +12,6 @@
     <GCStressIncompatible>true</GCStressIncompatible>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="McjMissingAssembly.cs" />
+    <Compile Include="McjLoadContexts.cs" />
   </ItemGroup>
 </Project>

@@ -174,7 +174,6 @@ public:
     int                  m_needLevel;
     int                  m_curLevel;
     bool                 m_enableJit;
-    bool                 m_isMissing;       // the player can't load the module, only the application can
 
     PlayerModuleInfo()
     {
@@ -185,7 +184,6 @@ public:
         m_needLevel   = -1;
         m_curLevel    = -1;
         m_enableJit   = true;
-        m_isMissing   = false;
     }
 
     bool MeetLevel(FileLoadLevel level) const
@@ -373,8 +371,6 @@ MulticoreJitProfilePlayer::MulticoreJitProfilePlayer(AssemblyBinder * pBinder, L
     LIMITED_METHOD_CONTRACT;
 
     m_pBinder            = pBinder;
-    // This is NULL for load contexts that can't be unloaded
-    m_isBinderCollectible = pBinder != NULL && pBinder->GetLoaderAllocator() != NULL;
     m_nMySession         = nSession;
     m_moduleCount        = 0;
     m_headerModuleCount  = 0;
@@ -382,7 +378,6 @@ MulticoreJitProfilePlayer::MulticoreJitProfilePlayer(AssemblyBinder * pBinder, L
     m_nBlockingCount     = 0;
     m_nMissingModule     = 0;
     m_nLoadedModuleCount = 0;
-    m_moduleLoadCount    = 0;
 
     m_pThread            = NULL;
     m_pFileBuffer        = NULL;
@@ -479,20 +474,14 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 
 
 // static
-// An application can load an assembly into more than one load context. The flag tells these copies apart.
-unsigned short MulticoreJitManager::GetLoadContextFlag(Module * pModule, AssemblyBinder * pProfileBinder)
+// The player can't find modules of other load contexts by name, and they can be copies of modules that are supported
+bool MulticoreJitManager::IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder)
 {
     STANDARD_VM_CONTRACT;
 
-    AssemblyBinder * pDefaultBinder = GetAppDomain()->GetDefaultBinder();
-    AssemblyBinder * pBinder        = pModule->GetPEAssembly()->GetAssemblyBinder();
+    AssemblyBinder * pBinder = pModule->GetPEAssembly()->GetAssemblyBinder();
 
-    if (pBinder == (pProfileBinder != NULL ? pProfileBinder : pDefaultBinder))
-    {
-        return 0;
-    }
-
-    return pBinder == pDefaultBinder ? MODULE_FLAG_DEFAULT_CONTEXT : MODULE_FLAG_OTHER_CONTEXT;
+    return pBinder == GetAppDomain()->GetDefaultBinder() || pBinder == pProfileBinder;
 }
 
 
@@ -602,13 +591,7 @@ bool MulticoreJitProfilePlayer::CompileMethodDesc(Module * pModule, MethodDesc *
 
         // PrepareCode calls back to MulticoreJitCodeStorage::StoreMethodCode under MethodDesc lock
         MulticoreJitPrepareCodeConfig config(pMD);
-
-        // Playback goes on if the method can't be compiled, for example because it needs an assembly that can't be loaded.
-        EX_TRY
-        {
-            pMD->PrepareCode(&config);
-        }
-        EX_SWALLOW_NONTERMINAL
+        pMD->PrepareCode(&config);
 
         return true;
     }
@@ -650,6 +633,11 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     HRESULT hr = S_OK;
 
+    if (!MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
+    {
+        return hr;
+    }
+
     // Check if already matched
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
@@ -663,12 +651,10 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     bool gotVersion = false;
 
-    unsigned short contextFlag = MulticoreJitManager::GetLoadContextFlag(pModule, m_pBinder);
-
-    // Match with load context, simple name, and then version/flag/guid
+    // Match with simple name, and then version/flag/guid
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
-        if (m_pModules[i].m_pRecord->GetLoadContextFlag() == contextFlag && m_pModules[i].MatchWith(version, gotVersion, pModule))
+        if (m_pModules[i].MatchWith(version, gotVersion, pModule))
         {
             m_nLoadedModuleCount ++;
             return hr;
@@ -802,38 +788,38 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
             MulticoreJitPlayerModuleEnumerator moduleEnumerator(this);
             moduleEnumerator.EnumerateLoadedModules(pAppDomain);
 
-            if (!mod.IsModuleLoaded() && !mod.m_isMissing)
+            if (!mod.m_pModule)
             {
-                // Don't load into a collectible load context. It can be unloaded during playback, and its methods are not played back.
-                unsigned short contextFlag = mod.m_pRecord->GetLoadContextFlag();
-                if (contextFlag == MODULE_FLAG_DEFAULT_CONTEXT || (contextFlag == 0 && !m_isBinderCollectible))
+                // Get the assembly name.
+                SString assemblyName;
+                assemblyName.SetASCII(mod.m_pRecord->GetAssemblyName(), mod.m_pRecord->AssemblyNameLen());
+
+                // Load the assembly.
+                Assembly * pAssembly = LoadAssembly(assemblyName);
+
+                if (pAssembly)
                 {
-                    // Get the assembly name.
-                    SString assemblyName;
-                    assemblyName.SetASCII(mod.m_pRecord->GetAssemblyName(), mod.m_pRecord->AssemblyNameLen());
+                    // If we successfully loaded the assembly, enumerate the modules in the assembly
+                    // and update all modules status.
+                    moduleEnumerator.HandleAssembly(pAssembly);
 
-                    // Load the assembly.
-                    Assembly * pAssembly = LoadAssembly(assemblyName, contextFlag == MODULE_FLAG_DEFAULT_CONTEXT ? NULL : m_pBinder);
-
-                    if (pAssembly)
+                    if (mod.m_pModule == NULL)
                     {
-                        // If we successfully loaded the assembly, enumerate the modules in the assembly
-                        // and update all modules status.
-                        moduleEnumerator.HandleAssembly(pAssembly);
+                        // Unable to load the assembly, so abort.
+                        m_stats.m_nMissingModuleSkip++;
+                        hr = E_ABORT;
                     }
                 }
-
-                if (!mod.IsModuleLoaded())
+                else
                 {
-                    // The player can't load the module, or it is a different version now. Go on with the other modules.
-                    // Methods that need this module are filtered out until the application loads it.
-                    mod.m_isMissing = true;
+                    // Unable to load the assembly, so abort.
                     m_stats.m_nMissingModuleSkip++;
+                    hr = E_ABORT;
                 }
             }
         }
 
-        if (mod.UpdateNeedLevel((FileLoadLevel) level))
+        if ((SUCCEEDED(hr)) && mod.UpdateNeedLevel((FileLoadLevel) level))
         {
             m_nBlockingCount++;
         }
@@ -848,7 +834,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
     return hr;
 }
 
-Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, AssemblyBinder * pBinder)
+Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
 {
     STANDARD_VM_CONTRACT;
 
@@ -861,23 +847,16 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, Assem
         return NULL;
     }
 
-    // Set the binding context to the assembly load context. The default one is used if there is none.
-    if (pBinder != NULL)
+    // Set the binding context to the assembly load context.
+    if (m_pBinder != NULL)
     {
-        spec.SetExplicitBinder(pBinder);
+        spec.SetBinder(m_pBinder);
     }
 
-    // Bind and load the assembly. Playback goes on without it if that fails.
-    Assembly * pAssembly = NULL;
-    EX_TRY
-    {
-        pAssembly = spec.LoadAssembly(
-            FILE_LOADED,
-            FALSE); // Don't throw on FileNotFound.
-    }
-    EX_SWALLOW_NONTERMINAL
-
-    return pAssembly;
+    // Bind and load the assembly.
+    return spec.LoadAssembly(
+        FILE_LOADED,
+        FALSE); // Don't throw on FileNotFound.
 }
 
 HRESULT MulticoreJitProfilePlayer::HandleNonGenericMethodInfoRecord(unsigned moduleIndex, unsigned token)
@@ -895,11 +874,13 @@ HRESULT MulticoreJitProfilePlayer::HandleNonGenericMethodInfoRecord(unsigned mod
     }
     else
     {
+        PlayerModuleInfo & mod = m_pModules[moduleIndex];
         m_stats.m_nTotalMethod++;
 
-        Module * pModule = GetModuleFromIndex(moduleIndex);
-        if (pModule != NULL)
+        if (mod.IsModuleLoaded() && mod.m_enableJit)
         {
+            Module * pModule = mod.m_pModule;
+
             // Similar to Module::FindMethod + Module::FindMethodThrowing,
             // except it calls GetMethodDescFromMemberDefOrRefOrSpec with strictMetadataChecks=FALSE to allow generic instantiation
             MethodDesc * pMethod = NULL;
@@ -947,11 +928,13 @@ HRESULT MulticoreJitProfilePlayer::HandleGenericMethodInfoRecord(unsigned module
     }
     else
     {
+        PlayerModuleInfo & mod = m_pModules[moduleIndex];
         m_stats.m_nTotalMethod++;
 
-        Module * pModule = GetModuleFromIndex(moduleIndex);
-        if (pModule != NULL)
+        if (mod.IsModuleLoaded() && mod.m_enableJit)
         {
+            Module * pModule = mod.m_pModule;
+
             SigTypeContext typeContext;   // empty type context
             ZapSig::Context zapSigContext(pModule, (void *)this, ZapSig::MulticoreJitTokens);
             MethodDesc * pMethod = NULL;
@@ -1471,7 +1454,7 @@ HRESULT MulticoreJitProfilePlayer::ProcessProfile(const WCHAR * pFileName)
     return hr;
 }
 
-Module * MulticoreJitProfilePlayer::GetModuleFromIndex(DWORD ix)
+Module * MulticoreJitProfilePlayer::GetModuleFromIndex(DWORD ix) const
 {
     STANDARD_VM_CONTRACT;
 
@@ -1481,19 +1464,6 @@ Module * MulticoreJitProfilePlayer::GetModuleFromIndex(DWORD ix)
     }
 
     PlayerModuleInfo & mod = m_pModules[ix];
-    if (!mod.IsModuleLoaded())
-    {
-        // The application may have loaded it in the meantime
-        LONG moduleLoadCount = GetAppDomain()->GetMulticoreJitManager().GetModuleLoadCount().GetValue();
-        if (m_moduleLoadCount != moduleLoadCount)
-        {
-            m_moduleLoadCount = moduleLoadCount;
-
-            MulticoreJitPlayerModuleEnumerator moduleEnumerator(this);
-            moduleEnumerator.EnumerateLoadedModules(GetAppDomain());
-        }
-    }
-
     if (mod.IsModuleLoaded() && mod.m_enableJit)
     {
         return mod.m_pModule;
