@@ -105,7 +105,7 @@ public static class McjInMemoryAssembly
 
         if (play)
         {
-            WaitForPlayback();
+            WaitForPlayback(() => !resolve || Volatile.Read(ref resolved) != null);
         }
 
         if (resolve)
@@ -188,19 +188,16 @@ public static class McjInMemoryAssembly
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for a while
-    private static void WaitForPlayback()
+    // Waits until the other threads have not compiled anything for two seconds, and until the player has loaded the library if it has to
+    private static void WaitForPlayback(Func<bool> isReady)
     {
         long last = -1;
-        for (int i = 0; i < 60; i++)
+        int unchanged = 0;
+        for (int i = 0; i < 120 && unchanged < 4; i++)
         {
             Thread.Sleep(500);
             long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            if (current != 0 && current == last)
-            {
-                return;
-            }
-
+            unchanged = current != 0 && current == last && isReady() ? unchanged + 1 : 0;
             last = current;
         }
     }
