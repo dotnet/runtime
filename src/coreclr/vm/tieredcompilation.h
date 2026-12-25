@@ -66,6 +66,16 @@ private:
 public:
     void AsyncCompleteCallCounting();
 
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+public:
+    bool TryAsyncCompileOSRMethod(PCODE patchpointAddress, int ilOffset, PerPatchpointInfo *patchpointInfo);
+private:
+    void CompileOSRMethods();
+#endif // FEATURE_ON_STACK_REPLACEMENT
+
+private:
+    void WaitForTieringDelayPeriod(DWORD delayMs);
+
 private:
     static DWORD StaticBackgroundWorkCallback(void* args);
     bool DoBackgroundWork(int64_t *workDurationTicksRef, int64_t minWorkDurationTicks, int64_t maxWorkDurationTicks);
@@ -118,6 +128,9 @@ private:
     static Thread *s_backgroundWorkerThread;
 #endif
     static CLREventStatic s_backgroundWorkAvailableEvent;
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+    static CLREventStatic s_osrMethodsAvailableEvent;
+#endif // FEATURE_ON_STACK_REPLACEMENT
     static bool s_isBackgroundWorkerRunning;
     static bool s_isBackgroundWorkerProcessingWork;
 #endif // !DACCESS_COMPILE
@@ -132,6 +145,22 @@ private:
     bool m_tier1CallCountingCandidateMethodRecentlyRecorded;
     bool m_isPendingCallCountingCompletion;
     bool m_recentlyRequestedCallCountingCompletion;
+
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+private:
+    struct OSRMethodRequest
+    {
+        PCODE m_patchpointAddress;
+        int m_ilOffset;
+        PerPatchpointInfo *m_patchpointInfo;
+    };
+
+    typedef SListTail<SListElem<OSRMethodRequest>> OSRMethodQueue;
+
+    // The thread that hit a patchpoint is still running tier 0 code, so these go ahead of the methods above and are not held
+    // back by the tiering delay
+    OSRMethodQueue m_osrMethodsToCompile;
+#endif // FEATURE_ON_STACK_REPLACEMENT
 
 #endif // FEATURE_TIERED_COMPILATION
 };

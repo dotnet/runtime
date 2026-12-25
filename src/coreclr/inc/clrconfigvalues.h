@@ -503,6 +503,13 @@ RETAIL_CONFIG_DWORD_INFO(INTERNAL_TC_DeleteCallCountingStubsAfter, W("TC_DeleteC
 /// On-Stack Replacement
 ///
 #ifdef FEATURE_ON_STACK_REPLACEMENT
+#ifdef _DEBUG
+#define OSR_BackgroundCompilation 0
+#else // !_DEBUG
+#define OSR_BackgroundCompilation 1
+#endif // _DEBUG
+RETAIL_CONFIG_DWORD_INFO(INTERNAL_OSR_BackgroundCompilation, W("OSR_BackgroundCompilation"), OSR_BackgroundCompilation, "Compile OSR methods on the tiering background worker instead of on the thread that hit the patchpoint. Off by default in debug/checked builds so that tests reliably run OSR methods.")
+#undef OSR_BackgroundCompilation
 RETAIL_CONFIG_DWORD_INFO(INTERNAL_OSR_CounterBump, W("OSR_CounterBump"), 1000, "Counter reload value when a patchpoint is hit")
 RETAIL_CONFIG_DWORD_INFO(INTERNAL_OSR_HitLimit, W("OSR_HitLimit"), 10, "Number of times a patchpoint must call back to trigger an OSR transition")
 CONFIG_DWORD_INFO(INTERNAL_OSR_LowId, W("OSR_LowId"), (DWORD)-1, "Low end of enabled patchpoint range (inclusive)");
