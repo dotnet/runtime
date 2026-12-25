@@ -59,6 +59,26 @@ namespace System.Formats.Asn1.Tests.Writer
 
         [Theory]
         [InlineData(AsnEncodingRules.BER)]
+        [InlineData(AsnEncodingRules.CER)]
+        [InlineData(AsnEncodingRules.DER)]
+        public void VerifyIndefiniteLengthRequiresEndOfContents(AsnEncodingRules ruleSet)
+        {
+            byte[] noEndOfContents = { 0x30, 0x80 };
+            byte[] contentsStopEarly = { 0x30, 0x80, 0x02, 0x03, 0x06, 0x0D };
+
+            AsnWriter writer = new AsnWriter(ruleSet);
+
+            AssertExtensions.Throws<ArgumentException>(
+                "value",
+                () => writer.WriteEncodedValue(noEndOfContents));
+
+            AssertExtensions.Throws<ArgumentException>(
+                "value",
+                () => writer.WriteEncodedValue(contentsStopEarly));
+        }
+
+        [Theory]
+        [InlineData(AsnEncodingRules.BER)]
         [InlineData(AsnEncodingRules.DER)]
         public void WriteComplexEncodedValue(AsnEncodingRules ruleSet)
         {

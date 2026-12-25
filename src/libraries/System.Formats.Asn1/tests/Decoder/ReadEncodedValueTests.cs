@@ -118,6 +118,230 @@ namespace System.Formats.Asn1.Tests.Decoder
         }
 
         [Theory]
+        [MemberData(nameof(IndefiniteLengthWithUnusableContents))]
+        public static void ReadEncodedValue_IndefiniteLengthWithUnusableContents(
+            AsnEncodingRules ruleSet,
+            string hex)
+        {
+            ExpectFailure(hex.HexToByteArray(), ruleSet);
+        }
+
+        public static TheoryData<AsnEncodingRules, string> IndefiniteLengthWithUnusableContents
+        {
+            get
+            {
+                string[] data =
+                [
+                    // SEQUENCE, indefinite length, no end-of-contents marker at all.
+                    "3080",
+                    // SEQUENCE, indefinite length, one readable value inside, no end-of-contents marker.
+                    "3080020103",
+                    // SEQUENCE, indefinite length, INTEGER inside declares three bytes with two remaining.
+                    "30800203060D",
+                    // SEQUENCE, indefinite length, nested indefinite length, input ends.
+                    "30803080",
+                    // SEQUENCE, indefinite length, the nested value is closed, the enclosing one is not.
+                    "308030800000",
+                    // SEQUENCE, indefinite length, truncated multi-byte tag inside.
+                    "30801F",
+                    // SEQUENCE, indefinite length, reserved length octet (0xFF) inside.
+                    "308004FF",
+                    // SEQUENCE, indefinite length, value inside declares int.MaxValue bytes.
+                    "308004847FFFFFFF",
+                    // SEQUENCE, indefinite length, OCTET STRING inside uses the indefinite form, which is
+                    // reserved for constructed values.
+                    "30800480",
+                    // SEQUENCE, indefinite length, end-of-contents marker with a non-zero length.
+                    "3080000100",
+                    // SEQUENCE, indefinite length, end-of-contents marker using the BER 8100 form.
+                    "3080008100",
+                ];
+
+                TheoryData<AsnEncodingRules, string> theoryData = new();
+
+                AsnEncodingRules[] ruleSets = [AsnEncodingRules.BER, AsnEncodingRules.CER, AsnEncodingRules.DER];
+
+                foreach (AsnEncodingRules ruleSet in ruleSets)
+                {
+                    foreach (string hex in data)
+                    {
+                        theoryData.Add(ruleSet, hex);
+                    }
+                }
+
+                return theoryData;
+            }
+        }
+
+        [Theory]
+        [InlineData(AsnEncodingRules.BER)]
+        [InlineData(AsnEncodingRules.CER)]
+        [InlineData(AsnEncodingRules.DER)]
+        public static void ReadEncodedValue_NestedIndefiniteLengths(AsnEncodingRules ruleSet)
+        {
+            // SEQUENCE (indefinite)
+            //   SEQUENCE (indefinite)
+            //   END OF CONTENTS
+            // END OF CONTENTS
+            ReadOnlySpan<byte> data =
+            [
+                0x30, 0x80,
+                0x30, 0x80,
+                0x00, 0x00,
+                0x00, 0x00,
+            ];
+
+            if (ruleSet == AsnEncodingRules.DER)
+            {
+                ExpectFailure(data, ruleSet);
+            }
+            else
+            {
+                ExpectSuccess(data, ruleSet, Asn1Tag.Sequence, 2, 4, indefiniteLength: true);
+            }
+        }
+
+        [Theory]
+        [InlineData(AsnEncodingRules.BER)]
+        [InlineData(AsnEncodingRules.CER)]
+        [InlineData(AsnEncodingRules.DER)]
+        public static void ReadEncodedValue_ConstructedDefiniteInsideIndefinite(AsnEncodingRules ruleSet)
+        {
+            // SEQUENCE (indefinite)
+            //   SEQUENCE (3 bytes)
+            //     INTEGER (3)
+            // END OF CONTENTS
+            ReadOnlySpan<byte> data =
+            [
+                0x30, 0x80,
+                0x30, 0x03,
+                0x02, 0x01, 0x03,
+                0x00, 0x00,
+            ];
+
+            // BER: the nested definite length is scanned past, the marker closes the outer value.
+            // CER: a CONSTRUCTED value must use the indefinite form, so the nested SEQUENCE leaves the
+            //      end-of-contents marker unreachable.
+            // DER: indefinite lengths are never permitted, so the outer SEQUENCE fails on its own.
+            if (ruleSet == AsnEncodingRules.BER)
+            {
+                ExpectSuccess(data, ruleSet, Asn1Tag.Sequence, 2, 5, indefiniteLength: true);
+            }
+            else
+            {
+                ExpectFailure(data, ruleSet);
+            }
+        }
+
+        [Theory]
+        [InlineData(AsnEncodingRules.BER)]
+        [InlineData(AsnEncodingRules.CER)]
+        [InlineData(AsnEncodingRules.DER)]
+        public static void TryReadEncodedValue_AgreesWithReadEncodedValue(AsnEncodingRules ruleSet)
+        {
+            // The indefinite-length scan exists twice: once throwing (ReadEncodedValue), once reporting
+            // false (TryReadEncodedValue).  Drive both over data that starts as a whole value and is then
+            // cut short and refilled with octets from a small alphabet, so that the scan is entered often
+            // and closed again often enough for the offsets to be compared, not just the verdict.
+            //
+            // Under DER the scan is never reached, its indefinite lengths die in the length decode, so
+            // DER's share of the successes comes from the two definite-length seeds below.  DER stays in
+            // the theory because the two implementations must agree for every rule set, not because this
+            // data exercises the scan there.
+            string[] seeds =
+            [
+                // SEQUENCE, indefinite length, closed right away.
+                "30800000",
+                // SEQUENCE, indefinite length, one value inside, closed.
+                "30800201030000",
+                // SEQUENCE, indefinite length, nested indefinite length, both closed.
+                "3080308000000000",
+                // CONSTRUCTED OCTET STRING, indefinite length, one value inside, closed.
+                "24800401FF0000",
+                // Context-specific 0 CONSTRUCTED, indefinite length, nested, both closed.
+                "A080308000000000",
+                // SEQUENCE, definite length, so that DER has something to read at all.
+                "3003020103",
+                // The same with the BER non-minimal definite form.
+                "308103020103",
+            ];
+
+            // End-of-contents markers, the tags used above, and the length forms they use.
+            byte[] alphabet = [0x00, 0x01, 0x03, 0x05, 0x30, 0x80, 0x81];
+
+            const int Iterations = 512;
+
+            // Deterministic, and seeded here rather than shared, since xUnit runs tests concurrently.
+            Random random = new Random(0xF11E);
+            byte[] buffer = new byte[32];
+            int successes = 0;
+
+            for (int i = 0; i < Iterations; i++)
+            {
+                byte[] seed = seeds[random.Next(seeds.Length)].HexToByteArray();
+                int kept = random.Next(seed.Length + 1);
+                int length = kept + random.Next(0, buffer.Length - kept + 1);
+
+                seed.AsSpan(0, kept).CopyTo(buffer);
+
+                for (int j = kept; j < length; j++)
+                {
+                    buffer[j] = alphabet[random.Next(alphabet.Length)];
+                }
+
+                if (VerifyTryReadAgreement(buffer.AsSpan(0, length), ruleSet, i))
+                {
+                    successes++;
+                }
+            }
+
+            // Were none of them readable, the offset assertions in VerifyTryReadAgreement would be dead
+            // code, which is the half of the contract that a copy of the scan is most likely to break.
+            Assert.InRange(successes, 1, Iterations);
+        }
+
+        private static bool VerifyTryReadAgreement(ReadOnlySpan<byte> data, AsnEncodingRules ruleSet, int iteration)
+        {
+            bool result = AsnDecoder.TryReadEncodedValue(
+                data,
+                ruleSet,
+                out Asn1Tag tag,
+                out int contentOffset,
+                out int contentLength,
+                out int bytesConsumed);
+
+            try
+            {
+                Asn1Tag readTag = AsnDecoder.ReadEncodedValue(
+                    data,
+                    ruleSet,
+                    out int readContentOffset,
+                    out int readContentLength,
+                    out int readBytesConsumed);
+
+                Assert.True(
+                    result,
+                    $"Iteration {iteration}, {ruleSet}: TryReadEncodedValue returned false, " +
+                    $"ReadEncodedValue returned {readTag}. {BitConverter.ToString(data.ToArray())}");
+
+                Assert.Equal(readTag, tag);
+                Assert.Equal(readContentOffset, contentOffset);
+                Assert.Equal(readContentLength, contentLength);
+                Assert.Equal(readBytesConsumed, bytesConsumed);
+                return true;
+            }
+            catch (AsnContentException)
+            {
+                Assert.False(
+                    result,
+                    $"Iteration {iteration}, {ruleSet}: TryReadEncodedValue returned true, " +
+                    $"ReadEncodedValue threw AsnContentException. {BitConverter.ToString(data.ToArray())}");
+
+                return false;
+            }
+        }
+
+        [Theory]
         [InlineData(AsnEncodingRules.BER)]
         [InlineData(AsnEncodingRules.CER)]
         [InlineData(AsnEncodingRules.DER)]
