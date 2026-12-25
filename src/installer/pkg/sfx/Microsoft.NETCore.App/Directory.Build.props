@@ -156,6 +156,7 @@
     <PlatformManifestFileEntry Include="libbrowserhost.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.ServerGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.WorkstationGC.a" IsNative="true" />
+    <PlatformManifestFileEntry Include="libRuntime.SegmentsGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.VxSortDisabled.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.VxSortEnabled.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libstandalonegc-disabled.a" IsNative="true" />
@@ -170,6 +171,7 @@
     <PlatformManifestFileEntry Include="eventpipe-enabled.lib" IsNative="true" />
     <PlatformManifestFileEntry Include="Runtime.ServerGC.lib" IsNative="true" />
     <PlatformManifestFileEntry Include="Runtime.WorkstationGC.lib" IsNative="true" />
+    <PlatformManifestFileEntry Include="Runtime.SegmentsGC.lib" IsNative="true" />
     <PlatformManifestFileEntry Include="Runtime.VxsortEnabled.lib" IsNative="true" />
     <PlatformManifestFileEntry Include="Runtime.VxsortDisabled.lib" IsNative="true" />
     <PlatformManifestFileEntry Include="standalonegc-disabled.lib" IsNative="true" />
