@@ -15,20 +15,19 @@
 
 #include "minipalconfig.h"
 
+#define NANOSECONDS_PER_MICROSECOND 1000
 #define NANOSECONDS_PER_MILLISECOND 1000000
 #define NANOSECONDS_PER_SECOND 1000000000
 
 #if !defined(HOST_WINDOWS) && !HAVE_CLOCK_GETTIME_NSEC_NP
-static bool GetDeadline(clockid_t clock, uint32_t timeoutMilliseconds, struct timespec* deadline)
+static bool GetDeadlineNs(clockid_t clock, uint64_t timeoutNanoseconds, struct timespec* deadline)
 {
     if (clock_gettime(clock, deadline) != 0)
     {
         return false;
     }
 
-    uint64_t nanoseconds =
-        (uint64_t)deadline->tv_nsec +
-        (uint64_t)timeoutMilliseconds * NANOSECONDS_PER_MILLISECOND;
+    uint64_t nanoseconds = (uint64_t)deadline->tv_nsec + timeoutNanoseconds;
     deadline->tv_sec += (time_t)(nanoseconds / NANOSECONDS_PER_SECOND);
     deadline->tv_nsec = (long)(nanoseconds % NANOSECONDS_PER_SECOND);
     return true;
@@ -101,37 +100,29 @@ bool minipal_condition_variable_signal(minipal_condition_variable* condition)
 }
 
 #ifndef HOST_WINDOWS
-static minipal_condition_variable_result minipal_condition_variable_wait_pthread(
+static minipal_condition_variable_result minipal_condition_variable_wait_pthread_ns(
     minipal_condition_variable* condition,
     pthread_mutex_t* mutex,
-    uint32_t timeoutMilliseconds)
+    uint64_t timeoutNanoseconds)
 {
     int error;
-    if (timeoutMilliseconds == MINIPAL_CONDITION_VARIABLE_INFINITE)
-    {
-        error = pthread_cond_wait(&condition->_impl, mutex);
-    }
-    else
-    {
-        struct timespec timeout;
+    struct timespec timeout;
 #if HAVE_CLOCK_GETTIME_NSEC_NP
-        uint64_t nanoseconds = (uint64_t)timeoutMilliseconds * NANOSECONDS_PER_MILLISECOND;
-        timeout.tv_sec = (time_t)(nanoseconds / NANOSECONDS_PER_SECOND);
-        timeout.tv_nsec = (long)(nanoseconds % NANOSECONDS_PER_SECOND);
-        error = pthread_cond_timedwait_relative_np(&condition->_impl, mutex, &timeout);
+    timeout.tv_sec = (time_t)(timeoutNanoseconds / NANOSECONDS_PER_SECOND);
+    timeout.tv_nsec = (long)(timeoutNanoseconds % NANOSECONDS_PER_SECOND);
+    error = pthread_cond_timedwait_relative_np(&condition->_impl, mutex, &timeout);
 #else
 #if HAVE_PTHREAD_CONDATTR_SETCLOCK
-        const clockid_t waitClock = CLOCK_MONOTONIC;
+    const clockid_t waitClock = CLOCK_MONOTONIC;
 #else
-        const clockid_t waitClock = CLOCK_REALTIME;
+    const clockid_t waitClock = CLOCK_REALTIME;
 #endif // HAVE_PTHREAD_CONDATTR_SETCLOCK
-        if (!GetDeadline(waitClock, timeoutMilliseconds, &timeout))
-        {
-            return MINIPAL_CONDITION_VARIABLE_FAILED;
-        }
-        error = pthread_cond_timedwait(&condition->_impl, mutex, &timeout);
-#endif // HAVE_CLOCK_GETTIME_NSEC_NP
+    if (!GetDeadlineNs(waitClock, timeoutNanoseconds, &timeout))
+    {
+        return MINIPAL_CONDITION_VARIABLE_FAILED;
     }
+    error = pthread_cond_timedwait(&condition->_impl, mutex, &timeout);
+#endif // HAVE_CLOCK_GETTIME_NSEC_NP
 
     if (error == 0)
     {
@@ -141,6 +132,23 @@ static minipal_condition_variable_result minipal_condition_variable_wait_pthread
     return error == ETIMEDOUT
         ? MINIPAL_CONDITION_VARIABLE_TIMED_OUT
         : MINIPAL_CONDITION_VARIABLE_FAILED;
+}
+
+static minipal_condition_variable_result minipal_condition_variable_wait_pthread(
+    minipal_condition_variable* condition,
+    pthread_mutex_t* mutex,
+    uint32_t timeoutMilliseconds)
+{
+    if (timeoutMilliseconds == MINIPAL_CONDITION_VARIABLE_INFINITE)
+    {
+        int error = pthread_cond_wait(&condition->_impl, mutex);
+        return error == 0 ? MINIPAL_CONDITION_VARIABLE_SIGNALED : MINIPAL_CONDITION_VARIABLE_FAILED;
+    }
+
+    return minipal_condition_variable_wait_pthread_ns(
+        condition,
+        mutex,
+        (uint64_t)timeoutMilliseconds * NANOSECONDS_PER_MILLISECOND);
 }
 #endif // !HOST_WINDOWS
 
@@ -185,5 +193,32 @@ minipal_condition_variable_result minipal_condition_variable_wait_nonrecursive(
         : MINIPAL_CONDITION_VARIABLE_FAILED;
 #else
     return minipal_condition_variable_wait_pthread(condition, &mutex->_impl, timeoutMilliseconds);
+#endif // HOST_WINDOWS
+}
+
+minipal_condition_variable_result minipal_condition_variable_wait_nonrecursive_us(
+    minipal_condition_variable* condition,
+    minipal_nonrecursive_mutex* mutex,
+    uint64_t timeoutMicroseconds)
+{
+    assert(condition != NULL);
+    assert(mutex != NULL);
+
+#ifdef HOST_WINDOWS
+    uint64_t timeoutMs = (timeoutMicroseconds + 999) / 1000;
+    uint32_t clampedMs = timeoutMs >= MINIPAL_CONDITION_VARIABLE_INFINITE ? (MINIPAL_CONDITION_VARIABLE_INFINITE - 1) : (uint32_t)timeoutMs;
+    if (SleepConditionVariableSRW(&condition->_impl, &mutex->_impl, clampedMs, 0) != FALSE)
+    {
+        return MINIPAL_CONDITION_VARIABLE_SIGNALED;
+    }
+
+    return GetLastError() == ERROR_TIMEOUT
+        ? MINIPAL_CONDITION_VARIABLE_TIMED_OUT
+        : MINIPAL_CONDITION_VARIABLE_FAILED;
+#else
+    return minipal_condition_variable_wait_pthread_ns(
+        condition,
+        &mutex->_impl,
+        timeoutMicroseconds * NANOSECONDS_PER_MICROSECOND);
 #endif // HOST_WINDOWS
 }

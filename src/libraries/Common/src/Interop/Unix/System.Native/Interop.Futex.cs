@@ -15,6 +15,10 @@ internal static partial class Interop
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static unsafe partial bool LowLevelFutex_WaitOnAddressTimeout(int* address, int comparand, int timeoutMilliseconds);
 
+        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelFutex_WaitOnAddressTimeoutMicroseconds")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static unsafe partial bool LowLevelFutex_WaitOnAddressTimeoutMicroseconds(int* address, int comparand, int timeoutMicroseconds);
+
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelFutex_WakeByAddressSingle")]
         internal static unsafe partial void LowLevelFutex_WakeByAddressSingle(int* address);
     }

@@ -188,6 +188,11 @@ namespace System.Threading
                 // configured to use the (default) coarse-grained system timer.
                 //
 
+                if (_count == YieldThreshold || (Environment.IsSingleProcessor && _count == 0))
+                {
+                    ThreadPoolWorkQueue.NotifyThreadBlocking();
+                }
+
                 if (_count >= sleep1Threshold && sleep1Threshold >= 0)
                 {
                     Thread.Sleep(1);

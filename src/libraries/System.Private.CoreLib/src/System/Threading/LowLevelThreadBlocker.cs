@@ -115,6 +115,43 @@ namespace System.Threading
             return true;
         }
 
+        internal bool TimedWaitMicroseconds(int timeoutMicroseconds)
+        {
+            Debug.Assert(timeoutMicroseconds >= 0);
+
+            long deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * timeoutMicroseconds / 1_000_000);
+            _monitor.Acquire();
+
+            int originalState = *_pState;
+            while (originalState == 0)
+            {
+                if (!_monitor.WaitMicroseconds(timeoutMicroseconds))
+                {
+                    _monitor.Release();
+                    return false;
+                }
+
+                long remainingTicks = deadline - Stopwatch.GetTimestamp();
+                if (remainingTicks <= 0)
+                {
+                    originalState = *_pState;
+                    if (originalState == 0)
+                    {
+                        _monitor.Release();
+                        return false;
+                    }
+                    break;
+                }
+
+                timeoutMicroseconds = (int)Math.Max(1, remainingTicks * 1_000_000 / Stopwatch.Frequency);
+                originalState = *_pState;
+            }
+
+            *_pState = originalState - 1;
+            _monitor.Release();
+            return true;
+        }
+
         internal void WakeOne()
         {
             _monitor.Acquire();
@@ -174,6 +211,47 @@ namespace System.Threading
                     return true;
                 }
             }
+        }
+
+        internal bool TimedWaitMicroseconds(int timeoutMicroseconds)
+        {
+            Debug.Assert(timeoutMicroseconds >= 0);
+
+#if TARGET_LINUX
+            long deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * timeoutMicroseconds / 1_000_000);
+            while (true)
+            {
+                int originalState = *_pState;
+                while (originalState == 0)
+                {
+                    if (!LowLevelFutex.WaitOnAddressTimeoutMicroseconds(_pState, originalState, timeoutMicroseconds))
+                    {
+                        return false;
+                    }
+
+                    long remainingTicks = deadline - Stopwatch.GetTimestamp();
+                    if (remainingTicks <= 0)
+                    {
+                        originalState = *_pState;
+                        if (originalState == 0)
+                        {
+                            return false;
+                        }
+                        break;
+                    }
+
+                    timeoutMicroseconds = (int)Math.Max(1, remainingTicks * 1_000_000 / Stopwatch.Frequency);
+                    originalState = *_pState;
+                }
+
+                if (Interlocked.CompareExchange(ref *_pState, originalState - 1, originalState) == originalState)
+                {
+                    return true;
+                }
+            }
+#else
+            return TimedWait((timeoutMicroseconds + 999) / 1000);
+#endif
         }
 
         internal void WakeOne()

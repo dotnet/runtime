@@ -33,6 +33,12 @@ namespace System.Threading
             return Interop.Sys.LowLevelFutex_WaitOnAddressTimeout(address, comparand, milliseconds);
         }
 
+        internal static bool WaitOnAddressTimeoutMicroseconds(int* address, int comparand, int microseconds)
+        {
+            Debug.Assert(microseconds >= 0);
+            return Interop.Sys.LowLevelFutex_WaitOnAddressTimeoutMicroseconds(address, comparand, microseconds);
+        }
+
         internal static void WakeByAddressSingle(int* address)
         {
             Interop.Sys.LowLevelFutex_WakeByAddressSingle(address);
