@@ -3086,7 +3086,7 @@ bool Compiler::optRedundantRelop(BasicBlock* const block)
         LclVarDsc* const           varDsc   = lvaGetDesc(rootNode);
         LclSsaVarDsc* const        defDsc   = varDsc->GetPerSsaData(rootNode->GetSsaNum());
         assert(defDsc->GetDefNode() == rootNode);
-        defDsc->SetDefNode(nullptr);
+        defDsc->ClearDefNode();
 
         DEBUG_DESTROY_NODE(rootNode);
     }
