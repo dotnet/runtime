@@ -854,6 +854,10 @@ namespace System.Text.Json.SourceGeneration
                         !_typeIndex.ContainsKey(property.PropertyType);
 
                     string propertyTypeFQN = isIgnoredPropertyOfUnusedType ? "object" : property.PropertyType.FullyQualifiedName;
+                    string extensionDataObjectCreatorExpr = property.IsExtensionData && !isIgnoredPropertyOfUnusedType &&
+                        _typeIndex[property.PropertyType].CollectionType == CollectionType.Dictionary
+                        ? FormatDefaultConstructorExpr(_typeIndex[property.PropertyType])
+                        : "null";
 
                     string getterValue = GetPropertyGetterValue(contextSpec, property, typeGenerationSpec, propertyName, declaringTypeFQN, i, duplicateMemberNames.Contains(property.MemberName));
                     string setterValue = GetPropertySetterValue(contextSpec, property, typeGenerationSpec, propertyName, declaringTypeFQN, i, duplicateMemberNames.Contains(property.MemberName));
@@ -894,6 +898,7 @@ namespace System.Text.Json.SourceGeneration
                             IgnoreCondition = {{ignoreConditionNamedArg}},
                             HasJsonInclude = {{FormatBoolLiteral(property.HasJsonInclude)}},
                             IsExtensionData = {{FormatBoolLiteral(property.IsExtensionData)}},
+                            ExtensionDataObjectCreator = {{extensionDataObjectCreatorExpr}},
                             NumberHandling = {{FormatNumberHandling(property.NumberHandling)}},
                             PropertyName = {{FormatStringLiteral(property.MemberName)}},
                             JsonPropertyName = {{FormatStringLiteral(property.JsonPropertyName)}},

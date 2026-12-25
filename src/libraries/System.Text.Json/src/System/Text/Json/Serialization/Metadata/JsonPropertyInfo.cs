@@ -19,6 +19,8 @@ namespace System.Text.Json.Serialization.Metadata
 
         internal JsonTypeInfo? DeclaringTypeInfo { get; private set; }
 
+        internal Func<object>? ExtensionDataObjectCreator { get; set; }
+
         /// <summary>
         /// Converter after applying CustomConverter (i.e. JsonConverterAttribute)
         /// </summary>
