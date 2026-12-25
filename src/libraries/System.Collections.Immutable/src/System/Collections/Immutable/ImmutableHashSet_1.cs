@@ -985,17 +985,69 @@ namespace System.Collections.Immutable
                 return false;
             }
 
-            int matchCount = 0;
-            foreach (T item in other.GetEnumerableDisposable<T, Enumerator>())
+            switch (other)
             {
-                matchCount++;
+                case ImmutableHashSet<T> otherImmutableHashSet:
+                    if (EqualityComparer<IEqualityComparer<T>>.Default.Equals(
+                        origin.EqualityComparer, otherImmutableHashSet.KeyComparer))
+                    {
+                        if (origin.Count <= otherImmutableHashSet.Count)
+                        {
+                            return false;
+                        }
+
+                        foreach (T item in otherImmutableHashSet)
+                        {
+                            if (!Contains(item, origin))
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    break;
+
+                case HashSet<T> otherHashSet:
+                    if (EqualityComparer<IEqualityComparer<T>>.Default.Equals(
+                        origin.EqualityComparer, otherHashSet.Comparer))
+                    {
+                        if (origin.Count <= otherHashSet.Count)
+                        {
+                            return false;
+                        }
+
+                        foreach (T item in otherHashSet)
+                        {
+                            if (!Contains(item, origin))
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    break;
+            }
+
+            var otherSet = new HashSet<T>(other, origin.EqualityComparer);
+
+            if (origin.Count <= otherSet.Count)
+            {
+                return false;
+            }
+
+            foreach (T item in otherSet)
+            {
                 if (!Contains(item, origin))
                 {
                     return false;
                 }
             }
 
-            return origin.Count > matchCount;
+            return true;
         }
 
         /// <summary>
