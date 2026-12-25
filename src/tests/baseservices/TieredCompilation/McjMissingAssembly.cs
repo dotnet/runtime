@@ -25,7 +25,9 @@ public static class McjMissingAssembly
     {
         if (args.Length != 0)
         {
-            return RunScenario(args[0], args[1], args[2], args[3]);
+            return args[0].StartsWith("collectible")
+                ? RunCollectibleScenario(args[0], args[1], args[2], args[3])
+                : RunScenario(args[0], args[1], args[2], args[3]);
         }
 
         string profile = $"McjMissingAssembly.{Environment.ProcessId}.mcj";
@@ -50,6 +52,12 @@ public static class McjMissingAssembly
                 passed &= RunProcess(context + "-play-own", profile, lib, dependency);
                 passed &= RunProcess(context + "-play-both", profile, lib, dependency);
             }
+
+            // The load context of the profile is unloaded during playback
+            File.Delete(profile);
+            passed &= RunProcess("collectible-record", profile, lib, dependency);
+            passed &= File.Exists(profile);
+            passed &= RunProcess("collectible-play", profile, lib, dependency);
 
             return passed ? Pass : 1;
         }
@@ -151,6 +159,74 @@ public static class McjMissingAssembly
         passed &= (appMethods == 0) == play;
         return passed ? Pass : 1;
     }
+
+    // The profile has a copy of the library in the default load context and one in a collectible load context. The player can't find the
+    // first one, and the collectible load context is gone when the player gets to the second one.
+    private static int RunCollectibleScenario(string scenario, string profile, string lib, string dependency)
+    {
+        bool play = scenario.EndsWith("-play");
+        string path = Path.GetFullPath(lib);
+        using ManualResetEventSlim resolving = new();
+        using ManualResetEventSlim unloaded = new();
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        {
+            string name = new AssemblyName(args.Name).Name;
+            if (play && name == LibName)
+            {
+                resolving.Set();
+                unloaded.Wait();
+            }
+
+            return !play && name == DependencyName
+                ? AssemblyLoadContext.GetLoadContext(args.RequestingAssembly).LoadFromAssemblyPath(Path.GetFullPath(dependency))
+                : null;
+        };
+
+        // Compile the code used for the measurement
+        CountCompiledMethods(static () => 0, out _);
+
+        WeakReference context = StartCollectibleProfile(profile);
+        bool passed = true;
+        if (play)
+        {
+            passed = resolving.Wait(TimeSpan.FromSeconds(50));
+            Unload(context);
+            for (int i = 0; i < 100 && context.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(10);
+            }
+
+            passed &= !context.IsAlive;
+            unloaded.Set();
+            WaitForPlayback();
+        }
+        else
+        {
+            passed = LoadLib(AssemblyLoadContext.Default, path)() == 5 && LoadLib((AssemblyLoadContext)context.Target, path)() == 5;
+        }
+
+        long appMethods = CountCompiledMethods(AppMethod, out int appResult);
+
+        // Stop, this also writes the recorded profile
+        AssemblyLoadContext.Default.StartProfileOptimization(null);
+
+        Console.WriteLine($"{scenario}: libraries as expected: {passed}, the main thread compiled {appMethods} methods of the app");
+        return passed && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference StartCollectibleProfile(string profile)
+    {
+        AssemblyLoadContext context = new("collectible", isCollectible: true);
+        context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
+        context.StartProfileOptimization(profile);
+        return new WeakReference(context, trackResurrection: true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Unload(WeakReference context) => ((AssemblyLoadContext)context.Target).Unload();
 
     // The dependency:
     // public struct DependencyStruct { }

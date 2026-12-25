@@ -373,6 +373,8 @@ MulticoreJitProfilePlayer::MulticoreJitProfilePlayer(AssemblyBinder * pBinder, L
     LIMITED_METHOD_CONTRACT;
 
     m_pBinder            = pBinder;
+    // This is NULL for load contexts that can't be unloaded
+    m_isBinderCollectible = pBinder != NULL && pBinder->GetLoaderAllocator() != NULL;
     m_nMySession         = nSession;
     m_moduleCount        = 0;
     m_headerModuleCount  = 0;
@@ -802,14 +804,16 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
 
             if (!mod.IsModuleLoaded() && !mod.m_isMissing)
             {
-                if (mod.m_pRecord->GetLoadContextFlag() != MODULE_FLAG_OTHER_CONTEXT)
+                // Don't load into a collectible load context. It can be unloaded during playback, and its methods are not played back.
+                unsigned short contextFlag = mod.m_pRecord->GetLoadContextFlag();
+                if (contextFlag == MODULE_FLAG_DEFAULT_CONTEXT || (contextFlag == 0 && !m_isBinderCollectible))
                 {
                     // Get the assembly name.
                     SString assemblyName;
                     assemblyName.SetASCII(mod.m_pRecord->GetAssemblyName(), mod.m_pRecord->AssemblyNameLen());
 
                     // Load the assembly.
-                    Assembly * pAssembly = LoadAssembly(assemblyName);
+                    Assembly * pAssembly = LoadAssembly(assemblyName, contextFlag == MODULE_FLAG_DEFAULT_CONTEXT ? NULL : m_pBinder);
 
                     if (pAssembly)
                     {
@@ -844,7 +848,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
     return hr;
 }
 
-Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
+Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, AssemblyBinder * pBinder)
 {
     STANDARD_VM_CONTRACT;
 
@@ -857,10 +861,10 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
         return NULL;
     }
 
-    // Set the binding context to the assembly load context.
-    if (m_pBinder != NULL)
+    // Set the binding context to the assembly load context. The default one is used if there is none.
+    if (pBinder != NULL)
     {
-        spec.SetExplicitBinder(m_pBinder);
+        spec.SetExplicitBinder(pBinder);
     }
 
     // Bind and load the assembly. Playback goes on without it if that fails.

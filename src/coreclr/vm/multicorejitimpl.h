@@ -280,7 +280,8 @@ class MulticoreJitProfilePlayer
 friend class MulticoreJitRecorder;
 
 private:
-    AssemblyBinder                   * m_pBinder;
+    AssemblyBinder                   * m_pBinder;               // Only compared if it is collectible, it can be deleted during playback
+    bool                               m_isBinderCollectible;
     LONG                               m_nMySession;
     unsigned                           m_nStartTime;
     BYTE                             * m_pFileBuffer;
@@ -321,7 +322,7 @@ private:
 
     HRESULT ReadCheckFile(const WCHAR * pFileName);
 
-    Assembly * LoadAssembly(SString & assemblyName);
+    Assembly * LoadAssembly(SString & assemblyName, AssemblyBinder * pBinder);
 
 public:
 
