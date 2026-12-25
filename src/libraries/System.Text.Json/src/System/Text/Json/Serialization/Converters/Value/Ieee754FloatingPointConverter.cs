@@ -256,7 +256,7 @@ namespace System.Text.Json.Serialization.Converters
         }
 
         private static bool TryParse(ReadOnlySpan<byte> buffer, out T result) =>
-            T.TryParse(buffer, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result);
+            T.TryParse(buffer, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out result);
 
         // Formats value into initialBuffer, growing into a pooled buffer if necessary.
         // Returns the rented array, if any, which the caller must return.
