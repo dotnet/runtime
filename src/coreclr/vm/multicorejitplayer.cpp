@@ -600,7 +600,13 @@ bool MulticoreJitProfilePlayer::CompileMethodDesc(Module * pModule, MethodDesc *
 
         // PrepareCode calls back to MulticoreJitCodeStorage::StoreMethodCode under MethodDesc lock
         MulticoreJitPrepareCodeConfig config(pMD);
-        pMD->PrepareCode(&config);
+
+        // Playback goes on if the method can't be compiled, for example because it needs an assembly that can't be loaded.
+        EX_TRY
+        {
+            pMD->PrepareCode(&config);
+        }
+        EX_SWALLOW_NONTERMINAL
 
         return true;
     }

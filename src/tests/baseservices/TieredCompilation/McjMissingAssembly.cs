@@ -14,25 +14,27 @@ using System.Threading;
 // Records a multi-core JIT profile in one process and plays it back in another one. The profile has two copies of an assembly, one
 // in the load context of the profile and one in another load context. The player can only load the first one, and only if it can be
 // found by name. Checks that playback goes on without a copy, and that the player uses the copies that the application loads during
-// playback.
+// playback. One method of the copies needs another assembly that can't be found during playback, so the player can't compile it.
 public static class McjMissingAssembly
 {
     private const int Pass = 100;
     private const string LibName = "McjMissingAssemblyLib";
+    private const string DependencyName = "McjMissingAssemblyDependency";
 
     public static int Main(string[] args)
     {
         if (args.Length != 0)
         {
-            return RunScenario(args[0], args[1], args[2]);
+            return RunScenario(args[0], args[1], args[2], args[3]);
         }
 
         string profile = $"McjMissingAssembly.{Environment.ProcessId}.mcj";
         string lib = $"McjMissingAssembly.{Environment.ProcessId}.bin";
+        string dependency = $"McjMissingAssembly.{Environment.ProcessId}.dependency.bin";
         try
         {
-            // The name of the file does not match the name of the assembly, so only the Resolving handler can find it by name
-            CreateLib(lib);
+            // The names of the files do not match the names of the assemblies, so only the Resolving handlers can find them by name
+            CreateLibs(lib, dependency);
 
             bool passed = true;
 
@@ -40,13 +42,13 @@ public static class McjMissingAssembly
             foreach (string context in new[] { "default", "custom" })
             {
                 File.Delete(profile);
-                passed &= RunProcess(context + "-record", profile, lib);
+                passed &= RunProcess(context + "-record", profile, lib, dependency);
                 passed &= File.Exists(profile);
 
                 // The copies that are loaded during playback
-                passed &= RunProcess(context + "-play-none", profile, lib);
-                passed &= RunProcess(context + "-play-own", profile, lib);
-                passed &= RunProcess(context + "-play-both", profile, lib);
+                passed &= RunProcess(context + "-play-none", profile, lib, dependency);
+                passed &= RunProcess(context + "-play-own", profile, lib, dependency);
+                passed &= RunProcess(context + "-play-both", profile, lib, dependency);
             }
 
             return passed ? Pass : 1;
@@ -54,11 +56,12 @@ public static class McjMissingAssembly
         finally
         {
             File.Delete(lib);
+            File.Delete(dependency);
             File.Delete(profile);
         }
     }
 
-    private static bool RunProcess(string scenario, string profile, string lib)
+    private static bool RunProcess(string scenario, string profile, string lib, string dependency)
     {
         string corerun = Path.Combine(Environment.GetEnvironmentVariable("CORE_ROOT"), OperatingSystem.IsWindows() ? "corerun.exe" : "corerun");
         ProcessStartInfo startInfo = new(corerun);
@@ -66,6 +69,7 @@ public static class McjMissingAssembly
         startInfo.ArgumentList.Add(scenario);
         startInfo.ArgumentList.Add(profile);
         startInfo.ArgumentList.Add(lib);
+        startInfo.ArgumentList.Add(dependency);
 
         // Don't depend on the number of processors, or on how long the process runs. The values are hexadecimal.
         startInfo.Environment["DOTNET_MultiCoreJitMinNumCpus"] = "1";
@@ -82,7 +86,7 @@ public static class McjMissingAssembly
         return process.ExitCode == Pass;
     }
 
-    private static int RunScenario(string scenario, string profile, string lib)
+    private static int RunScenario(string scenario, string profile, string lib, string dependency)
     {
         bool play = !scenario.EndsWith("-record");
         string path = Path.GetFullPath(lib);
@@ -92,6 +96,7 @@ public static class McjMissingAssembly
         AssemblyLoadContext other = isDefault ? custom : AssemblyLoadContext.Default;
         Func<int> otherRun = null;
         bool resolving = false;
+        bool playing = play;
 
         // The player calls this
         own.Resolving += (context, name) =>
@@ -110,6 +115,11 @@ public static class McjMissingAssembly
             return scenario.EndsWith("-none") ? null : context.LoadFromAssemblyPath(path);
         };
 
+        Func<AssemblyLoadContext, AssemblyName, Assembly> resolveDependency = (context, name) =>
+            name.Name == DependencyName && !playing ? context.LoadFromAssemblyPath(Path.GetFullPath(dependency)) : null;
+        own.Resolving += resolveDependency;
+        other.Resolving += resolveDependency;
+
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
@@ -119,6 +129,7 @@ public static class McjMissingAssembly
         if (play)
         {
             WaitForPlayback();
+            playing = false;
         }
 
         otherRun ??= LoadLib(other, path);
@@ -133,26 +144,42 @@ public static class McjMissingAssembly
         Console.WriteLine($"{scenario}: the main thread compiled {ownMethods} methods of the copy in the load context of the profile, " +
             $"{otherMethods} methods of the other copy, {appMethods} methods of the app");
 
-        bool passed = ownResult == 4 && otherResult == 4 && appResult == 1 && resolving == play;
-        passed &= (ownMethods == 0) == (scenario.EndsWith("-own") || scenario.EndsWith("-both"));
-        passed &= (otherMethods == 0) == scenario.EndsWith("-both");
+        // The player can compile all methods except UseDependency
+        bool passed = ownResult == 5 && otherResult == 5 && appResult == 1 && resolving == play;
+        passed &= (ownMethods == 1) == (scenario.EndsWith("-own") || scenario.EndsWith("-both"));
+        passed &= (otherMethods == 1) == scenario.EndsWith("-both");
         passed &= (appMethods == 0) == play;
         return passed ? Pass : 1;
     }
 
+    // The dependency:
+    // public struct DependencyStruct { }
+    //
+    // The library:
     // public struct Struct { }
-    // public static int Run() => Generic<int>() + Generic<Struct>() + McjMissingAssembly.AppGeneric<Struct>() + Method();
-    private static void CreateLib(string path)
+    // public static int Run() => UseDependency() + Generic<int>() + Generic<Struct>() + McjMissingAssembly.AppGeneric<Struct>() + Method();
+    private static void CreateLibs(string path, string dependencyPath)
     {
+        PersistedAssemblyBuilder dependency = new(new AssemblyName(DependencyName), typeof(object).Assembly);
+        TypeBuilder dependencyType = DefineStruct(dependency.DefineDynamicModule(DependencyName), "DependencyStruct");
+        dependencyType.CreateType();
+        dependency.Save(dependencyPath);
+
         PersistedAssemblyBuilder assembly = new(new AssemblyName(LibName), typeof(object).Assembly);
         ModuleBuilder module = assembly.DefineDynamicModule(LibName);
-        TypeBuilder structType = module.DefineType("Struct", TypeAttributes.Public | TypeAttributes.Sealed, typeof(ValueType), PackingSize.Unspecified, 1);
+        TypeBuilder structType = DefineStruct(module, "Struct");
         TypeBuilder type = module.DefineType(LibName, TypeAttributes.Public);
 
         MethodBuilder method = type.DefineMethod("Method", MethodAttributes.Private | MethodAttributes.Static, typeof(int), null);
         method.SetImplementationFlags(MethodImplAttributes.NoInlining);
         ILGenerator il = method.GetILGenerator();
         il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Ret);
+
+        MethodBuilder useDependency = type.DefineMethod("UseDependency", MethodAttributes.Private | MethodAttributes.Static, typeof(int), null);
+        useDependency.SetImplementationFlags(MethodImplAttributes.NoInlining);
+        il = useDependency.GetILGenerator();
+        il.Emit(OpCodes.Sizeof, dependencyType);
         il.Emit(OpCodes.Ret);
 
         MethodBuilder generic = type.DefineMethod("Generic", MethodAttributes.Private | MethodAttributes.Static);
@@ -165,7 +192,9 @@ public static class McjMissingAssembly
 
         MethodBuilder run = type.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), null);
         il = run.GetILGenerator();
+        il.Emit(OpCodes.Call, useDependency);
         il.Emit(OpCodes.Call, generic.MakeGenericMethod(typeof(int)));
+        il.Emit(OpCodes.Add);
         il.Emit(OpCodes.Call, generic.MakeGenericMethod(structType));
         il.Emit(OpCodes.Add);
         il.Emit(OpCodes.Call, typeof(McjMissingAssembly).GetMethod(nameof(AppGeneric)).MakeGenericMethod(structType));
@@ -178,6 +207,9 @@ public static class McjMissingAssembly
         type.CreateType();
         assembly.Save(path);
     }
+
+    private static TypeBuilder DefineStruct(ModuleBuilder module, string name)
+        => module.DefineType(name, TypeAttributes.Public | TypeAttributes.Sealed, typeof(ValueType), PackingSize.Unspecified, 1);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Func<int> LoadLib(AssemblyLoadContext context, string path)
