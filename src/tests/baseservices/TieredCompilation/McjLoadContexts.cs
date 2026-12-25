@@ -12,8 +12,8 @@ using System.Runtime.Loader;
 using System.Threading;
 
 // Records a multi-core JIT profile in one process and plays it back in another one. The application has two copies of a library, one
-// in the load context of the profile and one in another load context. Checks that only the first one is recorded and played back, and
-// that the other one doesn't stop playback.
+// in the load context of the profile and one in another load context. Checks that only copies in the load context of the profile and in
+// the default one are recorded and played back, and that the other one doesn't stop playback.
 public static class McjLoadContexts
 {
     private const int Pass = 100;
@@ -21,6 +21,9 @@ public static class McjLoadContexts
 
     // Run, Method, Generic<int>, Generic<Struct>, AppGeneric<Struct>
     private const int LibMethods = 5;
+
+    // RunOther, OtherMethod
+    private const int OtherLibMethods = 2;
 
     public static int Main(string[] args)
     {
@@ -52,6 +55,14 @@ public static class McjLoadContexts
             passed &= File.Exists(profile);
             // Both copies are loaded before playback
             passed &= RunProcess("custom-play-otherfirst", profile, lib);
+
+            // The same, but the other copy is in the default load context, so both are recorded and played back. The application calls
+            // other methods of that copy, so this fails if the player confuses the copies.
+            File.Delete(profile);
+            passed &= RunProcess("both-record", profile, lib);
+            passed &= File.Exists(profile);
+            passed &= RunProcess("both-play-otherfirst", profile, lib);
+            passed &= RunProcess("both-play-ownfirst", profile, lib);
 
             return passed ? Pass : 1;
         }
@@ -90,8 +101,10 @@ public static class McjLoadContexts
     {
         bool play = !scenario.EndsWith("-record");
         string path = Path.GetFullPath(lib);
+        bool both = scenario.StartsWith("both");
         AssemblyLoadContext own = scenario.StartsWith("default") ? AssemblyLoadContext.Default : new AssemblyLoadContext("own");
-        AssemblyLoadContext other = new("other");
+        AssemblyLoadContext other = both ? AssemblyLoadContext.Default : new AssemblyLoadContext("other");
+        string otherMethod = both ? "RunOther" : "Run";
         own.Resolving += (context, name) => name.Name == LibName ? context.LoadFromAssemblyPath(path) : null;
 
         // Compile the code used for the measurement
@@ -99,9 +112,15 @@ public static class McjLoadContexts
 
         Func<int> otherRun = null;
         Func<int> ownRun = null;
-        if (scenario.EndsWith("-otherfirst"))
+        if (scenario.EndsWith("-ownfirst"))
         {
-            otherRun = LoadLib(other, path);
+            // The opposite order of the recording
+            ownRun = LoadLib(own, path);
+            otherRun = LoadLib(other, path, otherMethod);
+        }
+        else if (scenario.EndsWith("-otherfirst"))
+        {
+            otherRun = LoadLib(other, path, otherMethod);
             if (own != AssemblyLoadContext.Default)
             {
                 ownRun = LoadLib(own, path);
@@ -116,7 +135,7 @@ public static class McjLoadContexts
             WaitForPlayback();
         }
 
-        otherRun ??= LoadLib(other, path);
+        otherRun ??= LoadLib(other, path, otherMethod);
         ownRun ??= LoadLib(own, path);
         long otherMethods = CountCompiledMethods(otherRun, out int otherResult);
         long ownMethods = CountCompiledMethods(ownRun, out int ownResult);
@@ -128,15 +147,16 @@ public static class McjLoadContexts
         Console.WriteLine($"{scenario}: the main thread compiled {ownMethods} methods of the copy in the load context of the profile, " +
             $"{otherMethods} methods of the other copy, {appMethods} methods of the app");
 
-        bool passed = ownResult == 4 && otherResult == 4 && appResult == 1;
+        bool passed = ownResult == 4 && otherResult == (both ? 1 : 4) && appResult == 1;
         passed &= play ? ownMethods == 0 : ownMethods >= LibMethods;
-        passed &= otherMethods >= LibMethods;
+        passed &= play && both ? otherMethods == 0 : otherMethods >= (both ? OtherLibMethods : LibMethods);
         passed &= (appMethods == 0) == play;
         return passed ? Pass : 1;
     }
 
     // public struct Struct { }
     // public static int Run() => Generic<int>() + Generic<Struct>() + McjLoadContexts.AppGeneric<Struct>() + Method();
+    // public static int RunOther() => OtherMethod();
     private static void CreateLib(string path)
     {
         PersistedAssemblyBuilder assembly = new(new AssemblyName(LibName), typeof(object).Assembly);
@@ -148,6 +168,17 @@ public static class McjLoadContexts
         method.SetImplementationFlags(MethodImplAttributes.NoInlining);
         ILGenerator il = method.GetILGenerator();
         il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Ret);
+
+        MethodBuilder otherMethod = type.DefineMethod("OtherMethod", MethodAttributes.Private | MethodAttributes.Static, typeof(int), null);
+        otherMethod.SetImplementationFlags(MethodImplAttributes.NoInlining);
+        il = otherMethod.GetILGenerator();
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Ret);
+
+        MethodBuilder runOther = type.DefineMethod("RunOther", MethodAttributes.Public | MethodAttributes.Static, typeof(int), null);
+        il = runOther.GetILGenerator();
+        il.Emit(OpCodes.Call, otherMethod);
         il.Emit(OpCodes.Ret);
 
         MethodBuilder generic = type.DefineMethod("Generic", MethodAttributes.Private | MethodAttributes.Static);
@@ -175,8 +206,8 @@ public static class McjLoadContexts
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Func<int> LoadLib(AssemblyLoadContext context, string path)
-        => context.LoadFromAssemblyPath(path).GetType(LibName).GetMethod("Run").CreateDelegate<Func<int>>();
+    private static Func<int> LoadLib(AssemblyLoadContext context, string path, string method = "Run")
+        => context.LoadFromAssemblyPath(path).GetType(LibName).GetMethod(method).CreateDelegate<Func<int>>();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int AppMethod() => 1;

@@ -305,6 +305,8 @@ public:
 
     static bool IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder);
 
+    static bool IsOnlyInDefaultContext(Module * pModule, AssemblyBinder * pProfileBinder);
+
     static bool ModuleHasNoCode(Module * pModule);
 
     static DWORD EncodeModuleHelper(void * pModuleContext,

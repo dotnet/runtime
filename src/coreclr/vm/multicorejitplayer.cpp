@@ -486,6 +486,18 @@ bool MulticoreJitManager::IsSupportedLoadContext(Module * pModule, AssemblyBinde
 
 
 // static
+// An application can load an assembly into the default load context and into the one of the profile, this tells the copies apart
+bool MulticoreJitManager::IsOnlyInDefaultContext(Module * pModule, AssemblyBinder * pProfileBinder)
+{
+    STANDARD_VM_CONTRACT;
+
+    AssemblyBinder * pBinder = pModule->GetPEAssembly()->GetAssemblyBinder();
+
+    return pProfileBinder != NULL && pBinder != pProfileBinder && pBinder == GetAppDomain()->GetDefaultBinder();
+}
+
+
+// static
 Module * MulticoreJitManager::DecodeModuleFromIndex(void * pModuleContext, DWORD ix)
 {
     STANDARD_VM_CONTRACT
@@ -651,10 +663,12 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     bool gotVersion = false;
 
-    // Match with simple name, and then version/flag/guid
+    bool isInDefaultContext = MulticoreJitManager::IsOnlyInDefaultContext(pModule, m_pBinder);
+
+    // Match with load context, simple name, and then version/flag/guid
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
-        if (m_pModules[i].MatchWith(version, gotVersion, pModule))
+        if (m_pModules[i].m_pRecord->IsInDefaultContext() == isInDefaultContext && m_pModules[i].MatchWith(version, gotVersion, pModule))
         {
             m_nLoadedModuleCount ++;
             return hr;
