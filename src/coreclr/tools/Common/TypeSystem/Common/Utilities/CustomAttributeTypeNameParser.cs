@@ -213,7 +213,7 @@ namespace Internal.TypeSystem
                     System.Text.Encoding.UTF8.GetBytes(TypeName.Unescape(typeName.Name)), throwIfNotFound: false);
             }
 
-            private TypeDesc GetGenericType(TypeName typeName)
+            private InstantiatedType GetGenericType(TypeName typeName)
             {
                 TypeDesc typeDefinition = Resolve(typeName.GetGenericTypeDefinition());
                 if (typeDefinition == null)

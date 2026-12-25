@@ -11,7 +11,7 @@ using Internal.TypeSystem.Ecma;
 
 namespace Internal.TypeVerifier
 {
-    internal class TypeVerifier
+    internal sealed class TypeVerifier
     {
         private readonly EcmaModule _module;
         private readonly TypeDefinitionHandle _typeDefinitionHandle;
@@ -20,8 +20,8 @@ namespace Internal.TypeVerifier
 
         public Action<VerifierError, object[]> ReportVerificationError
         {
-            set;
             private get;
+            set;
         }
 
         private void Invalid(VerifierError error, params object[] args)
@@ -262,14 +262,15 @@ namespace Internal.TypeVerifier
             }
         }
 
-        private class InterfaceMetadataObjects : IEquatable<InterfaceMetadataObjects>
+        private sealed class InterfaceMetadataObjects : IEquatable<InterfaceMetadataObjects>
         {
             public TypeDesc InterfaceType { get; set; }
             public InterfaceImplementation InterfaceImplementation { get; set; }
-            public bool Equals(InterfaceMetadataObjects other)
-            {
-                return other.InterfaceType == InterfaceType;
-            }
+            public bool Equals(InterfaceMetadataObjects other) => other is not null && other.InterfaceType == InterfaceType;
+
+            public override bool Equals(object obj) => obj is InterfaceMetadataObjects other && Equals(other);
+
+            public override int GetHashCode() => InterfaceType.GetHashCode();
         }
     }
 }

@@ -13,7 +13,7 @@ using Internal.TypeSystem.Ecma;
 
 namespace ILVerify
 {
-    class ILVerifyTypeSystemContext : MetadataTypeSystemContext
+    internal sealed class ILVerifyTypeSystemContext : MetadataTypeSystemContext
     {
         internal readonly IResolver _resolver;
 
@@ -76,11 +76,7 @@ namespace ILVerify
 
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForNonPointerArrayType(ArrayType type)
         {
-            if (_arrayOfTRuntimeInterfacesAlgorithm == null)
-            {
-                _arrayOfTRuntimeInterfacesAlgorithm = new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
-            }
-            return _arrayOfTRuntimeInterfacesAlgorithm;
+            return _arrayOfTRuntimeInterfacesAlgorithm ??= new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
         }
 
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForDefType(DefType type)

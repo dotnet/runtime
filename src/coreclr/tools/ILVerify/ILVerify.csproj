@@ -7,7 +7,6 @@
     <UseAppHost>false</UseAppHost>
     <RollForward>Major</RollForward>
     <DefineConstants>ILVERIFY;$(DefineConstants)</DefineConstants>
-    <RunAnalyzers>false</RunAnalyzers>
     <IsPackable>true</IsPackable>
     <IsShipping>true</IsShipping>
     <PackAsTool>true</PackAsTool>
