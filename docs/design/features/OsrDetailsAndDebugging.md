@@ -222,14 +222,19 @@ the Tier0 code versus the one time cost to create the optimized OSR
 version and the expected perf win from subsequent execution in the OSR
 code.  It may need some adjusting.
 
-The OSR method is created synchronously on the thread that hits the
-hit limit threshold. If a second thread arrives while the OSR method
-is being created it will simply have its counter reloaded and continue
-executing Tier0 code for the time being. Eventually it may come back.
+The thread that hits the hit limit threshold requests the OSR method
+from the tiering background worker. This thread, and any other thread
+that arrives while the OSR method is being created, will simply have its
+counter reloaded and continue executing Tier0 code for the time being.
+Eventually it may come back.
 
-Once the method is ready the initiating thread is transitioned to the
-OSR method; any subsequently arriving executions from other active
-frames will likewise transition as they hit the patchpoint.
+Once the method is ready, active frames transition to it as they hit the
+patchpoint again.
+
+By default in debug and checked runtime builds, and always for partial
+compilation patchpoints, the OSR method is created synchronously on the
+thread that triggers it, and that thread transitions to it immediately.
+`DOTNET_OSR_BackgroundCompilation` overrides the default.
 
 The OSR method does not return control to the Tier0 method (it is a
 "full continuation" of the Tier0 method at the patchpoint).
@@ -358,7 +363,7 @@ Here the annotations like `@0x5f` tell you the IL offset for the particular OSR 
 
 As an aside, seeing patchpoints at offset `@0x0` is a pretty clear indication that the example was run with random patchpoints enabled, as IL offset 0 is rarely the start of a loop.
 
-Also note that an OSR method will always be invoked immediately after it is jitted. So each of the OSR methods above was executed at least once.
+Also note that an OSR method that is created synchronously will always be invoked immediately after it is jitted. So in a debug or checked build, each of the OSR methods above was executed at least once.
 
 ### Controlling which methods are OSR Eligible
 
@@ -420,7 +425,7 @@ TID 4bdc2: Jit_Patchpoint: patchpoint [18] (0x0000FFFF1E5F6BE0) TRANSITION to ip
 ```
 Here the number in brackets `[17]` is the number of distinct patchpoints that have called the runtime helper; from the runtime side this serves as a sort of patchpoint ID.
 
-A `hit` is just a call from an Tier0 method to the helper. A `TRIGGER` is a hit that now has reached the `DOTNET_OSR_HitCount` limit, and at this point an OSR method is created. A `TRANSITION` is the transition of control from the Tier0 method to the OSR method.
+A `hit` is just a call from an Tier0 method to the helper. A `TRIGGER` is a hit that now has reached the `DOTNET_OSR_HitCount` limit, and at this point an OSR method is created or requested from the background worker. A `TRANSITION` is the transition of control from the Tier0 method to the OSR method.
 
 You can use the following config settings to further alter runtime policy:
 * `DOTNET_OSR_LowId`
