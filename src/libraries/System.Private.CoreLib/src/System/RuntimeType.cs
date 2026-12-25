@@ -595,7 +595,7 @@ namespace System
                     MethodInfo semiFinalist = semiFinalists[i];
                     Debug.Assert(semiFinalist != null);
 
-                    if (!FilterApplyMethodInfo((RuntimeMethodInfo)semiFinalist, bindingFlags, CallingConventions.Any, new Type[argCnt]))
+                    if (!FilterApplyMethodInfo((RuntimeMethodInfo)semiFinalist, bindingFlags, new Type[argCnt]))
                         continue;
 
                     if (finalist == null)
@@ -647,7 +647,7 @@ namespace System
                     if (semiFinalist == null)
                         continue;
 
-                    if (!FilterApplyMethodInfo((RuntimeMethodInfo)semiFinalist, bindingFlags, CallingConventions.Any, new Type[argCnt]))
+                    if (!FilterApplyMethodInfo((RuntimeMethodInfo)semiFinalist, bindingFlags, new Type[argCnt]))
                         continue;
 
                     if (finalist == null)

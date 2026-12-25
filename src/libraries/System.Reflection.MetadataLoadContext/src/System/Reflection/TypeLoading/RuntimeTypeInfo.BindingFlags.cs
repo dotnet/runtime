@@ -19,7 +19,7 @@ namespace System.Reflection.TypeLoading
             ListBuilder<ConstructorInfo> candidates = default;
             foreach (ConstructorInfo candidate in queryResult)
             {
-                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                     candidates.Add(candidate);
             }
 
@@ -53,15 +53,15 @@ namespace System.Reflection.TypeLoading
 
         protected sealed override MethodInfo? GetMethodImpl(string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, callConvention, types, modifiers);
+            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, types, modifiers);
         }
 
         protected sealed override MethodInfo? GetMethodImpl(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, callConvention, types, modifiers);
+            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, types, modifiers);
         }
 
-        private MethodInfo? GetMethodImplCommon(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention, Type[]? types, ParameterModifier[]? modifiers)
+        private MethodInfo? GetMethodImplCommon(string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, Type[]? types, ParameterModifier[]? modifiers)
         {
             Debug.Assert(name != null);
 
@@ -71,7 +71,6 @@ namespace System.Reflection.TypeLoading
                 // Group #1: This group of api accept only a name and BindingFlags. The other parameters are hard-wired by the non-virtual api entrypoints.
                 Debug.Assert(genericParameterCount == GenericParameterCountAny);
                 Debug.Assert(binder == null);
-                Debug.Assert(callConvention == CallingConventions.Any);
                 Debug.Assert(modifiers == null);
                 return Query<MethodInfo>(name, bindingAttr).Disambiguate();
             }
@@ -84,7 +83,7 @@ namespace System.Reflection.TypeLoading
                 {
                     if (genericParameterCount != GenericParameterCountAny && genericParameterCount != candidate.GetGenericParameterCount())
                         continue;
-                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                         candidates.Add(candidate);
                 }
 
