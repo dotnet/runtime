@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+#if NET
+using System.Runtime.Loader;
+#endif
 
 namespace System.Runtime.Loader.Tests
 {
@@ -39,6 +42,53 @@ namespace System.Runtime.Loader.Tests
         public class COMClass
         {
         }
+
+#if NET
+        // Subscribe handlers defined in this assembly to the resolving events of the load context that loaded it
+        public static int ResolvingCount;
+        public static int ResolvingUnmanagedDllCount;
+
+        public static void SubscribeResolving(AssemblyLoadContext alc) => alc.Resolving += OnResolving;
+
+        public static void SubscribeResolvingUnmanagedDll(AssemblyLoadContext alc) => alc.ResolvingUnmanagedDll += OnResolvingUnmanagedDll;
+
+        private static Reflection.Assembly OnResolving(AssemblyLoadContext alc, Reflection.AssemblyName assemblyName)
+        {
+            ResolvingCount++;
+            return null;
+        }
+
+        private static IntPtr OnResolvingUnmanagedDll(Reflection.Assembly assembly, string unmanagedDllName)
+        {
+            ResolvingUnmanagedDllCount++;
+            return IntPtr.Zero;
+        }
+
+        [DllImport("System.Runtime.Loader.Tests.DoesNotExist")]
+        private static extern void MissingNativeMethod();
+
+        public static void TriggerResolving()
+        {
+            try
+            {
+                Reflection.Assembly.Load("System.Runtime.Loader.Tests.DoesNotExist");
+            }
+            catch (IO.FileNotFoundException)
+            {
+            }
+        }
+
+        public static void TriggerResolvingUnmanagedDll()
+        {
+            try
+            {
+                MissingNativeMethod();
+            }
+            catch (DllNotFoundException)
+            {
+            }
+        }
+#endif
     }
 
     // Used to test LoaderAllocator used for a generic type instance allocation
