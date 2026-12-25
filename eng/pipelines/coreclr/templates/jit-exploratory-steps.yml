@@ -7,10 +7,7 @@ parameters:
   toolName: ''                    # required -- which tool to use: Antigen or Fuzzlyn?
 
 steps:
-- script: $(PythonSetupScript)
-  displayName: Enable python venv
-
-- script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/fuzzer_setup.py -tool_name $(toolName) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -arch $(archType) -platform $(osGroup)
+- script: $(Build.SourcesDirectory)$(dir)dotnet$(scriptExt) $(Build.SourcesDirectory)/src/coreclr/scripts/JitFuzzer.cs -- setup -tool_name $(toolName) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -arch $(archType) -platform $(osGroup)
   displayName: ${{ format('{0} setup ({1}-{2})', parameters.toolName, parameters.osGroup, parameters.archType) }}
 
   # Run exploratory tool in helix
@@ -78,7 +75,7 @@ steps:
   continueOnError: true
   condition: always()
 
-- script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/$(SummarizeScript) -issues_directory $(IssuesLocation) -arch $(archType) -platform $(osGroup)$(osSubgroup) -build_config $(_BuildConfig)
+- script: $(Build.SourcesDirectory)$(dir)dotnet$(scriptExt) $(Build.SourcesDirectory)/src/coreclr/scripts/JitFuzzer.cs -- summarize -tool_name $(toolName) -issues_directory $(IssuesLocation) -arch $(archType) -platform $(osGroup)$(osSubgroup) -build_config $(_BuildConfig)
   displayName: ${{ format('Summarize ({0}{1} {2})', parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
   condition: always()
 

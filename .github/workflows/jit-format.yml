@@ -39,12 +39,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: runtime
-      - name: Install Python
-        uses: actions/setup-python@v7
-      
-      - name: Run jitformat.py
+      - name: Run JitFormat.cs
         run: |
-          python3 runtime/src/coreclr/scripts/jitformat.py -r runtime -o ${{ matrix.os.name }} -a x64 ${{ matrix.os.cross }}
+          runtime/dotnet${{ matrix.os.extension }} runtime/src/coreclr/scripts/JitFormat.cs -- -r runtime -o ${{ matrix.os.name }} -a x64 ${{ matrix.os.cross }}
         env:
           ROOTFS_DIR: ${{ matrix.os.rootfs }}
       

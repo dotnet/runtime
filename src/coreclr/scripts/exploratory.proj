@@ -8,14 +8,14 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(AGENT_OS)' == 'Windows_NT'">
-    <Python>%HELIX_PYTHONPATH%</Python>
+    <Runner>%HELIX_CORRELATION_PAYLOAD%\runner\JitFuzzer.exe</Runner>
     <OutputDirectory>%HELIX_WORKITEM_UPLOAD_ROOT%</OutputDirectory>
     <CoreRoot>%HELIX_CORRELATION_PAYLOAD%\CoreRoot</CoreRoot>
     <ToolPath>%HELIX_CORRELATION_PAYLOAD%\exploratory</ToolPath>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(AGENT_OS)' != 'Windows_NT'">
-    <Python>$HELIX_PYTHONPATH</Python>
+    <Runner>$HELIX_CORRELATION_PAYLOAD/runner/JitFuzzer</Runner>
     <OutputDirectory>$HELIX_WORKITEM_UPLOAD_ROOT</OutputDirectory>
     <CoreRoot>$HELIX_CORRELATION_PAYLOAD/CoreRoot</CoreRoot>
     <ToolPath>$HELIX_CORRELATION_PAYLOAD/exploratory</ToolPath>
@@ -55,12 +55,8 @@
     <HelixPostCommands>@(HelixPostCommand)</HelixPostCommands>
   </PropertyGroup>
 
-  <PropertyGroup Condition=" '$(ToolName)' == 'Antigen' ">
-    <WorkItemCommand>$(Python) $(CoreRoot)$(FileSeparatorChar)antigen_run.py -run_configuration $(RunConfiguration) -output_directory $(OutputDirectory) -antigen_directory $(ToolPath) -core_root $(CoreRoot) -run_duration $(RunDuration) </WorkItemCommand>
-  </PropertyGroup>
-
-  <PropertyGroup Condition=" '$(ToolName)' == 'Fuzzlyn' ">
-    <WorkItemCommand>$(Python) $(CoreRoot)$(FileSeparatorChar)fuzzlyn_run.py -run_configuration $(RunConfiguration) -output_directory $(OutputDirectory) -fuzzlyn_directory $(ToolPath) -core_root $(CoreRoot) -run_duration $(RunDuration)</WorkItemCommand>
+  <PropertyGroup>
+    <WorkItemCommand>$(Runner) run -tool_name $(ToolName) -run_configuration $(RunConfiguration) -output_directory $(OutputDirectory) -tool_directory $(ToolPath) -core_root $(CoreRoot) -run_duration $(RunDuration)</WorkItemCommand>
   </PropertyGroup>
 
   <ItemGroup>
