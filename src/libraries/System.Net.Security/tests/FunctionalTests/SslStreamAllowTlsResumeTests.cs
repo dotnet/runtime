@@ -574,5 +574,141 @@ namespace System.Net.Security.Tests
                 }
             }
         }
+
+        public static IEnumerable<object[]> DifferentPolicyData()
+        {
+            foreach (SslProtocols protocol in SslProtocolSupport.EnumerateSupportedProtocols(SslProtocols.Tls12 | SslProtocols.Tls13, true))
+            foreach (bool testServer in new[] { true, false })
+            {
+                yield return new object[] { protocol, testServer };
+            }
+        }
+
+        // A session created by a stream whose validation callback accepts the peer certificate must
+        // not let a stream with a different validation configuration (here: a callback that rejects)
+        // skip validation when it resumes that session. The resumption shortcut applies only when the
+        // same configuration has already accepted the certificate.
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux)]
+        [MemberData(nameof(DifferentPolicyData))]
+        public async Task ResumedHandshake_DifferentValidationPolicy_RevalidatesCertificate(SslProtocols protocol, bool testServer)
+        {
+            string skipMarker = Path.GetTempFileName();
+            File.Delete(skipMarker);
+
+            var psi = new ProcessStartInfo();
+            psi.Environment["DOTNET_SYSTEM_NET_SECURITY_REVALIDATECERTIFICATEONTLSRESUME"] = "0";
+            psi.Environment["SSLSTREAM_RESUME_SKIP_MARKER"] = skipMarker;
+
+            try
+            {
+                await RemoteExecutor.Invoke(async (protocolStr, testServerStr) =>
+                {
+                    SslProtocols protocol = Enum.Parse<SslProtocols>(protocolStr);
+                    bool onServer = bool.Parse(testServerStr);
+
+                    FieldInfo connectionInfoField = typeof(SslStream).GetField("_connectionInfo", BindingFlags.Instance | BindingFlags.NonPublic);
+                    PropertyInfo tlsResumedProperty = typeof(SslStream).Assembly.GetType("System.Net.Security.SslConnectionInfo")?.GetProperty("TlsResumed");
+                    Assert.True(connectionInfoField != null && tlsResumedProperty != null, "Could not find SslStream._connectionInfo.TlsResumed via reflection");
+                    bool IsResumed(SslStream ssl) => (bool)tlsResumedProperty.GetValue(connectionInfoField.GetValue(ssl));
+
+                    int rejectingCallbackCount = 0;
+                    RemoteCertificateValidationCallback accepting = (sender, cert, chain, errors) => true;
+                    RemoteCertificateValidationCallback rejecting = (sender, cert, chain, errors) =>
+                    {
+                        rejectingCallbackCount++;
+                        return false;
+                    };
+
+                    string targetHost = Guid.NewGuid().ToString("N");
+                    SslStreamCertificateContext serverCertificateContext = SslStreamCertificateContext.Create(Configuration.Certificates.GetServerCertificate(), null, false);
+
+                    SslServerAuthenticationOptions ServerOptions(RemoteCertificateValidationCallback callback) => new SslServerAuthenticationOptions
+                    {
+                        EnabledSslProtocols = protocol,
+                        ServerCertificateContext = serverCertificateContext,
+                        ClientCertificateRequired = onServer,
+                        RemoteCertificateValidationCallback = onServer ? callback : null,
+                    };
+                    SslClientAuthenticationOptions ClientOptions(RemoteCertificateValidationCallback callback) => new SslClientAuthenticationOptions
+                    {
+                        TargetHost = targetHost,
+                        EnabledSslProtocols = protocol,
+                        CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                        RemoteCertificateValidationCallback = onServer ? accepting : callback,
+                        ClientCertificates = onServer ? new X509CertificateCollection() { Configuration.Certificates.GetClientCertificate() } : null,
+                    };
+
+                    async Task<bool> ConnectAcceptingAsync()
+                    {
+                        (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                        using (client)
+                        using (server)
+                        {
+                            await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                                client.AuthenticateAsClientAsync(ClientOptions(accepting)),
+                                server.AuthenticateAsServerAsync(ServerOptions(accepting)));
+                            bool resumed = IsResumed(client);
+                            await TestHelper.PingPong(client, server);
+                            await client.ShutdownAsync();
+                            await server.ShutdownAsync();
+                            return resumed;
+                        }
+                    }
+
+                    // Full handshake, then make sure this environment resumes sessions at all.
+                    await ConnectAcceptingAsync();
+                    bool resumedOnce = false;
+                    for (int i = 0; i < 5 && !resumedOnce; i++)
+                    {
+                        resumedOnce = await ConnectAcceptingAsync();
+                    }
+
+                    if (!resumedOnce)
+                    {
+                        File.WriteAllText(Environment.GetEnvironmentVariable("SSLSTREAM_RESUME_SKIP_MARKER"), "skip");
+                        return;
+                    }
+
+                    // The session cache now holds a session accepted by the accepting configuration.
+                    // A stream with a rejecting callback must run it and fail, resumed or not.
+                    (SslStream c, SslStream s) = TestHelper.GetConnectedSslStreams();
+                    using (c)
+                    using (s)
+                    {
+                        Task clientTask = c.AuthenticateAsClientAsync(ClientOptions(rejecting));
+                        Task serverTask = s.AuthenticateAsServerAsync(ServerOptions(rejecting));
+                        Task underTest = onServer ? serverTask : clientTask;
+                        Task peer = onServer ? clientTask : serverTask;
+
+                        await Assert.ThrowsAsync<AuthenticationException>(() => underTest.WaitAsync(TestConfiguration.PassingTestTimeout));
+                        c.Dispose();
+                        s.Dispose();
+                        try
+                        {
+                            await peer.WaitAsync(TestConfiguration.PassingTestTimeout);
+                        }
+                        catch (Exception)
+                        {
+                            // The peer observes the failed handshake in a platform-specific way.
+                        }
+                    }
+
+                    Assert.Equal(1, rejectingCallbackCount);
+                }, protocol.ToString(), testServer.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
+
+                if (File.Exists(skipMarker))
+                {
+                    throw new SkipTestException("Unable to establish TLS session resumption");
+                }
+            }
+            finally
+            {
+                if (File.Exists(skipMarker))
+                {
+                    File.Delete(skipMarker);
+                }
+            }
+        }
     }
 }
