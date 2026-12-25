@@ -451,9 +451,11 @@ namespace System.IO
                             Path.Combine(ApplicationContainerPath, UserRuntimeTempDirectoryName),
                             PermissionsMask_OwnerUser_ReadWriteExecute);
 #pragma warning restore CA1416 // Validate platform compatibility
+                        return path;
                     }
 
-                    return path;
+                    // Resolve a symlink at the configured temp root without relaxing O_NOFOLLOW for its children.
+                    return path.Length == 0 ? path : PathInternal.EnsureTrailingSeparator(path);
                 }
             }
             else if (OperatingSystem.IsLinux())
@@ -465,7 +467,7 @@ namespace System.IO
                 string? xdgRuntimeDir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
                 if (!string.IsNullOrEmpty(xdgRuntimeDir))
                 {
-                    return xdgRuntimeDir;
+                    return PathInternal.EnsureTrailingSeparator(xdgRuntimeDir);
                 }
             }
 
