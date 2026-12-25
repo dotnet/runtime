@@ -5,10 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Reflection.Metadata;
 using System.Text;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Method body disassembly: the locals and the instructions.
@@ -605,7 +605,7 @@ internal sealed partial class Dasm
                     {
                         // The token type byte in parentheses, then the row id.
                         string hex = $"{tk:X8}";
-                        builder.Append($"({hex.AsSpan(0, 2)}){hex.AsSpan(2)} ");
+                        builder.Append('(').Append(hex, 0, 2).Append(')').Append(hex, 2, hex.Length - 2).Append(' ');
                         len += 11;
                         Pad();
                     }

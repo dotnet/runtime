@@ -18,5 +18,8 @@ internal static class StringBuilderPolyfills
                 return stringBuilder.Append(ptr, span.Length);
             }
         }
+
+        public StringBuilder Append(IFormatProvider? provider, FormattableString value) =>
+            stringBuilder.Append(value.ToString(provider));
     }
 }

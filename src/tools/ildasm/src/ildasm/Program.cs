@@ -7,7 +7,7 @@ using System.CommandLine;
 using System.IO;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 internal sealed class Program
 {
@@ -81,7 +81,7 @@ internal sealed class Program
         };
 
         // The output order within a phase is the order of the list.
-        List<IMetadataDisassembler> metadataDisassemblers = new();
+        List<MetadataDisassembler> metadataDisassemblers = new();
         if (Get(_command.Headers) || all)
         {
             metadataDisassemblers.Add(new HeadersDisassembler());
@@ -117,7 +117,7 @@ internal sealed class Program
                 options.NewLine = "\r\n";
             }
 
-            metadataDisassemblers.Add(new ResourceExtractor(outputFile, path => new FileStream(path, FileMode.Create, FileAccess.Write)));
+            metadataDisassemblers.Add(new ResourceExtractor(outputFile));
         }
 
         options.MetadataDisassemblers = metadataDisassemblers;

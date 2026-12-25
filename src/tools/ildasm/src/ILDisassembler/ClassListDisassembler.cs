@@ -5,14 +5,19 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/CLASSLIST: the list of the classes defined in the module.</summary>
-internal sealed class ClassListDisassembler : IMetadataDisassembler
+public sealed class ClassListDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.Summary;
+    /// <summary>Creates the class list.</summary>
+    public ClassListDisassembler()
+    {
+    }
 
-    public void Disassemble(Dasm dasm) => PrintClassList(dasm);
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Summary;
+
+    internal override void Disassemble(Dasm dasm) => PrintClassList(dasm);
 
     private static string Left(string s, int width) => s.Length >= width ? s : s.PadRight(width);
 
@@ -40,7 +45,7 @@ internal sealed class ClassListDisassembler : IMetadataDisassembler
             {
                 case TypeAttributes.AutoLayout: sb.Append("(auto) "); break;
                 case TypeAttributes.SequentialLayout: sb.Append("(sequential) "); break;
-                case TypeAttributes.ExtendedLayout: sb.Append("(extended) "); break;
+                case var layout when layout == TypeAttributes.ExtendedLayout: sb.Append("(extended) "); break;
                 case TypeAttributes.ExplicitLayout: sb.Append("(explicit) "); break;
             }
 

@@ -13,7 +13,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 // Object files of mixed-mode (C++/CLI) compilations, laid out like the MSVC ones: the metadata is in .cormeta with
 // zero RVAs, each method body is in its own section found through the "CLR token" symbol of its MethodDef, and the

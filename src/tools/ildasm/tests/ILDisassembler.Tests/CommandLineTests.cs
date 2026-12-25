@@ -5,7 +5,7 @@ using System;
 using System.CommandLine;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class CommandLineTests
 {
