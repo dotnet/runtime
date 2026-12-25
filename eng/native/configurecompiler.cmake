@@ -689,10 +689,7 @@ if (CLR_CMAKE_HOST_UNIX OR CLR_CMAKE_HOST_WASI)
 
   # Suppress warnings-as-errors in release branches to reduce servicing churn
   if (PRERELEASE)
-    if(NOT CLR_CMAKE_TARGET_SUNOS)
-      # SunOS targets are built with gcc, which reports additional warnings, e.g. -Wstringop-overread.
-      add_compile_options(-Werror)
-    endif()
+    add_compile_options(-Werror)
   endif(PRERELEASE)
 
   # Disabled common warnings
