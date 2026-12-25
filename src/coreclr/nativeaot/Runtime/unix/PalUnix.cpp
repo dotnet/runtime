@@ -443,13 +443,15 @@ bool PalStartBackgroundWork(_In_ BackgroundCallback callback, _In_opt_ void* pCa
     pthread_attr_t attrs;
 
     int st = pthread_attr_init(&attrs);
-    ASSERT(st == 0);
+    if (st != 0)
+        return false;
 
     size_t stacksize = GetDefaultStackSizeSetting();
     if (stacksize != 0)
     {
         st = pthread_attr_setstacksize(&attrs, stacksize);
-        ASSERT(st == 0);
+        if (st != 0)
+            goto cleanup;
     }
 
     static const int NormalPriority = 0;
@@ -465,15 +467,19 @@ bool PalStartBackgroundWork(_In_ BackgroundCallback callback, _In_opt_ void* pCa
 
     // Set the priority of the thread
     st = pthread_attr_setschedparam(&attrs, &params);
-    ASSERT(st == 0);
+    if (st != 0)
+        goto cleanup;
+
 #endif
     // Create the thread as detached, that means not joinable
     st = pthread_attr_setdetachstate(&attrs, PTHREAD_CREATE_DETACHED);
-    ASSERT(st == 0);
+    if (st != 0)
+        goto cleanup;
 
     pthread_t threadId;
     st = pthread_create(&threadId, &attrs, (void *(*)(void*))callback, pCallbackContext);
 
+cleanup:
     int st2 = pthread_attr_destroy(&attrs);
     ASSERT(st2 == 0);
 
