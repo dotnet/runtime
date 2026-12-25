@@ -127,10 +127,18 @@ private:
 #endif // !DACCESS_COMPILE
 
 private:
-    typedef SListTail<SListElem<NativeCodeVersion>> OptimizationQueue;
+    struct MethodToOptimize
+    {
+        NativeCodeVersion m_codeVersion;
+        bool m_isRunningPrecompiledCode;
+    };
+
+    typedef SListTail<SListElem<MethodToOptimize>> OptimizationQueue;
 
     OptimizationQueue m_methodsToOptimize;
-    UINT32 m_countOfMethodsToOptimize;
+    OptimizationQueue m_methodsHeldBack; // taken from the queue above, they wait for the end of the tiering delay
+    UINT32 m_countOfMethodsToOptimize; // in both queues
+    UINT32 m_countOfMethodsHeldBack;
     UINT32 m_countOfNewMethodsCalledDuringDelay;
     SArray<MethodDesc*>* m_methodsPendingCountingForTier1;
     UINT32 m_delayPeriodStartMs;

@@ -64,6 +64,7 @@ bool TieredCompilationManager::s_isBackgroundWorkerProcessingWork = false;
 // Called at AppDomain construction
 TieredCompilationManager::TieredCompilationManager() :
     m_countOfMethodsToOptimize(0),
+    m_countOfMethodsHeldBack(0),
     m_countOfNewMethodsCalledDuringDelay(0),
     m_methodsPendingCountingForTier1(nullptr),
     m_delayPeriodStartMs(0),
@@ -120,8 +121,8 @@ bool TieredCompilationManager::IsTieringDelayActive()
 
 // While the tiering delay is active, background work is paused to give preference to startup-like activity. Methods may be
 // called for the first time at a low but steady rate for as long as the process runs, so the number of delay periods that can
-// hold back background work is limited. After that, the delay only batches the setup of call counting for new methods, until
-// the background work has caught up.
+// hold back background work is limited. After that, only methods that run precompiled code wait for the end of the delay, as
+// their code is already optimized. The delay also continues to batch the setup of call counting for new methods.
 bool TieredCompilationManager::IsBackgroundWorkPaused()
 {
     LIMITED_METHOD_CONTRACT;
@@ -147,6 +148,7 @@ void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMetho
     // consideration is that an attempt can be made to reset the code entry point on exception (which can also OOM). Doesn't
     // seem worth it, the exception is propagated and there are other cases where a method may not be promoted due to OOM.
     bool createBackgroundWorker;
+    bool isBackgroundWorkPaused;
     {
         LockHolder tieredCompilationLockHolder;
 
@@ -184,6 +186,7 @@ void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMetho
         m_methodsPendingCountingForTier1 = methodsPendingCountingHolder.Detach();
         _ASSERTE(!m_tier1CallCountingCandidateMethodRecentlyRecorded);
         _ASSERTE(IsTieringDelayActive());
+        isBackgroundWorkPaused = IsBackgroundWorkPaused();
 
         // The thread is in a GC_NOTRIGGER scope here. If the background worker is already running, we can schedule it inside
         // the same lock without triggering a GC.
@@ -222,7 +225,7 @@ void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMetho
         EX_END_CATCH
     }
 
-    if (ETW::CompilationLog::TieredCompilation::Runtime::IsEnabled())
+    if (isBackgroundWorkPaused && ETW::CompilationLog::TieredCompilation::Runtime::IsEnabled())
     {
         ETW::CompilationLog::TieredCompilation::Runtime::SendPause();
     }
@@ -332,7 +335,9 @@ void TieredCompilationManager::AsyncPromoteToTier1(
 
     // Insert the method into the optimization queue and trigger a thread to service
     // the queue if needed.
-    SListElem<NativeCodeVersion>* pMethodListItem = new SListElem<NativeCodeVersion>(t1NativeCodeVersion);
+    bool isRunningPrecompiledCode = ExecutionManager::IsReadyToRunCode(currentNativeCodeVersion.GetNativeCode());
+    SListElem<MethodToOptimize>* pMethodListItem =
+        new SListElem<MethodToOptimize>(MethodToOptimize{ t1NativeCodeVersion, isRunningPrecompiledCode });
     {
         LockHolder tieredCompilationLockHolder;
 
@@ -570,10 +575,13 @@ void TieredCompilationManager::BackgroundWorkerStart()
     }
 }
 
+// Indicates whether there is background work, other than for methods that wait for the end of the tiering delay
 bool TieredCompilationManager::HasBackgroundWork()
 {
     LIMITED_METHOD_CONTRACT;
-    return m_isPendingCallCountingCompletion || m_countOfMethodsToOptimize != 0;
+    return
+        m_isPendingCallCountingCompletion ||
+        m_countOfMethodsToOptimize != (IsTieringDelayActive() ? m_countOfMethodsHeldBack : 0);
 }
 
 bool TieredCompilationManager::ShouldInterruptBackgroundWork()
@@ -597,6 +605,9 @@ UINT32 TieredCompilationManager::GetRemainingDelayMs()
     return elapsedMs < delayMs ? delayMs - elapsedMs : 0;
 }
 
+// Called at the end of each period of the tiering delay. Returns false if background work stays paused for another period, because
+// new methods were called recently. Once the limit for that is reached, the delay continues only for methods that run precompiled
+// code.
 bool TieredCompilationManager::TryDeactivateTieringDelay()
 {
     STANDARD_VM_CONTRACT;
@@ -605,23 +616,26 @@ bool TieredCompilationManager::TryDeactivateTieringDelay()
 
     SArray<MethodDesc *> *methodsPendingCounting = nullptr;
     UINT32 countOfNewMethodsCalledDuringDelay = 0;
+    bool wasBackgroundWorkPaused;
     {
         // It's possible for the timer to tick before it is recorded that the delay is in effect. This lock guarantees that
         // the delay is in effect.
         LockHolder tieredCompilationLockHolder;
         _ASSERTE(IsTieringDelayActive());
 
-        if (IsBackgroundWorkPaused())
+        wasBackgroundWorkPaused = IsBackgroundWorkPaused();
+        if (wasBackgroundWorkPaused)
         {
             ++m_countOfDelayPeriods;
         }
 
-        if (m_tier1CallCountingCandidateMethodRecentlyRecorded)
+        bool continueDelay = m_tier1CallCountingCandidateMethodRecentlyRecorded;
+        if (continueDelay)
         {
             m_tier1CallCountingCandidateMethodRecentlyRecorded = false;
+            m_delayPeriodStartMs = (UINT32)minipal_lowres_ticks();
             if (IsBackgroundWorkPaused())
             {
-                m_delayPeriodStartMs = (UINT32)minipal_lowres_ticks();
                 return false;
             }
         }
@@ -630,15 +644,15 @@ bool TieredCompilationManager::TryDeactivateTieringDelay()
 
         methodsPendingCounting = m_methodsPendingCountingForTier1;
         _ASSERTE(methodsPendingCounting != nullptr);
-        m_methodsPendingCountingForTier1 = nullptr;
+        m_methodsPendingCountingForTier1 = continueDelay ? new (nothrow) SArray<MethodDesc *>() : nullptr;
 
         countOfNewMethodsCalledDuringDelay = m_countOfNewMethodsCalledDuringDelay;
         m_countOfNewMethodsCalledDuringDelay = 0;
 
-        _ASSERTE(!IsTieringDelayActive());
+        _ASSERTE(!IsBackgroundWorkPaused());
     }
 
-    if (ETW::CompilationLog::TieredCompilation::Runtime::IsEnabled())
+    if (wasBackgroundWorkPaused && ETW::CompilationLog::TieredCompilation::Runtime::IsEnabled())
     {
         ETW::CompilationLog::TieredCompilation::Runtime::SendResume(countOfNewMethodsCalledDuringDelay);
     }
@@ -804,7 +818,7 @@ bool TieredCompilationManager::DoBackgroundWork(
                     }
                     else
                     {
-                        allMethodsJitted = true;
+                        allMethodsJitted = m_countOfMethodsToOptimize == 0;
                         break;
                     }
                 }
@@ -1045,10 +1059,27 @@ NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize()
 
     _ASSERTE(IsLockOwnedByCurrentThread());
 
-    SListElem<NativeCodeVersion>* pElem = m_methodsToOptimize.RemoveHead();
+    SListElem<MethodToOptimize>* pElem = NULL;
+    if (IsTieringDelayActive())
+    {
+        while ((pElem = m_methodsToOptimize.RemoveHead()) != NULL && pElem->GetValue().m_isRunningPrecompiledCode)
+        {
+            m_methodsHeldBack.InsertTail(pElem);
+            ++m_countOfMethodsHeldBack;
+        }
+    }
+    else if ((pElem = m_methodsHeldBack.RemoveHead()) != NULL)
+    {
+        --m_countOfMethodsHeldBack;
+    }
+    else
+    {
+        pElem = m_methodsToOptimize.RemoveHead();
+    }
+
     if (pElem != NULL)
     {
-        NativeCodeVersion nativeCodeVersion = pElem->GetValue();
+        NativeCodeVersion nativeCodeVersion = pElem->GetValue().m_codeVersion;
         delete pElem;
         _ASSERTE(m_countOfMethodsToOptimize != 0);
         --m_countOfMethodsToOptimize;
