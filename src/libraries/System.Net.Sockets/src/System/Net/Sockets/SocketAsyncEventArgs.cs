@@ -15,6 +15,7 @@ namespace System.Net.Sockets
     {
         // AcceptSocket property variables.
         private Socket? _acceptSocket;
+        private bool _acceptSocketIsOwned;
         private Socket? _connectSocket;
 
         // Single buffer.
@@ -585,7 +586,7 @@ namespace System.Net.Sockets
 
         partial void StartOperationCommonCore();
 
-        internal void StartOperationAccept()
+        internal void StartOperationAccept(bool acceptSocketIsOwned)
         {
             // AcceptEx needs a single buffer that's the size of two native sockaddr buffers with 16
             // extra bytes each. It can also take additional buffer space in front of those special
@@ -613,6 +614,8 @@ namespace System.Net.Sockets
                     _acceptBuffer = new byte[_acceptAddressBufferCount];
                 }
             }
+
+            _acceptSocketIsOwned = acceptSocketIsOwned;
         }
 
         internal void StartOperationConnect(bool saeaMultiConnectCancelable, bool userSocket)
@@ -661,6 +664,10 @@ namespace System.Net.Sockets
 
             switch (_completedOperation)
             {
+                case SocketAsyncOperation.Accept:
+                    DisposeAcceptSocketIfOwned();
+                    break;
+
                 case SocketAsyncOperation.SendPackets:
                     // We potentially own FileStreams that need to be disposed.
                     FinishOperationSendPackets();
@@ -1039,10 +1046,13 @@ namespace System.Net.Sockets
                             }
                             catch (ObjectDisposedException) { }
                         }
+
+                        _acceptSocketIsOwned = false;
                     }
                     else
                     {
                         SetResults(socketError, bytesTransferred, flags);
+                        DisposeAcceptSocketIfOwned();
                         _acceptSocket = null;
                         _currentSocket.UpdateStatusAfterSocketError(socketError);
                     }
@@ -1136,6 +1146,17 @@ namespace System.Net.Sockets
             if (SocketsTelemetry.Log.IsEnabled()) LogBytesTransferEvents(_currentSocket?.SocketType, _completedOperation, bytesTransferred);
 
             Complete();
+        }
+
+        internal void DisposeAcceptSocketIfOwned()
+        {
+            if (_acceptSocketIsOwned)
+            {
+                _acceptSocket?.Dispose();
+                _acceptSocket = null;
+            }
+
+            _acceptSocketIsOwned = false;
         }
 
         internal void FinishOperationAsyncSuccess(int bytesTransferred, SocketFlags flags)
