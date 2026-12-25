@@ -844,7 +844,6 @@ class LocalAddressVisitor final : public GenTreeVisitor<LocalAddressVisitor>
     bool                            m_stmtModified            = false;
     bool                            m_stmtSideEffectsModified = false;
     bool                            m_madeChanges             = false;
-    bool                            m_propagatedAddrs         = false;
     LocalSequencer*                 m_sequencer;
     LocalEqualsLocalAddrAssertions* m_lclAddrAssertions;
 
@@ -867,11 +866,6 @@ public:
     bool MadeChanges() const
     {
         return m_madeChanges;
-    }
-
-    bool PropagatedAnyAddresses() const
-    {
-        return m_propagatedAddrs;
     }
 
     void VisitStmt(Statement* stmt)
@@ -2300,7 +2294,6 @@ private:
             DBEXEC(VERBOSE, assertion->Print());
             JITDUMP("\n");
             value.Address(assertion->AddressLclNum, assertion->AddressOffset);
-            m_propagatedAddrs = true;
         }
     }
 
@@ -2437,7 +2430,7 @@ PhaseStatus Compiler::fgLocalMorph()
 
         madeChanges = visitor.MadeChanges();
 
-        madeChanges |= fgExposeUnpropagatedLocals(visitor.PropagatedAnyAddresses(), &assertions);
+        madeChanges |= fgExposeUnpropagatedLocals(&assertions);
     }
 
     return madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
@@ -2651,22 +2644,21 @@ PhaseStatus Compiler::fgUnpinNonMovableLocals()
 //   possible.
 //
 // Argument:
-//    propagatedAny - Whether any LCL_ADDR values were propagated
-//    assertions    - Data structure tracking LCL_ADDR assertions
+//    assertions - Data structure tracking LCL_ADDR assertions
 //
 // Return Value:
 //    True if any changes were made to the IR; otherwise false.
 //
-bool Compiler::fgExposeUnpropagatedLocals(bool propagatedAny, LocalEqualsLocalAddrAssertions* assertions)
+bool Compiler::fgExposeUnpropagatedLocals(LocalEqualsLocalAddrAssertions* assertions)
 {
-    if (!propagatedAny)
+    BitVecTraits localsTraits(lvaCount, this);
+    BitVec       unreadLocals = assertions->GetLocalsWithAssertions();
+
+    if (BitVecOps::IsEmpty(&localsTraits, unreadLocals))
     {
         fgExposeLocalsInBitVec(assertions->GetLocalsToExpose());
         return false;
     }
-
-    BitVecTraits localsTraits(lvaCount, this);
-    BitVec       unreadLocals = assertions->GetLocalsWithAssertions();
 
     struct Store
     {
@@ -2710,7 +2702,7 @@ bool Compiler::fgExposeUnpropagatedLocals(bool propagatedAny, LocalEqualsLocalAd
 
     if (BitVecOps::IsEmpty(&localsTraits, unreadLocals))
     {
-        JITDUMP("No destinations of propagated LCL_ADDR nodes are unread\n");
+        JITDUMP("No unread destinations of LCL_ADDR stores\n");
         fgExposeLocalsInBitVec(assertions->GetLocalsToExpose());
         return false;
     }
