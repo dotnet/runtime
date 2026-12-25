@@ -412,13 +412,16 @@ namespace System.Threading.Tasks
 
         /// <summary>
         /// Occurs when a faulted <see cref="Task"/>'s unobserved exception is about to trigger exception escalation
-        /// policy, which, by default, would terminate the process.
+        /// policy, which, by default in .NET Framework 4, would terminate the process.
         /// </summary>
         /// <remarks>
-        /// This AppDomain-wide event provides a mechanism to prevent exception
-        /// escalation policy (which, by default, terminates the process) from triggering.
+        /// This AppDomain-wide event provides a mechanism to observe unobserved task exceptions and prevent exception
+        /// escalation policy from terminating the process.
         /// Each handler is passed a <see cref="UnobservedTaskExceptionEventArgs"/>
         /// instance, which may be used to examine the exception and to mark it as observed.
+        /// In .NET Core and .NET 5+, unobserved task exceptions do not terminate the process and the
+        /// <c>&lt;ThrowUnobservedTaskExceptions&gt;</c> configuration element is not supported; subscribe to this
+        /// event to observe or log unobserved task exceptions.
         /// </remarks>
         public static event EventHandler<UnobservedTaskExceptionEventArgs>? UnobservedTaskException;
 
