@@ -664,6 +664,17 @@ private:
         m_fProcessIntermediaryNonFilterFunclet = false;
     }
 
+    // Reset the state when the parent of a non-filter funclet has been reached.
+    void ResetGCRefReportingStateAtFuncletParent()
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        // The parent of an intermediary funclet can also be the parent of the filter funclet that is being processed:
+        // a catch or finally handler threw the exception that the filter of the same method examines. Then the search
+        // for the parent of the filter funclet ends here too.
+        ResetGCRefReportingState(m_fProcessIntermediaryNonFilterFunclet && (m_sfIntermediaryFuncletParent != m_sfFuncletParent));
+    }
+
     // Iteration state.
     FrameState m_frameState;
 

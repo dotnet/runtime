@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="CollectInFilter.cs" />
+  </ItemGroup>
+</Project>

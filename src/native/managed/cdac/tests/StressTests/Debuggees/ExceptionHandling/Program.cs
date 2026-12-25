@@ -128,6 +128,83 @@ internal static class Program
         GC.KeepAlive(outerRef);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void FilterAfterThrowInCatchScenario()
+    {
+        object outerRef = new object();
+        try
+        {
+            ThrowHelper();
+        }
+        catch (InvalidOperationException)
+        {
+            object catchRef = new object();
+            // The filter and the handler that throws have the same parent, which is a funclet
+            try
+            {
+                try
+                {
+                    ThrowHelper();
+                }
+                catch (InvalidOperationException)
+                {
+                    throw new ArgumentException("filter-test");
+                }
+            }
+            catch (ArgumentException ex) when (FilterWithLargeAllocation())
+            {
+                GC.KeepAlive(ex);
+            }
+            GC.KeepAlive(catchRef);
+        }
+        GC.KeepAlive(outerRef);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void NestedFilterScenario()
+    {
+        object holder = new object();
+        try
+        {
+            ThrowHelper();
+        }
+        catch (InvalidOperationException) when (FilterAfterThrowInFinally())
+        {
+        }
+        GC.KeepAlive(holder);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool FilterAfterThrowInFinally()
+    {
+        object holder = new object();
+        try
+        {
+            try
+            {
+                ThrowHelper();
+            }
+            finally
+            {
+                throw new ArgumentException("filter-test");
+            }
+        }
+        catch (ArgumentException ex) when (FilterWithLargeAllocation())
+        {
+            GC.KeepAlive(ex);
+        }
+        GC.KeepAlive(holder);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool FilterWithLargeAllocation()
+    {
+        // The verification only runs in the slow allocation helper, which a small object usually doesn't reach
+        GC.KeepAlive(new byte[100_000]);
+        return true;
+    }
+
     static int Main()
     {
         for (int i = 0; i < 2; i++)
@@ -137,6 +214,8 @@ internal static class Program
             NestedExceptionScenario();
             FilterExceptionScenario();
             RethrowScenario();
+            FilterAfterThrowInCatchScenario();
+            NestedFilterScenario();
         }
         return 100;
     }
