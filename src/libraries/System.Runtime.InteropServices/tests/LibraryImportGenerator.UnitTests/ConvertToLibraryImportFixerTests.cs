@@ -49,6 +49,28 @@ namespace LibraryImportGenerator.UnitTests
         }
 
         [Fact]
+        public async Task ImplicitPrivateAccessibility()
+        {
+            string source = """
+                using System.Runtime.InteropServices;
+                partial class Test
+                {
+                    [DllImport("DoesNotExist")]
+                    static extern int [|Method|]();
+                }
+                """;
+            string fixedSource = """
+                using System.Runtime.InteropServices;
+                partial class Test
+                {
+                    [LibraryImport("DoesNotExist")]
+                    private static partial int {|CS8795:Method|}();
+                }
+                """;
+            await VerifyCodeFixAsync(source, fixedSource);
+        }
+
+        [Fact]
         public async Task Comments()
         {
             string source = """
