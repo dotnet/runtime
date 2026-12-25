@@ -1104,6 +1104,17 @@ public:
 #endif // FEATURE_DEFAULT_INTERFACES
     }
 
+    inline BOOL IsStaticAbstract()
+    {
+        WRAPPER_NO_CONTRACT;
+
+        // Only an interface may declare a static abstract method: ECMA-335 II.22.26 requires an abstract method to be
+        // virtual, and the static interface methods augment (docs/design/specs/Ecma-335-Augments.md) allows static
+        // virtual methods only in interfaces. Testing the type before the method's attributes saves the metadata read
+        // for a static method of any other type, such as a static class.
+        return IsStatic() && GetMethodTable()->IsInterface() && IsAbstract();
+    }
+
     inline BOOL HasNonVtableSlot();
 
     void SetHasNonVtableSlot()
