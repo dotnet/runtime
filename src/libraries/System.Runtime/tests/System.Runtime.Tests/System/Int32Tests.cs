@@ -384,8 +384,10 @@ namespace System.Tests
             yield return new object[] { "1E+2", NumberStyles.AllowExponent, null, 100 };
             yield return new object[] { "1e2", NumberStyles.AllowExponent, null, 100 };
             yield return new object[] { "1E0", NumberStyles.AllowExponent, null, 1 };
+            yield return new object[] { "0E1", NumberStyles.AllowExponent, null, 0 };
             yield return new object[] { "(1E2)", NumberStyles.AllowExponent | NumberStyles.AllowParentheses, null, -100 };
             yield return new object[] { "-1E2", NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign, null, -100 };
+            yield return new object[] { "-0E1", NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign, null, 0 };
 
             NumberFormatInfo negativeFormat = new NumberFormatInfo() { PositiveSign = "|" };
             yield return new object[] { "1E|2", NumberStyles.AllowExponent, negativeFormat, 100 };
@@ -418,6 +420,9 @@ namespace System.Tests
             yield return new object[] { "3.00000000", NumberStyles.Number, CultureInfo.InvariantCulture, 3 };
             yield return new object[] { "3.000000000", NumberStyles.Number, CultureInfo.InvariantCulture, 3 };
             yield return new object[] { "3.0000000000", NumberStyles.Number, CultureInfo.InvariantCulture, 3 };
+            yield return new object[] { "0.00", NumberStyles.Number, CultureInfo.InvariantCulture, 0 };
+            yield return new object[] { "-3.00", NumberStyles.Number, CultureInfo.InvariantCulture, -3 };
+            yield return new object[] { "-0.00", NumberStyles.Number, CultureInfo.InvariantCulture, 0 };
         }
 
         [Theory]
