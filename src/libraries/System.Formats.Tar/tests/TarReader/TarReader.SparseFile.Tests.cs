@@ -136,6 +136,7 @@ namespace System.Formats.Tar.Tests
                 (1024, [256, 256]),                     // leading + trailing hole
                 (2048, [0, 256, 512, 256, 1024, 256]),  // 3 segments with holes in between
                 (1000, [1000, 0]),                      // all holes (zero-length segment)
+                (1000, []),                             // all holes (zero declared segments)
             ];
 
             foreach ((long size, long[] layout) in layouts)
@@ -416,6 +417,10 @@ namespace System.Formats.Tar.Tests
                 "1\n",                 // truncated: missing offset and length lines
                 "1\n0\n2048\n",        // segment extends past realSize
                 "2\n256\n256\n0\n256\n", // segments not in ascending order
+                "2\n0\n256\n255\n1\n", // overlapping segments
+                "1\n9223372036854775807\n1\n", // offset + length overflows long
+                "1000000\n",           // truncated after declaring max segment count
+                "1000000\n0\n1\n",     // truncated after one valid pair with max segment count
                 "2\n" + new string('A', 512) + "\n256\n", // non-numeric line spanning records
                 truncatedMap.ToString(), // missing length after multiple records
             ];
