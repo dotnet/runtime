@@ -4092,7 +4092,18 @@ namespace Internal.JitInterface
 
         private void getSwiftLowering(CORINFO_CLASS_STRUCT_* structHnd, ref CORINFO_SWIFT_LOWERING lowering)
         {
-            lowering = SwiftPhysicalLowering.LowerTypeForSwiftSignature(HandleToObject(structHnd));
+            TypeDesc type = HandleToObject(structHnd);
+#if READYTORUN
+            // Generated code depends on which registers carry which bytes, but the runtime
+            // type layout check doesn't verify the Swift lowering. As a conservative workaround,
+            // leave methods whose lowering could change outside the version bubble to the runtime.
+            // Tracked by https://github.com/dotnet/runtime/issues/139556.
+            if (!IsSwiftLoweringFixedInCurrentVersionBubble(type))
+            {
+                throw new RequiresRuntimeJitException(type);
+            }
+#endif
+            lowering = SwiftPhysicalLowering.LowerTypeForSwiftSignature(type);
         }
 
         private void getFpStructLowering(CORINFO_CLASS_STRUCT_* structHnd, ref CORINFO_FPSTRUCT_LOWERING lowering)
