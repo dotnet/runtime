@@ -105,8 +105,8 @@ public static class McjInMemoryAssembly
 
         Func<int> libRun = late ? null : LoadLib(context, lib);
 
-        ProfileOptimization.SetProfileRoot(Environment.CurrentDirectory);
-        ProfileOptimization.StartProfile(profile);
+        context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
+        context.StartProfileOptimization(profile);
 
         if (play)
         {
@@ -118,7 +118,7 @@ public static class McjInMemoryAssembly
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
 
         // Stop, this also writes the recorded profile
-        ProfileOptimization.StartProfile(null);
+        context.StartProfileOptimization(null);
 
         Console.WriteLine($"{scenario}: the main thread compiled {libMethods} methods of the library, {appMethods} methods of the app");
 
