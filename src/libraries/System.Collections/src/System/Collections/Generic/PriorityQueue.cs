@@ -51,6 +51,11 @@ namespace System.Collections.Generic
         /// </summary>
         private const int Log2Arity = 2;
 
+        /// <summary>
+        /// The minimum batch-to-queue size ratio for rebuilding a non-empty heap.
+        /// </summary>
+        private const int MinBatchToQueueRatioForHeapify = 32;
+
 #if DEBUG
         static PriorityQueue()
         {
@@ -439,6 +444,79 @@ namespace System.Collections.Generic
                     Heapify();
                 }
             }
+            else if (collection is not null && count > 0)
+            {
+                // Avoid rebuilding the existing heap for ordinary batch sizes.
+                int oldSize = _size;
+                int newSize = checked(oldSize + count);
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
+
+                if ((long)count >= (long)oldSize * MinBatchToQueueRatioForHeapify)
+                {
+                    // For overwhelmingly large batches, rebuilding is cheaper than sifting each new node up.
+                    if (items is (TElement Element, TPriority Priority)[] array)
+                    {
+                        Array.Copy(array, 0, nodes, oldSize, count);
+                    }
+                    else
+                    {
+                        collection.CopyTo(nodes, oldSize);
+                    }
+
+                    _size = newSize;
+                    _version++;
+                    Heapify();
+                }
+                else if (items is (TElement Element, TPriority Priority)[] array)
+                {
+                    // Insert directly from the array and select the comparer path only once.
+                    _version++;
+
+                    if (_comparer == null)
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            int nodeIndex = oldSize + i;
+                            _size = nodeIndex + 1;
+                            MoveUpDefaultComparer(array[i], nodeIndex);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            int nodeIndex = oldSize + i;
+                            _size = nodeIndex + 1;
+                            MoveUpCustomComparer(array[i], nodeIndex);
+                        }
+                    }
+                }
+                else
+                {
+                    // Copy collection contents once, then sift up only the newly appended nodes.
+                    collection.CopyTo(nodes, oldSize);
+                    _version++;
+
+                    if (_comparer == null)
+                    {
+                        for (int i = oldSize; i < newSize; i++)
+                        {
+                            (TElement Element, TPriority Priority) node = nodes[i];
+                            _size = i + 1;
+                            MoveUpDefaultComparer(node, i);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = oldSize; i < newSize; i++)
+                        {
+                            (TElement Element, TPriority Priority) node = nodes[i];
+                            _size = i + 1;
+                            MoveUpCustomComparer(node, i);
+                        }
+                    }
+                }
+            }
             else
             {
                 foreach ((TElement element, TPriority priority) in items)
@@ -461,9 +539,9 @@ namespace System.Collections.Generic
         {
             ArgumentNullException.ThrowIfNull(elements);
 
-            int count;
-            if (elements is ICollection<TElement> collection &&
-                (count = collection.Count) > _nodes.Length - _size)
+            int count = 0;
+            ICollection<TElement>? collection = elements as ICollection<TElement>;
+            if (collection is not null && (count = collection.Count) > _nodes.Length - _size)
             {
                 Grow(checked(_size + count));
             }
@@ -474,19 +552,109 @@ namespace System.Collections.Generic
 
                 int i = 0;
                 (TElement, TPriority)[] nodes = _nodes;
-                foreach (TElement element in elements)
-                {
-                    if (nodes.Length == i)
-                    {
-                        Grow(i + 1);
-                        nodes = _nodes;
-                    }
 
-                    nodes[i++] = (element, priority);
+                if (elements is TElement[] array)
+                {
+                    // Avoid the interface enumerator for array inputs.
+                    for (; i < array.Length; i++)
+                    {
+                        nodes[i] = (array[i], priority);
+                    }
+                }
+                else
+                {
+                    foreach (TElement element in elements)
+                    {
+                        if (nodes.Length == i)
+                        {
+                            Grow(i + 1);
+                            nodes = _nodes;
+                        }
+
+                        nodes[i++] = (element, priority);
+                    }
                 }
 
                 _size = i;
                 _version++;
+            }
+            else if (collection is not null && count > 0 && (long)count >= (long)_size * MinBatchToQueueRatioForHeapify)
+            {
+                // For sufficiently large batches, rebuilding is cheaper than sifting each new node up.
+                int oldSize = _size;
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
+                int i = oldSize;
+
+                if (elements is TElement[] array)
+                {
+                    // Avoid the interface enumerator for the common array input case.
+                    int end = oldSize + count;
+                    for (; i < end; i++)
+                    {
+                        nodes[i] = (array[i - oldSize], priority);
+                    }
+                }
+                else
+                {
+                    foreach (TElement element in collection)
+                    {
+                        nodes[i++] = (element, priority);
+                    }
+                }
+
+                _size = i;
+                _version++;
+                Heapify();
+            }
+            else if (elements is TElement[] array && array.Length > 0)
+            {
+                // Insert directly from the array and select the comparer path only once.
+                int oldSize = _size;
+                _version++;
+
+                if (_comparer == null)
+                {
+                    for (int i = 0; i < array.Length; i++)
+                    {
+                        int nodeIndex = oldSize + i;
+                        _size = nodeIndex + 1;
+                        MoveUpDefaultComparer((array[i], priority), nodeIndex);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < array.Length; i++)
+                    {
+                        int nodeIndex = oldSize + i;
+                        _size = nodeIndex + 1;
+                        MoveUpCustomComparer((array[i], priority), nodeIndex);
+                    }
+                }
+            }
+            else if (collection is not null && count > 0)
+            {
+                // Avoid repeated Enqueue calls and capacity checks for other known-size collections.
+                int oldSize = _size;
+                _version++;
+
+                if (_comparer == null)
+                {
+                    foreach (TElement element in collection)
+                    {
+                        int nodeIndex = _size++;
+                        MoveUpDefaultComparer((element, priority), nodeIndex);
+                    }
+                }
+                else
+                {
+                    foreach (TElement element in collection)
+                    {
+                        int nodeIndex = _size++;
+                        MoveUpCustomComparer((element, priority), nodeIndex);
+                    }
+                }
+
+                Debug.Assert(_size == oldSize + count);
             }
             else
             {
@@ -497,7 +665,7 @@ namespace System.Collections.Generic
             }
         }
 
-        /// <summary>
+                /// <summary>
         /// Removes the first occurrence that equals the specified parameter.
         /// </summary>
         /// <param name="element">The element to try to remove.</param>
