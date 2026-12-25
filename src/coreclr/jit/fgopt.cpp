@@ -2020,10 +2020,10 @@ bool Compiler::fgBlockEndFavorsTailDuplication(BasicBlock* block, unsigned lclNu
 //
 // Arguments:
 //     target - the tail block (candidate for duplication)
+//     lclNum - [out] local to scan for in predecessor block
 //
 // Returns:
 //     true if this is a good candidate, false otherwise
-//     if true, lclNum is set to lcl to scan for in predecessor block
 //
 // Notes:
 //     The current heuristic is that tail duplication is deemed favorable if this
@@ -2087,58 +2087,45 @@ bool Compiler::fgBlockIsGoodTailDuplicationCandidate(BasicBlock* target, unsigne
         return false;
     }
 
-    // op1 must be some combinations of casts of local or constant
-    GenTree* op1 = cond->AsOp()->gtOp1;
-    while (op1->OperIs(GT_CAST))
-    {
-        op1 = op1->AsOp()->gtOp1;
-    }
+    auto getSimpleBinaryLcl = [](GenTree* binOp) -> unsigned {
+        GenTree* op1 = binOp->AsOp()->gtOp1;
+        GenTree* op2 = binOp->AsOp()->gtOp2;
+        if ((op1 == nullptr) || (op2 == nullptr))
+        {
+            return BAD_VAR_NUM;
+        }
 
-    if (!op1->IsLocal() && !op1->OperIsConst())
-    {
-        return false;
-    }
+        while (op1->OperIs(GT_CAST))
+        {
+            op1 = op1->AsOp()->gtOp1;
+        }
 
-    // op2 must be some combinations of casts of local or constant
-    GenTree* op2 = cond->AsOp()->gtOp2;
-    while (op2->OperIs(GT_CAST))
-    {
-        op2 = op2->AsOp()->gtOp1;
-    }
+        while (op2->OperIs(GT_CAST))
+        {
+            op2 = op2->AsOp()->gtOp1;
+        }
 
-    if (!op2->IsLocal() && !op2->OperIsConst())
-    {
-        return false;
-    }
+        if (op1->IsLocal() && op2->OperIsConst())
+        {
+            return op1->AsLclVarCommon()->GetLclNum();
+        }
 
-    // Tree must have one constant and one local, or be comparing
-    // the same local to itself.
-    unsigned lcl1 = BAD_VAR_NUM;
-    unsigned lcl2 = BAD_VAR_NUM;
+        if (op2->IsLocal() && op1->OperIsConst())
+        {
+            return op2->AsLclVarCommon()->GetLclNum();
+        }
 
-    if (op1->IsLocal())
-    {
-        lcl1 = op1->AsLclVarCommon()->GetLclNum();
-    }
+        if (op1->IsLocal() && op2->IsLocal() &&
+            (op1->AsLclVarCommon()->GetLclNum() == op2->AsLclVarCommon()->GetLclNum()))
+        {
+            return op1->AsLclVarCommon()->GetLclNum();
+        }
 
-    if (op2->IsLocal())
-    {
-        lcl2 = op2->AsLclVarCommon()->GetLclNum();
-    }
+        return BAD_VAR_NUM;
+    };
 
-    if ((lcl1 != BAD_VAR_NUM) && op2->OperIsConst())
-    {
-        *lclNum = lcl1;
-    }
-    else if ((lcl2 != BAD_VAR_NUM) && op1->OperIsConst())
-    {
-        *lclNum = lcl2;
-    }
-    else if ((lcl1 != BAD_VAR_NUM) && (lcl1 == lcl2))
-    {
-        *lclNum = lcl1;
-    }
-    else
+    *lclNum = getSimpleBinaryLcl(cond);
+    if (*lclNum == BAD_VAR_NUM)
     {
         return false;
     }
@@ -2151,7 +2138,6 @@ bool Compiler::fgBlockIsGoodTailDuplicationCandidate(BasicBlock* target, unsigne
     }
 
     // Otherwise check the first stmt.
-    // Verify the branch is just a simple local compare.
     //
     GenTree* const firstTree = firstStmt->GetRootNode();
     if (!firstTree->OperIs(GT_STORE_LCL_VAR))
@@ -2159,96 +2145,29 @@ bool Compiler::fgBlockIsGoodTailDuplicationCandidate(BasicBlock* target, unsigne
         return false;
     }
 
-    unsigned storeLclNum = firstTree->AsLclVar()->GetLclNum();
+    unsigned       storeLclNum = firstTree->AsLclVar()->GetLclNum();
+    GenTree* const data        = firstTree->AsLclVar()->Data();
 
     if (storeLclNum != *lclNum)
     {
-        return false;
+        return data->OperIsConst() || data->OperIs(GT_LCL_VAR);
     }
 
     // Other statement in the block must be an assignment to the local being compared.
     // RHS must be binary operation or another local.
-    GenTree* const data = firstTree->AsLclVar()->Data();
     if (data->OperIs(GT_LCL_VAR))
     {
         *lclNum = data->AsLclVar()->GetLclNum();
         return true;
     }
 
-    // Could allow unary here too...
-    //
     if (!data->OperIsBinary())
     {
         return false;
     }
 
-    // op1 must be some combinations of casts of local or constant
-    // (or unary)
-    op1 = data->AsOp()->gtOp1;
-    while (op1->OperIs(GT_CAST))
-    {
-        op1 = op1->AsOp()->gtOp1;
-    }
-
-    if (!op1->IsLocal() && !op1->OperIsConst())
-    {
-        return false;
-    }
-
-    // op2 must be some combinations of casts of local or constant
-    // (or unary)
-    op2 = data->AsOp()->gtOp2;
-
-    // A binop may not actually have an op2.
-    //
-    if (op2 == nullptr)
-    {
-        return false;
-    }
-
-    while (op2->OperIs(GT_CAST))
-    {
-        op2 = op2->AsOp()->gtOp1;
-    }
-
-    if (!op2->IsLocal() && !op2->OperIsConst())
-    {
-        return false;
-    }
-
-    // Tree must have one constant and one local, or be comparing
-    // the same local to itself.
-    lcl1 = BAD_VAR_NUM;
-    lcl2 = BAD_VAR_NUM;
-
-    if (op1->IsLocal())
-    {
-        lcl1 = op1->AsLclVarCommon()->GetLclNum();
-    }
-
-    if (op2->IsLocal())
-    {
-        lcl2 = op2->AsLclVarCommon()->GetLclNum();
-    }
-
-    if ((lcl1 != BAD_VAR_NUM) && op2->OperIsConst())
-    {
-        *lclNum = lcl1;
-    }
-    else if ((lcl2 != BAD_VAR_NUM) && op1->OperIsConst())
-    {
-        *lclNum = lcl2;
-    }
-    else if ((lcl1 != BAD_VAR_NUM) && (lcl1 == lcl2))
-    {
-        *lclNum = lcl1;
-    }
-    else
-    {
-        return false;
-    }
-
-    return true;
+    *lclNum = getSimpleBinaryLcl(data);
+    return (*lclNum != BAD_VAR_NUM);
 }
 
 //-------------------------------------------------------------
@@ -2315,6 +2234,73 @@ bool Compiler::fgOptimizeUncondBranchToSimpleCond(BasicBlock* block, BasicBlock*
         fgInsertStmtAtEnd(block, cloneStmt);
     }
 
+    if (!opts.OptimizationDisabled() && fgFoldSimpleCondByForwardSub(block))
+    {
+        Statement* const lastStmt = block->lastStmt();
+        GenTree* const   condTree = lastStmt->GetRootNode()->AsOp()->gtOp1;
+        GenTree* const   cond     = condTree->gtEffectiveVal();
+        assert(cond->OperIs(GT_CNS_INT));
+
+        if (condTree != cond)
+        {
+            assert(condTree->OperIs(GT_COMMA));
+            lastStmt->SetRootNode(condTree);
+            if (fgNodeThreading != NodeThreading::None)
+            {
+                gtSetStmtInfo(lastStmt);
+            }
+        }
+        else
+        {
+            fgRemoveStmt(block, lastStmt);
+        }
+
+        const bool        condVal     = (cond->AsIntCon()->IconValue() != 0);
+        FlowEdge* const   takenEdge   = condVal ? target->GetTrueEdge() : target->GetFalseEdge();
+        FlowEdge* const   untakenEdge = condVal ? target->GetFalseEdge() : target->GetTrueEdge();
+        BasicBlock* const takenTarget = takenEdge->getDestinationBlock();
+
+        if (target->hasProfileWeight() && block->hasProfileWeight())
+        {
+            weight_t const blockWeight   = block->bbWeight;
+            weight_t const takenWeight   = takenEdge->getLikelyWeight();
+            weight_t const untakenWeight = untakenEdge->getLikelyWeight();
+            weight_t const targetWeight  = target->bbWeight;
+            target->decreaseBBProfileWeight(blockWeight);
+
+            if (blockWeight > takenWeight)
+            {
+                fgPgoConsistent = false;
+            }
+
+            if (target->bbWeight > BB_ZERO_WEIGHT)
+            {
+                weight_t const newTakenWeight =
+                    (takenWeight > blockWeight) ? (takenWeight - blockWeight) : BB_ZERO_WEIGHT;
+                weight_t const totalWeight = newTakenWeight + untakenWeight;
+                if (totalWeight > BB_ZERO_WEIGHT)
+                {
+                    takenEdge->setLikelihood(newTakenWeight / totalWeight);
+                    untakenEdge->setLikelihood(untakenWeight / totalWeight);
+                }
+            }
+
+            JITDUMP("Decreased " FMT_BB " profile weight from " FMT_WT " to " FMT_WT "\n", target->bbNum, targetWeight,
+                    target->bbWeight);
+        }
+        else if (target->hasProfileWeight() || block->hasProfileWeight())
+        {
+            fgPgoConsistent = false;
+        }
+
+        fgRedirectEdge(block->TargetEdgeRef(), takenTarget);
+        JITDUMP("fgOptimizeUncondBranchToSimpleCond(from " FMT_BB " to cond " FMT_BB "), folded " FMT_BB " -> " FMT_BB
+                "\n",
+                block->bbNum, target->bbNum, block->bbNum, takenTarget->bbNum);
+        assert(block->KindIs(BBJ_ALWAYS));
+        return true;
+    }
+
     // Fix up block's flow.
     // Assume edge likelihoods transfer over.
     //
@@ -2344,145 +2330,205 @@ bool Compiler::fgOptimizeUncondBranchToSimpleCond(BasicBlock* block, BasicBlock*
 }
 
 //-------------------------------------------------------------
-// fgFoldSimpleCondByForwardSub:
-//   Try to refine the flow of a block that may have just been tail duplicated
-//   or compacted.
+// fgFoldSimpleCondByForwardSub: Try to fold a block's branch condition
+// by forward-substituting scalar local constants.
 //
 // Arguments:
-//   block - block that was tail duplicated or compacted
+//    block - Block ending in a GT_JTRUE statement after tail duplication
+//            or block compaction.
 //
 // Returns:
-//   true if control flow was changed
+//    true if GT_JTRUE's effective condition folded to GT_CNS_INT;
+//    false otherwise.
+//
+// Notes:
+//    Walks non-phi statements in execution order, propagating scalar
+//    local constants and folding expressions via gtFoldExpr.
+//    Does not change control flow itself.
 //
 bool Compiler::fgFoldSimpleCondByForwardSub(BasicBlock* block)
 {
-    assert(block->KindIs(BBJ_COND));
-    GenTree* jtrue = block->lastStmt()->GetRootNode();
+    Statement* lastStmt = block->lastStmt();
+    GenTree*   jtrue    = lastStmt->GetRootNode();
     assert(jtrue->OperIs(GT_JTRUE));
 
-    GenTree* relop = jtrue->gtGetOp1();
-    if (!relop->OperIsCompare())
+    if (!jtrue->gtGetOp1()->OperIsCompare())
     {
         return false;
     }
 
-    GenTree* op1 = relop->gtGetOp1();
-    GenTree* op2 = relop->gtGetOp2();
-
-    GenTree**            lclUse;
-    GenTreeLclVarCommon* lcl;
-
-    if (op1->OperIs(GT_LCL_VAR) && op2->IsIntegralConst())
+    // Jump threading can leave copies, arithmetic, or comparisons between a constant store and the terminal GT_JTRUE.
+    // Walk forwards through block, tracking constant locals and folding pure expressions with gtFoldExpr,
+    // to resolve these multi-step computations rather than only matching adjacent constant stores.
+    class ConstPropVisitor final : public GenTreeVisitor<ConstPropVisitor>
     {
-        lclUse = &relop->AsOp()->gtOp1;
-        lcl    = op1->AsLclVarCommon();
-    }
-    else if (op2->OperIs(GT_LCL_VAR) && op1->IsIntegralConst())
-    {
-        lclUse = &relop->AsOp()->gtOp2;
-        lcl    = op2->AsLclVarCommon();
-    }
-    else
-    {
-        return false;
-    }
-
-    Statement* secondLastStmt = block->lastStmt()->GetPrevStmt();
-    if ((secondLastStmt == nullptr) || (secondLastStmt == block->lastStmt()))
-    {
-        return false;
-    }
-
-    GenTree* prevTree = secondLastStmt->GetRootNode();
-    if (!prevTree->OperIs(GT_STORE_LCL_VAR))
-    {
-        return false;
-    }
-
-    GenTreeLclVarCommon* store = prevTree->AsLclVarCommon();
-    if (store->GetLclNum() != lcl->GetLclNum())
-    {
-        return false;
-    }
-
-    GenTree*  data     = store->Data();
-    var_types copyType = TYP_UNDEF;
-
-    // Look through one adjacent copy, ex.
-    // V01 = 1
-    // V02 = V01
-    // CMP V02, 0
-    if (data->OperIs(GT_LCL_VAR))
-    {
-        Statement* sourceStmt = secondLastStmt->GetPrevStmt();
-        if (sourceStmt == block->lastStmt())
+    public:
+        enum
         {
-            return false;
+            DoPostOrder       = true,
+            UseExecutionOrder = true,
+            MaxConsts         = 16,
+        };
+
+        unsigned m_lcls[MaxConsts];
+        GenTree* m_vals[MaxConsts];
+        unsigned m_count   = 0;
+        bool     m_changed = false;
+
+        ConstPropVisitor(Compiler* comp)
+            : GenTreeVisitor(comp)
+        {
         }
 
-        GenTree* sourceTree = sourceStmt->GetRootNode();
-        if (!sourceTree->OperIs(GT_STORE_LCL_VAR))
+        static bool IsTrackableConst(const GenTree* node)
         {
-            return false;
+            return (node->IsIntegralConst() && !node->IsIconHandle()) || node->OperIs(GT_CNS_DBL);
         }
 
-        GenTreeLclVarCommon* sourceStore = sourceTree->AsLclVarCommon();
-        if ((sourceStore->GetLclNum() != data->AsLclVarCommon()->GetLclNum()) ||
-            !sourceStore->Data()->IsIntegralConst() ||
-            (genActualType(sourceStore) != genActualType(sourceStore->Data())) ||
-            (genActualType(sourceStore) != genActualType(data)))
+        GenTree* Lookup(unsigned lclNum) const
         {
-            return false;
+            for (unsigned i = 0; i < m_count; i++)
+            {
+                if (m_lcls[i] == lclNum)
+                {
+                    return m_vals[i];
+                }
+            }
+            return nullptr;
         }
 
-        copyType = lvaGetDesc(data->AsLclVarCommon())->TypeGet();
-        data     = sourceStore->Data();
-    }
+        void Set(unsigned lclNum, GenTree* val)
+        {
+            for (unsigned i = 0; i < m_count; i++)
+            {
+                if (m_lcls[i] == lclNum)
+                {
+                    m_vals[i] = val;
+                    return;
+                }
+            }
+            if (m_count < MaxConsts)
+            {
+                m_lcls[m_count] = lclNum;
+                m_vals[m_count] = val;
+                m_count++;
+            }
+        }
 
-    if (!data->IsIntegralConst())
+        void Remove(unsigned lclNum)
+        {
+            for (unsigned i = 0; i < m_count; i++)
+            {
+                if (m_lcls[i] == lclNum)
+                {
+                    m_count--;
+                    m_lcls[i] = m_lcls[m_count];
+                    m_vals[i] = m_vals[m_count];
+                    return;
+                }
+            }
+        }
+
+        void KillNodeDefs(GenTree* node)
+        {
+            if ((m_count == 0) || ((node->gtFlags & (GTF_CALL | GTF_ASG)) == 0))
+            {
+                return;
+            }
+
+            if ((node->gtFlags & GTF_GLOB_REF) != 0)
+            {
+                unsigned writeIdx = 0;
+                for (unsigned i = 0; i < m_count; i++)
+                {
+                    if (!m_compiler->lvaGetDesc(m_lcls[i])->IsAddressExposed())
+                    {
+                        m_lcls[writeIdx] = m_lcls[i];
+                        m_vals[writeIdx] = m_vals[i];
+                        writeIdx++;
+                    }
+                }
+                m_count = writeIdx;
+            }
+
+            if ((m_count > 0) && ((node->gtFlags & GTF_ASG) != 0))
+            {
+                auto visitDef = [&](const auto& def) {
+                    Remove(def.GetLclNum());
+                    return GenTree::VisitResult::Continue;
+                };
+                node->VisitLogicalLocalDefs(m_compiler, visitDef);
+            }
+        }
+
+        Compiler::fgWalkResult PostOrderVisit(GenTree** use, GenTree* user)
+        {
+            GenTree* node = *use;
+            if (node->OperIs(GT_LCL_VAR))
+            {
+                GenTree* val = Lookup(node->AsLclVarCommon()->GetLclNum());
+                if ((val != nullptr) && (genActualType(val) == genActualType(node)))
+                {
+                    *use      = m_compiler->gtCloneExpr(val);
+                    m_changed = true;
+                }
+                return WALK_CONTINUE;
+            }
+
+            if (m_changed)
+            {
+                m_compiler->gtUpdateNodeSideEffects(node);
+                GenTree* folded = m_compiler->gtFoldExpr(node);
+                if (folded != node)
+                {
+                    *use = folded;
+                    node = folded;
+                }
+            }
+
+            KillNodeDefs(node);
+
+            if (node->OperIs(GT_STORE_LCL_VAR))
+            {
+                GenTreeLclVarCommon* store  = node->AsLclVarCommon();
+                unsigned             lclNum = store->GetLclNum();
+                GenTree*             rhs    = store->Data();
+                if (IsTrackableConst(rhs) && (genActualType(store) == genActualType(rhs)))
+                {
+                    GenTree*   val    = rhs;
+                    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
+                    if (varTypeIsSmall(varDsc) && val->IsIntegralConst() &&
+                        m_compiler->fgCastNeeded(val, varDsc->TypeGet()))
+                    {
+                        val =
+                            m_compiler->gtNewCastNode(TYP_INT, m_compiler->gtCloneExpr(val), false, varDsc->TypeGet());
+                        val = m_compiler->gtFoldExpr(val);
+                    }
+
+                    if (IsTrackableConst(val))
+                    {
+                        Set(lclNum, val);
+                    }
+                }
+            }
+
+            return WALK_CONTINUE;
+        }
+    };
+
+    ConstPropVisitor visitor(this);
+
+    for (Statement* stmt : block->NonPhiStatements())
     {
-        return false;
+        visitor.m_changed = false;
+        visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+        if (visitor.m_changed && (fgNodeThreading != NodeThreading::None))
+        {
+            gtSetStmtInfo(stmt);
+        }
     }
 
-    if (genActualType(store) != genActualType(data) || (genActualType(store) != genActualType(lcl)))
-    {
-        return false;
-    }
-
-    JITDUMP("Forward substituting local after jump threading. Before:\n");
-    DISPSTMT(block->lastStmt());
-
-    JITDUMP("\nAfter:\n");
-
-    LclVarDsc* varDsc  = lvaGetDesc(lcl);
-    GenTree*   newData = gtCloneExpr(data);
-    if ((copyType != TYP_UNDEF) && varTypeIsSmall(copyType) && fgCastNeeded(newData, copyType))
-    {
-        newData = gtNewCastNode(TYP_INT, newData, false, copyType);
-        newData = gtFoldExpr(newData);
-    }
-
-    if (varTypeIsSmall(varDsc) && fgCastNeeded(newData, varDsc->TypeGet()))
-    {
-        newData = gtNewCastNode(TYP_INT, newData, false, varDsc->TypeGet());
-        newData = gtFoldExpr(newData);
-    }
-
-    *lclUse = newData;
-    DISPSTMT(block->lastStmt());
-
-    JITDUMP("\nNow trying to fold...\n");
-    jtrue->AsUnOp()->gtOp1 = gtFoldExpr(relop);
-    DISPSTMT(block->lastStmt());
-
-    Compiler::FoldResult result = fgFoldConditional(block);
-    if (result != Compiler::FoldResult::FOLD_DID_NOTHING)
-    {
-        assert(block->KindIs(BBJ_ALWAYS));
-        return true;
-    }
-
-    return false;
+    return lastStmt->GetRootNode()->AsOp()->gtOp1->gtEffectiveVal()->OperIs(GT_CNS_INT);
 }
 
 //-------------------------------------------------------------
@@ -4529,12 +4575,11 @@ bool Compiler::fgUpdateFlowGraph(bool doTailDuplication /* = false */, bool isPh
                     fgOptimizeUncondBranchToSimpleCond(block, bDest))
                 {
                     tailDupPairs.Set(tailDupKey, true);
-                    assert(block->KindIs(BBJ_COND));
                     assert(bNext == block->Next());
                     change   = true;
                     modified = true;
 
-                    if (fgFoldSimpleCondByForwardSub(block))
+                    if (block->KindIs(BBJ_ALWAYS))
                     {
                         // It is likely another pred of the target now can
                         // similarly have its control flow straightened out.
@@ -4548,7 +4593,10 @@ bool Compiler::fgUpdateFlowGraph(bool doTailDuplication /* = false */, bool isPh
                             if (fgCanCompactBlock(otherPred))
                             {
                                 fgCompactBlock(otherPred);
-                                fgFoldSimpleCondByForwardSub(otherPred);
+                                if (fgFoldSimpleCondByForwardSub(otherPred))
+                                {
+                                    fgFoldConditional(otherPred);
+                                }
 
                                 // Since compaction removes blocks, update lexical pointers
                                 bPrev = block->Prev();
@@ -4556,8 +4604,11 @@ bool Compiler::fgUpdateFlowGraph(bool doTailDuplication /* = false */, bool isPh
                             }
                         }
 
-                        assert(block->KindIs(BBJ_ALWAYS));
                         bDest = block->GetTarget();
+                    }
+                    else
+                    {
+                        assert(block->KindIs(BBJ_COND));
                     }
                 }
             }
