@@ -4,6 +4,7 @@
 using System;
 using System.Reflection;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Xunit;
 using TestLibrary;
@@ -185,6 +186,11 @@ namespace ObjectStackAllocation
             // Stack allocation of boxed structs is now enabled
             CallTestAndVerifyAllocation(BoxSimpleStructAndAddFields, 12, expectedAllocationKind);
 
+            CallTestAndVerifyAllocation(CallDefaultMethodOnBox, 11, expectedAllocationKind);
+            CallTestAndVerifyAllocation(CallDefaultMethodTwiceOnSameBox, 675, expectedAllocationKind);
+            CallTestAndVerifyAllocation(CallDefaultMethodInTailPosition, 6, expectedAllocationKind);
+            CallTestAndVerifyAllocation(CallConstrainedDefaultMethod<Counter>, 4, expectedAllocationKind);
+
             StoreStructWithStackObjectInNullable();
             CallTestAndVerifyAllocation(StoreStructWithStackObjectInNullable, 42, expectedAllocationKind);
 
@@ -213,6 +219,10 @@ namespace ObjectStackAllocation
 
             // This test calls CORINFO_HELP_ISINSTANCEOFCLASS
             CallTestAndVerifyAllocation(AllocateSimpleClassAndCheckTypeHelper, 1, expectedAllocationKind);
+
+            CallTestAndVerifyAllocation(EscapeBoxByRef, 5, expectedAllocationKind);
+            CallTestAndVerifyAllocation(EscapeBoxThroughArgument, 6, expectedAllocationKind);
+            CallTestAndVerifyAllocation(EscapeFieldOfLocalCopy, 5, expectedAllocationKind);
 
             // This test calls CORINFO_HELP_CHKCASTCLASS_SPECIAL
             CallTestAndVerifyAllocation(AllocateSimpleClassAndCast, 7, expectedAllocationKind);
@@ -396,6 +406,119 @@ namespace ObjectStackAllocation
             object boxedSimpleStruct = (object)str;
             GC.Collect();
             return ((SimpleStruct)boxedSimpleStruct).f1 + ((SimpleStruct)boxedSimpleStruct).f2;
+        }
+
+        interface ICounter
+        {
+            int Increment();
+            int IncrementCopy() => Increment();
+            int IncrementTwice() => Increment() + Increment();
+
+            ICounter Identity(ICounter value);
+            ICounter Expose() => Identity(this);
+
+            [UnscopedRef] ref int GetValue();
+            [UnscopedRef] ref int ForwardValue() => ref GetValue();
+        }
+
+        struct Counter : ICounter
+        {
+            public int Value;
+
+            // The runtime can rule out receiver escape without inlining this method.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public int Increment() => ++Value;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public ICounter Identity(ICounter value) => value;
+
+            [UnscopedRef, MethodImpl(MethodImplOptions.NoInlining)]
+            public ref int GetValue() => ref Value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        static int CallDefaultMethodOnBox()
+        {
+            Counter c = new Counter { Value = f1 };
+            return ((ICounter)c).IncrementCopy() + c.Value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        static int CallDefaultMethodTwiceOnSameBox()
+        {
+            Counter c = new Counter { Value = f1 };
+            ICounter boxed = c;
+
+            int first = boxed.IncrementCopy();
+            int second = boxed.IncrementCopy();
+
+            return 100 * first + 10 * second + c.Value;
+        }
+
+        // NoInlining on the caller would suppress implicit tail calls.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        static int CallDefaultMethodInTailPosition()
+        {
+            Counter c = new Counter { Value = f1 };
+            return ((ICounter)c).IncrementCopy();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        static int CallConstrainedDefaultMethod<T>() where T : struct, ICounter
+        {
+            T c = default;
+            // The two calls within the default method share one copy. The original is unchanged.
+            return c.IncrementTwice() + c.Increment();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ref int GetBoxInterior()
+        {
+            Counter c = new Counter { Value = f1 };
+            return ref ((ICounter)c).ForwardValue();
+        }
+
+        static int EscapeBoxByRef()
+        {
+            ref int value = ref GetBoxInterior();
+            GC.Collect();
+            return value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int EscapeBoxThroughArgument()
+        {
+            Counter c = new Counter { Value = f1 };
+            // Identity receives the same box via an ordinary argument that can escape.
+            return ((ICounter)c).Expose().Increment();
+        }
+
+        interface IHolder
+        {
+            SimpleClassA GetItem();
+        }
+
+        struct Holder : IHolder
+        {
+            public SimpleClassA Item;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public SimpleClassA GetItem() => Item;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static SimpleClassA GetItemFromCopy()
+        {
+            // The importer can replace the box with a local copy. Its field still escapes.
+            Holder holder = new Holder { Item = new SimpleClassA(f1, f2) };
+            return ((IHolder)holder).GetItem();
+        }
+
+        static int EscapeFieldOfLocalCopy()
+        {
+            SimpleClassA item = GetItemFromCopy();
+            GC.Collect();
+            return item.f1;
         }
 
         // R2R cannot inline Nullable<T>.Value here, so the object appears to escape and is heap allocated.
