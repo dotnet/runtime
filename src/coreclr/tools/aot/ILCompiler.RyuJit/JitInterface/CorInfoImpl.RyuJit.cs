@@ -2001,6 +2001,26 @@ namespace Internal.JitInterface
             return true;
         }
 
+        // Marshalling stubs are usually thin wrappers around the native call, so ask the JIT to inline them.
+        // The JIT still refuses P/Invoke stubs that have EH (i.e. stubs that need cleanup).
+        private bool IsForceInlineablePInvokeStub(MethodDesc method)
+        {
+            if (JitConfigProvider.Instance.HasFlag(CorJitFlag.CORJIT_FLAG_SIZE_OPT))
+                return false;
+
+            try
+            {
+                // Stubs that aren't required are direct P/Invokes: the JIT already emits the transition
+                // inline at the call site, except at rarely run call sites, which we shouldn't override.
+                return _compilation.GetMethodIL(method) is Internal.IL.Stubs.PInvokeILStubMethodIL { IsStubRequired: true };
+            }
+            catch (TypeSystemException)
+            {
+                // Broken signature (e.g. missing marshaller type); let the stub fail on its own.
+                return false;
+            }
+        }
+
         private bool IsPInvokeStubRequired(MethodDesc method)
         {
             if (_compilation.GetMethodIL(method) is Internal.IL.Stubs.PInvokeILStubMethodIL stub)
