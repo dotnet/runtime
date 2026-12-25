@@ -190,7 +190,7 @@ namespace System.Security.Cryptography
             {
                 Exception e = errorCode.ToCryptographicException();
                 keyHandle.Dispose();
-                if (errorCode == ErrorCode.NTE_INVALID_PARAMETER)
+                if (errorCode == ErrorCode.NTE_INVALID_PARAMETER && !IsCurveSupported(curveName))
                 {
                     throw new PlatformNotSupportedException(SR.Format(SR.Cryptography_CurveNotSupported, curveName), e);
                 }
@@ -198,6 +198,36 @@ namespace System.Security.Cryptography
             }
 
             return keyHandle;
+        }
+
+        private static bool IsCurveSupported(string curveName)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                        out SafeBCryptAlgorithmHandle hAlgorithm,
+                        "ECDSA",
+                        pszImplementation: null,
+                        dwFlags: 0) != Interop.BCrypt.NTSTATUS.STATUS_SUCCESS)
+                {
+                    hAlgorithm.Dispose();
+                    return false;
+                }
+
+                using (hAlgorithm)
+                {
+                    fixed (char* pbInput = curveName)
+                    {
+                        return Interop.BCrypt.BCryptSetProperty(
+                            hAlgorithm,
+                            KeyPropertyName.ECCCurveName,
+                            pbInput,
+                            checked(((uint)curveName.Length + 1) * 2),
+                            dwFlags: 0) == Interop.BCrypt.NTSTATUS.STATUS_SUCCESS;
+                    }
+                }
+            }
         }
     }
 }

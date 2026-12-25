@@ -286,6 +286,14 @@ namespace System.Security.Cryptography.EcDsa.Tests
                     temp.Q.Y = (byte[])p.Q.Y.Clone(); temp.Q.Y[0]--; Assert.ThrowsAny<CryptographicException>(() => ec.ImportParameters(temp));
 
                     temp = p; temp.Curve = ECCurve.CreateFromOid(new Oid("Invalid", "Invalid")); Assert.ThrowsAny<PlatformNotSupportedException>(() => ec.ImportParameters(temp));
+
+                    // Public-key-only invalid point on a supported named curve should throw CryptographicException, not PlatformNotSupportedException.
+                    ECParameters pub = EccTestData.GetNistP256ReferenceKey();
+                    pub.D = null;
+                    pub.Q.Y = (byte[])pub.Q.Y.Clone();
+                    pub.Q.Y[^1] ^= 1;
+                    Assert.ThrowsAny<CryptographicException>(() => ec.ImportParameters(pub));
+                    Assert.ThrowsAny<CryptographicException>(() => ECDsa.Create(pub));
                 }
             }
         }
