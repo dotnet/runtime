@@ -52,6 +52,38 @@ namespace System.Text.Json
 
         internal readonly ReadOnlySpan<byte> OriginalSpan => _sequence.IsEmpty ? _buffer : default;
 
+        internal readonly SequencePosition TokenStartPosition
+        {
+            get
+            {
+                Debug.Assert(_tokenType is JsonTokenType.StartObject or JsonTokenType.StartArray or JsonTokenType.String);
+
+                if (!_isInputSequence)
+                {
+                    return default;
+                }
+
+                long tokenLength = _tokenType is JsonTokenType.String ? (HasValueSequence ? ValueSequence.Length : ValueSpan.Length) + 2 : 1;
+
+                if (BytesConsumed - TokenStartIndex == tokenLength)
+                {
+                    if (HasValueSequence)
+                    {
+                        SequencePosition contentStart = ValueSequence.Start;
+                        Debug.Assert(contentStart.GetInteger() > 0);
+                        return new SequencePosition(contentStart.GetObject(), contentStart.GetInteger() - 1);
+                    }
+
+                    if (TokenStartIndex >= _totalConsumed)
+                    {
+                        return new SequencePosition(_currentPosition.GetObject(), _currentPosition.GetInteger() + (int)(TokenStartIndex - _totalConsumed));
+                    }
+                }
+
+                return _sequence.GetPosition(TokenStartIndex);
+            }
+        }
+
         internal readonly int ValueLength => HasValueSequence ? checked((int)ValueSequence.Length) : ValueSpan.Length;
 
         internal readonly bool AllowMultipleValues => _readerOptions.AllowMultipleValues;

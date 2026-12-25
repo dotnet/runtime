@@ -8,7 +8,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization.Metadata;
 
-using FoundProperty = System.ValueTuple<System.Text.Json.Serialization.Metadata.JsonPropertyInfo, System.Text.Json.JsonReaderState, long, byte[]?, string?>;
+using FoundProperty = System.ValueTuple<System.Text.Json.Serialization.Metadata.JsonPropertyInfo, System.Text.Json.JsonReaderState, long, System.SequencePosition, byte[]?, string?>;
 using FoundPropertyAsync = System.ValueTuple<System.Text.Json.Serialization.Metadata.JsonPropertyInfo, object?, string?>;
 
 namespace System.Text.Json.Serialization.Converters
@@ -78,8 +78,9 @@ namespace System.Text.Json.Serialization.Converters
                     {
                         JsonPropertyInfo jsonPropertyInfo = properties[i].Item1;
                         long resumptionByteIndex = properties[i].Item3;
-                        byte[]? propertyNameArray = properties[i].Item4;
-                        string? dataExtKey = properties[i].Item5;
+                        SequencePosition resumptionPosition = properties[i].Item4;
+                        byte[]? propertyNameArray = properties[i].Item5;
+                        string? dataExtKey = properties[i].Item6;
 
                         tempReader = originalSequence.IsEmpty
                             ? new Utf8JsonReader(
@@ -87,7 +88,7 @@ namespace System.Text.Json.Serialization.Converters
                                 isFinalBlock: true,
                                 state: properties[i].Item2)
                             : new Utf8JsonReader(
-                                originalSequence.Slice(resumptionByteIndex),
+                                originalSequence.Slice(resumptionPosition),
                                 isFinalBlock: true,
                                 state: properties[i].Item2);
 
@@ -384,6 +385,7 @@ namespace System.Text.Json.Serialization.Converters
                             jsonPropertyInfo,
                             reader.CurrentState,
                             reader.BytesConsumed,
+                            reader.Position,
                             state.Current.JsonPropertyName,
                             state.Current.JsonPropertyNameAsString);
                     }

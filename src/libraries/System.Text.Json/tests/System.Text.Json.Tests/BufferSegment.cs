@@ -21,5 +21,7 @@ namespace System.Text.Json.Tests
             Next = segment;
             return segment;
         }
+
+        public void DetachNext() => Next = null;
     }
 }
