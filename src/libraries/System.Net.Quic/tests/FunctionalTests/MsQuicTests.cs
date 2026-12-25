@@ -1417,6 +1417,28 @@ namespace System.Net.Quic.Tests
         }
 
         [Fact]
+        public async Task DisableActiveMigration_OnlyAppliesToConfiguredServerConnection()
+        {
+            QuicListenerOptions listenerOptions = CreateQuicListenerOptions(changeServerOptions: options => options.DisableActiveMigration = true);
+            (QuicConnection client, QuicConnection server) = await CreateConnectedQuicConnection(null, listenerOptions);
+            await using (client)
+            await using (server)
+            {
+                // Keep both configurations alive with the same credentials to exercise the configuration cache.
+                (QuicConnection defaultClient, QuicConnection defaultServer) = await CreateConnectedQuicConnection();
+                await using (defaultClient)
+                await using (defaultServer)
+                {
+                    Microsoft.Quic.QUIC_SETTINGS settings = QuicTestCollection.GetConnectionSettings(server);
+                    Assert.Equal(1UL, settings.IsSet.MigrationEnabled);
+                    Assert.Equal(0, settings.MigrationEnabled);
+                    Assert.Equal(0UL, QuicTestCollection.GetConnectionSettings(defaultServer).IsSet.MigrationEnabled);
+                    Assert.Equal(0UL, QuicTestCollection.GetConnectionSettings(client).IsSet.MigrationEnabled);
+                }
+            }
+        }
+
+        [Fact]
         [OuterLoop("May take several seconds")]
         public async Task IdleTimeout_ThrowsQuicException()
         {
