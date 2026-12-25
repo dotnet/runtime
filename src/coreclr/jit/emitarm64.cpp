@@ -10607,6 +10607,81 @@ void emitter::emitIns_Call(const EmitCallParams& params)
     return (code_t)((imm & 0xFF) << 5);
 }
 
+//------------------------------------------------------------------------
+// emitOutputLongAddress: Compute an address using two instructions with relocations
+//    or four position-independent instructions without relocations.
+//
+// Arguments:
+//    dst     - Output buffer
+//    srcAddr - Address of the first instruction
+//    dstAddr - Target address
+//    dstReg  - Register to receive the address
+//    isReloc - Whether the sequence requires relocations
+//
+// Return Value:
+//    Output buffer position after the emitted sequence.
+//
+BYTE* emitter::emitOutputLongAddress(BYTE* dst, BYTE* srcAddr, BYTE* dstAddr, regNumber dstReg, bool isReloc)
+{
+    assert(isGeneralRegister(dstReg));
+
+    if (isReloc)
+    {
+        // Emit adrp + add with ARM64_PAGEBASE_REL21 and ARM64_PAGEOFFSET_12A relocations.
+        dst = emitOutputShortAddress(dst, INS_adrp, IF_DI_1E, 0, dstReg);
+        emitRecordRelocation(dst - sizeof(code_t), dstAddr, CorInfoReloc::ARM64_PAGEBASE_REL21);
+
+        code_t code = emitInsCode(INS_add, IF_DI_2A);
+        code |= insEncodeDatasize(EA_8BYTE);
+        code |= insEncodeReg_Rd(dstReg);
+        code |= insEncodeReg_Rn(dstReg);
+        dst += emitOutput_Instr(dst, code);
+        emitRecordRelocation(dst - sizeof(code_t), dstAddr, CorInfoReloc::ARM64_PAGEOFFSET_12A);
+        return dst;
+    }
+
+    // Anchor the address with adr #0 and materialize the signed 32-bit displacement
+    // in the reserved register using movz + movk. Adding it with sxtw covers +/-2 GB
+    // without page-offset dependencies, allowing AOT/R2R code to move without relocations.
+    ssize_t distVal = (ssize_t)(dstAddr - srcAddr);
+    if (!isValidSimm<32>(distVal))
+    {
+        IMPL_LIMITATION("Method is too large");
+    }
+
+    regNumber rsvdReg = codeGen->rsGetRsvdReg();
+    assert(isGeneralRegister(rsvdReg));
+    assert(dstReg != rsvdReg);
+
+    uint32_t imm32 = static_cast<uint32_t>(static_cast<int32_t>(distVal));
+    uint16_t lo16  = static_cast<uint16_t>(imm32 & 0xFFFF);
+    uint16_t hi16  = static_cast<uint16_t>((imm32 >> 16) & 0xFFFF);
+
+    dst = emitOutputShortAddress(dst, INS_adr, IF_DI_1E, 0, dstReg);
+
+    code_t code = emitInsCode(INS_movz, IF_DI_1B);
+    code |= insEncodeDatasize(EA_4BYTE);
+    code |= (static_cast<code_t>(lo16) << 5);
+    code |= insEncodeReg_Rd(rsvdReg);
+    dst += emitOutput_Instr(dst, code);
+
+    code = emitInsCode(INS_movk, IF_DI_1B);
+    code |= insEncodeDatasize(EA_4BYTE);
+    code |= (static_cast<code_t>(1) << 21);
+    code |= (static_cast<code_t>(hi16) << 5);
+    code |= insEncodeReg_Rd(rsvdReg);
+    dst += emitOutput_Instr(dst, code);
+
+    code = emitInsCode(INS_add, IF_DR_3C);
+    code |= insEncodeDatasize(EA_8BYTE);
+    code |= insEncodeReg_Rm(rsvdReg);
+    code |= insEncodeExtend(INS_OPTS_SXTW);
+    code |= insEncodeReg_Rn(dstReg);
+    code |= insEncodeReg_Rd(dstReg);
+    dst += emitOutput_Instr(dst, code);
+    return dst;
+}
+
 BYTE* emitter::emitOutputLoadLabel(BYTE* dst, BYTE* srcAddr, BYTE* dstAddr, instrDescJmp* id)
 {
     instruction ins    = id->idIns();
@@ -10623,29 +10698,8 @@ BYTE* emitter::emitOutputLoadLabel(BYTE* dst, BYTE* srcAddr, BYTE* dstAddr, inst
     }
     else
     {
-        // adrp x, [rel page addr] -- compute page address: current page addr + rel page addr
         assert(fmt == IF_LARGEADR);
-        ssize_t relPageAddr = id->idIsReloc() ? 0 : computeRelPageAddr((size_t)dstAddr, (size_t)srcAddr);
-        dst                 = emitOutputShortAddress(dst, INS_adrp, IF_DI_1E, relPageAddr, dstReg);
-        if (id->idIsReloc())
-        {
-            emitRecordRelocation(dst - sizeof(code_t), dstAddr, CorInfoReloc::ARM64_PAGEBASE_REL21);
-        }
-
-        // add x, x, page offs -- compute address = page addr + page offs
-        ssize_t imm12 = id->idIsReloc() ? 0 : (ssize_t)dstAddr & 0xFFF; // 12 bits
-        assert(isValidUimm<12>(imm12));
-        code_t code =
-            emitInsCode(INS_add, IF_DI_2A);  // DI_2A  X0010001shiiiiii iiiiiinnnnnddddd   1100 0000   imm(i12, sh)
-        code |= insEncodeDatasize(EA_8BYTE); // X
-        code |= ((code_t)imm12 << 10);       // iiiiiiiiiiii
-        code |= insEncodeReg_Rd(dstReg);     // ddddd
-        code |= insEncodeReg_Rn(dstReg);     // nnnnn
-        dst += emitOutput_Instr(dst, code);
-        if (id->idIsReloc())
-        {
-            emitRecordRelocation(dst - sizeof(code_t), dstAddr, CorInfoReloc::ARM64_PAGEOFFSET_12A);
-        }
+        dst = emitOutputLongAddress(dst, srcAddr, dstAddr, dstReg, id->idIsReloc());
     }
     return dst;
 }
@@ -10727,81 +10781,40 @@ BYTE* emitter::emitOutputLJ(insGroup* ig, BYTE* dst, instrDesc* i)
                 // ldr x/v, [rel addr] -- load constant from current addr(ip) + rel addr.
                 assert(ins == INS_ldr);
                 assert(fmt == IF_LS_1A);
+                assert(!id->idIsReloc());
                 distVal = (ssize_t)(dstAddr - srcAddr);
                 dst     = emitOutputShortConstant(dst, ins, fmt, distVal, dstReg, opSize);
             }
             else
             {
-                // adrp x, [rel page addr] -- compute page address: current page addr + rel page addr
                 assert(fmt == IF_LARGELDC);
-                ssize_t relPageAddr = computeRelPageAddr((size_t)dstAddr, (size_t)srcAddr);
                 if (isVectorRegister(dstReg))
                 {
-                    // Update addrReg with the reserved integer register
-                    // since we cannot use dstReg (vector) to load constant directly from memory.
-
-                    // If loading a 16-byte value, we will need to load directly into dstReg.
-                    // Thus, encode addrReg for the ld1 instruction.
-                    if (opSize == EA_16BYTE)
-                    {
-                        addrReg = encodingSPtoZR(id->idReg2());
-                    }
-                    else
-                    {
-                        addrReg = id->idReg2();
-                    }
-
+                    addrReg = id->idReg2();
                     assert(isGeneralRegister(addrReg));
                 }
 
-                ins = INS_adrp;
-                fmt = IF_DI_1E;
-                dst = emitOutputShortAddress(dst, ins, fmt, relPageAddr, addrReg);
-                emitGCregDeadUpd(addrReg, dst);
+                BYTE* addrStart = dst;
+                dst             = emitOutputLongAddress(dst, srcAddr, dstAddr, addrReg, id->idIsReloc());
+                emitGCregDeadUpd(addrReg, addrStart + sizeof(code_t));
 
-                ssize_t imm12 = (ssize_t)dstAddr & 0xFFF; // 12 bits
-                assert(isValidUimm<12>(imm12));
-
-                // Special case: emit add + ld1 instructions for loading 16-byte data into vector register.
-                if (isVectorRegister(dstReg) && (opSize == EA_16BYTE))
+                assert((ins == INS_ldr) || (ins == INS_ldrsw));
+                code_t code = emitInsCode(ins, IF_LS_2A);
+                if (isVectorRegister(dstReg))
                 {
-                    const emitAttr elemSize = EA_1BYTE;
-                    const insOpts  opt      = optMakeArrangement(opSize, elemSize);
-
-                    assert(isGeneralRegisterOrSP(addrReg));
-                    assert(isValidVectorElemsize(elemSize));
-                    assert(isValidArrangement(opSize, opt));
-
-                    // Calculate page addr + page offs, then emit ld1 instruction.
-                    dst = emitOutputVectorConstant(dst, imm12, dstReg, addrReg, opSize, elemSize);
+                    assert(ins == INS_ldr);
+                    code &= 0x3FFFFFFF;
+                    code |= insEncodeDatasizeVLS(code, opSize);
+                    code |= insEncodeReg_Vt(dstReg);
                 }
                 else
                 {
-                    // ldr x, [x, 0] -- load constant from address into integer register.
-                    ins = INS_ldr;
-                    fmt = IF_LS_2B;
-                    dst = emitOutputShortConstant(dst, ins, fmt, imm12, addrReg, opSize);
-
-                    // fmov v, d -- copy constant in integer register to vector register.
-                    // This is needed only for vector constant.
-                    if (addrReg != dstReg)
-                    {
-                        //  fmov    Vd,Rn                DV_2I  X00111100X100111 000000nnnnnddddd   1E27 0000   Vd,Rn
-                        //  (scalar, from general)
-                        assert(isVectorRegister(dstReg) && isGeneralRegister(addrReg));
-                        ins         = INS_fmov;
-                        fmt         = IF_DV_2I;
-                        code_t code = emitInsCode(ins, fmt);
-
-                        code |= insEncodeReg_Vd(dstReg);  // ddddd
-                        code |= insEncodeReg_Rn(addrReg); // nnnnn
-                        if (id->idOpSize() == EA_8BYTE)
-                        {
-                            code |= 0x80400000; // X ... X
-                        }
-                        dst += emitOutput_Instr(dst, code);
-                    }
+                    assert(isGeneralRegister(dstReg));
+                    code |= insEncodeDatasizeLS(code, opSize);
+                    code |= insEncodeReg_Rt(dstReg);
                 }
+                code |= insEncodeReg_Rn(addrReg);
+                dst += emitOutput_Instr(dst, code);
             }
         }
         else
@@ -11153,69 +11166,11 @@ BYTE* emitter::emitOutputShortConstant(
         distVal &= 0x7FFFFLL; // 19 bits
         code |= distVal << 5;
     }
-    else if (fmt == IF_LS_2B)
-    {
-        //  ldr     Rt,[Xn+pimm12]       LS_2B  1X11100101iiiiii iiiiiinnnnnttttt   B940 0000   imm(0-4095<<{2,3})
-        // INS_ldr or INS_ldrsw (PC-Relative)
-        noway_assert(isValidUimm<12>(imm));
-        assert(isGeneralRegister(reg));
-
-        if (opSize == EA_8BYTE)
-        {
-            // insEncodeDatasizeLS is not quite right for this case.
-            // So just specialize it.
-            if (ins == INS_ldr)
-            {
-                // set the operation size in bit 30
-                code |= 0x40000000;
-            }
-            // Low 3 bits should be 0 -- 8 byte JIT data should be aligned on 8 byte.
-            assert((imm & 7) == 0);
-            imm >>= 3;
-        }
-        else
-        {
-            assert(opSize == EA_4BYTE);
-            // Low 2 bits should be 0 -- 4 byte aligned data.
-            assert((imm & 3) == 0);
-            imm >>= 2;
-        }
-
-        code |= insEncodeReg_Rt(reg); // ttttt
-        code |= insEncodeReg_Rn(reg); // nnnnn
-        code |= imm << 10;
-    }
     else
     {
         assert(!"Unknown fmt for emitOutputShortConstant");
     }
 
-    dst += emitOutput_Instr(dst, code);
-
-    return dst;
-}
-
-/*****************************************************************************
- *
- *  Output instructions to load a constant into a vector register.
- */
-BYTE* emitter::emitOutputVectorConstant(
-    BYTE* dst, ssize_t imm, regNumber dstReg, regNumber addrReg, emitAttr opSize, emitAttr elemSize)
-{
-    // add addrReg, addrReg, page offs -- compute address = page addr + page offs.
-    code_t code = emitInsCode(INS_add, IF_DI_2A); // DI_2A  X0010001shiiiiii iiiiiinnnnnddddd   1100 0000   imm(i12, sh)
-    code |= insEncodeDatasize(EA_8BYTE);          // X - use EA_8BYTE, as we are calculating 64-bit address
-    code |= ((code_t)imm << 10);                  // iiiiiiiiiiii
-    code |= insEncodeReg_Rd(addrReg);             // ddddd
-    code |= insEncodeReg_Rn(addrReg);             // nnnnn
-    dst += emitOutput_Instr(dst, code);
-
-    // ld1 dstReg, addrReg -- load constant at address in addrReg into dstReg.
-    code = emitInsCode(INS_ld1, IF_LS_2D);  // LS_2D   .Q.............. ....ssnnnnnttttt      Vt Rn
-    code |= insEncodeVectorsize(opSize);    // Q
-    code |= insEncodeVLSElemsize(elemSize); // ss
-    code |= insEncodeReg_Rn(addrReg);       // nnnnn
-    code |= insEncodeReg_Vt(dstReg);        // ttttt
     dst += emitOutput_Instr(dst, code);
 
     return dst;
@@ -11818,7 +11773,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
                 dst = emitOutputLJ(ig, dst, id);
                 if (fmt == IF_LARGEADR)
                 {
-                    // ADRP overwrites the destination before ADD computes the full address.
+                    // The first instruction overwrites the destination before the second completes the address.
                     emitGCregDeadUpd(id->idReg1(), odst + sizeof(code_t));
                 }
             }
@@ -15774,8 +15729,8 @@ emitter::insExecutionCharacteristics emitter::getInsExecutionCharacteristics(ins
             result.insLatency    = PERFSCORE_LATENCY_1C;
             break;
 
-        case IF_LARGEADR: // adrp + add
-        case IF_LARGELDC: // adrp + ldr
+        case IF_LARGEADR: // Long address: two instructions with relocations, four without.
+        case IF_LARGELDC: // Long address + ldr: three instructions with relocations, five without.
 
             result.insThroughput = PERFSCORE_THROUGHPUT_1C;
             result.insLatency    = PERFSCORE_LATENCY_2C;
