@@ -55,7 +55,7 @@ namespace R2RDump
         public override void WriteDivider(string title)
         {
             int len = Math.Max(61 - title.Length - 2, 2);
-            _writer.WriteLine(new String('=', len / 2) + " " + title + " " + new String('=', (len + 1) / 2));
+            _writer.WriteLine(new string('=', len / 2) + " " + title + " " + new string('=', (len + 1) / 2));
             SkipLine();
         }
 
@@ -179,7 +179,7 @@ namespace R2RDump
             if (pgoEntriesNotDumped.Count > 0)
             {
                 WriteDivider("Pgo entries without code");
-                _writer.WriteLine($"{pgoEntriesNotDumped.Count()} Pgo blobs");
+                _writer.WriteLine($"{pgoEntriesNotDumped.Count} Pgo blobs");
                 IEnumerable<PgoInfoKey> pgoEntriesToDump = pgoEntriesNotDumped;
                 if (_model.Normalize)
                 {
@@ -445,7 +445,7 @@ namespace R2RDump
             {
                 int floor = rva / 16 * 16;
                 _writer.Write($"{floor:X8}:");
-                _writer.Write(new String(' ', (rva - floor) * 3));
+                _writer.Write(new string(' ', (rva - floor) * 3));
             }
             for (uint i = 0; i < size; i++)
             {
