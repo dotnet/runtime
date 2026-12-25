@@ -25,19 +25,28 @@
 #elif TARGET_LOONGARCH64
 #define THUNK_SIZE  16
 #elif TARGET_RISCV64
-#define THUNK_SIZE  20
+#define THUNK_SIZE  16
 #else
 #define THUNK_SIZE  (2 * OS_PAGE_SIZE) // This will cause RhpGetNumThunksPerBlock to return 0
 #endif
 
 static_assert((THUNK_SIZE % 4) == 0, "Thunk stubs size not aligned correctly. This will cause runtime failures.");
 
-// ARM32 PC-relative literal loads have a 4-KB range.
-#ifdef TARGET_ARM
-#define THUNKS_MAP_SIZE OS_PAGE_SIZE
+// Must match THUNKS_MAP_SIZE in ThunkTemplates
+#if defined(TARGET_ARM)
+// PC-relative literal loads have a 4-KB range
+#define THUNKS_MAP_SIZE 0x1000
+#elif !defined(TARGET_WINDOWS) && (defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64))
+// The largest page size of these platforms
+#define THUNKS_MAP_SIZE 0x10000
 #else
-// 32 K or OS page
-#define THUNKS_MAP_SIZE (max((size_t)0x8000, OS_PAGE_SIZE))
+// Code and data fit into one 64-KB allocation granule on Windows
+#define THUNKS_MAP_SIZE 0x8000
+#endif
+
+#ifndef TARGET_X86
+// Thunks address their data at a fixed distance, so every thunk slot gets the same code
+EXTERN_C uint8_t RhpThunkTemplate[];
 #endif
 
 FCIMPL0(int, RhpGetNumThunkBlocksPerMapping)
@@ -85,6 +94,11 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 {
     size_t thunksMapSize = THUNKS_MAP_SIZE;
 
+    if ((thunksMapSize % OS_PAGE_SIZE) != 0)
+    {
+        return E_FAIL;
+    }
+
 #ifdef WIN32
 
     void * pNewMapping = PalVirtualAlloc(thunksMapSize * 2, PAGE_READWRITE);
@@ -130,43 +144,18 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 #endif
 #endif
 
+#ifdef TARGET_X86
     int numBlocksPerMap = RhpGetNumThunkBlocksPerMapping();
     int numThunksPerBlock = RhpGetNumThunksPerBlock();
 
     for (int m = 0; m < numBlocksPerMap; m++)
     {
-        uint8_t* pDataBlockAddress = (uint8_t*)pDataSection + m * OS_PAGE_SIZE;
         uint8_t* pThunkBlockAddress = (uint8_t*)pThunksSection + m * OS_PAGE_SIZE;
 
         for (int i = 0; i < numThunksPerBlock; i++)
         {
             uint8_t* pCurrentThunkAddress = pThunkBlockAddress + THUNK_SIZE * i;
-            uint8_t* pCurrentDataAddress = pDataBlockAddress + i * POINTER_SIZE * 2;
-
-#ifdef TARGET_AMD64
-
-            // mov r10,[rip + <delta to context>]
-            // jmp [rip + <delta to target>]
-
-            *pCurrentThunkAddress++ = 0x4c;
-            *pCurrentThunkAddress++ = 0x8b;
-            *pCurrentThunkAddress++ = 0x15;
-            int32_t delta = (int32_t)(pCurrentDataAddress - (pCurrentThunkAddress + 4));
-            memcpy(pCurrentThunkAddress, &delta, sizeof(delta));
-            pCurrentThunkAddress += 4;
-
-            *pCurrentThunkAddress++ = 0xff;
-            *pCurrentThunkAddress++ = 0x25;
-            delta = (int32_t)((pCurrentDataAddress + POINTER_SIZE) - (pCurrentThunkAddress + 4));
-            memcpy(pCurrentThunkAddress, &delta, sizeof(delta));
-            pCurrentThunkAddress += 4;
-
-            // nops for alignment
-            *pCurrentThunkAddress++ = 0x90;
-            *pCurrentThunkAddress++ = 0x90;
-            *pCurrentThunkAddress++ = 0x90;
-
-#elif TARGET_X86
+            uint8_t* pCurrentDataAddress = (uint8_t*)pDataSection + m * OS_PAGE_SIZE + i * POINTER_SIZE * 2;
 
             // mov eax,[<context address>]
             // jmp [<target address>]
@@ -185,100 +174,15 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 
             // nops for alignment
             *pCurrentThunkAddress++ = 0x90;
-
-#elif TARGET_ARM
-
-            // ldr r12,[pc + <delta to context>]
-            // ldr pc,[pc + <delta to target>]
-
-            int delta = (int)(pCurrentDataAddress - (pCurrentThunkAddress + 4));
-            ASSERT((0 <= delta) && (delta <= 0xfff));
-            *((uint32_t*)pCurrentThunkAddress) = 0xc000f8df | (delta << 16);
-            pCurrentThunkAddress += 4;
-
-            delta = (int)(pCurrentDataAddress + POINTER_SIZE - (pCurrentThunkAddress + 4));
-            ASSERT((0 <= delta) && (delta <= 0xfff));
-            *((uint32_t*)pCurrentThunkAddress) = 0xf000f8df | (delta << 16);
-            pCurrentThunkAddress += 4;
-
-#elif TARGET_ARM64
-
-            //ldr      x10, <delta PC to target>
-            //ldr      x12, <delta PC to context>
-            //br       x10
-            //brk      0xf000 //Stubs need to be 16 byte aligned therefore we fill with a break here
-
-            int delta = (int)(pCurrentDataAddress + POINTER_SIZE - pCurrentThunkAddress);
-            ASSERT((delta % 4) == 0);
-            ASSERT((-0x100000 <= delta) && (delta < 0x100000));
-            *((uint32_t*)pCurrentThunkAddress) = 0x5800000a | (((delta >> 2) & 0x7ffff) << 5);
-            pCurrentThunkAddress += 4;
-
-            delta = (int)(pCurrentDataAddress - pCurrentThunkAddress);
-            ASSERT((delta % 4) == 0);
-            ASSERT((-0x100000 <= delta) && (delta < 0x100000));
-            *((uint32_t*)pCurrentThunkAddress) = 0x5800000c | (((delta >> 2) & 0x7ffff) << 5);
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0xd61f0140;
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0xd43e0000;
-            pCurrentThunkAddress += 4;
-
-#elif TARGET_LOONGARCH64
-
-            //pcaddi    $t7, <delta PC to thunk data address>
-            //ld.d      $t2, $t7, 0
-            //ld.d      $t8, $t7, POINTER_SIZE
-            //jirl      $r0, $t8, 0
-
-            int delta = (int)(pCurrentDataAddress - pCurrentThunkAddress);
-            ASSERT((-0x200000 <= delta) && (delta < 0x200000));
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x18000013 | (((delta & 0x3FFFFC) >> 2) << 5);
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x28c0026e;
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x28c02274;
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x4c000280;
-            pCurrentThunkAddress += 4;
-
-#elif defined(TARGET_RISCV64)
-
-            //auipc    t1, hi(<delta PC to thunk data address>)
-            //addi     t1, t1, lo(<delta PC to thunk data address>)
-            //ld       t2, 0(t1)
-            //ld       t1, POINTER_SIZE(t1)
-            //jalr     zero, t1, 0
-
-            int delta = (int)(pCurrentDataAddress - pCurrentThunkAddress);
-            *((uint32_t*)pCurrentThunkAddress) = 0x00000317 | ((((delta + 0x800) & 0xFFFFF000) >> 12) << 12);  // auipc t1, delta[31:12]
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x00030313 | ((delta & 0xFFF) << 20);  // addi t1, t1, delta[11:0]
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x00033383; // ld t2, 0(t1)
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x00833303; // ld t1, POINTER_SIZE(t1)
-            pCurrentThunkAddress += 4;
-
-            *((uint32_t*)pCurrentThunkAddress) = 0x00030067; // jalr zero, t1, 0
-            pCurrentThunkAddress += 4;
-
-#else
-            UNREFERENCED_PARAMETER(pCurrentDataAddress);
-            UNREFERENCED_PARAMETER(pCurrentThunkAddress);
-            PORTABILITY_ASSERT("ThunkBlocks_AllocateThunksMapping");
-#endif
         }
     }
+#else
+    static_assert(THUNK_SIZE >= 2 * POINTER_SIZE, "Every thunk slot needs a data slot");
+    for (size_t offset = 0; offset < thunksMapSize; offset += THUNK_SIZE)
+    {
+        memcpy((uint8_t*)pThunksSection + offset, RhpThunkTemplate, THUNK_SIZE);
+    }
+#endif
 
 #if defined(HOST_APPLE) && defined(HOST_ARM64)
 #if defined(HOST_MACCATALYST) || defined(HOST_IOS) || defined(HOST_TVOS)

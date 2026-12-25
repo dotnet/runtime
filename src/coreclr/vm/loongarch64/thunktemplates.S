@@ -11,6 +11,9 @@ LEAF_ENTRY StubPrecodeCode
     ld.d  $t2,$r21, StubPrecodeData__SecretParam
     ld.d  $r21,$r21, StubPrecodeData__Target
     jirl  $r0,$r21,0
+    // Padded to StubPrecode::CodeSize with breakpoints since the stub is copied to a whole stub slot
+    break 0
+    break 0
 LEAF_END_MARKED StubPrecodeCode
 
 LEAF_ENTRY FixupPrecodeCode

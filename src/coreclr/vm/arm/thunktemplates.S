@@ -13,9 +13,13 @@ PAGE_SIZE = 4096
 
 #define DATA_SLOT(stub, field) . - (. - stub##Code) + PAGE_SIZE + stub##Data__##field
 
+// The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot
+
     LEAF_ENTRY StubPrecodeCode
         ldr r12, DATA_SLOT(StubPrecode, SecretParam)
         ldr pc, DATA_SLOT(StubPrecode, Target)
+        bkpt
+        bkpt
     LEAF_END_MARKED StubPrecodeCode
 
     .align 4
@@ -40,4 +44,6 @@ PAGE_SIZE = 4096
         ldr pc, DATA_SLOT(CallCountingStub, TargetForMethod)
 LOCAL_LABEL(CountReachedZero):
         ldr pc, DATA_SLOT(CallCountingStub, TargetForThresholdReached)
+        bkpt
+        bkpt
     LEAF_END_MARKED CallCountingStubCode
