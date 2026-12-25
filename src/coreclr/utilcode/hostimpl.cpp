@@ -50,7 +50,7 @@ void GetLastThrownObjectExceptionFromThread(Exception** ppException)
 }
 
 #ifdef HOST_WINDOWS
-void CreateCrashDumpIfEnabled(bool stackoverflow)
+void CreateCrashDumpIfEnabled(bool stackoverflow, PEXCEPTION_POINTERS pExceptionInfo)
 {
 }
 #endif
