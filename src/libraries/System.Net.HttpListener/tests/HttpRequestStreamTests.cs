@@ -739,6 +739,107 @@ namespace System.Net.Tests
             }
         }
 
+        private async Task<HttpListenerContext> SendChunkedRequestAsync(NetworkStream client, string body)
+        {
+            var listeningUri = new Uri(_factory.ListeningUrl);
+            string request =
+                $"POST {listeningUri.PathAndQuery} HTTP/1.1\r\n" +
+                $"Host: {listeningUri.Authority}\r\n" +
+                "Transfer-Encoding: chunked\r\n\r\n" +
+                body;
+
+            await client.WriteAsync(Encoding.ASCII.GetBytes(request));
+            return await _listener.GetContextAsync().WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds));
+        }
+
+        [ConditionalFact(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        public async Task ReadAsync_ChunkedStreamClosedDuringPendingRead_ReturnsZero()
+        {
+            using Socket client = _factory.GetConnectedSocket();
+            using var stream = new NetworkStream(client);
+            HttpListenerContext context = await SendChunkedRequestAsync(stream, "");
+            using HttpListenerResponse response = context.Response;
+            Stream input = context.Request.InputStream;
+            Task<int> read = input.ReadAsync(new byte[1], 0, 1);
+            Assert.False(read.IsCompleted);
+
+            input.Close();
+            await stream.WriteAsync("0\r\n\r\n"u8.ToArray());
+
+            Assert.Equal(0, await read.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
+            Assert.Equal((int)HttpStatusCode.OK, response.StatusCode);
+        }
+
+        [ConditionalFact(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        public async Task ReadAsync_TruncatedChunkedBody_DoesNotModifyStartedResponse()
+        {
+            using Socket client = _factory.GetConnectedSocket();
+            using var stream = new NetworkStream(client);
+            HttpListenerContext context = await SendChunkedRequestAsync(stream, "");
+            using HttpListenerResponse response = context.Response;
+            response.KeepAlive = false;
+            response.SendChunked = true;
+            Task<int> read = context.Request.InputStream.ReadAsync(new byte[1], 0, 1);
+            response.OutputStream.Write("Hello"u8);
+            client.Shutdown(SocketShutdown.Send);
+
+            HttpListenerException exception = await Assert.ThrowsAsync<HttpListenerException>(
+                () => read.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
+            Assert.Equal((int)HttpStatusCode.BadRequest, exception.ErrorCode);
+            response.Close();
+
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            string reply = await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds));
+            Assert.EndsWith("\r\n\r\n5\r\nHello\r\n0\r\n\r\n", reply);
+        }
+
+        [ConditionalTheory(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        // No chunk size received.
+        [InlineData("", false)]
+        [InlineData("", true)]
+        // Chunk size line is missing its final LF.
+        [InlineData("a\r", false)]
+        [InlineData("a\r", true)]
+        // Only 5 of the declared 10 data bytes received.
+        [InlineData("a\r\n01234", false)]
+        [InlineData("a\r\n01234", true)]
+        // CRLF after the chunk data is missing its final LF.
+        [InlineData("a\r\n0123456789\r", false)]
+        [InlineData("a\r\n0123456789\r", true)]
+        // Complete data chunk, but no zero-sized terminating chunk.
+        [InlineData("a\r\n0123456789\r\n", false)]
+        [InlineData("a\r\n0123456789\r\n", true)]
+        // Zero-sized terminating chunk is missing the final empty line.
+        [InlineData("a\r\n0123456789\r\n0\r\n", false)]
+        [InlineData("a\r\n0123456789\r\n0\r\n", true)]
+        // Trailer section is missing the final empty line.
+        [InlineData("a\r\n0123456789\r\n0\r\nX-Trailer: value\r\n", false)]
+        [InlineData("a\r\n0123456789\r\n0\r\nX-Trailer: value\r\n", true)]
+        public async Task Read_TruncatedChunkedBody_ThrowsHttpListenerException(string body, bool useAsync)
+        {
+            using (Socket client = _factory.GetConnectedSocket())
+            using (var stream = new NetworkStream(client))
+            {
+                HttpListenerContext context = await SendChunkedRequestAsync(stream, body);
+                using HttpListenerResponse response = context.Response;
+                client.Shutdown(SocketShutdown.Send);
+
+                Task readTask = Task.Run(async () =>
+                {
+                    byte[] buffer = new byte[1];
+                    while ((useAsync ?
+                        await context.Request.InputStream.ReadAsync(buffer, 0, buffer.Length) :
+                        context.Request.InputStream.Read(buffer, 0, buffer.Length)) != 0)
+                    {
+                    }
+                });
+
+                HttpListenerException exception = await Assert.ThrowsAsync<HttpListenerException>(
+                    () => readTask.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
+                Assert.Equal((int)HttpStatusCode.BadRequest, exception.ErrorCode);
+            }
+        }
+
         // http.sys tolerates whitespace around the chunk size and delivers the body, so this
         // is asserting the behavior of the managed implementation only. Gating on the
         // implementation rather than the platform keeps it running on Windows when the
