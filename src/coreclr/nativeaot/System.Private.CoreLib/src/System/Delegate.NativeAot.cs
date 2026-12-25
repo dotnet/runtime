@@ -119,6 +119,14 @@ namespace System
         [AnalysisCharacteristic]
         private static extern bool ObjectArrayDelegatesPresent();
 
+        [Intrinsic]
+        [AnalysisCharacteristic]
+        private static extern bool NativeFunctionPointerWrappersPresent();
+
+        [Intrinsic]
+        [AnalysisCharacteristic]
+        private static extern bool ExpressionObjectArrayDelegatesPresent();
+
         /// <summary>
         /// The reflection apis use this api to figure out what MethodInfo is related
         /// to a delegate.
@@ -296,9 +304,25 @@ namespace System
             }
 
             // Return the delegate Invoke method for marshalled function pointers and LINQ expressions
-            if (_target is NativeFunctionPointerWrapper || _methodPtr == GetThunk(ObjectArrayThunk))
+            if (NativeFunctionPointerWrappersPresent())
             {
-                return GetInvokeMethod(GetType());
+                if (_target is NativeFunctionPointerWrapper)
+                    return GetInvokeMethod(GetType());
+            }
+
+            // Delegates created for expressions can be of any delegate type.
+            if (ExpressionObjectArrayDelegatesPresent())
+            {
+                if (_methodPtr == GetThunk(ObjectArrayThunk))
+                    return GetInvokeMethod(GetType());
+            }
+
+            // Delegates created by the reflection stack are for delegate types passed to CreateDelegate,
+            // so their Invoke method is already known to be reflectable.
+            if (ObjectArrayDelegatesPresent())
+            {
+                if (_methodPtr == GetThunk(ObjectArrayThunk))
+                    return ReflectionAugments.GetDelegateInvokeMethodForCreateDelegate(GetType());
             }
 
             return ReflectionAugments.GetDelegateMethod(this);
@@ -366,7 +390,15 @@ namespace System
 
         // Returns a new delegate of the specified type whose implementation is provided by the
         // provided delegate.
-        internal static unsafe Delegate CreateObjectArrayDelegate(Type t, Func<object?[], object?> handler)
+        internal static Delegate CreateObjectArrayDelegate(Type t, Func<object?[], object?> handler)
+            => CreateObjectArrayDelegateCore(t, handler);
+
+        // Same as CreateObjectArrayDelegate, for the reflection stack. Delegates created through this method
+        // are not exposed to Delegate.Method returning Invoke (see GetMethodImpl).
+        internal static Delegate CreateObjectArrayDelegateForReflection(Type t, Func<object?[], object?> handler)
+            => CreateObjectArrayDelegateCore(t, handler);
+
+        private static unsafe Delegate CreateObjectArrayDelegateCore(Type t, Func<object?[], object?> handler)
         {
             RuntimeTypeHandle typeHandle = t.TypeHandle;
 
