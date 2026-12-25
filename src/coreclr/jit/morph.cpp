@@ -4756,8 +4756,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
                 }
                 else if (varDsc->IsStackAllocatedObject())
                 {
-                    // Stack allocated objects currently cannot be passed to callees
-                    // so won't be live at tail call sites.
+                    // Stack-allocated objects cannot be live across a tail call.
                 }
 #if FEATURE_FIXED_OUT_ARGS
                 else if (varNum == lvaOutgoingArgSpaceVar)
