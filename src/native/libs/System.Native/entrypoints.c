@@ -60,6 +60,7 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_EnumerateGatewayAddressesForInterface)
     DllImportEntry(SystemNative_Stat)
     DllImportEntry(SystemNative_LStat)
+    DllImportEntry(SystemNative_FStatAtDir)
     DllImportEntry(SystemNative_Open)
     DllImportEntry(SystemNative_OpenAt)
     DllImportEntry(SystemNative_Close)

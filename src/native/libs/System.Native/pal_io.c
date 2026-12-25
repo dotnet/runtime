@@ -116,10 +116,12 @@ extern int     getpeereid(int, uid_t *__restrict__, gid_t *__restrict__);
 #define stat_ stat64
 #define fstat_ fstat64
 #define lstat_ lstat64
+#define fstatat_ fstatat64
 #else /* HAVE_STAT64 */
 #define stat_ stat
 #define fstat_ fstat
 #define lstat_ lstat
+#define fstatat_ fstatat
 #endif  /* HAVE_STAT64 */
 
 // These numeric values are specified by POSIX.
@@ -287,6 +289,31 @@ int32_t SystemNative_LStat(const char* path, FileStatus* output)
 {
     struct stat_ result;
     int ret = lstat_(path, &result);
+
+    if (ret == 0)
+    {
+        ConvertFileStatus(&result, output);
+    }
+
+    return ret;
+}
+
+int32_t SystemNative_FStatAtDir(DIR* dir, const char* path, int32_t followSymlinks, FileStatus* output)
+{
+    assert(dir != NULL);
+    assert(path != NULL);
+    assert(output != NULL);
+
+    int fd = dirfd(dir);
+    if (fd < 0)
+    {
+        return -1;
+    }
+
+    int flags = followSymlinks ? 0 : AT_SYMLINK_NOFOLLOW;
+    struct stat_ result;
+    int ret;
+    while ((ret = fstatat_(fd, path, &result, flags)) < 0 && errno == EINTR);
 
     if (ret == 0)
     {
