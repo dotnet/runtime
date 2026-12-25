@@ -24,12 +24,15 @@ set "__IntermediatesDirPath=%~2"
 set "__CompilerInputs=CMAKE_TOOLCHAIN_FILE=!CMAKE_TOOLCHAIN_FILE!;CC=!CC!;CXX=!CXX!;VCToolsInstallDir=!VCToolsInstallDir!"
 set __VSVersion=%3
 set __Arch=%4
+set __IsWasm=0
+if /i "%__Arch%" == "wasm" set __IsWasm=1
+if /i "%__Arch%" == "wasm64" set __IsWasm=1
 set __CmakeGenerator=Visual Studio
 set __ExtraCmakeParams=
 if /i "%__Ninja%" == "1" (
     set __CmakeGenerator=Ninja
 ) else (
-    if /i NOT "%__Arch%" == "wasm" (
+    if "%__IsWasm%" == "0" (
         if /i "%__VSVersion%" == "18.0" (set __CmakeGenerator=%__CmakeGenerator% 18 2026)
         if /i "%__VSVersion%" == "17.0" (set __CmakeGenerator=%__CmakeGenerator% 17 2022)
 
@@ -42,7 +45,7 @@ if /i "%__Ninja%" == "1" (
     )
 )
 
-if /i "%__Arch%" == "wasm" (
+if "%__IsWasm%" == "1" (
     if "%__Os%" == "" (
         echo Error: Please add target OS parameter
         exit /B 1
@@ -101,6 +104,7 @@ shift
 goto loop
 :end_loop
 
+if defined CLR_CMAKE_TARGET_ARCH set __ExtraCmakeParams=!__ExtraCmakeParams! -DCLR_CMAKE_TARGET_ARCH=!CLR_CMAKE_TARGET_ARCH!
 set __ExtraCmakeParams="-DCMAKE_INSTALL_PREFIX=%__CMakeBinDir%" "-DCLR_CMAKE_HOST_ARCH=%__Arch%" %__ExtraCmakeParams%
 
 rem CMake detects the compiler only on a build directory's first configure. Later configures keep the
