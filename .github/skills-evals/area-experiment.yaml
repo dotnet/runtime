@@ -1,0 +1,34 @@
+name: core-area-routing
+evals:
+  - area-guidance/eval.yaml
+vary:
+  - /environment/skills
+  - /environment/commands
+baseline: baseline
+variants:
+  baseline:
+    environment:
+      skills:
+        - ../skills/floating-point
+      commands:
+        - node -e "require('fs').unlinkSync('.eval/selected-skill.md')"
+  skilled:
+    environment:
+      skills:
+        - ../skills/floating-point
+        - ../skills/area-guidance
+      commands:
+        - node -e "require('fs').unlinkSync('.eval/selected-skill.md')"
+  explicit:
+    environment:
+      skills:
+        - ../skills/floating-point
+        - ../skills/area-guidance
+      commands:
+        - node -e "const fs=require('fs');const m=fs.readFileSync('.eval/selected-skill.md','utf8').match(/^name:\s*(\S+)/m);fs.writeFileSync('AGENTS.md','Before answering, invoke the `'+m[1]+'` skill and follow its guidance for this request.'+String.fromCharCode(10));fs.unlinkSync('.eval/selected-skill.md')"
+  supplied:
+    environment:
+      skills:
+        - ../skills/floating-point
+      commands:
+        - node -e "require('fs').copyFileSync('.eval/selected-skill.md', 'AGENTS.md'); require('fs').unlinkSync('.eval/selected-skill.md')"

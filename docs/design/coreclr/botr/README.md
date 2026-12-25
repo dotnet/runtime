@@ -13,6 +13,7 @@ Below is a table of contents.
 - [Garbage Collection Design](garbage-collection.md)
 - [Threading](threading.md)
 - [RyuJIT Overview](../jit/ryujit-overview.md)
+  - [Hardware intrinsics in RyuJIT](../jit/hardware-intrinsics.md)
   - [Porting RyuJIT to other platforms](../jit/porting-ryujit.md)
 - [Type System](type-system.md)
 - [Type Loader](type-loader.md)

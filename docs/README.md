@@ -25,6 +25,7 @@ Design Docs
 =================
 
 - Runtime feature designs under [design/features](design/features/)
+- [Core library maintainer guides](design/libraries/maintainers/README.md)
 - Some runtime design can be found at [dotnet/designs](https://github.com/dotnet/designs)
 
 The Book of the Runtime is a set of chapters that go in depth into various

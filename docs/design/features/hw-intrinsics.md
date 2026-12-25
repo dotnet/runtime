@@ -1,5 +1,9 @@
 Implementation of Hardware Intrinsics in CoreCLR
 ================================================
+> **Historical implementation notes.** For the current implementation and maintainer workflow,
+> see [Hardware intrinsics in RyuJIT](../coreclr/jit/hardware-intrinsics.md). In particular,
+> the current importer determines `mustExpand`; it is not an output from the VM.
+
 This document describes the implementation of hardware intrinsics in CoreCLR.
 For information about how the intrinsic APIs are designed, proposed and approved,
 see https://github.com/dotnet/designs/blob/master/accepted/2018/platform-intrinsics.md.
