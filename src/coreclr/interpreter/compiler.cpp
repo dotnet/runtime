@@ -3299,7 +3299,12 @@ void InterpCompiler::EmitBinaryArithmeticOp(int32_t opBase)
     StackType type1 = m_pStackPointer[-2].GetStackType();
     StackType type2 = m_pStackPointer[-1].GetStackType();
 
-    if (opBase == INTOP_SUB_I4 && type1 == StackTypeByRef && type2 == StackTypeByRef)
+    // ECMA-335 III.1.5 Tables III.2 and III.7 allow byref operands only for add/sub and their unsigned
+    // overflow checking variants. The signed overflow checking variants reject byrefs.
+    bool isByRefCompatibleAdd = (opBase == INTOP_ADD_I4) || (opBase == INTOP_ADD_OVF_UN_I4);
+    bool isByRefCompatibleSub = (opBase == INTOP_SUB_I4) || (opBase == INTOP_SUB_OVF_UN_I4);
+
+    if (isByRefCompatibleSub && type1 == StackTypeByRef && type2 == StackTypeByRef)
     {
         // This case (byref - byref) should not be converted to StackTypeI.
     }
@@ -3319,7 +3324,7 @@ void InterpCompiler::EmitBinaryArithmeticOp(int32_t opBase)
 
     StackType typeRes;
 
-    if (opBase == INTOP_ADD_I4 && (type1 == StackTypeByRef || type2 == StackTypeByRef))
+    if (isByRefCompatibleAdd && (type1 == StackTypeByRef || type2 == StackTypeByRef))
     {
         if (type1 == type2)
             INVALID_CODE_RET_VOID;
@@ -3328,7 +3333,7 @@ void InterpCompiler::EmitBinaryArithmeticOp(int32_t opBase)
             if (type2 == StackTypeI4)
             {
 #ifdef TARGET_64BIT
-                EmitConv(m_pStackPointer - 1, StackTypeI8, INTOP_CONV_I8_I4);
+                EmitConv(m_pStackPointer - 1, StackTypeI8, InterpOpForWideningArgForImplicitUpcast((InterpOpcode)opBase));
                 type2 = StackTypeI8;
 #endif
                 typeRes = StackTypeByRef;
@@ -3348,7 +3353,7 @@ void InterpCompiler::EmitBinaryArithmeticOp(int32_t opBase)
             if (type1 == StackTypeI4)
             {
 #ifdef TARGET_64BIT
-                EmitConv(m_pStackPointer - 2, StackTypeI8, INTOP_CONV_I8_I4);
+                EmitConv(m_pStackPointer - 2, StackTypeI8, InterpOpForWideningArgForImplicitUpcast((InterpOpcode)opBase));
                 type1 = StackTypeI8;
 #endif
                 typeRes = StackTypeByRef;
@@ -3363,12 +3368,12 @@ void InterpCompiler::EmitBinaryArithmeticOp(int32_t opBase)
             }
         }
     }
-    else if (opBase == INTOP_SUB_I4 && ((type1 == StackTypeByRef) || (type2 == StackTypeByRef)))
+    else if (isByRefCompatibleSub && ((type1 == StackTypeByRef) || (type2 == StackTypeByRef)))
     {
         if (type2 == StackTypeI4)
         {
 #ifdef TARGET_64BIT
-            EmitConv(m_pStackPointer - 1, StackTypeI8, INTOP_CONV_I8_I4);
+            EmitConv(m_pStackPointer - 1, StackTypeI8, InterpOpForWideningArgForImplicitUpcast((InterpOpcode)opBase));
             type2 = StackTypeI8;
 #endif
             typeRes = StackTypeByRef;
@@ -4975,9 +4980,11 @@ void InterpCompiler::EmitDup()
     }
     else
     {
+        // Use the type of the stack entry rather than the type of its var, since the stack type
+        // may have been changed in place (e.g. a byref converted to native int by conv.u).
         AddIns(InterpGetMovForType(interpType, false));
         m_pLastNewIns->SetSVar(svar);
-        PushInterpType(interpType, m_pVars[svar].clsHnd);
+        PushStackType(m_pStackPointer[-1].GetStackType(), m_pStackPointer[-1].clsHnd);
         m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
     }
 }
