@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Security.Cryptography.Tests;
 using Xunit;
 
+using Test.Cryptography;
+
 namespace System.Security.Cryptography.X509Certificates.Tests
 {
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Browser doesn't support X.509 certificates")]
@@ -120,7 +122,11 @@ namespace System.Security.Cryptography.X509Certificates.Tests
         {
             get
             {
-                yield return [MLKemTestData.IetfMlKem512CertificatePem, MLKemTestData.IetfMlKem512Spki];
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return [MLKemTestData.IetfMlKem512CertificatePem, MLKemTestData.IetfMlKem512Spki];
+                }
+
                 yield return [MLKemTestData.IetfMlKem768CertificatePem, MLKemTestData.IetfMlKem768Spki];
                 yield return [MLKemTestData.IetfMlKem1024CertificatePem, MLKemTestData.IetfMlKem1024Spki];
             }

@@ -246,5 +246,22 @@ namespace Test.Cryptography
         /// This value is not suitable to check if RSA-PSS is supported in cert chains - see CertificateRequestChainTests.PlatformSupportsPss.
         /// </summary>
         internal static bool IsRsaPssSupported => s_isRsaPssSupported ??= CheckIfRsaPssSupported();
+
+        internal static bool IsPqcMLKemX509Supported => MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
+
+        public static bool IsMLKem512Supported
+        {
+            get
+            {
+                if (PlatformDetection.IsApplePlatform)
+                {
+                    return false;
+                }
+
+                return MLKem.IsSupported;
+            }
+        }
+
+        public static bool IsMLKemDecapsulationKeySupported => MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
     }
 }

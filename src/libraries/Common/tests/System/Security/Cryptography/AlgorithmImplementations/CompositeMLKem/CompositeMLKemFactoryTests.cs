@@ -54,6 +54,9 @@ namespace System.Security.Cryptography.Tests
             else
             {
                 supported =
+#if NET
+                    SHA3_256.IsSupported &&
+#endif
                     MLKem.IsSupported &&
                     CompositeMLKemTestData.ExecuteComponentFunc(
                         algorithm,

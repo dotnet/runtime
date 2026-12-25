@@ -1724,30 +1724,42 @@ namespace System.Security.Cryptography
                 }
 
                 MLKem key = MLKemImplementation.ImportPrivateSeedImpl(algorithm, kemKey.Both.Seed);
-                byte[] rent = CryptoPool.Rent(decapsulationKeySize);
-                Span<byte> buffer = rent.AsSpan(0, decapsulationKeySize);
 
-                try
+                if (MLKemImplementation.ExpandedPrivateKeySupported)
                 {
-                    key.ExportDecapsulationKey(buffer);
+                    byte[] rent = CryptoPool.Rent(decapsulationKeySize);
+                    Span<byte> buffer = rent.AsSpan(0, decapsulationKeySize);
 
-                    if (CryptographicOperations.FixedTimeEquals(buffer, kemKey.Both.ExpandedKey))
+                    try
                     {
-                        kem = key;
+                        key.ExportDecapsulationKey(buffer);
+
+                        if (CryptographicOperations.FixedTimeEquals(buffer, kemKey.Both.ExpandedKey))
+                        {
+                            kem = key;
+                        }
+                        else
+                        {
+                            throw new CryptographicException(SR.Cryptography_KemPkcs8KeyMismatch);
+                        }
                     }
-                    else
+                    catch
                     {
-                        throw new CryptographicException(SR.Cryptography_KemPkcs8KeyMismatch);
+                        key.Dispose();
+                        throw;
+                    }
+                    finally
+                    {
+                        CryptoPool.Return(rent, decapsulationKeySize);
                     }
                 }
-                catch
+                else
                 {
-                    key.Dispose();
-                    throw;
-                }
-                finally
-                {
-                    CryptoPool.Return(rent, decapsulationKeySize);
+                    // Some platforms do not support expanded decapsulation keys. When a PKCS#8 key is "both" on a
+                    // platform that does not support the expanded key format, import the seed and ignore the expanded
+                    // key.
+                    // RFC 9935 paragraph 8 says they "SHOULD" be checked, so we do it when the platform permits it.
+                    kem = key;
                 }
             }
             else
