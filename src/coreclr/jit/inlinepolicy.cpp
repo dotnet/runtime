@@ -1405,6 +1405,10 @@ void ExtendedDefaultPolicy::NoteBool(InlineObservation obs, bool value)
             m_ArgUnboxExact++;
             break;
 
+        case InlineObservation::CALLSITE_CALLVIRT_EXACT_ARG:
+            m_CallVirtExactArg++;
+            break;
+
         case InlineObservation::CALLEE_MAY_RETURN_SMALL_ARRAY:
             m_MayReturnSmallArray = true;
             break;
@@ -1577,6 +1581,30 @@ unsigned ExtendedDefaultPolicy::EstimatedTotalILSize() const
 }
 
 //------------------------------------------------------------------------
+// DetermineNativeSizeEstimate: return estimated native code size for
+// this inline candidate, accounting for devirtualizable callvirts.
+//
+// Notes:
+//    The state machine charges SM_CALLVIRT (83 units / 8.3 native bytes)
+//    per virtual dispatch. When a virtual call targets an argument whose
+//    exact type is known at the callsite, devirtualization eliminates
+//    most of that dispatch overhead.
+
+int ExtendedDefaultPolicy::DetermineNativeSizeEstimate()
+{
+    int size = DefaultPolicy::DetermineNativeSizeEstimate();
+    if (m_CallVirtExactArg > 0)
+    {
+        const int discount = (int)min(m_CallVirtExactArg, 8u) * 60;
+        size               = max((int)SIZE_SCALE, size - discount);
+        JITDUMP("\nInline candidate has %d devirtualizable callvirts on exact args.  Native size estimate "
+                "reduced by %d to %d.",
+                m_CallVirtExactArg, discount, size);
+    }
+    return size;
+}
+
+//------------------------------------------------------------------------
 // DetermineMultiplier: determine benefit multiplier for this inline
 //
 // Notes: uses the accumulated set of observations to compute a
@@ -1720,6 +1748,14 @@ double ExtendedDefaultPolicy::DetermineMultiplier()
         JITDUMP("\nCallsite passes %d arguments of exact classes while callee accepts non-exact ones.  Multiplier "
                 "increased to %g.",
                 m_ArgIsExactClsSigIsNot, multiplier);
+    }
+
+    if (m_CallVirtExactArg > 1)
+    {
+        // Credit additional devirtualizable callvirts beyond the first (already covered by m_ArgIsExactClsSigIsNot).
+        multiplier += min(m_CallVirtExactArg - 1, 6u) * 1.0;
+        JITDUMP("\nInline candidate has %d devirtualizable callvirts on exact args.  Multiplier increased to %g.",
+                m_CallVirtExactArg, multiplier);
     }
 
     if (m_FoldableIntrinsic > 0)
