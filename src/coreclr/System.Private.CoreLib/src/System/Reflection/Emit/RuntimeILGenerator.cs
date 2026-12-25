@@ -681,7 +681,7 @@ namespace System.Reflection.Emit
         public override void Emit(OpCode opcode, Type cls)
         {
             RuntimeModuleBuilder modBuilder = (RuntimeModuleBuilder)m_methodBuilder.Module;
-            bool getGenericDefinition = (opcode == OpCodes.Ldtoken && cls != null && cls.IsGenericTypeDefinition);
+            bool getGenericDefinition = opcode == OpCodes.Ldtoken;
             int tempVal = modBuilder.GetTypeTokenInternal(cls!, getGenericDefinition);
 
             EnsureCapacity(7);

@@ -23,7 +23,9 @@ namespace System.Reflection.Emit
             if (fieldName[0] == '\0')
                 throw new ArgumentException(SR.Argument_IllegalName, nameof(fieldName));
 
-            if (type == typeof(void))
+            // The signature writes a modified type, or another wrapper, as its unmodified type, so one over void is
+            // rejected too.
+            if (SignatureHelper.GetUnmodifiedType(type) == typeof(void))
                 throw new ArgumentException(SR.Argument_BadFieldType);
 
             m_fieldName = fieldName;
