@@ -920,7 +920,6 @@ namespace System.Net.Http
                     state.RequestMessage,
                     _cookieUsePolicy == CookieUsePolicy.UseSpecifiedCookieContainer ? _cookieContainer : null);
 
-                uint proxyAuthScheme = 0;
                 uint serverAuthScheme = 0;
                 state.RetryRequest = false;
 
@@ -941,7 +940,7 @@ namespace System.Net.Http
                 {
                     do
                     {
-                        _authHelper.PreAuthenticateRequest(state, proxyAuthScheme);
+                        _authHelper.PreAuthenticateRequest(state);
 
                         await InternalSendRequestAsync(state);
 
@@ -986,7 +985,6 @@ namespace System.Net.Http
 
                             _authHelper.CheckResponseForAuthentication(
                                 state,
-                                ref proxyAuthScheme,
                                 ref serverAuthScheme);
                         }
                     } while (state.RetryRequest);

@@ -48,7 +48,6 @@ namespace System.Net.Http
 
         public void CheckResponseForAuthentication(
             WinHttpRequestState state,
-            ref uint proxyAuthScheme,
             ref uint serverAuthScheme)
         {
             uint supportedSchemes;
@@ -151,7 +150,7 @@ namespace System.Net.Http
                     // But we can validate with assert.
                     Debug.Assert(authTarget == Interop.WinHttp.WINHTTP_AUTH_TARGET_PROXY);
 
-                    proxyAuthScheme = ChooseAuthScheme(
+                    state.ProxyAuthScheme = ChooseAuthScheme(
                         supportedSchemes,
                         // https://github.com/dotnet/runtime/issues/16737. If Proxy==null, we're using the system proxy which is possibly
                         // discovered/calculated with a PAC file. So, we can't determine the actual proxy uri at
@@ -171,19 +170,18 @@ namespace System.Net.Http
             }
         }
 
-        public void PreAuthenticateRequest(WinHttpRequestState state, uint proxyAuthScheme)
+        public void PreAuthenticateRequest(WinHttpRequestState state)
         {
             Debug.Assert(state.RequestHandle != null);
             Debug.Assert(state.RequestMessage != null);
             Debug.Assert(state.RequestMessage.RequestUri != null);
 
             // Set proxy credentials if we have them.
-            // If a proxy authentication challenge was responded to, reset
-            // those credentials before each SendRequest, because the proxy
-            // may require re-authentication after responding to a 401 or
-            // to a redirect. If you don't, you can get into a
-            // 407-401-407-401- loop.
-            if (proxyAuthScheme != 0)
+            // If a proxy authentication challenge was responded to, reset those credentials before each
+            // SendRequest on the same route, because the proxy may require re-authentication after responding
+            // to a 401. If you don't, you can get into a 407-401-407-401 loop. A redirect clears the remembered
+            // scheme so that the redirected route must issue its own proxy authentication challenge.
+            if (state.ProxyAuthScheme != 0)
             {
                 ICredentials? proxyCredentials;
                 Uri? proxyUri;
@@ -206,7 +204,7 @@ namespace System.Net.Http
                     state.RequestHandle,
                     proxyCredentials,
                     proxyUri,
-                    proxyAuthScheme,
+                    state.ProxyAuthScheme,
                     Interop.WinHttp.WINHTTP_AUTH_TARGET_PROXY);
             }
 
