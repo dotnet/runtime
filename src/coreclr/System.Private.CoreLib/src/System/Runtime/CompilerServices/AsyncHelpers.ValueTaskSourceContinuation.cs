@@ -93,11 +93,10 @@ namespace System.Runtime.CompilerServices
                 private static Continuation? ResumeValueTaskSourceContinuation(Continuation cont, ref byte result)
                 {
                     var vtsCont = (ValueTaskSourceContinuation)cont;
-                    vtsCont.Next = null;
 
                     Debug.Assert((vtsCont.Flags & ContinuationFlags.AllContinuationFlags) == 0);
 
-                    t_runtimeAsyncAwaitState.CachedValueTaskSourceContinuation = vtsCont;
+                    t_runtimeAsyncAwaitState.ReturnValueTaskSourceContinuation(vtsCont);
 
                     vtsCont.GetResult(ref result);
                     return null;

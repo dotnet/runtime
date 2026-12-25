@@ -239,14 +239,85 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         private unsafe struct RuntimeAsyncAwaitState
         {
+            // Each cache is a bounded thread-local intrusive stack linked via Continuation.Next,
+            // holding up to 8 continuations: the head and up to 7 overflow entries.
+            // The overflow counter tracks only entries behind the head, so the common depth-1
+            // rent/return fast path avoids counter updates and extra write barriers.
+            private const int MaxCachedContinuationOverflow = 7;
+
             public Continuation? SentinelContinuation;
-            public RuntimeAsyncTaskContinuation? CachedTaskContinuation;
-            public ValueTaskSourceContinuation? CachedValueTaskSourceContinuation;
+            private Continuation? _cachedTaskContinuation;
+            private Continuation? _cachedValueTaskSourceContinuation;
 
             // We cache the thread here to avoid unnecessary repeated TLS lookups.
             public Thread? CurrentThread;
 
             public RuntimeAsyncStackState* StackState;
+
+            private byte _cachedTaskContinuationOverflowCount;
+            private byte _cachedValueTaskSourceContinuationOverflowCount;
+
+            public RuntimeAsyncTaskContinuation RentTaskContinuation()
+                => (RuntimeAsyncTaskContinuation?)TryRentContinuation(ref _cachedTaskContinuation, ref _cachedTaskContinuationOverflowCount)
+                    ?? new RuntimeAsyncTaskContinuation();
+
+            public void ReturnTaskContinuation(RuntimeAsyncTaskContinuation continuation)
+                => ReturnContinuation(ref _cachedTaskContinuation, ref _cachedTaskContinuationOverflowCount, continuation);
+
+            public ValueTaskSourceContinuation RentValueTaskSourceContinuation()
+                => (ValueTaskSourceContinuation?)TryRentContinuation(ref _cachedValueTaskSourceContinuation, ref _cachedValueTaskSourceContinuationOverflowCount)
+                    ?? new ValueTaskSourceContinuation();
+
+            public void ReturnValueTaskSourceContinuation(ValueTaskSourceContinuation continuation)
+                => ReturnContinuation(ref _cachedValueTaskSourceContinuation, ref _cachedValueTaskSourceContinuationOverflowCount, continuation);
+
+            private static Continuation? TryRentContinuation(ref Continuation? head, ref byte overflowCount)
+            {
+                Continuation? cont = head;
+                if (cont is not null)
+                {
+                    if (overflowCount == 0)
+                    {
+                        Debug.Assert(cont.Next is null);
+                        head = null;
+                    }
+                    else
+                    {
+                        Debug.Assert(cont.Next is not null);
+                        head = cont.Next;
+                        cont.Next = null;
+                        overflowCount--;
+                    }
+                }
+                else
+                {
+                    Debug.Assert(overflowCount == 0);
+                }
+
+                return cont;
+            }
+
+            private static void ReturnContinuation(ref Continuation? head, ref byte overflowCount, Continuation cont)
+            {
+                Continuation? currentHead = head;
+                if (currentHead is null)
+                {
+                    Debug.Assert(overflowCount == 0);
+                    cont.Next = null;
+                    head = cont;
+                }
+                else if (overflowCount < MaxCachedContinuationOverflow)
+                {
+                    Debug.Assert(currentHead != cont);
+                    cont.Next = currentHead;
+                    head = cont;
+                    overflowCount++;
+                }
+                else
+                {
+                    cont.Next = null;
+                }
+            }
 
             public void CaptureContexts()
             {
@@ -317,7 +388,7 @@ namespace System.Runtime.CompilerServices
 
         internal static void ReturnTaskContinuation(RuntimeAsyncTaskContinuation continuation)
         {
-            t_runtimeAsyncAwaitState.CachedTaskContinuation = continuation;
+            t_runtimeAsyncAwaitState.ReturnTaskContinuation(continuation);
         }
 
 #if !NATIVEAOT
@@ -372,16 +443,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            RuntimeAsyncTaskContinuation? taskCont = state.CachedTaskContinuation;
-            if (taskCont != null)
-            {
-                state.CachedTaskContinuation = null;
-            }
-            else
-            {
-                taskCont = new RuntimeAsyncTaskContinuation();
-            }
-
+            RuntimeAsyncTaskContinuation taskCont = state.RentTaskContinuation();
             taskCont.Initialize(task);
 
             if ((options & ConfigureAwaitOptions.ContinueOnCapturedContext) != 0)
@@ -408,16 +470,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            RuntimeAsyncTaskContinuation? taskCont = state.CachedTaskContinuation;
-            if (taskCont != null)
-            {
-                state.CachedTaskContinuation = null;
-            }
-            else
-            {
-                taskCont = new RuntimeAsyncTaskContinuation();
-            }
-
+            RuntimeAsyncTaskContinuation taskCont = state.RentTaskContinuation();
             taskCont.Initialize<T>(task);
 
             if ((options & ConfigureAwaitOptions.ContinueOnCapturedContext) != 0)
@@ -445,16 +498,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            ValueTaskSourceContinuation? vtsCont = state.CachedValueTaskSourceContinuation;
-            if (vtsCont != null)
-            {
-                state.CachedValueTaskSourceContinuation = null;
-            }
-            else
-            {
-                vtsCont = new ValueTaskSourceContinuation();
-            }
-
+            ValueTaskSourceContinuation vtsCont = state.RentValueTaskSourceContinuation();
             vtsCont.Initialize(source, token);
 
             sentinelContinuation.Next = vtsCont;
@@ -471,16 +515,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            ValueTaskSourceContinuation? vtsCont = state.CachedValueTaskSourceContinuation;
-            if (vtsCont != null)
-            {
-                state.CachedValueTaskSourceContinuation = null;
-            }
-            else
-            {
-                vtsCont = new ValueTaskSourceContinuation();
-            }
-
+            ValueTaskSourceContinuation vtsCont = state.RentValueTaskSourceContinuation();
             vtsCont.Initialize(source, token);
 
             if (continueOnCapturedContext)
@@ -509,16 +544,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            ValueTaskSourceContinuation? vtsCont = state.CachedValueTaskSourceContinuation;
-            if (vtsCont != null)
-            {
-                state.CachedValueTaskSourceContinuation = null;
-            }
-            else
-            {
-                vtsCont = new ValueTaskSourceContinuation();
-            }
-
+            ValueTaskSourceContinuation vtsCont = state.RentValueTaskSourceContinuation();
             vtsCont.Initialize<T>(source, token);
 
             sentinelContinuation.Next = vtsCont;
@@ -536,16 +562,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            ValueTaskSourceContinuation? vtsCont = state.CachedValueTaskSourceContinuation;
-            if (vtsCont != null)
-            {
-                state.CachedValueTaskSourceContinuation = null;
-            }
-            else
-            {
-                vtsCont = new ValueTaskSourceContinuation();
-            }
-
+            ValueTaskSourceContinuation vtsCont = state.RentValueTaskSourceContinuation();
             vtsCont.Initialize<T>(source, token);
 
             if (continueOnCapturedContext)
@@ -579,16 +596,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            RuntimeAsyncTaskContinuation? taskCont = state.CachedTaskContinuation;
-            if (taskCont != null)
-            {
-                state.CachedTaskContinuation = null;
-            }
-            else
-            {
-                taskCont = new RuntimeAsyncTaskContinuation();
-            }
-
+            RuntimeAsyncTaskContinuation taskCont = state.RentTaskContinuation();
             taskCont.Initialize(task);
 
             sentinelContinuation.Next = taskCont;
@@ -610,16 +618,7 @@ namespace System.Runtime.CompilerServices
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            RuntimeAsyncTaskContinuation? taskCont = state.CachedTaskContinuation;
-            if (taskCont != null)
-            {
-                state.CachedTaskContinuation = null;
-            }
-            else
-            {
-                taskCont = new RuntimeAsyncTaskContinuation();
-            }
-
+            RuntimeAsyncTaskContinuation taskCont = state.RentTaskContinuation();
             taskCont.Initialize<T>(task);
 
             sentinelContinuation.Next = taskCont;
@@ -1581,16 +1580,7 @@ namespace System.Runtime.CompilerServices
         {
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
 
-            RuntimeAsyncTaskContinuation? taskCont = state.CachedTaskContinuation;
-            if (taskCont != null)
-            {
-                state.CachedTaskContinuation = null;
-            }
-            else
-            {
-                taskCont = new RuntimeAsyncTaskContinuation();
-            }
-
+            RuntimeAsyncTaskContinuation taskCont = state.RentTaskContinuation();
             taskCont.Initialize(Task.CompletedTask);
             taskCont.ContinuationContext = continuationContext;
             taskCont.Flags |= flags;
