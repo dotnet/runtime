@@ -111,6 +111,8 @@ public class GenerateWasmBootJson : Task
 
     public bool DevToolsInstrumentation { get; set; }
 
+    public string? JSThreadBlockingMode { get; set; }
+
     public override bool Execute()
     {
         try
@@ -176,6 +178,17 @@ public class GenerateWasmBootJson : Task
             if (LogExitCode) result.logExitCode = true;
             if (AsyncFlushOnExit) result.asyncFlushOnExit = true;
             if (DevToolsInstrumentation) result.devToolsInstrumentation = true;
+        }
+
+        if (IsTargeting120OrLater() && !string.IsNullOrEmpty(JSThreadBlockingMode))
+        {
+            if (JSThreadBlockingMode is not ("PreventSynchronousJSExport" or "ThrowWhenBlockingWait" or "WarnWhenBlockingWait" or "DangerousAllowBlockingWait"))
+            {
+                Log.LogError($"Invalid WasmJSThreadBlockingMode '{JSThreadBlockingMode}'.");
+                return;
+            }
+
+            result.jsThreadBlockingMode = JSThreadBlockingMode;
         }
 
         if (IsTargeting80OrLater())
