@@ -15,20 +15,14 @@ namespace System.Runtime.CompilerServices
 
             public void OnCompleted(Action continuation) => throw new NotSupportedException();
 
-            public void UnsafeOnCompleted(Action continuation)
+            // Only used when tracing is enabled, to fire the correlation events around the continuation.
+            // Otherwise the suspending task is passed to QueueTask.
+            public void UnsafeOnCompleted(Action continuation) =>
+                default(YieldAwaitable.YieldAwaiter).UnsafeOnCompleted(continuation);
+
+            public static void QueueTask(Task raTask)
             {
-                if (TplEventSource.Log.IsEnabled())
-                {
-                    default(YieldAwaitable.YieldAwaiter).UnsafeOnCompleted(continuation);
-                    return;
-                }
-
-                object continuationTarget = continuation.GetTargetForSingleCastInstanceDelegate();
-                Debug.Assert(
-                    continuationTarget != null &&
-                    continuationTarget.GetType().HasSameMetadataDefinitionAs(typeof(RuntimeAsyncTask<>)));
-
-                Task raTask = (Task)continuationTarget;
+                Debug.Assert(raTask is IRuntimeAsyncTask);
 
                 SynchronizationContext? syncCtx = SynchronizationContext.Current;
                 if (syncCtx != null && syncCtx.GetType() != typeof(SynchronizationContext))
