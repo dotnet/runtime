@@ -7,6 +7,9 @@ parameters:
   isExtraPlatformsBuild: false
   isAndroidEmulatorOnlyBuild: false
   useHelixMonitor: false
+  # Optional emulator API level and image override, see runtime-androidemulator.yml.
+  androidApiLevel: ''
+  androidEmulatorImage: ''
 
 jobs:
 
@@ -34,6 +37,8 @@ jobs:
       - name: timeoutPerTestCollectionInMinutes
         value: 180
     jobParameters:
+      androidApiLevel: ${{ parameters.androidApiLevel }}
+      androidEmulatorImage: ${{ parameters.androidEmulatorImage }}
       testGroup: innerloop
       nameSuffix: AllSubsets_NativeAOT_RuntimeTests
       buildArgs: -s clr.alljits+clr.tools+clr.nativeaotruntime+clr.nativeaotlibs+libs -c $(_BuildConfig)
@@ -71,6 +76,8 @@ jobs:
       - name: timeoutPerTestCollectionInMinutes
         value: 180
     jobParameters:
+      androidApiLevel: ${{ parameters.androidApiLevel }}
+      androidEmulatorImage: ${{ parameters.androidEmulatorImage }}
       testGroup: innerloop
       nameSuffix: AllSubsets_CoreCLR_RuntimeTests
       buildArgs: -s clr+libs -c $(_BuildConfig)
@@ -104,6 +111,8 @@ jobs:
       - name: coreclrContainsChange
         value: $[ stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_coreclr.containsChange'] ]
     jobParameters:
+      androidApiLevel: ${{ parameters.androidApiLevel }}
+      androidEmulatorImage: ${{ parameters.androidEmulatorImage }}
       testGroup: innerloop
       nameSuffix: AllSubsets_CoreCLR
       isExtraPlatforms: ${{ parameters.isExtraPlatformsBuild }}
@@ -137,6 +146,8 @@ jobs:
       - name: coreclrContainsChange
         value: $[ stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_coreclr.containsChange'] ]
     jobParameters:
+      androidApiLevel: ${{ parameters.androidApiLevel }}
+      androidEmulatorImage: ${{ parameters.androidEmulatorImage }}
       testGroup: innerloop
       nameSuffix: NativeAOT
       buildArgs: -s clr.aot+libs+libs.tests -c $(_BuildConfig) /p:ArchiveTests=true /p:UseNativeAOTRuntime=true /p:TestNativeAOT=true

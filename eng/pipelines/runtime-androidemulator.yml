@@ -5,10 +5,32 @@
 
 trigger: none
 
+parameters:
+  - name: androidApiLevel
+    displayName: Android emulator API level
+    type: string
+    default: '29'
+    values:
+      - '24'
+      - '29'
+      - '31'
+      - '35'
+
 variables:
   - template: /eng/pipelines/common/variables.yml
   - name: enableHelixJobMonitor
     value: true
+  # Passed to the Android x64 entries of the CoreCLR and libraries helix-queues-setup templates, which
+  # otherwise default to API 29. Each API level has its own image in dotnet-buildtools-prereqs-docker.
+  - name: androidEmulatorImage
+    ${{ if eq(parameters.androidApiLevel, '24') }}:
+      value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-24-amd64@sha256:bde33b65a666a9d4c584f09515b886e09dd6d3dadf050a5a8fd731960a635972
+    ${{ elseif eq(parameters.androidApiLevel, '31') }}:
+      value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-31-amd64@sha256:14b98b9b07acab31e4cecd4b03e2f187a0a77548e88d26c6e038bfd95af141ac
+    ${{ elseif eq(parameters.androidApiLevel, '35') }}:
+      value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-35-amd64@sha256:a316b0c6319a6cf3b0a968930dfdf3953da76a1155211ad7d0b54a594f1d3600
+    ${{ else }}:
+      value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-29-amd64@sha256:ba402ea53bca65cdeb70417f729d3de7d4e2afe39ae2b32dd380ef5ad1ded7b1
 
 extends:
   template:  /eng/pipelines/common/templates/pipeline-with-resources.yml
@@ -28,3 +50,5 @@ extends:
           isExtraPlatformsBuild: ${{ variables.isExtraPlatformsBuild }}
           isAndroidEmulatorOnlyBuild: ${{ variables.isAndroidEmulatorOnlyBuild }}
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+          androidApiLevel: ${{ parameters.androidApiLevel }}
+          androidEmulatorImage: ${{ variables.androidEmulatorImage }}
