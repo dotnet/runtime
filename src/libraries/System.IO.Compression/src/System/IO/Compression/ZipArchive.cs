@@ -399,6 +399,7 @@ namespace System.IO.Compression
                 throw new NotSupportedException(SR.EntriesInCreateMode);
             }
 
+            ThrowIfDisposed();
             EnsureCentralDirectoryRead();
             _entriesDictionary.TryGetValue(entryName, out ZipArchiveEntry? result);
             return result;
