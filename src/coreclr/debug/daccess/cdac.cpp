@@ -16,15 +16,7 @@ namespace
         // Load cdac from next to current module (DAC binary)
         PathString path;
 
-        // On Unix, GetCurrentModuleBase() returns a raw dladdr base address, not a PAL HMODULE.
-        // The DAC is typically loaded externally (e.g. by CLRMD via dlopen) and is not registered
-        // in the PAL module list. Use PAL_GetPalHostModule() which properly registers the module.
-#ifdef HOST_UNIX
-        HMODULE hMod = PAL_GetPalHostModule();
-        if (hMod == NULL || WszGetModuleFileName(hMod, path) == 0)
-#else
         if (WszGetModuleFileName((HMODULE)GetCurrentModuleBase(), path) == 0)
-#endif
         {
             return false;
         }
@@ -123,7 +115,7 @@ CDAC CDAC::Create(uint64_t descriptorAddr, ICorDebugDataTarget* target, IUnknown
     if (!TryLoadCDACLibrary(&cdacLib))
         return {};
 
-    decltype(&cdac_reader_init) init = reinterpret_cast<decltype(&cdac_reader_init)>(::GetProcAddress(cdacLib, "cdac_reader_init"));
+    decltype(&cdac_reader_init) init = reinterpret_cast<decltype(&cdac_reader_init)>(CLRGetProcAddress(cdacLib, "cdac_reader_init"));
     _ASSERTE(init != nullptr);
 
     // Check if the target supports memory allocation (ICLRDataTarget2)
@@ -157,7 +149,7 @@ CDAC::~CDAC()
 {
     if (m_cdac_handle)
     {
-        decltype(&cdac_reader_free) free = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(m_module, "cdac_reader_free"));
+        decltype(&cdac_reader_free) free = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(m_module, "cdac_reader_free"));
         _ASSERTE(free != nullptr);
         free(m_cdac_handle);
     }
@@ -172,7 +164,7 @@ HRESULT CDAC::CreateSosInterface(IUnknown** sos)
 
     *sos = nullptr;
 
-    decltype(&cdac_reader_create_sos_interface) createSosInterface = reinterpret_cast<decltype(&cdac_reader_create_sos_interface)>(::GetProcAddress(m_module, "cdac_reader_create_sos_interface"));
+    decltype(&cdac_reader_create_sos_interface) createSosInterface = reinterpret_cast<decltype(&cdac_reader_create_sos_interface)>(CLRGetProcAddress(m_module, "cdac_reader_create_sos_interface"));
     if (createSosInterface == nullptr)
     {
         return E_FAIL;
@@ -190,7 +182,7 @@ HRESULT CDAC::CreateDacDbiInterface(IUnknown** dbi)
 
     *dbi = nullptr;
 
-    decltype(&cdac_reader_create_dacdbi_interface) createDacDbiInterface = reinterpret_cast<decltype(&cdac_reader_create_dacdbi_interface)>(::GetProcAddress(m_module, "cdac_reader_create_dacdbi_interface"));
+    decltype(&cdac_reader_create_dacdbi_interface) createDacDbiInterface = reinterpret_cast<decltype(&cdac_reader_create_dacdbi_interface)>(CLRGetProcAddress(m_module, "cdac_reader_create_dacdbi_interface"));
     if (createDacDbiInterface == nullptr)
     {
         return E_FAIL;

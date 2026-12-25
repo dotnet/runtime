@@ -20,12 +20,6 @@ IID_ICLRDataEnumMemoryRegionsCallback
 nativeStringResourceTable_mscorrc
 
 ; All the # exports are prefixed with DAC_
-#PAL_CatchHardwareExceptionHolderEnter
-#PAL_CatchHardwareExceptionHolderExit
-#PAL_GetCurrentThread
-#PAL_GetPalHostModule
-#PAL_InitializeDLL
-#PAL_TerminateEx
 #sprintf_s
 #vsprintf_s
 #_snprintf_s
@@ -33,22 +27,12 @@ nativeStringResourceTable_mscorrc
 #memcpy_s
 #sscanf_s
 
-#CreateThread
-#CloseHandle
 #DebugBreak
-#DuplicateHandle
-#FreeLibrary
 #GetCurrentProcess
 #GetLastError
-#GetModuleFileNameW
-#GetProcAddress
-#LoadLibraryExA
-#LoadLibraryExW
 #RaiseException
 #RaiseFailFastException
-#ResumeThread
 #SetLastError
-#SetThreadDescription
 #TerminateProcess
 
 #GUID_NULL

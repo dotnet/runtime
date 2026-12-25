@@ -1043,7 +1043,11 @@ BOOL CLRFreeLibrary(HMODULE hModule)
     STATIC_CONTRACT_NOTHROW;
     STATIC_CONTRACT_GC_TRIGGERS;
 
+#ifdef HOST_WINDOWS
     return FreeLibrary(hModule);
+#else
+    return dlclose(hModule) == 0;
+#endif
 }
 
 #endif // #ifndef DACCESS_COMPILE

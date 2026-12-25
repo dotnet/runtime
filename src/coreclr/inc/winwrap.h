@@ -36,13 +36,12 @@
 
 //File and Directory Functions which need special handling for LongFile Names
 //Note only the functions which are currently used are defined
-#ifdef HOST_WINDOWS
 #define WszLoadLibrary         LoadLibraryExWrapper
+#ifdef HOST_WINDOWS
 #define WszCreateFile          CreateFileWrapper
 #define fopen_lp               u16_fopen_wrapper
 #define WszSearchPath          SearchPathWrapper
 #else // HOST_WINDOWS
-#define WszLoadLibrary         LoadLibraryExW
 #define fopen_lp               u16_fopen_s
 #endif // HOST_WINDOWS
 

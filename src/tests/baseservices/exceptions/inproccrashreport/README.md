@@ -30,9 +30,9 @@ Apple runs retain the standard XHarness logs, but app-owned crash-report files a
 
 The projects under this directory run on desktop Unix CoreCLR. Matching projects under `src/tests/FunctionalTests/Android/Device_Emulator/InProcCrashReport` package the same test sources for Android.
 
-`Shared/Program.cs` runs the scenario and validates its outputs. `Shared/inproccrashreport_test_driver.cpp` initializes PAL, checks its process ID, and supplies deterministic callback data and register state. `Shared/InProcCrashReport.Unix.props` connects the non-mobile Unix projects to `CMakeLists.txt`; the Android projects use `InProcCrashReport.Common.props`. Both adapters link the driver to the built PAL archive and minipal. PAL symbols stay private to the test library, separate from the PAL inside the hosting CoreCLR.
+`Shared/Program.cs` runs the scenario and validates its outputs. `Shared/inproccrashreport_test_driver.cpp` checks its process ID, and supplies deterministic callback data and register state. `Shared/InProcCrashReport.Unix.props` connects the non-mobile Unix projects to `CMakeLists.txt`; the Android projects use `InProcCrashReport.Common.props`. Both adapters link the driver to the built PAL archive and minipal. PAL symbols stay private to the test library, separate from the PAL inside the hosting CoreCLR.
 
-The driver uses `PAL_InitializeDLL`, which does not install fatal-signal handlers. Reporter callback registration uses real PAL code, but the tests invoke the dispatcher themselves. The real watchdog is linked but disabled in the service settings; PAL and reporter state remain alive until the isolated process exits.
+The driver doesn't install the PAL's fatal-signal handlers. Reporter callback registration uses real PAL code, but the tests invoke the dispatcher themselves. The real watchdog is linked but disabled in the service settings; PAL and reporter state remain alive until the isolated process exits.
 
 The Android `Shared` directory contains `android_log_interpose.c/.h` to capture compact reports from Android logging using `--wrap=__android_log_write`, forwarding calls to liblog through `__real___android_log_write`. Its `config.h` supplies CoreCLR platform/architecture definitions missing from AndroidAppBuilder. Desktop tests redirect stderr and get those definitions from the native test build, without a test-specific configuration header.
 
@@ -54,7 +54,7 @@ Apple projects have the same full-suite/archive restriction and are limited to C
 
 Build CoreCLR for the matching platform, architecture, and configuration before building these tests. All adapters use its installed PAL archive; Android and Apple also use minipal from the matching native build intermediates. Rebuild CoreCLR after changing reporter implementation code; rebuilding only the test does not rebuild the reporter.
 
-For a desktop product in a different location or configuration, pass `-cmakeargs "-DCRASH_REPORT_PAL_LIBRARY=<path to libcoreclrpal.a>"` to the native test build. Custom system-libunwind products also require the matching `CLR_CMAKE_USE_SYSTEM_LIBUNWIND` CMake setting.
+For a desktop product in a different location or configuration, pass `-cmakeargs "-DCRASH_REPORT_PAL_LIBRARY=<path to libcoreclrpal.a>"` to the native test build.
 
 Run a desktop scenario with the normal CoreCLR test command for its project. For Android, build a CoreCLR Android test environment and start an emulator as described in the [CoreCLR Android documentation](../../../../../docs/workflow/building/coreclr/android.md), then run the matching Android project through its `Test` target.
 

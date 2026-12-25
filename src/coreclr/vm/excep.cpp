@@ -3322,9 +3322,11 @@ CreateCrashDumpIfEnabled(bool stackoverflow)
     {
         if (stackoverflow)
         {
-            HandleHolder createDumpThreadHandle{ Thread::CreateUtilityThread(Thread::StackSize_Small, (LPTHREAD_START_ROUTINE)LaunchCreateDump, (void*)createDumpCommandLine, W(".NET SO Dumper")) };
+            HandleHolder createDumpThreadHandle{ ::CreateThread(NULL, Thread::GetUtilityThreadStackSize(Thread::StackSize_Small), (LPTHREAD_START_ROUTINE)LaunchCreateDump, (void*)createDumpCommandLine, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL) };
             if (createDumpThreadHandle != NULL)
             {
+                SetThreadName(createDumpThreadHandle, W(".NET SO Dumper"));
+
                 // Wait for the dump to be generated
                 DWORD res = WaitForSingleObject(createDumpThreadHandle, INFINITE);
                 _ASSERTE(res == WAIT_OBJECT_0);

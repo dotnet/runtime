@@ -1496,12 +1496,8 @@ struct ThreadStubArguments
 {
     void* Argument;
     void (*ThreadStart)(void*);
-    HANDLE Thread;
     bool HasStarted;
     CLREvent ThreadStartedEvent;
-#ifdef __APPLE__
-    const WCHAR* name;
-#endif //__APPLE__
 };
 
 namespace
@@ -1549,7 +1545,7 @@ namespace
             assert(args != nullptr);
 
 #ifdef __APPLE__
-            SetThreadName(GetCurrentThread(), args->name);
+            SetCurrentThreadName(args->name);
 #endif //__APPLE__
 
             ClrFlsSetThreadType(ThreadType_GC);
@@ -1608,10 +1604,6 @@ namespace
         ThreadStubArguments args;
         args.Argument = argument;
         args.ThreadStart = threadStart;
-        args.Thread = NULL;
-#ifdef __APPLE__
-        args.name = name;
-#endif //__APPLE__
         if (!args.ThreadStartedEvent.CreateAutoEventNoThrow(FALSE))
         {
             return false;
@@ -1621,10 +1613,6 @@ namespace
         {
             ThreadStubArguments* args = static_cast<ThreadStubArguments*>(argument);
             assert(args != nullptr);
-
-#ifdef __APPLE__
-            SetThreadName(GetCurrentThread(), args->name);
-#endif //__APPLE__
 
             ClrFlsSetThreadType(ThreadType_GC);
             STRESS_LOG_RESERVE_MEM(GC_STRESSLOG_MULTIPLY);
@@ -1640,8 +1628,7 @@ namespace
             return 0;
         };
 
-        args.Thread = Thread::CreateUtilityThread(Thread::StackSize_Medium, threadStub, &args, name);
-        if (args.Thread == NULL)
+        if (!Thread::CreateUtilityThread(Thread::StackSize_Medium, threadStub, &args, name))
         {
             args.ThreadStartedEvent.CloseEvent();
             return false;
@@ -1652,7 +1639,6 @@ namespace
         args.ThreadStartedEvent.CloseEvent();
         _ASSERTE(res == WAIT_OBJECT_0);
 
-        CloseHandle(args.Thread);
         return true;
     }
 } // anonymous namespace

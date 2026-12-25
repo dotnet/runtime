@@ -10191,7 +10191,7 @@ private:
 private:
     RSSmartPtr<Cordb>    m_cordb;
 
-    HANDLE               m_thread;
+    bool                 m_threadCreated;
     DWORD                m_threadId;
     WaitEvent           *m_threadControlEvent;
     WaitLatch           *m_threadExitedEvent;
@@ -10365,7 +10365,7 @@ private:
     InterlockedStack<class RCETWorkItem> m_WorkerStack;
 
     RSSmartPtr<Cordb>    m_cordb;
-    HANDLE               m_thread;
+    bool                 m_threadCreated;
     DWORD                m_threadId;
     BOOL                 m_run;
     WaitEvent           *m_threadControlEvent;

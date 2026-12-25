@@ -8,6 +8,10 @@
 #include "ex.h"
 #include <dn-stdio.h>
 #include <minipal/environ.h>
+#ifndef HOST_WINDOWS
+#include <dlfcn.h>
+#include <minipal/getexepath.h>
+#endif
 
 #ifdef HOST_WINDOWS
 class LongFile
@@ -128,6 +132,7 @@ SearchPathWrapper(
 }
 #endif // HOST_WINDOWS
 
+#ifdef HOST_WINDOWS
 DWORD
 GetModuleFileNameWrapper(
     _In_opt_ HMODULE hModule,
@@ -244,6 +249,114 @@ DWORD WINAPI GetEnvironmentVariableWrapper(
 
     return ret;
 }
+
+#else // HOST_WINDOWS
+
+// hModule is NULL for the executable, or an address inside the module, such as its
+// base address. It can't be a handle returned by LoadLibraryExWrapper.
+DWORD
+GetModuleFileNameWrapper(
+    _In_opt_ HMODULE hModule,
+    SString& buffer
+    )
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    HRESULT hr = S_OK;
+    DWORD ret = 0;
+    char* exePath = nullptr;
+
+    EX_TRY
+    {
+        const char* path = nullptr;
+        if (hModule == NULL)
+        {
+            exePath = minipal_getexepath();
+            path = exePath;
+        }
+#ifndef TARGET_WASI
+        else
+        {
+            Dl_info info;
+            if (dladdr((void*)hModule, &info) != 0)
+            {
+                path = info.dli_fname;
+            }
+        }
+#endif // !TARGET_WASI
+
+        if (path != nullptr)
+        {
+            buffer.SetUTF8(path);
+            ret = buffer.GetCount();
+        }
+    }
+    EX_CATCH_HRESULT(hr);
+
+    free(exePath);
+
+    if (hr != S_OK)
+    {
+        SetLastError(hr);
+        ret = 0;
+    }
+    else if (ret == 0)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+    }
+    return ret;
+}
+
+HMODULE
+LoadLibraryExWrapper(
+        LPCWSTR lpLibFileName,
+        HANDLE hFile,
+        DWORD dwFlags
+        )
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    _ASSERTE(dwFlags == 0);
+
+    if (lpLibFileName == nullptr || lpLibFileName[0] == W('\0'))
+    {
+        SetLastError(ERROR_MOD_NOT_FOUND);
+        return NULL;
+    }
+
+    HRESULT hr = S_OK;
+    HMODULE ret = NULL;
+
+    EX_TRY
+    {
+        SString path(SString::Literal, lpLibFileName);
+        ret = (HMODULE)dlopen(path.GetUTF8(), RTLD_LAZY);
+    }
+    EX_CATCH_HRESULT(hr);
+
+    if (hr != S_OK)
+    {
+        SetLastError(hr);
+    }
+    else if (ret == NULL)
+    {
+        SetLastError(ERROR_MOD_NOT_FOUND);
+    }
+
+    return ret;
+}
+
+#endif // HOST_WINDOWS
 
 #ifdef HOST_WINDOWS
 

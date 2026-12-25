@@ -15,6 +15,11 @@
 #include <corhost.h>
 #include <configuration.h>
 #include <minipal.h>
+#ifdef TARGET_UNIX
+#include <minipal/descriptorlimit.h>
+#include <minipal/memorybarrierprocesswide.h>
+#include <signal.h>
+#endif
 #include "../../vm/ceemain.h"
 #include "../../runtime/ProcessEnvironment.h"
 #ifdef FEATURE_GDBJIT
@@ -44,6 +49,19 @@ public:
         g_hostingApiReturnAddress = NO_HOSTING_API_RETURN_ADDRESS;
     }
 };
+
+#ifdef TARGET_LINUX_MUSL
+// On MUSL, the stack range reported for the primary thread by pthread_attr_getstack is
+// about 128kB, even though the stack can grow dynamically. That makes
+// RuntimeHelpers.[Try]EnsureSufficientExecutionStack fail in real-life scenarios.
+// Touching the stack moves the reported limit to the default thread stack size.
+__attribute__((noinline, NOOPT_ATTRIBUTE))
+static void EnsurePrimaryStackSize()
+{
+    volatile uint8_t *s = (uint8_t *)_alloca(GetDefaultNativeThreadStackSize());
+    *s = 0;
+}
+#endif // TARGET_LINUX_MUSL
 #endif // TARGET_UNIX
 
 // Holder for const wide strings
@@ -320,11 +338,28 @@ int coreclr_initialize(
         &hostContract);
 
 #ifdef TARGET_UNIX
-    DWORD error = PAL_InitializeCoreCLR(g_coreclr_embedded);
-    hr = HRESULT_FROM_WIN32(error);
+    if (!minipal_increase_descriptor_limit())
+    {
+        // We can continue if this fails; we'll just have problems if
+        // we use large numbers of threads or have many open files.
+    }
 
-    // If PAL initialization failed, then we should return right away and avoid
-    // calling any other APIs because they can end up calling into the PAL layer again.
+    // Initialize before the first thread is created for faster load on Linux.
+    if (!minipal_initialize_memory_barrier_process_wide())
+    {
+        return HRESULT_FROM_WIN32(ERROR_PALINIT_INITIALIZE_FLUSH_PROCESS_WRITE_BUFFERS);
+    }
+
+#ifdef TARGET_LINUX_MUSL
+    EnsurePrimaryStackSize();
+#endif
+
+    // The default action for SIGPIPE is process termination. Ignore it, so that writing to
+    // a socket or pipe whose other end is closed fails with EPIPE instead.
+    signal(SIGPIPE, SIG_IGN);
+
+    DWORD error = PAL_InitializeExceptionHandling(g_coreclr_embedded);
+    hr = HRESULT_FROM_WIN32(error);
     if (FAILED(hr))
     {
         return hr;

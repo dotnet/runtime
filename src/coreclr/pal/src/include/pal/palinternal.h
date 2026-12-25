@@ -137,11 +137,6 @@ function_name() to call the system's implementation
    compiling PAL implementation files. */
 #include "config.h"
 
-#ifdef DEBUG
-#define _ENABLE_DEBUG_MESSAGES_ 1
-#else
-#define _ENABLE_DEBUG_MESSAGES_ 0
-#endif
 
 /* Include type_traits before including the pal.h. On newer glibcxx versions,
    the type_traits fail to compile if we redefine the wchar_t before including
@@ -159,7 +154,6 @@ function_name() to call the system's implementation
 #include <minipal/strings.h>
 
 #include "pal.h"
-#include "palprivate.h"
 
 #ifdef _VAC_
 #undef CHAR_BIT

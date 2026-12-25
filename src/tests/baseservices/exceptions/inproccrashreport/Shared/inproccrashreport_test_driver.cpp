@@ -68,20 +68,6 @@ namespace
         return succeeded;
     }
 
-    bool InitializePal()
-    {
-        // PAL and reporter state live until the isolated test process exits.
-        int result = PAL_InitializeDLL();
-        if (result != 0)
-        {
-            printf("FAIL: PAL_InitializeDLL returned %d\n", result);
-            fflush(stdout);
-            return false;
-        }
-
-        return true;
-    }
-
     void InitializeServices(const char* reportRootPath, bool enableLifecycle)
     {
         InProcCrashReporterServicesSettings services = {};
@@ -479,11 +465,6 @@ extern "C" INPROC_TEST_EXPORT int InProcCrashReportTest_DriveScenario(
     const char* reporterRootPath,
     const char* consoleCapturePath)
 {
-    if (!InitializePal())
-    {
-        return -1;
-    }
-
     InProcCrashReporterSettings settings = {};
     settings.isManagedThreadCallback = &IsManagedThreadCallback;
     settings.walkStackCallback = nullptr;
@@ -540,11 +521,6 @@ extern "C" INPROC_TEST_EXPORT int InProcCrashReportTest_DriveOnDemand(
     const char* firstLogPath,
     const char* secondLogPath)
 {
-    if (!InitializePal())
-    {
-        return -1;
-    }
-
     InProcCrashReporterSettings settings = {};
     settings.isManagedThreadCallback = &IsManagedThreadCallback;
     settings.walkStackCallback = nullptr;

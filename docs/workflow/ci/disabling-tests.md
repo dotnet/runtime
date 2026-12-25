@@ -13,8 +13,7 @@ feature is implemented.
 ## Runtime or libraries?
 
 There are two main sets of tests in the repo: runtime tests in the src/tests tree, and libraries tests which
-are spread amongst the libraries in the src/libraries tree. (There are also PAL tests in src/coreclr/pal/tests, which
-are ignored here.)
+are spread amongst the libraries in the src/libraries tree.
 
 The two types have similar mechanisms for disabling, but the runtime tests have more options given how they build and execute.
 

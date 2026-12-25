@@ -2089,7 +2089,7 @@ static void LoadAndInitializeJIT(LPCWSTR pwzJitName DEBUGARG(LPCWSTR pwzJitPath)
         EX_TRY
         {
             typedef void (* pjitStartup)(ICorJitHost*);
-            pjitStartup jitStartupFn = (pjitStartup) GetProcAddress(*phJit, "jitStartup");
+            pjitStartup jitStartupFn = (pjitStartup) CLRGetProcAddress(*phJit, "jitStartup");
 
             if (jitStartupFn)
             {
@@ -2101,7 +2101,7 @@ static void LoadAndInitializeJIT(LPCWSTR pwzJitName DEBUGARG(LPCWSTR pwzJitPath)
             }
 
             typedef ICorJitCompiler* (__stdcall* pGetJitFn)();
-            pGetJitFn getJitFn = (pGetJitFn) GetProcAddress(*phJit, "getJit");
+            pGetJitFn getJitFn = (pGetJitFn) CLRGetProcAddress(*phJit, "getJit");
 
             if (getJitFn)
             {

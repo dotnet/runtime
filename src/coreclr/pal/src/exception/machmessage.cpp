@@ -11,7 +11,6 @@ Abstract:
 
 #include "config.h"
 #include "pal/dbgmsg.h"
-#include "pal/thread.hpp"
 #include "machmessage.h"
 
 #if HAVE_MACH_EXCEPTIONS
@@ -427,7 +426,7 @@ void MachMessage::SendSetThread(mach_port_t hServerPort, CONTEXT *pContext)
     ResetMessage();
 }
 
-void MachMessage::SendForwardException(mach_port_t hServerPort, MachExceptionInfo *pExceptionInfo, CPalThread *ppalThread)
+void MachMessage::SendForwardException(mach_port_t hServerPort, MachExceptionInfo *pExceptionInfo, CThreadMachExceptionHandlers *pSavedHandlers)
 {
     kern_return_t machret;
 
@@ -440,7 +439,7 @@ void MachMessage::SendForwardException(mach_port_t hServerPort, MachExceptionInf
 
     // Initialize type-specific fields. The receiving end is responsible for deallocating the thread port.
     m_pMessage->data.forward_exception.thread = mach_thread_self();
-    m_pMessage->data.forward_exception.ppalThread = ppalThread;
+    m_pMessage->data.forward_exception.pSavedHandlers = pSavedHandlers;
     memcpy(&m_pMessage->data.forward_exception.exception_info, pExceptionInfo, sizeof(MachExceptionInfo));
 
     // Initialize header fields.
@@ -467,10 +466,10 @@ void MachMessage::SendForwardException(mach_port_t hServerPort, MachExceptionInf
 }
 
 // Returns the pal thread instance for the forward exception message
-CPalThread *MachMessage::GetPalThread()
+CThreadMachExceptionHandlers *MachMessage::GetSavedHandlers()
 {
     NONPAL_ASSERTE(IsForwardExceptionRequest());
-    return m_pMessage->data.forward_exception.ppalThread;
+    return m_pMessage->data.forward_exception.pSavedHandlers;
 }
 
 MachExceptionInfo *MachMessage::GetExceptionInfo()

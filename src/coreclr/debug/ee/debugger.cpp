@@ -28,7 +28,6 @@
 
 #include "vars.hpp"
 #include <limits.h>
-#include "ilformatter.h"
 #include "typeparse.h"
 #include "debuginfostore.h"
 #include "generics.h"
@@ -1382,7 +1381,7 @@ DWORD WINAPI DbgInteropOOBStressProc(void * lpParameter)
             // Create a dummy thread. That generates 2 oob events
             // (1 for create, 1 for destroy)
             DWORD id;
-            ::CreateThread(NULL, 0, DbgInteropDummyStressProc, NULL, 0, &id);
+            Thread::CreateUtilityThread(Thread::StackSize_Default, DbgInteropDummyStressProc, NULL, NULL, &id);
         }
         else
         {
@@ -2135,7 +2134,7 @@ HRESULT Debugger::Startup(void)
             {
                 int iProc = GetRandomInt(ARRAY_SIZE(g_pStressProcs));
                 LPTHREAD_START_ROUTINE pStartRoutine = g_pStressProcs[iProc];
-                ::CreateThread(NULL, 0, pStartRoutine, NULL, 0, &dwId);
+                Thread::CreateUtilityThread(Thread::StackSize_Default, pStartRoutine, NULL, NULL, &dwId);
                 LOG((LF_CORDB, LL_INFO1000, "Created random thread (%d) with tid=0x%x\n", i, dwId));
             }
         }
@@ -2145,7 +2144,7 @@ HRESULT Debugger::Startup(void)
         {
             for (i = 0; i < dwRegVal; i++)
             {
-                ::CreateThread(NULL, 0, DbgInteropStressProc, NULL, 0, &dwId);
+                Thread::CreateUtilityThread(Thread::StackSize_Default, DbgInteropStressProc, NULL, NULL, &dwId);
                 LOG((LF_CORDB, LL_INFO1000, "Created extra thread (%d) with tid=0x%x\n", i, dwId));
             }
         }
@@ -2155,7 +2154,7 @@ HRESULT Debugger::Startup(void)
         {
             for (i = 0; i < dwRegVal; i++)
             {
-                ::CreateThread(NULL, 0, DbgInteropCantStopStressProc, NULL, 0, &dwId);
+                Thread::CreateUtilityThread(Thread::StackSize_Default, DbgInteropCantStopStressProc, NULL, NULL, &dwId);
                 LOG((LF_CORDB, LL_INFO1000, "Created extra thread 'can't-stop' (%d) with tid=0x%x\n", i, dwId));
             }
         }
@@ -2165,7 +2164,7 @@ HRESULT Debugger::Startup(void)
         {
             for (i = 0; i < dwRegVal; i++)
             {
-                ::CreateThread(NULL, 0, DbgInteropOOBStressProc, NULL, 0, &dwId);
+                Thread::CreateUtilityThread(Thread::StackSize_Default, DbgInteropOOBStressProc, NULL, NULL, &dwId);
                 LOG((LF_CORDB, LL_INFO1000, "Created extra thread OOB (%d) with tid=0x%x\n", i, dwId));
             }
         }
@@ -12240,7 +12239,11 @@ void Debugger::UnrecoverableError(HRESULT errorHR,
     {
         LOG((LF_CORDB, LL_INFO10,
              "Thread exiting due to unrecoverable error.\n"));
+#ifdef TARGET_UNIX
+        pthread_exit(NULL);
+#else
         ExitThread(errorHR);
+#endif
     }
 }
 

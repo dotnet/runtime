@@ -419,15 +419,7 @@ void CdacStressPolicy::Initialize()
 
     // Load mscordaccore_universal from next to coreclr
     PathString path;
-    // On Unix, GetCurrentModuleBase() returns a raw dladdr base address, not a
-    // PAL HMODULE -- WszGetModuleFileName will return 0 for it. The DAC has
-    // the same problem and uses PAL_GetPalHostModule() (which is the coreclr
-    // host module, exactly where cdacstress.cpp lives). Mirror that pattern.
-#ifdef HOST_UNIX
-    HMODULE hCoreclr = PAL_GetPalHostModule();
-#else
     HMODULE hCoreclr = reinterpret_cast<HMODULE>(GetCurrentModuleBase());
-#endif
     if (hCoreclr == NULL || WszGetModuleFileName(hCoreclr, path) == 0)
     {
         CDAC_ERR("Failed to get coreclr module file name (WszGetModuleFileName returned 0).\n");
@@ -458,11 +450,11 @@ void CdacStressPolicy::Initialize()
     }
 
     // Resolve cdac_reader_init
-    auto init = reinterpret_cast<decltype(&cdac_reader_init)>(::GetProcAddress(s_cdacModule, "cdac_reader_init"));
+    auto init = reinterpret_cast<decltype(&cdac_reader_init)>(CLRGetProcAddress(s_cdacModule, "cdac_reader_init"));
     if (init == nullptr)
     {
         CDAC_ERR("Failed to resolve cdac_reader_init symbol.\n");
-        ::FreeLibrary(s_cdacModule);
+        CLRFreeLibrary(s_cdacModule);
         s_cdacModule = NULL;
         return;
     }
@@ -475,21 +467,21 @@ void CdacStressPolicy::Initialize()
     {
         CDAC_ERR("cdac_reader_init failed (descriptorAddr=0x%llx).\n",
                  (unsigned long long)descriptorAddr);
-        ::FreeLibrary(s_cdacModule);
+        CLRFreeLibrary(s_cdacModule);
         s_cdacModule = NULL;
         return;
     }
 
     // Create the SOS interface
     auto createSos = reinterpret_cast<decltype(&cdac_reader_create_sos_interface)>(
-        ::GetProcAddress(s_cdacModule, "cdac_reader_create_sos_interface"));
+        CLRGetProcAddress(s_cdacModule, "cdac_reader_create_sos_interface"));
     if (createSos == nullptr)
     {
         CDAC_ERR("Failed to resolve cdac_reader_create_sos_interface symbol.\n");
-        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(s_cdacModule, "cdac_reader_free"));
+        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(s_cdacModule, "cdac_reader_free"));
         if (freeFn != nullptr)
             freeFn(s_cdacHandle);
-        ::FreeLibrary(s_cdacModule);
+        CLRFreeLibrary(s_cdacModule);
         s_cdacModule = NULL;
         s_cdacHandle = 0;
         return;
@@ -498,10 +490,10 @@ void CdacStressPolicy::Initialize()
     if (createSos(s_cdacHandle, nullptr, &s_cdacSosInterface) != 0)
     {
         CDAC_ERR("cdac_reader_create_sos_interface failed.\n");
-        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(s_cdacModule, "cdac_reader_free"));
+        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(s_cdacModule, "cdac_reader_free"));
         if (freeFn != nullptr)
             freeFn(s_cdacHandle);
-        ::FreeLibrary(s_cdacModule);
+        CLRFreeLibrary(s_cdacModule);
         s_cdacModule = NULL;
         s_cdacHandle = 0;
         return;
@@ -527,10 +519,10 @@ void CdacStressPolicy::Initialize()
                 s_cdacProcess->Release();
                 s_cdacProcess = nullptr;
             }
-            auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(s_cdacModule, "cdac_reader_free"));
+            auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(s_cdacModule, "cdac_reader_free"));
             if (freeFn != nullptr)
                 freeFn(s_cdacHandle);
-            ::FreeLibrary(s_cdacModule);
+            CLRFreeLibrary(s_cdacModule);
             s_cdacModule = NULL;
             s_cdacHandle = 0;
             return;
@@ -649,7 +641,7 @@ void CdacStressPolicy::Shutdown()
 
     if (s_cdacHandle != 0)
     {
-        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(s_cdacModule, "cdac_reader_free"));
+        auto freeFn = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(s_cdacModule, "cdac_reader_free"));
         if (freeFn != nullptr)
             freeFn(s_cdacHandle);
         s_cdacHandle = 0;

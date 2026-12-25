@@ -21,7 +21,6 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/context.h"
 #include "pal/debug.h"
 #include "pal/process.h"
-#include "pal/thread.hpp"
 #include "pal/utils.h"
 #include <minipal/ospagesize.h>
 #include <unix/ExceptionCodeForSignal.h>
@@ -412,7 +411,7 @@ BOOL CONTEXT_GetRegisters(DWORD processId, LPCONTEXT lpContext)
 #endif  // HAVE_BSD_REGS_T
     BOOL bRet = FALSE;
 
-    if (processId == gPID)
+    if (processId == (DWORD)getpid())
     {
         CONTEXT_CaptureContext(lpContext);
     }
@@ -483,7 +482,7 @@ CONTEXT_GetThreadContext(
        Unfortunately, these two methods only depend on process ID, not on
        thread ID. */
 
-    if (dwProcessId == gPID)
+    if (dwProcessId == (DWORD)getpid())
     {
         if (self != pthread_self())
         {
@@ -556,7 +555,7 @@ CONTEXT_SetThreadContext(
        Unfortunately, these two methods only depend on process ID, not on
        thread ID. */
 
-    if (dwProcessId == gPID)
+    if (dwProcessId == (DWORD)getpid())
     {
         // Need to implement SetThreadContext(current thread) for the IX architecture; look at common_signal_handler.
         _ASSERT(FALSE);
@@ -1650,7 +1649,7 @@ CONTEXT_GetThreadContext(
         goto EXIT;
     }
 
-    if (gPID == dwProcessId)
+    if ((DWORD)getpid() == dwProcessId)
     {
         if (self != pthread_self())
         {
@@ -1885,7 +1884,7 @@ CONTEXT_SetThreadContext(
         goto EXIT;
     }
 
-    if (dwProcessId != gPID)
+    if (dwProcessId != (DWORD)getpid())
     {
         // GetThreadContext() of a thread in another process
         ASSERT("Cross-process GetThreadContext() is not supported\n");

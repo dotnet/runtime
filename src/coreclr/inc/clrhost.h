@@ -120,8 +120,8 @@ using CRITSEC_AllocationHolder = LifetimeHolder<CRITSECCookieAllocationTraits>;
 // Suspend/resume APIs that fail-fast on errors
 #ifdef TARGET_WINDOWS
 DWORD ClrSuspendThread(HANDLE hThread);
-#endif // TARGET_WINDOWS
 DWORD ClrResumeThread(HANDLE hThread);
+#endif // TARGET_WINDOWS
 #endif // !DACCESS_COMPILE
 
 DWORD GetClrModulePathName(SString& buffer);

@@ -38,8 +38,6 @@ static bool AllowR2RForImage(PEImage* pOwner)
 }
 
 #ifndef DACCESS_COMPILE
-extern BOOL g_useDefaultBaseAddr;
-
 #ifdef TARGET_WASMARCH
 // Guards s_relocatedWebcilBases in ApplyBaseRelocations so concurrent loads of the same shared
 // host-probed webcil buffer cannot relocate it more than once. Initialized by PEImageLayout::Startup.
@@ -914,14 +912,6 @@ void* FlatImageLayout::LoadImageByCopyingParts(PEImagePart* imageParts) const
     if (allocSize.IsOverflow())
         ThrowOutOfMemory();
 
-    void* preferredBase = NULL;
-#ifdef FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION
-    if (g_useDefaultBaseAddr)
-    {
-        preferredBase = (void*)GetPreferredBase();
-    }
-#endif // FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION
-
     VMToOSInterface::MemoryProtection initialProtection = VMToOSInterface::MemoryProtection::ReadWrite;
 #if defined(HOST_OSX) && defined(HOST_ARM64)
     // On Apple Silicon, allocating the image region as plain PAGE_READWRITE and then promoting
@@ -934,9 +924,7 @@ void* FlatImageLayout::LoadImageByCopyingParts(PEImagePart* imageParts) const
     initialProtection = VMToOSInterface::MemoryProtection::NoAccess;
 #endif
 
-    void* base = VMToOSInterface::AllocateMemory(preferredBase, allocSize.Value(), initialProtection, true);
-    if (base == NULL && preferredBase != NULL)
-        base = VMToOSInterface::AllocateMemory(nullptr, allocSize.Value(), initialProtection, true);
+    void* base = VMToOSInterface::AllocateMemory(nullptr, allocSize.Value(), initialProtection, true);
 
     if (base == NULL)
         ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
@@ -1116,15 +1104,7 @@ void* FlatImageLayout::LoadImageByMappingParts(PEImagePart* imageParts) const
         previousEnd = sectionEnd;
     }
 
-    void* usedBaseAddr = nullptr;
-#ifdef FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION
-    if (g_useDefaultBaseAddr)
-        usedBaseAddr = const_cast<void*>(GetPreferredBase());
-#endif // FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION
-
-    void* reserved = VMToOSInterface::ReserveMemoryPlaceholder(usedBaseAddr, reserveSize.Value(), true);
-    if (reserved == nullptr && usedBaseAddr != nullptr)
-        reserved = VMToOSInterface::ReserveMemoryPlaceholder(nullptr, reserveSize.Value(), true);
+    void* reserved = VMToOSInterface::ReserveMemoryPlaceholder(nullptr, reserveSize.Value(), true);
     if (reserved == nullptr)
         ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
 

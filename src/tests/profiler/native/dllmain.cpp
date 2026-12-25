@@ -14,8 +14,16 @@
 #define EXPORT __attribute__ ((visibility ("default")))
 #endif // WIN32
 
-EXPORT BOOL STDMETHODCALLTYPE DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
+#if !WIN32
+// The runtime doesn't call DllMain of profilers on non-Windows platforms.
+static bool s_dllMainCalled = false;
+#endif // !WIN32
+
+extern "C" EXPORT BOOL STDMETHODCALLTYPE DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
 {
+#if !WIN32
+    s_dllMainCalled = true;
+#endif // !WIN32
     return TRUE;
 }
 
@@ -23,6 +31,15 @@ extern "C" EXPORT HRESULT STDMETHODCALLTYPE DllGetClassObject(REFCLSID rclsid, R
 {
     printf("Profiler.dll!DllGetClassObject\n");
     fflush(stdout);
+
+#if !WIN32
+    if (s_dllMainCalled)
+    {
+        printf("FAIL: DllMain was called on a non-Windows platform\n");
+        fflush(stdout);
+        return E_FAIL;
+    }
+#endif // !WIN32
 
     if (ppv == nullptr)
     {

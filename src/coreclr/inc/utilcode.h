@@ -16,6 +16,9 @@
 #include <stdio.h>
 #include <limits.h>
 #include <new>
+#ifndef HOST_WINDOWS
+#include <dlfcn.h>
+#endif
 
 using std::nothrow;
 
@@ -320,6 +323,17 @@ HMODULE CLRLoadLibrary(LPCWSTR lpLibFileName);
 HMODULE CLRLoadLibraryEx(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags);
 
 BOOL CLRFreeLibrary(HMODULE hModule);
+
+// Returns the address of an export of a library loaded with CLRLoadLibrary.
+inline FARPROC CLRGetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+{
+    LIMITED_METHOD_CONTRACT;
+#ifdef HOST_WINDOWS
+    return ::GetProcAddress(hModule, lpProcName);
+#else
+    return (FARPROC)dlsym(hModule, lpProcName);
+#endif
+}
 
 //*****************************************************************************
 // Use this class by privately deriving from noncopyable to disallow copying of
@@ -2526,7 +2540,26 @@ void ClrFlsClearThreadType(TlsThreadTypeFlag flag);
 
 #endif //!DACCESS_COMPILE
 
+// On Unix, hThread is the thread's pthread_t.
 HRESULT SetThreadName(HANDLE hThread, PCWSTR lpThreadDescription);
+HRESULT SetCurrentThreadName(PCWSTR lpThreadDescription);
+
+// Creates an OS thread that runs start(arg), without keeping a handle to it.
+//  stackSize - 0 for the default stack size.
+//  name      - optional; set before start runs.
+//  pThreadId - optional; receives the new thread's OS id before start runs and before this returns.
+// Returns false on failure, with the reason in GetLastError().
+bool CreateNativeThread(LPTHREAD_START_ROUTINE start, void* arg, size_t stackSize, PCWSTR name, DWORD* pThreadId);
+
+#ifdef HOST_UNIX
+// The stack size for new threads when none is requested: Thread_DefaultStackSize if set, otherwise
+// 1.5 MB on Apple and musl platforms and the pthread default elsewhere (0).
+size_t GetDefaultNativeThreadStackSize();
+
+// Creates a detached pthread. stackSize is rounded up to the page size and to PTHREAD_STACK_MIN;
+// 0 means GetDefaultNativeThreadStackSize().
+bool CreatePThread(void* (*start)(void*), void* arg, size_t stackSize, pthread_t* pThread);
+#endif // HOST_UNIX
 
 inline BOOL IsGCThread ()
 {

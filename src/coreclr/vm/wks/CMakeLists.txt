@@ -12,6 +12,13 @@ target_precompile_headers(cee_wks_core PRIVATE [["common.h"]])
 target_precompile_headers(cee_wks PRIVATE [["common.h"]])
 target_precompile_headers(cee_wks_mergeable PRIVATE [["common.h"]])
 
+if (CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
+    set_source_files_properties(../unixnativeunwind.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${LIBUNWIND_INCLUDE_DIRS}"
+        COMPILE_DEFINITIONS "${NATIVEUNWIND_DEFINITIONS}"
+        SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 if (MSVC)
     # corelib.cpp does not compile with precompiled header file
     set_source_files_properties(../corelib.cpp PROPERTIES COMPILE_FLAGS "/Y-")

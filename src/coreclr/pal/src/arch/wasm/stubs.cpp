@@ -8,7 +8,6 @@
 
 #if defined(TARGET_BROWSER)
 #include <emscripten/emscripten.h>
-#include <libunwind.h>
 #elif defined(TARGET_WASI)
 #include <stdlib.h>
 #include <stdint.h>
@@ -73,11 +72,6 @@ CONTEXT_CaptureContext(LPCONTEXT lpContext)
     _ASSERT(!"CONTEXT_CaptureContext not implemented on wasm");
 }
 
-extern "C" void ThrowExceptionFromContextInternal(CONTEXT* context, PAL_SEHException* ex)
-{
-    _ASSERT(!"ThrowExceptionFromContextInternal not implemented on wasm");
-}
-
 /* unwind */
 
 void ExecuteHandlerOnCustomStack(int code, siginfo_t *siginfo, void *context, size_t sp, SignalHandlerWorkerReturnPoint* returnPoint)
@@ -85,34 +79,6 @@ void ExecuteHandlerOnCustomStack(int code, siginfo_t *siginfo, void *context, si
     _ASSERT(!"ExecuteHandlerOnCustomStack not implemented on wasm");
 }
 
-#if defined(TARGET_BROWSER)
-// seh-unwind.cpp is excluded from the browser-wasm build, but emscripten's
-// libunwind shim still exposes the unw_* symbols at link time. Trap stubs
-// satisfy any residual references.
-extern "C" int unw_getcontext(unw_context_t*)
-{
-    _ASSERT(!"unw_getcontext not implemented on wasm");
-    return 0;
-}
-
-extern "C" int unw_init_local(unw_cursor_t*, unw_context_t*)
-{
-    _ASSERT(!"unw_init_local not implemented on wasm");
-    return 0;
-}
-
-extern "C" int unw_step(unw_cursor_t*)
-{
-    _ASSERT(!"unw_step not implemented on wasm");
-    return 0;
-}
-
-extern "C" int unw_is_signal_frame(unw_cursor_t*)
-{
-    _ASSERT(!"unw_is_signal_frame not implemented on wasm");
-    return 0;
-}
-#endif // TARGET_BROWSER
 
 /* threading */
 
@@ -163,11 +129,11 @@ DWORD CONTEXTGetExceptionCodeForSignal(const siginfo_t *siginfo,
     return 0;
 }
 
-// WIN32 SEH entry — normally in seh-unwind.cpp which we exclude on WASI.
+// WIN32 SEH entry — normally in exception/seh.cpp, whose implementation is excluded on WASI.
 // Mirrors that file's RaiseException: allocate EXCEPTION_RECORD + CONTEXT,
 // fill the record, throw PAL_SEHException (what RtlpRaiseException does on
 // Unix). The CONTEXT capture / PAL_VirtualUnwind step is skipped — already
-// guarded by #ifndef TARGET_WASMARCH in seh-unwind.cpp.
+// guarded by #ifndef TARGET_WASMARCH in exception/seh.cpp.
 extern "C" VOID PALAPI
 RaiseException(
     IN DWORD dwExceptionCode,
@@ -207,14 +173,12 @@ RaiseException(
 extern "C" VOID PALAPI
 DebugBreak()
 {
-    // No host debugger on WASI. Must NOT call _ASSERT here: AssertBreak calls
-    // DebugBreak, so asserting would recurse until the stack is exhausted and
-    // hide the original assert. Trap directly instead.
+    // No host debugger on WASI.
     __builtin_debugtrap();
     abort();
 }
 
-// PAL exception-record allocation — normally in seh-unwind.cpp which we
+// PAL exception-record allocation — normally in exception/seh.cpp which we
 // exclude on WASI. Both records share a single allocation (mirroring the
 // Unix layout) so the matching free is a single free() of the combined
 // memory, keyed off the contextRecord pointer.
@@ -245,20 +209,11 @@ AllocateExceptionRecords(EXCEPTION_RECORD** exceptionRecord, CONTEXT** contextRe
     *exceptionRecord = &records->ExceptionRecord;
 }
 
-extern "C" PALIMPORT BOOL PALAPI
-PAL_VirtualUnwind(CONTEXT *context)
-{
-    (void)context;
-    _ASSERT(!"PAL_VirtualUnwind not implemented on wasi");
-    return FALSE;
-}
-
 // Signal-handling surface — pal/src/exception/signal.cpp is excluded on WASI.
 // Stubs return success/no-op so the PAL init/shutdown paths continue.
 // These are C++ symbols (declared without extern "C" in pal/src/include/pal/signal.hpp).
-BOOL SEHInitializeSignals(CorUnix::CPalThread* pthrCurrent, DWORD flags)
+BOOL SEHInitializeSignals()
 {
-    (void)pthrCurrent; (void)flags;
     return TRUE;
 }
 
@@ -270,6 +225,21 @@ void SEHCleanupSignals(bool isChildProcess)
 extern "C" VOID PALAPI
 PAL_UnmaskActivationSignal(VOID)
 {
+}
+
+extern "C" BOOL PALAPI
+PAL_InitializeExceptionHandlingForCurrentThread()
+{
+    return TRUE;
+}
+
+extern "C" VOID PALAPI
+PAL_SetActivationFunction(
+    PAL_ActivationFunction pActivationFunction,
+    PAL_SafeActivationCheckFunction pSafeActivationCheckFunction)
+{
+    (void)pActivationFunction;
+    (void)pSafeActivationCheckFunction;
 }
 
 extern "C" VOID PALAPI

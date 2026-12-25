@@ -117,6 +117,7 @@ DEBUG_NOINLINE void ClrLeaveCriticalSection(CRITSEC_COOKIE cookie) noexcept
 
 #ifndef DACCESS_COMPILE
 
+#ifdef TARGET_WINDOWS
 NOINLINE static void FailFastOnApiErrorWithHandle(const CHAR *apiName, HANDLE handle)
 {
     WRAPPER_NO_CONTRACT;
@@ -135,7 +136,6 @@ NOINLINE static void FailFastOnApiErrorWithHandle(const CHAR *apiName, HANDLE ha
     EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_EXECUTIONENGINE, message);
 }
 
-#ifdef TARGET_WINDOWS
 DWORD ClrSuspendThread(HANDLE hThread)
 {
     WRAPPER_NO_CONTRACT;
@@ -148,7 +148,6 @@ DWORD ClrSuspendThread(HANDLE hThread)
 
     return result;
 }
-#endif // TARGET_WINDOWS
 
 DWORD ClrResumeThread(HANDLE hThread)
 {
@@ -162,5 +161,6 @@ DWORD ClrResumeThread(HANDLE hThread)
 
     return result;
 }
+#endif // TARGET_WINDOWS
 
 #endif // !DACCESS_COMPILE

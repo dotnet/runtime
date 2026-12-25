@@ -914,7 +914,7 @@ EEToProfInterfaceImpl::~EEToProfInterfaceImpl()
         {
             if (m_hmodProfilerDLL != NULL)
             {
-                FreeLibrary(m_hmodProfilerDLL);
+                CLRFreeLibrary(m_hmodProfilerDLL);
                 m_hmodProfilerDLL = NULL;
             }
 

@@ -234,34 +234,6 @@ int main(void) {
 }" HAVE_PROCFS_STAT)
 set(CMAKE_REQUIRED_LIBRARIES)
 
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-  list(INSERT CMAKE_REQUIRED_INCLUDES 0 ${CLR_SRC_NATIVE_DIR}/external/libunwind/include ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include)
-endif()
-
-check_c_source_compiles("
-#include <libunwind.h>
-#include <ucontext.h>
-int main(int argc, char **argv)
-{
-        unw_context_t libUnwindContext;
-        ucontext_t uContext;
-        libUnwindContext = uContext;
-        return 0;
-}" UNWIND_CONTEXT_IS_UCONTEXT_T)
-
-check_cxx_source_compiles("
-#include <libunwind.h>
-
-int main(int argc, char **argv)
-{
-    int flag = (int)UNW_AARCH64_X19;
-    return 0;
-}" HAVE_UNW_AARCH64_X19)
-
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-  list(REMOVE_AT CMAKE_REQUIRED_INCLUDES 0 1)
-endif()
-
 check_cxx_source_compiles("
 #include <signal.h>
 

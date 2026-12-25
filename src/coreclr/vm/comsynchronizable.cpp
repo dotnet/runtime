@@ -647,9 +647,9 @@ extern "C" void QCALLTYPE ThreadNative_InformThreadNameChange(QCall::ThreadHandl
 
     // The name will show up in ETW traces and debuggers which is very helpful if more and more threads
     // get a meaningful name. Will also show up in Linux in gdb and such.
-    if (len > 0 && name != NULL && pThread->GetThreadHandle() != INVALID_HANDLE_VALUE)
+    if (len > 0 && name != NULL)
     {
-        SetThreadName(pThread->GetThreadHandle(), name);
+        pThread->SetNativeThreadName(name);
     }
 
 #ifdef PROFILING_SUPPORTED

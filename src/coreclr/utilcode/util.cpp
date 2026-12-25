@@ -199,6 +199,7 @@ typedef HRESULT __stdcall DLLGETCLASSOBJECT(REFCLSID rclsid,
 EXTERN_C const IID _IID_IClassFactory =
     {0x00000001, 0x0000, 0x0000, {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 
+
 namespace
 {
     HRESULT FakeCoCallDllGetClassObject(
@@ -261,7 +262,7 @@ namespace
             return HRESULT_FROM_GetLastError();
 
         // We've loaded the DLL, so find the DllGetClassObject function.
-        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)GetProcAddress(hDll, "DllGetClassObject");
+        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)CLRGetProcAddress(hDll, "DllGetClassObject");
         if (dllGetClassObject == nullptr)
             return HRESULT_FROM_GetLastError();
 
@@ -298,7 +299,7 @@ namespace
 //    * riid - [in] IID of interface on object to return in ppv
 //    * ppv - [out] Pointer to implementation of requested interface
 //    * phmodDll - [out] HMODULE of DLL that was loaded to instantiate the COM object.
-//        The caller may eventually call FreeLibrary() on this if it can be determined
+//        The caller may eventually call CLRFreeLibrary() on this if it can be determined
 //        that we no longer reference the generated COM object or dependencies. Else, the
 //        caller may ignore this and the DLL will stay loaded forever. If caller
 //        specifies phmodDll==NULL, then this parameter is ignored and the HMODULE is not

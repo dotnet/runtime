@@ -11,6 +11,9 @@
 #include <clrdata.h>
 #include <minipal.h>
 #include <minipal/environ.h>
+#ifdef HOST_UNIX
+#include <signal.h>
+#endif
 #include "typestring.h"
 #include "holder.h"
 #include "debuginfostore.h"
@@ -44,48 +47,33 @@ extern TADDR g_ClrModuleBase;
 minipal_mutex g_dacMutex;
 ClrDataAccess* g_dacImpl;
 
-EXTERN_C BOOL WINAPI DllMain2(HANDLE instance, DWORD reason, LPVOID reserved)
+namespace
 {
-    static bool g_procInitialized = false;
-
-    switch(reason)
+    // Set up g_dacMutex when the image loads, so the DAC works whether or not the loader
+    // calls its DllMain.
+    struct DacMutexLifetime
     {
-    case DLL_PROCESS_ATTACH:
-    {
-        if (g_procInitialized)
+        DacMutexLifetime()
         {
-#ifdef HOST_UNIX
-            // Double initialization can happen on Unix
-            // in case of manual load of DAC shared lib and calling DllMain
-            // not a big deal, we just ignore it.
-            return TRUE;
-#else
-            return FALSE;
-#endif
+            minipal_mutex_init(&g_dacMutex);
         }
 
-#ifdef HOST_UNIX
-        int err = PAL_InitializeDLL();
-        if(err != 0)
-        {
-            return FALSE;
-        }
-#endif
-        minipal_mutex_init(&g_dacMutex);
-
-        g_procInitialized = true;
-        break;
-    }
-
-    case DLL_PROCESS_DETACH:
-        // It's possible for this to be called without ATTACH completing (eg. if it failed)
-        if (g_procInitialized)
+        ~DacMutexLifetime()
         {
             minipal_mutex_destroy(&g_dacMutex);
         }
-        g_procInitialized = false;
-        break;
+    } s_dacMutexLifetime;
+}
+
+EXTERN_C BOOL WINAPI DllMain2(HANDLE instance, DWORD reason, LPVOID reserved)
+{
+#ifdef HOST_UNIX
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        // Fail writes to closed sockets and pipes with EPIPE instead of terminating the process.
+        signal(SIGPIPE, SIG_IGN);
     }
+#endif
 
     return TRUE;
 }

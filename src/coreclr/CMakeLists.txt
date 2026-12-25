@@ -132,6 +132,24 @@ if(CLR_CMAKE_HOST_UNIX)
       add_linker_flag(-Wl,-z,notext)
     endif()
 
+    # libunwind, for the runtime's native unwinder (vm/unixnativeunwind.cpp) and createdump
+    if(CLR_CMAKE_TARGET_APPLE OR CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD OR CLR_CMAKE_TARGET_HAIKU)
+      # On OSX and *BSD, we use the libunwind that's part of the OS
+      # On Haiku, we used a special port of libunwind
+      set(CLR_CMAKE_USE_SYSTEM_LIBUNWIND 1)
+    endif()
+
+    if(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
+      if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND OR CLR_CMAKE_TARGET_APPLE)
+        # On Apple, the bundled libunwind is only used for createdump's remote unwinding.
+        add_subdirectory(${CLR_SRC_NATIVE_DIR}/external/libunwind_extras ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind)
+      endif()
+      if(CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_TARGET_APPLE)
+        # On Apple, libunwind is part of libSystem.
+        find_unwind_libs(UNWIND_LIBS)
+      endif()
+    endif()
+
     add_subdirectory(pal)
 endif()
 
@@ -347,9 +365,6 @@ endif(CLR_CMAKE_HOST_UNIX)
 add_subdirectory(utilcode)
 add_subdirectory(inc)
 
-if (CLR_CMAKE_BUILD_TOOLS)
-  add_subdirectory(ildasm)
-endif(CLR_CMAKE_BUILD_TOOLS)
 add_subdirectory(gcinfo)
 
 if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)

@@ -16,13 +16,11 @@ Abstract:
 #include "pal/dbgmsg.h"
 SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do this first
 
-#include "pal/thread.hpp"
 #include "pal/seh.hpp"
 #include "pal/palinternal.h"
 #if HAVE_MACH_EXCEPTIONS
 #include "machexception.h"
 #include "pal/debug.h"
-#include "pal/init.h"
 #include "pal/utils.h"
 #include "pal/context.h"
 #include "pal/process.h"
@@ -41,12 +39,12 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 #include <mach-o/loader.h>
 #include <sys/mman.h>
 
-using namespace CorUnix;
 
 // The port we use to handle exceptions and to set the thread context
 mach_port_t s_ExceptionPort;
 
-static DWORD s_PalInitializeFlags = 0;
+// Set by SEHInitializeMachExceptions. Only CoreCLR hooks the Mach exception ports.
+static bool s_MachExceptionsInitialized = false;
 
 static const char * PAL_MACH_EXCEPTION_MODE = "PAL_MachExceptionMode";
 
@@ -59,7 +57,7 @@ struct ForwardedException
     ForwardedException *m_next;
     thread_act_t Thread;
     exception_type_t ExceptionType;
-    CPalThread *PalThread;
+    CThreadMachExceptionHandlers *SavedHandlers;
 };
 
 // The singly linked list and enumerator for the ForwardException struct
@@ -186,13 +184,13 @@ GetExceptionMask()
 
     exception_mask_t machExceptionMask = 0;
 
-    if (s_PalInitializeFlags & PAL_INITIALIZE_REGISTER_SIGNALS)
+    if (s_MachExceptionsInitialized)
     {
         if (!(exMode & MachException_SuppressIllegal))
         {
             machExceptionMask |= PAL_EXC_ILLEGAL_MASK;
         }
-        if (!(exMode & MachException_SuppressDebugging) && (s_PalInitializeFlags & PAL_INITIALIZE_DEBUGGER_EXCEPTIONS))
+        if (!(exMode & MachException_SuppressDebugging))
         {
             // Always hook exception ports for breakpoint exceptions.
             // The reason is that we don't know when a managed debugger
@@ -213,21 +211,18 @@ GetExceptionMask()
 
 /*++
 Function :
-    CPalThread::EnableMachExceptions
+    EnableMachExceptions
 
     Hook Mach exceptions, i.e., call thread_swap_exception_ports
-    to replace the thread's current exception ports with our own.
-    The previously active exception ports are saved.  Called when
-    this thread enters a region of code that depends on this PAL.
+    to replace the current thread's exception ports with our own.
+    The previously active exception ports are saved in pSavedHandlers.
 
 Return value :
     ERROR_SUCCESS, if enabling succeeded
     an error code, otherwise
 --*/
-PAL_ERROR CorUnix::CPalThread::EnableMachExceptions()
+static DWORD EnableMachExceptions(CThreadMachExceptionHandlers *pSavedHandlers)
 {
-    TRACE("%08X: Enter()\n", (unsigned int)(size_t)this);
-
     exception_mask_t machExceptionMask = GetExceptionMask();
     if (machExceptionMask != 0)
     {
@@ -248,9 +243,7 @@ PAL_ERROR CorUnix::CPalThread::EnableMachExceptions()
 #endif // _DEBUG
 
         NONPAL_TRACE("Enabling handlers for thread %08x exception mask %08x exception port %08x\n",
-            GetMachPortSelf(), machExceptionMask, s_ExceptionPort);
-
-        CThreadMachExceptionHandlers *pSavedHandlers = GetSavedMachHandlers();
+            pthread_mach_thread_np(pthread_self()), machExceptionMask, s_ExceptionPort);
 
         // Swap current handlers into temporary storage first. That's because it's possible (even likely) that
         // some or all of the handlers might still be ours. In those cases we don't want to overwrite the
@@ -298,29 +291,23 @@ PAL_ERROR CorUnix::CPalThread::EnableMachExceptions()
 
 /*++
 Function :
-    CPalThread::DisableMachExceptions
+    DisableMachExceptions
 
     Unhook Mach exceptions, i.e., call thread_set_exception_ports
-    to restore the thread's exception ports with those we saved
-    in EnableMachExceptions.  Called when this thread leaves a
-    region of code that depends on this PAL.
+    to restore the current thread's exception ports with those saved
+    by EnableMachExceptions.
 
 Return value :
     ERROR_SUCCESS, if disabling succeeded
     an error code, otherwise
 --*/
-PAL_ERROR CorUnix::CPalThread::DisableMachExceptions()
+static DWORD DisableMachExceptions(CThreadMachExceptionHandlers *savedPorts)
 {
-    TRACE("%08X: Leave()\n", (unsigned int)(size_t)this);
-
-    PAL_ERROR palError = NO_ERROR;
+    DWORD palError = NO_ERROR;
 
     // We only store exceptions when we're installing exceptions.
     if (0 == GetExceptionMask())
         return palError;
-
-    // Get the handlers to restore.
-    CThreadMachExceptionHandlers *savedPorts = GetSavedMachHandlers();
 
     kern_return_t MachRet = KERN_SUCCESS;
     for (int i = 0; i < savedPorts->m_nPorts; i++)
@@ -352,6 +339,89 @@ PAL_ERROR CorUnix::CPalThread::DisableMachExceptions()
     }
 
     return palError;
+}
+
+namespace
+{
+    // The exception ports that a runtime thread had before it hooked ours. The exception thread
+    // forwards exceptions we don't handle to them, and they are restored when the thread exits.
+    struct MachExceptionThreadState
+    {
+        CThreadMachExceptionHandlers m_savedHandlers;
+        bool m_enabled = false;
+
+        ~MachExceptionThreadState()
+        {
+            if (m_enabled)
+            {
+                DisableMachExceptions(&m_savedHandlers);
+            }
+        }
+    };
+
+    thread_local MachExceptionThreadState t_machExceptionThreadState;
+}
+
+BOOL SEHEnableMachExceptionsOnCurrentThread()
+{
+    MachExceptionThreadState *pState = &t_machExceptionThreadState;
+    if (!pState->m_enabled)
+    {
+        if (EnableMachExceptions(&pState->m_savedHandlers) != NO_ERROR)
+        {
+            return FALSE;
+        }
+
+        pState->m_enabled = true;
+    }
+
+    return TRUE;
+}
+
+// Get handler details for a given type of exception. If successful the structure pointed at by pHandler is
+// filled in and true is returned. Otherwise false is returned.
+bool CThreadMachExceptionHandlers::GetHandler(exception_type_t eException, MachExceptionHandler *pHandler)
+{
+    exception_mask_t bmExceptionMask = (1 << eException);
+    int idxHandler = GetIndexOfHandler(bmExceptionMask);
+
+    // Did we find a handler?
+    if (idxHandler == -1)
+        return false;
+
+    // Found one, so initialize the output structure with the details.
+    pHandler->m_mask = m_masks[idxHandler];
+    pHandler->m_handler = m_handlers[idxHandler];
+    pHandler->m_behavior = m_behaviors[idxHandler];
+    pHandler->m_flavor = m_flavors[idxHandler];
+
+    return true;
+}
+
+// Look for a handler for the given exception within the given handler node. Return its index if successful or
+// -1 otherwise.
+int CThreadMachExceptionHandlers::GetIndexOfHandler(exception_mask_t bmExceptionMask)
+{
+    // Check all handler entries for one handling the exception mask.
+    for (mach_msg_type_number_t i = 0; i < m_nPorts; i++)
+    {
+        // Entry covers this exception type and the handler isn't null
+        if (m_masks[i] & bmExceptionMask && m_handlers[i] != MACH_PORT_NULL)
+        {
+            _ASSERTE(m_handlers[i] != s_ExceptionPort);
+
+            // One more check; has the target handler port become dead?
+            mach_port_type_t ePortType;
+            if (mach_port_type(mach_task_self(), m_handlers[i], &ePortType) == KERN_SUCCESS && !(ePortType & MACH_PORT_TYPE_DEAD_NAME))
+            {
+                // Got a matching entry.
+                return i;
+            }
+        }
+    }
+
+    // Didn't find a handler.
+    return -1;
 }
 
 #if defined(HOST_ARM64)
@@ -422,13 +492,13 @@ void PAL_DispatchException(PCONTEXT pContext, PEXCEPTION_RECORD pExRecord, MachE
     // and were synthetically added by HijackFaultingThread.
     // We need to let ASAN know that its stack tracking is out of date.
     __asan_handle_no_return();
-    CPalThread *pThread = InternalGetCurrentThread();
 
     PAL_DispatchExceptionInner(pContext, pExRecord);
 
-    // Send the forward request to the exception thread to process
+    // Send the forward request to the exception thread to process. The exceptions are only
+    // dispatched to threads that hooked our ports, which saved their previous ones.
     MachMessage sSendMessage;
-    sSendMessage.SendForwardException(s_ExceptionPort, pMachExceptionInfo, pThread);
+    sSendMessage.SendForwardException(s_ExceptionPort, pMachExceptionInfo, &t_machExceptionThreadState.m_savedHandlers);
 
     // Spin wait until this thread is hijacked by the exception thread
     while (TRUE)
@@ -1142,7 +1212,7 @@ SEHExceptionThread(void *args)
                         feFound = true;
 
                         // Locate the record of previously installed handlers that the target thread keeps.
-                        CThreadMachExceptionHandlers *pHandlers = feList.Current->PalThread->GetSavedMachHandlers();
+                        CThreadMachExceptionHandlers *pHandlers = feList.Current->SavedHandlers;
 
                         // Unlink and delete the forwarded exception instance
                         feList.Delete();
@@ -1217,7 +1287,7 @@ SEHExceptionThread(void *args)
             // Save the forwarded exception entry away for the restarted exception message
             pfe->Thread = thread;
             pfe->ExceptionType = pExceptionInfo->ExceptionType;
-            pfe->PalThread = sMessage.GetPalThread();
+            pfe->SavedHandlers = sMessage.GetSavedHandlers();
             feList.Add(pfe);
 
             // Now let the thread run at the original exception context to restart the exception
@@ -1376,80 +1446,75 @@ Function :
 
     Initialize all SEH-related stuff related to mach exceptions
 
-    flags - PAL_INITIALIZE flags
-
 Return value :
     TRUE  if SEH support initialization succeeded
     FALSE otherwise
 --*/
 BOOL
-SEHInitializeMachExceptions(DWORD flags)
+SEHInitializeMachExceptions()
 {
     pthread_t exception_thread;
     kern_return_t machret;
 
-    s_PalInitializeFlags = flags;
+    s_MachExceptionsInitialized = true;
 
-    if (flags & PAL_INITIALIZE_REGISTER_SIGNALS)
+    // Allocate a mach port that will listen in on exceptions
+    machret = mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &s_ExceptionPort);
+    if (machret != KERN_SUCCESS)
     {
-        // Allocate a mach port that will listen in on exceptions
-        machret = mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &s_ExceptionPort);
-        if (machret != KERN_SUCCESS)
-        {
-            ASSERT("mach_port_allocate failed: %d\n", machret);
-            UTIL_SetLastErrorFromMach(machret);
-            return FALSE;
-        }
+        ASSERT("mach_port_allocate failed: %d\n", machret);
+        UTIL_SetLastErrorFromMach(machret);
+        return FALSE;
+    }
 
-        // Insert the send right into the task
-        machret = mach_port_insert_right(mach_task_self(), s_ExceptionPort, s_ExceptionPort, MACH_MSG_TYPE_MAKE_SEND);
-        if (machret != KERN_SUCCESS)
-        {
-            ASSERT("mach_port_insert_right failed: %d\n", machret);
-            UTIL_SetLastErrorFromMach(machret);
-            return FALSE;
-        }
+    // Insert the send right into the task
+    machret = mach_port_insert_right(mach_task_self(), s_ExceptionPort, s_ExceptionPort, MACH_MSG_TYPE_MAKE_SEND);
+    if (machret != KERN_SUCCESS)
+    {
+        ASSERT("mach_port_insert_right failed: %d\n", machret);
+        UTIL_SetLastErrorFromMach(machret);
+        return FALSE;
+    }
 
-        // Create the thread that will listen to the exception for all threads
-        int createret = pthread_create(&exception_thread, NULL, SEHExceptionThread, NULL);
-        if (createret != 0)
-        {
-            ERROR("pthread_create failed, error is %d (%s)\n", createret, strerror(createret));
-            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-            return FALSE;
-        }
+    // Create the thread that will listen to the exception for all threads
+    int createret = pthread_create(&exception_thread, NULL, SEHExceptionThread, NULL);
+    if (createret != 0)
+    {
+        ERROR("pthread_create failed, error is %d (%s)\n", createret, strerror(createret));
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return FALSE;
+    }
 
 #ifdef _DEBUG
-        if (NONPAL_TRACE_ENABLED)
-        {
-            CThreadMachExceptionHandlers taskHandlers;
-            machret = task_get_exception_ports(mach_task_self(),
-                PAL_EXC_ALL_MASK,
-                taskHandlers.m_masks,
-                &taskHandlers.m_nPorts,
-                taskHandlers.m_handlers,
-                taskHandlers.m_behaviors,
-                taskHandlers.m_flavors);
+    if (NONPAL_TRACE_ENABLED)
+    {
+        CThreadMachExceptionHandlers taskHandlers;
+        machret = task_get_exception_ports(mach_task_self(),
+            PAL_EXC_ALL_MASK,
+            taskHandlers.m_masks,
+            &taskHandlers.m_nPorts,
+            taskHandlers.m_handlers,
+            taskHandlers.m_behaviors,
+            taskHandlers.m_flavors);
 
-            if (machret == KERN_SUCCESS)
+        if (machret == KERN_SUCCESS)
+        {
+            NONPAL_TRACE("SEHInitializeMachExceptions: TASK PORT count %d\n", taskHandlers.m_nPorts);
+            for (mach_msg_type_number_t i = 0; i < taskHandlers.m_nPorts; i++)
             {
-                NONPAL_TRACE("SEHInitializeMachExceptions: TASK PORT count %d\n", taskHandlers.m_nPorts);
-                for (mach_msg_type_number_t i = 0; i < taskHandlers.m_nPorts; i++)
-                {
-                    NONPAL_TRACE("SEHInitializeMachExceptions: TASK PORT mask %08x handler: %08x behavior %08x flavor %u\n",
-                        taskHandlers.m_masks[i],
-                        taskHandlers.m_handlers[i],
-                        taskHandlers.m_behaviors[i],
-                        taskHandlers.m_flavors[i]);
-                }
-            }
-            else
-            {
-                NONPAL_TRACE("SEHInitializeMachExceptions: task_get_exception_ports FAILED %d %s\n", machret, mach_error_string(machret));
+                NONPAL_TRACE("SEHInitializeMachExceptions: TASK PORT mask %08x handler: %08x behavior %08x flavor %u\n",
+                    taskHandlers.m_masks[i],
+                    taskHandlers.m_handlers[i],
+                    taskHandlers.m_behaviors[i],
+                    taskHandlers.m_flavors[i]);
             }
         }
-#endif // _DEBUG
+        else
+        {
+            NONPAL_TRACE("SEHInitializeMachExceptions: task_get_exception_ports FAILED %d %s\n", machret, mach_error_string(machret));
+        }
     }
+#endif // _DEBUG
 
     // We're done
     return TRUE;

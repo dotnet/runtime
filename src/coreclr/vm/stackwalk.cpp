@@ -683,10 +683,10 @@ UINT_PTR Thread::VirtualUnwindToFirstManagedCallFrame(T_CONTEXT* pContext)
             break;
         }
 
-        BOOL success = PAL_VirtualUnwind(pContext);
+        BOOL success = VirtualUnwindNativeFrame(pContext);
         if (!success)
         {
-            _ASSERTE(!"Thread::VirtualUnwindToFirstManagedCallFrame: PAL_VirtualUnwind failed");
+            _ASSERTE(!"Thread::VirtualUnwindToFirstManagedCallFrame: VirtualUnwindNativeFrame failed");
             EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
         }
 

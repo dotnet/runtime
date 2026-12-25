@@ -32,7 +32,11 @@ EEThreadId DebuggerRCThread::s_DbgHelperThreadId;
 DebuggerRCThread::DebuggerRCThread(Debugger * pDebugger)
     : m_debugger(pDebugger),
     m_pDCB(NULL),
+#ifdef TARGET_UNIX
+    m_threadCreated(false),
+#else
     m_thread(NULL),
+#endif
     m_helperThreadRunning(FALSE),
     m_run(true),
     m_threadControlEvent(NULL),
@@ -98,10 +102,12 @@ void DebuggerRCThread::CloseIPCHandles()
     }
     CONTRACTL_END;
 
+#ifdef HOST_WINDOWS
     if( m_pDCB != NULL)
     {
         m_pDCB->m_rightSideProcessHandle.Close();
     }
+#endif // HOST_WINDOWS
 }
 
 //---------------------------------------------------------------------------------------
@@ -653,8 +659,8 @@ void DebuggerRCThread::ThreadProc(void)
     // this thread took the lock and there is no existing m_helperThreadID therefore
     // this *IS* the helper thread and nobody else can be the helper thread
 
-    // the handle was created by the Start method
-    _ASSERTE(m_thread != NULL);
+    // the thread was created by the Start method
+    _ASSERTE(HasHelperThread());
 
     // Mark that we're the true helper thread. Now that we've marked
     // this, no other threads will ever become the temporary helper
@@ -823,7 +829,7 @@ void DebuggerRCThread::MainLoop()
     {
         NOTHROW;
 
-        PRECONDITION(m_thread != NULL);
+        PRECONDITION(HasHelperThread());
         PRECONDITION(ThisIsHelperThreadWorker());
         PRECONDITION(IsDbgHelperSpecialThread());   // Can only be called on native debugger helper thread
         PRECONDITION((!ThreadStore::HoldingThreadStore()) || IsAtProcessExit());
@@ -1301,7 +1307,7 @@ LExit:
 
     DebuggerRCThread* t = (DebuggerRCThread*)g_pRCThread;
 
-    if (FAILED(SetThreadName(t->m_thread, W(".NET Debugger"))))
+    if (FAILED(SetCurrentThreadName(W(".NET Debugger"))))
     {
         LOG((LF_CORDB, LL_INFO10000, "DebuggerRCThread name set failed\n"));
     }
@@ -1337,7 +1343,7 @@ HRESULT DebuggerRCThread::Start(void)
 
     DWORD helperThreadId;
 
-    if (m_thread != NULL)
+    if (HasHelperThread())
     {
        LOG((LF_CORDB, LL_EVERYTHING, "DebuggerRCThread::Start declined to start another helper thread...\n"));
        return S_OK;
@@ -1345,8 +1351,31 @@ HRESULT DebuggerRCThread::Start(void)
 
     Debugger::DebuggerLockHolder debugLockHolder(m_debugger);
 
-    if (m_thread == NULL)
+    if (!HasHelperThread())
     {
+#ifdef TARGET_UNIX
+        // The helper thread id gets published before the thread runs.
+        DebuggerIPCControlBlock* dcb = GetDCB();
+        _ASSERTE(dcb != NULL);
+        m_threadCreated = Thread::CreateUtilityThread(Thread::StackSize_Default, DebuggerRCThread::ThreadProcStatic,
+                                                      NULL, NULL, &dcb->m_realHelperThreadId);
+        helperThreadId = dcb->m_realHelperThreadId;
+
+        if (!m_threadCreated)
+        {
+            LOG((LF_CORDB, LL_EVERYTHING, "DebuggerRCThread failed, err=%d\n", GetLastError()));
+            hr = HRESULT_FROM_GetLastError();
+        }
+        else
+        {
+            LOG((LF_CORDB, LL_EVERYTHING, "DebuggerRCThread start was successful, id=%d\n", helperThreadId));
+        }
+
+#ifdef _DEBUG
+        // Record the OS Thread ID for debugging purposes.
+        m_DbgHelperThreadOSTid = helperThreadId;
+#endif
+#else // TARGET_UNIX
         // Create suspended so that we can sniff the tid before the thread actually runs.
         // This may not be before the native thread-create event, but should be before everything else.
         // Note: strange as it may seem, the Right Side depends on us
@@ -1381,6 +1410,7 @@ HRESULT DebuggerRCThread::Start(void)
         {
             ResumeThread(m_thread);
         }
+#endif // TARGET_UNIX
 
     }
 
@@ -1827,7 +1857,7 @@ void DebuggerRCThread::EarlyHelperThreadDeath(void)
     m_helperThreadRunning.Store(FALSE);
 
     // If we ever spun up a thread...
-    if (m_thread != NULL && m_pDCB)
+    if (HasHelperThread() && m_pDCB)
     {
         Debugger::DebuggerLockHolder debugLockHolder(m_debugger);
 

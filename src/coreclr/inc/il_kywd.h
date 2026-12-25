@@ -4,10 +4,8 @@
 //
 // CLR IL keywords, symbols and values
 //
-// This is the master table used in ILASM (asmparse.y)
-// and ILDASM (dis.cpp)
-// symbols and values are defined in asmparse.y
-// and not used in dis.cpp
+// The managed ildasm generates its keyword table from this file
+// (src/tools/ildasm/src/ILDisassembler/gen/GenerateOpcodeTable.cs).
 //
 
 #ifndef __IL_KYWD_H_

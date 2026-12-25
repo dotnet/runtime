@@ -594,7 +594,7 @@ const char* FormatSigHelper(MethodDesc* pMD, CQuickBytes *out, LoaderHeap *pHeap
 
     EX_TRY
     {
-        const char* sigStr = PrettyPrintSig(pSig, cSig, "*", out, pMD->GetMDImport(), 0);
+        const char* sigStr = PrettyPrintSig(pSig, cSig, "*", out, pMD->GetMDImport());
 
         S_SIZE_T len = S_SIZE_T(strlen(sigStr))+S_SIZE_T(1);
         if(len.IsOverflow()) COMPlusThrowHR(COR_E_OVERFLOW);
