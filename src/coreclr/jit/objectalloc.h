@@ -294,6 +294,7 @@ private:
     bool AnalyzePseudoForCloning(BitVecTraits* bitVecTraits, BitVec& escapingNodes, unsigned pseudoIndex);
     bool CanClone(CloneInfo* info);
     bool CheckCanClone(CloneInfo* info);
+    bool CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock*>* blocks);
     bool CloneOverlaps(CloneInfo* info);
     bool ShouldClone(CloneInfo* info);
     void CloneAndSpecialize(CloneInfo* info);

@@ -496,6 +496,7 @@ enum GenTreeFlags : unsigned
     GTF_RELOP_NAN_UN            = 0x80000000, // GT_<relop> -- Is branch taken if ops are NaN?
     GTF_RELOP_JMP_USED          = 0x40000000, // GT_<relop> -- result of compare used for jump or ?:
                                               //               with explicit "loop test" in the header block.
+    GTF_RELOP_GDV_GUARD         = 0x20000000, // GT_<relop> -- GDV class test; either outcome preserves semantics
 
     GTF_RET_MERGED              = 0x80000000, // GT_RETURN -- This is a return generated during epilog merging.
 
