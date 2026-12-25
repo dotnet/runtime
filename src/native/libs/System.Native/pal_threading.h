@@ -31,6 +31,10 @@ PALEXPORT void SystemNative_LowLevelFutex_WakeByAddressSingle(int32_t* address);
 
 PALEXPORT int32_t SystemNative_CreateThread(uintptr_t stackSize, void *(*startAddress)(void*), void *parameter);
 
+PALEXPORT intptr_t SystemNative_GetCurrentThreadHandle(void);
+
+PALEXPORT int32_t SystemNative_SetThreadPriority(intptr_t threadHandle, int32_t priority);
+
 PALEXPORT int32_t SystemNative_SchedGetCpu(void);
 
 PALEXPORT __attribute__((noreturn)) void SystemNative_Exit(int32_t exitCode);

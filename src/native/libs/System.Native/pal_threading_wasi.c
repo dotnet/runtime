@@ -66,6 +66,17 @@ int32_t SystemNative_CreateThread(uintptr_t stackSize, void *(*startAddress)(voi
     return false;
 }
 
+intptr_t SystemNative_GetCurrentThreadHandle(void)
+{
+    return 0;
+}
+
+int32_t SystemNative_SetThreadPriority(intptr_t threadHandle, int32_t priority)
+{
+    // There are no threads to schedule.
+    return true;
+}
+
 int32_t SystemNative_SchedGetCpu(void)
 {
     return -1;

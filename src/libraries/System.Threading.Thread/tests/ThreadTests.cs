@@ -883,7 +883,6 @@ namespace System.Threading.Threads.Tests
             }).Dispose();
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/72246", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void PriorityTest()
         {
@@ -901,6 +900,59 @@ namespace System.Threading.Threads.Tests
             e.Set();
             waitForThread();
         }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
+        [PlatformSpecific(TestPlatforms.OSX)] // Normal threads have a priority range to observe on macOS, unlike on Linux.
+        public static void PriorityOfNativeThreadSetFromAnotherThreadIsApplied()
+        {
+            Thread? nativeThread = null;
+            using var attached = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            ThreadStartRoutine routine = _ =>
+            {
+                // This thread was created with pthread_create, not Thread.Start.
+                nativeThread = Thread.CurrentThread;
+                attached.Set();
+                release.Wait();
+                return IntPtr.Zero;
+            };
+
+            Assert.Equal(0, pthread_create(out IntPtr pthread, IntPtr.Zero, Marshal.GetFunctionPointerForDelegate(routine), IntPtr.Zero));
+            try
+            {
+                attached.Wait();
+                Assert.Equal(0, pthread_getschedparam(pthread, out _, out SchedParam before));
+
+                nativeThread!.Priority = ThreadPriority.Lowest;
+
+                Assert.Equal(ThreadPriority.Lowest, nativeThread.Priority);
+                Assert.Equal(0, pthread_getschedparam(pthread, out _, out SchedParam after));
+                Assert.True(after.sched_priority < before.sched_priority, $"Expected the OS priority to drop below {before.sched_priority}, got {after.sched_priority}.");
+            }
+            finally
+            {
+                release.Set();
+                Assert.Equal(0, pthread_join(pthread, IntPtr.Zero));
+                GC.KeepAlive(routine);
+            }
+        }
+
+        private delegate IntPtr ThreadStartRoutine(IntPtr arg);
+
+        private struct SchedParam
+        {
+            public int sched_priority;
+            private int _opaque;
+        }
+
+        [DllImport("libc")]
+        private static extern int pthread_create(out IntPtr thread, IntPtr attr, IntPtr startRoutine, IntPtr arg);
+
+        [DllImport("libc")]
+        private static extern int pthread_join(IntPtr thread, IntPtr retval);
+
+        [DllImport("libc")]
+        private static extern int pthread_getschedparam(IntPtr thread, out int policy, out SchedParam param);
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void ThreadStateTest()

@@ -83,6 +83,10 @@ namespace System.Threading
             }
         }
 
+        // Records the OS thread of a thread started by Thread.Start. Runs on that thread before it reports itself
+        // as started, while the creator thread holds _lock.
+        partial void InitializeOSThreadHandle();
+
         private static void StartThread(IntPtr parameter)
         {
             Thread thread = GCHandle<Thread>.FromIntPtr(parameter).Target;
@@ -91,6 +95,7 @@ namespace System.Threading
             {
                 t_currentThread = thread;
                 System.Threading.ManagedThreadId.SetForCurrentThread(thread._managedThreadId);
+                thread.InitializeOSThreadHandle();
                 thread.InitializeComOnNewThread();
             }
             catch (Exception e)
