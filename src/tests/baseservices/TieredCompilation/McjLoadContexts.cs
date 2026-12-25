@@ -105,7 +105,8 @@ public static class McjLoadContexts
         AssemblyLoadContext own = scenario.StartsWith("default") ? AssemblyLoadContext.Default : new AssemblyLoadContext("own");
         AssemblyLoadContext other = both ? AssemblyLoadContext.Default : new AssemblyLoadContext("other");
         string otherMethod = both ? "RunOther" : "Run";
-        own.Resolving += (context, name) => name.Name == LibName ? context.LoadFromAssemblyPath(path) : null;
+        Assembly resolved = null;
+        own.Resolving += (context, name) => name.Name == LibName ? resolved = context.LoadFromAssemblyPath(path) : null;
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
@@ -132,7 +133,7 @@ public static class McjLoadContexts
 
         if (play)
         {
-            WaitForPlayback();
+            WaitForPlayback(() => ownRun != null || Volatile.Read(ref resolved) != null);
         }
 
         otherRun ??= LoadLib(other, path, otherMethod);
@@ -223,19 +224,16 @@ public static class McjLoadContexts
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for a while
-    private static void WaitForPlayback()
+    // Waits until the other threads have not compiled anything for two seconds, and until the player has loaded the library if it has to
+    private static void WaitForPlayback(Func<bool> isReady)
     {
         long last = -1;
-        for (int i = 0; i < 60; i++)
+        int unchanged = 0;
+        for (int i = 0; i < 120 && unchanged < 4; i++)
         {
             Thread.Sleep(500);
             long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            if (current != 0 && current == last)
-            {
-                return;
-            }
-
+            unchanged = current != 0 && current == last && isReady() ? unchanged + 1 : 0;
             last = current;
         }
     }
