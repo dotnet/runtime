@@ -67,12 +67,9 @@ Namespace Microsoft.VisualBasic
                 Return (Cost - Salvage)
             End If
 
-            If Life = 2.0# AndAlso Period > 1.0# Then
-                Return 0.0#
-            End If
-
-            If Life = 2.0# AndAlso Period <= 1.0# Then
-                Return (Cost - Salvage)
+            ' A rate of at least 100% exhausts the depreciable balance in the first period.
+            If Factor >= Life Then
+                Return If(Period <= 1.0#, Math.Max(0.0#, Cost - Salvage), 0.0#)
             End If
 
             If Period <= 1.0# Then
