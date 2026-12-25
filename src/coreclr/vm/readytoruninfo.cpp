@@ -952,6 +952,12 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     {
         m_minFunctionTableIndex = 0;
     }
+
+    {
+        WebcilDecoder decoder;
+        decoder.Init(dac_cast<void*>(m_pComposite->GetLayout()->GetBase()), m_pComposite->GetLayout()->GetVirtualSize());
+        m_wasmTableBase = (DWORD)decoder.GetTableBaseOffset();
+    }
 #endif // TARGET_WASMARCH
 
 #ifdef FEATURE_COLD_R2R_CODE
@@ -1402,19 +1408,6 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
         if (!m_methodDefEntryPoints.TryGetAt(rid - 1, &offset))
             offset = (uint)-1;
     }
-
-#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    if (offset == (uint)-1 && m_pAuxiliaryModuleMetadata != nullptr &&
-        VolatileLoad(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus) == 0)
-    {
-        if (pMD->GetModule() == m_pModule)
-        {
-            pConfig->SetAuxiliaryActivationFlag(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus);
-        }
-        goto done;
-    }
-    // TODO: Lookup in auxiliary EntryPoints module's MethodDefEntryPoints and InstanceMethodEntryPoints
-#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
     if (offset == (uint)-1)
         goto done;

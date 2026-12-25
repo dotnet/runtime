@@ -198,6 +198,7 @@ class ReadyToRunInfo
 #ifdef TARGET_WASMARCH
     TADDR                           m_gcInfoBase;
     DWORD                           m_minFunctionTableIndex;
+    DWORD                           m_wasmTableBase;
     TADDR                           m_minVirtualIP = 0;
 #endif // TARGET_WASMARCH
 
@@ -301,6 +302,25 @@ public:
         LIMITED_METHOD_CONTRACT;
         _ASSERTE(r2rFunctionIndex < m_nRuntimeFunctions);
         return (PCODE)(GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(&m_pRuntimeFunctions[r2rFunctionIndex]));
+    }
+    // Converts a function-table index relative to the image's WebCIL table base (WASM_TABLE_INDEX_REL_I32)
+    // into an absolute index in the shared function table.
+    DWORD GetAbsoluteTableIndex(DWORD relativeTableIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_wasmTableBase + relativeTableIndex;
+    }
+    // Converts a function-table index relative to the image's WebCIL table base (WASM_TABLE_INDEX_REL_I32)
+    // into an index into RuntimeFunctions. Thunks may occupy table slots ahead of the first compiled method,
+    // so the two index spaces differ by the slot of the first compiled method.
+    DWORD WasmRelativeTableIndexToRuntimeFunctionIndex(DWORD relativeTableIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        DWORD absoluteTableIndex = GetAbsoluteTableIndex(relativeTableIndex);
+        _ASSERTE(absoluteTableIndex >= m_minFunctionTableIndex);
+        DWORD r2rFunctionIndex = absoluteTableIndex - m_minFunctionTableIndex;
+        _ASSERTE(r2rFunctionIndex < m_nRuntimeFunctions);
+        return r2rFunctionIndex;
     }
     void RegisterVirtualIPRange(Module* pModule);
 #endif // TARGET_WASMARCH

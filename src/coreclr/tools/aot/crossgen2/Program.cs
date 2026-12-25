@@ -110,6 +110,15 @@ namespace ILCompiler
             {
                 throw new CommandLineException(SR.Wasm64ReadyToRunUnsupported);
             }
+
+            if (Get(_command.AuxiliaryModules) is not null)
+            {
+                if (targetArchitecture != TargetArchitecture.Wasm32 || targetOS != TargetOS.Browser)
+                    throw new CommandLineException(SR.AuxiliaryModulesRequiresBrowserWasmTarget);
+
+                if (Get(_command.MethodLayout) != MethodLayoutAlgorithm.DefaultSort)
+                    throw new CommandLineException(SR.AuxiliaryModulesRequiresDefaultMethodLayout);
+            }
             bool targetAllowsRuntimeCodeGeneration = Get(_command.TargetAllowsRuntimeCodeGeneration)
                 ?? GetTargetAllowsRuntimeCodeGeneration(targetOS, targetArchitecture);
             bool targetIsSingleThreaded = Get(_command.TargetSingleThreaded)
@@ -400,6 +409,12 @@ namespace ILCompiler
             string nearOutFilePath = GetNearOutputFilePath(inFilePath, temporary: _singleFileCompilation && _inputBubble);
 
             string outFile = _outNearInput ? nearOutFilePath : _outputFilePath;
+            if (_outNearInput && Get(_command.AuxiliaryModules) is string auxiliaryFileName &&
+                Crossgen2RootCommand.AuxiliaryFileNameConflictsWithOutput(auxiliaryFileName, outFile))
+            {
+                throw new CommandLineException(SR.AuxiliaryModulesRequiresDistinctFileName);
+            }
+
             string dgmlLogFileName = Get(_command.DgmlLogFileName);
 
             using (PerfEventSource.StartStopEvents.CompilationEvents())
@@ -751,7 +766,7 @@ namespace ILCompiler
                     nodeFactoryFlags.PrintReproArgs = Get(_command.PrintReproInstructions);
                     nodeFactoryFlags.EnableCachedInterfaceDispatchSupport = Get(_command.EnableCachedInterfaceDispatchSupport) ?? !typeSystemContext.TargetAllowsRuntimeCodeGeneration;
                     nodeFactoryFlags.GenerateUnboxingStubs = Get(_command.GenerateUnboxingStubs) ?? !typeSystemContext.TargetAllowsRuntimeCodeGeneration;
-                    nodeFactoryFlags.AuxiliaryModules = Get(_command.AuxiliaryModules);
+                    nodeFactoryFlags.AuxiliaryModuleFileName = Get(_command.AuxiliaryModules);
                     nodeFactoryFlags.StripInliningInfo = Get(_command.StripInliningInfo);
                     nodeFactoryFlags.StripDebugInfo = Get(_command.StripDebugInfo);
                     nodeFactoryFlags.PgoInstrumentation = _pgoInstrumentation;
