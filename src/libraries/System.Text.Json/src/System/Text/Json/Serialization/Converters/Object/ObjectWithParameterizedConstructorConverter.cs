@@ -56,6 +56,17 @@ namespace System.Text.Json.Serialization.Converters
                 ReadOnlySpan<byte> originalSpan = reader.OriginalSpan;
                 ReadOnlySequence<byte> originalSequence = reader.OriginalSequence;
 
+                // Properties revisited below are sliced one after another from here, in the order they were read,
+                // so that a sequence is not walked from its start for each of them.
+                ReadOnlySequence<byte> remainingSequence = originalSequence;
+                long remainingSequenceIndex = 0;
+                SequencePosition objectStart = reader.GetTokenStartPosition();
+                if (objectStart.GetObject() is not null)
+                {
+                    remainingSequence = originalSequence.Slice(objectStart);
+                    remainingSequenceIndex = reader.TokenStartIndex;
+                }
+
                 ReadConstructorArguments(ref state, ref reader, options);
 
                 // We've read all ctor parameters and properties,
@@ -81,13 +92,19 @@ namespace System.Text.Json.Serialization.Converters
                         byte[]? propertyNameArray = properties[i].Item4;
                         string? dataExtKey = properties[i].Item5;
 
+                        if (!originalSequence.IsEmpty)
+                        {
+                            remainingSequence = remainingSequence.Slice(resumptionByteIndex - remainingSequenceIndex);
+                            remainingSequenceIndex = resumptionByteIndex;
+                        }
+
                         tempReader = originalSequence.IsEmpty
                             ? new Utf8JsonReader(
                                 originalSpan.Slice(checked((int)resumptionByteIndex)),
                                 isFinalBlock: true,
                                 state: properties[i].Item2)
                             : new Utf8JsonReader(
-                                originalSequence.Slice(resumptionByteIndex),
+                                remainingSequence,
                                 isFinalBlock: true,
                                 state: properties[i].Item2);
 

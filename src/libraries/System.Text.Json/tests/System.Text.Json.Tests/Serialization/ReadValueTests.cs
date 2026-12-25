@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Tests;
 using Xunit;
 
 namespace System.Text.Json.Serialization.Tests
@@ -1027,6 +1028,154 @@ namespace System.Text.Json.Serialization.Tests
 
             Assert.Equal(expectedLine, ex.LineNumber);
             Assert.Equal(expectedBytePosition, ex.BytePositionInLine);
+        }
+
+        // Each value is read from the middle of a segmented input, so its start has to be located in the sequence.
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("[]")]
+        [InlineData("[1,[2,{}]]")]
+        [InlineData("{\"Name\":\"a\",\"Id\":1}")]
+        [InlineData("\"\"")]
+        [InlineData("\"abc\"")]
+        [InlineData("\"a\\\"b\\u00e9c\"")]
+        [InlineData("12.5")]
+        [InlineData("true")]
+        [InlineData("null")]
+        public static void ReadValueFromSequenceSplitAnywhere(string value)
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes($"[{value}, {value}]");
+
+            // Three segments cut at every pair of positions, which includes empty segments and
+            // values, quotes and brackets that start or end exactly at a boundary.
+            for (int i = 0; i <= utf8.Length; i++)
+            {
+                for (int j = i; j <= utf8.Length; j++)
+                {
+                    VerifyElementsReadFromSequence(value, BufferFactory.Create(
+                        utf8.AsSpan(0, i).ToArray(), utf8.AsSpan(i, j - i).ToArray(), utf8.AsSpan(j).ToArray()));
+                }
+            }
+
+            // One byte per segment, in a sequence that starts part-way into its first segment.
+            byte[][] single = new byte[utf8.Length + 1][];
+            single[0] = new byte[] { (byte)'"', (byte)'"' };
+            for (int i = 0; i < utf8.Length; i++)
+            {
+                single[i + 1] = new byte[] { utf8[i] };
+            }
+
+            VerifyElementsReadFromSequence(value, BufferFactory.Create(single).Slice(2));
+        }
+
+        // A token far from the start of the input is located from the reader's state instead of from the start.
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("[1,[2,{}]]")]
+        [InlineData("{\"Name\":\"a\",\"Id\":1}")]
+        [InlineData("\"\"")]
+        [InlineData("\"a\\\"b\\u00e9c\"")]
+        public static void ReadValueFromSequenceFarFromStart(string value)
+        {
+            byte[] padding = new byte[100_000];
+            padding.AsSpan().Fill((byte)' ');
+            padding[0] = (byte)'[';
+            byte[] utf8 = Encoding.UTF8.GetBytes($"{value}, {value}]");
+
+            for (int i = 0; i < utf8.Length; i++)
+            {
+                VerifyElementsReadFromSequence(value, BufferFactory.Create(
+                    padding, utf8.AsSpan(0, i).ToArray(), utf8.AsSpan(i, 1).ToArray(), utf8.AsSpan(i + 1).ToArray()));
+            }
+        }
+
+        [Fact]
+        public static void ReadValueAfterFailedReadFarFromStart()
+        {
+            // After Read() has returned false, the reader's current segment and TokenStartIndex can be out of step
+            // with the token it still reports. Here an unfinished comment follows the string.
+            byte[] padding = new byte[100_000];
+            padding.AsSpan().Fill((byte)' ');
+            byte[] utf8 = "\"\"// lin"u8.ToArray();
+            byte[][] segments = new byte[utf8.Length + 1][];
+            segments[0] = padding;
+            for (int i = 0; i < utf8.Length; i++)
+            {
+                segments[i + 1] = new byte[] { utf8[i] };
+            }
+
+            var reader = new Utf8JsonReader(BufferFactory.Create(segments), isFinalBlock: false,
+                new JsonReaderState(new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip }));
+            Assert.True(reader.Read());
+            Assert.False(reader.Read());
+
+            Exception exception = null;
+            try
+            {
+                JsonSerializer.Deserialize<JsonElement>(ref reader);
+            }
+            catch (Exception e)
+            {
+                exception = e;
+            }
+
+            Assert.IsType<JsonException>(exception);
+        }
+
+        private static void VerifyElementsReadFromSequence(string value, ReadOnlySequence<byte> sequence)
+        {
+            var reader = new Utf8JsonReader(sequence);
+            Assert.True(reader.Read());
+
+            for (int element = 0; element < 2; element++)
+            {
+                Assert.True(reader.Read());
+
+                Utf8JsonReader copy = reader;
+                Assert.Equal(value, JsonSerializer.Deserialize<JsonElement>(ref copy).GetRawText());
+
+                copy = reader;
+                using (JsonDocument document = JsonDocument.ParseValue(ref copy))
+                {
+                    Assert.Equal(value, document.RootElement.GetRawText());
+                }
+
+                reader.Skip();
+            }
+
+            Assert.True(reader.Read());
+            Assert.Equal(JsonTokenType.EndArray, reader.TokenType);
+        }
+
+        public record ClassWithConstructorAndProperties(int Id)
+        {
+            public string Name { get; set; }
+            public string Tag { get; set; }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(100_000)]
+        public static void ReadConstructorTypeFromSequenceSplitAnywhere(int padding)
+        {
+            // "Name" and "Tag" are met before the constructor can run, so they are revisited afterwards.
+            byte[] before = Encoding.UTF8.GetBytes("[" + new string(' ', padding));
+            byte[] utf8 = "{\"Name\":\"a\",\"Tag\":\"x\",\"Id\":1},{\"Name\":\"bc\",\"Tag\":\"y\",\"Id\":2}]"u8.ToArray();
+
+            for (int i = 0; i <= utf8.Length; i++)
+            {
+                // Every pair of cuts near the start; far from the start, one byte on its own at each position.
+                for (int j = i; j <= (padding == 0 ? utf8.Length : Math.Min(i + 1, utf8.Length)); j++)
+                {
+                    ReadOnlySequence<byte> sequence = BufferFactory.Create(
+                        before, utf8.AsSpan(0, i).ToArray(), utf8.AsSpan(i, j - i).ToArray(), utf8.AsSpan(j).ToArray());
+                    var reader = new Utf8JsonReader(sequence);
+                    ClassWithConstructorAndProperties[] result = JsonSerializer.Deserialize<ClassWithConstructorAndProperties[]>(ref reader);
+
+                    Assert.Equal(new ClassWithConstructorAndProperties(1) { Name = "a", Tag = "x" }, result[0]);
+                    Assert.Equal(new ClassWithConstructorAndProperties(2) { Name = "bc", Tag = "y" }, result[1]);
+                }
+            }
         }
     }
 
