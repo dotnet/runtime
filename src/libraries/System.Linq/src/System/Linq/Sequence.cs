@@ -127,7 +127,15 @@ namespace System.Linq
 
                 while (true)
                 {
-                    T next = current + step;
+                    T next;
+                    try
+                    {
+                        next = current + step;
+                    }
+                    catch (OverflowException)
+                    {
+                        yield break;
+                    }
 
                     if (next >= endInclusive || next <= current) // handle overflow and saturation
                     {
@@ -153,7 +161,15 @@ namespace System.Linq
 
                 while (true)
                 {
-                    T next = current + step;
+                    T next;
+                    try
+                    {
+                        next = current + step;
+                    }
+                    catch (OverflowException)
+                    {
+                        yield break;
+                    }
 
                     if (next <= endInclusive || next >= current) // handle overflow and saturation
                     {
