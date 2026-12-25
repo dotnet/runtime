@@ -76,6 +76,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return Enum.Parse<ReadyToRunInstructionSet>(instructionSetString);
         }
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) => true;
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder builder = new ObjectDataSignatureBuilder(factory, relocsOnly);
