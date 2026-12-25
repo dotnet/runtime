@@ -85,5 +85,30 @@ namespace System.Tests
             Assert.Equal(default(bool), result);
             Assert.Throws(exceptionType, () => SpanParsableHelper<bool>.Parse(value.AsSpan(), provider: CultureInfo.CurrentCulture));
         }
+
+        [Theory]
+        [MemberData(nameof(BooleanTests.Parse_Valid_TestData), MemberType = typeof(BooleanTests))]
+        public static void ParseValidUtf8Test(string value, bool expected)
+        {
+            byte[] utf8 = Text.Encoding.UTF8.GetBytes(value);
+            Assert.True(Utf8SpanParsableHelper<bool>.TryParse(utf8, provider: null, out bool result));
+            Assert.Equal(expected, result);
+            Assert.Equal(expected, Utf8SpanParsableHelper<bool>.Parse(utf8, provider: null));
+        }
+
+        [Theory]
+        [MemberData(nameof(BooleanTests.Parse_Invalid_TestData), MemberType = typeof(BooleanTests))]
+        public static void ParseInvalidUtf8Test(string value, Type exceptionType)
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            byte[] utf8 = Text.Encoding.UTF8.GetBytes(value);
+            Assert.False(Utf8SpanParsableHelper<bool>.TryParse(utf8, provider: null, out bool result));
+            Assert.False(result);
+            Assert.Throws(exceptionType, () => Utf8SpanParsableHelper<bool>.Parse(utf8, provider: null));
+        }
     }
 }
