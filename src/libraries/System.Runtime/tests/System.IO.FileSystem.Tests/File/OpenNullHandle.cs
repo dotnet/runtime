@@ -177,5 +177,15 @@ namespace System.IO.Tests
             int bytesRead = stream1.Read(buffer, 0, buffer.Length);
             Assert.Equal(0, bytesRead);
         }
+
+        [Fact]
+        public void OpenNullHandle_RandomAccessReadAndWrite_Succeeds()
+        {
+            using SafeFileHandle handle = File.OpenNullHandle();
+            byte[] buffer = new byte[100];
+
+            RandomAccess.Write(handle, buffer, fileOffset: 0);
+            Assert.Equal(0, RandomAccess.Read(handle, buffer, fileOffset: 0));
+        }
     }
 }

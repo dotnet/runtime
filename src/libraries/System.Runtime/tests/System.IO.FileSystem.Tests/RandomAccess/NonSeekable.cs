@@ -291,6 +291,75 @@ namespace System.IO.Tests
             }
         }
 
+        [Fact]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        public async Task PreexistingPipeHandle_FallsBackToNonOffsetSyscalls()
+        {
+            (SafeFileHandle readHandle, SafeFileHandle writeHandle) = GetAnonymousPipeHandles();
+
+            using (readHandle)
+            using (writeHandle)
+            // Wrap the raw descriptors in new SafeFileHandles whose _cachedFileType and _canSeek are uninitialized.
+            using (SafeFileHandle wrappedRead = new SafeFileHandle(readHandle.DangerousGetHandle(), ownsHandle: false))
+            using (SafeFileHandle wrappedWrite = new SafeFileHandle(writeHandle.DangerousGetHandle(), ownsHandle: false))
+            {
+                byte[] firstWrite = RandomNumberGenerator.GetBytes(BufferSize);
+                byte[] secondWrite = RandomNumberGenerator.GetBytes(BufferSize);
+                byte[] firstRead = new byte[BufferSize];
+                byte[] secondRead = new byte[BufferSize];
+
+                Task writeTask = Task.Run(() =>
+                {
+                    RandomAccess.Write(wrappedWrite, firstWrite, fileOffset: 123);
+                    RandomAccess.Write(wrappedWrite, new ReadOnlyMemory<byte>[] { secondWrite }, fileOffset: 456);
+                });
+
+                ReadExactly(wrappedRead, firstRead, firstRead.Length);
+                Assert.Equal(0, RandomAccess.Read(wrappedRead, Span<byte>.Empty, fileOffset: 789));
+                long scatterRead = 0;
+                while (scatterRead < secondRead.Length)
+                {
+                    long n = RandomAccess.Read(wrappedRead, new Memory<byte>[] { secondRead.AsMemory((int)scatterRead) }, fileOffset: 999);
+                    Assert.True(n > 0);
+                    scatterRead += n;
+                }
+
+                await writeTask;
+                Assert.Equal(firstWrite, firstRead);
+                Assert.Equal(secondWrite, secondRead);
+
+                using (FileStream fs = new FileStream(wrappedWrite, FileAccess.Write))
+                {
+                    Assert.False(fs.CanSeek);
+                }
+            }
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.iOS & ~TestPlatforms.tvOS)]
+        public async Task NamedFifo_WriteOpenedByPath_FallsBackToNonOffsetSyscall()
+        {
+            string fifoPath = GetTestFilePath();
+            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */));
+
+            byte[] expected = RandomNumberGenerator.GetBytes(BufferSize * 2);
+            using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            Task writeTask = Task.Factory.StartNew(() =>
+            {
+                // Opening for Write skips fstat in SafeFileHandle.Init, leaving file type and CanSeek uncached.
+                using SafeFileHandle writeHandle = File.OpenHandle(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
+                RandomAccess.Write(writeHandle, expected.AsSpan(0, BufferSize), fileOffset: 123);
+                RandomAccess.Write(writeHandle, expected.AsSpan(BufferSize), fileOffset: 456);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(cts.Token);
+
+            Task<byte[]> readTask = Task.Factory.StartNew(() => File.ReadAllBytes(fifoPath),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(cts.Token);
+
+            await writeTask;
+            Assert.Equal(expected, await readTask);
+        }
+
         private static ReadOnlyMemory<byte>[] GenerateReadOnlyVectors(int vectorCount, int bufferSize)
             => Enumerable.Range(0, vectorCount).Select(_ => new ReadOnlyMemory<byte>(RandomNumberGenerator.GetBytes(bufferSize))).ToArray();
 
