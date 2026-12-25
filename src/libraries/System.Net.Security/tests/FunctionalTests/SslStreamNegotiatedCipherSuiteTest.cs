@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -215,6 +216,83 @@ namespace System.Net.Security.Tests
             using (var server = new SslStream(ms, leaveInnerStreamOpen: false))
             {
                 Assert.Throws<InvalidOperationException>(() => server.NegotiatedCipherSuite);
+            }
+        }
+
+        private static bool NegotiatedGroupSupported => Tls13Supported &&
+            (PlatformDetection.IsWindows10Version26100OrGreater || (PlatformDetection.IsOpenSslSupported && PlatformDetection.IsOpenSsl3));
+        private static bool LegacyOpenSslTls13Supported => Tls13Supported && PlatformDetection.IsOpenSslSupported && !PlatformDetection.IsOpenSsl3;
+
+        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(LegacyOpenSslTls13Supported))]
+        public void NegotiatedGroup_LegacyOpenSslTls13Handshake_ReturnsDefault()
+        {
+            var p = new ConnectionParams()
+            {
+                SslProtocols = SslProtocols.Tls13
+            };
+
+            NegotiatedParams ret = ConnectAndGetNegotiatedParams(p, p);
+            ret.Succeeded();
+            Assert.Equal(default, ret.Group);
+        }
+
+        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(NegotiatedGroupSupported))]
+        public async Task NegotiatedGroup_Tls13Handshake_MatchesServerHello()
+        {
+            (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
+            using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();
+            using SslStream client = new(clientTransport);
+            TlsSupportedGroup expectedGroup = default;
+            using DelegateDelegatingStream recordingTransport = new(serverTransport)
+            {
+                WriteAsyncMemoryFunc = (buffer, cancellationToken) =>
+                {
+                    TlsFrameHelper.TlsFrameInfo info = default;
+                    TlsFrameHelper.TryGetFrameInfo(buffer.Span, ref info, callback: CaptureKeyShare);
+                    return serverTransport.WriteAsync(buffer, cancellationToken);
+                }
+            };
+            using SslStream server = new(recordingTransport);
+
+            SslClientAuthenticationOptions clientOptions = new()
+            {
+                TargetHost = "test",
+                EnabledSslProtocols = SslProtocols.Tls13,
+                AllowTlsResume = false,
+                RemoteCertificateValidationCallback = delegate { return true; }
+            };
+            SslServerAuthenticationOptions serverOptions = new()
+            {
+                ServerCertificate = certificate,
+                EnabledSslProtocols = SslProtocols.Tls13,
+                AllowTlsResume = false
+            };
+
+            Assert.Null(await TestHelper.WaitForSecureConnection(client, clientOptions, server, serverOptions)
+                .WaitAsync(TestConfiguration.PassingTestTimeoutMilliseconds));
+            Assert.NotEqual(default, expectedGroup);
+            Assert.Equal(expectedGroup, client.NegotiatedGroup);
+            Assert.Equal(expectedGroup, server.NegotiatedGroup);
+
+            bool CaptureKeyShare(ref TlsFrameHelper.TlsFrameInfo info, ExtensionType type, ReadOnlySpan<byte> data)
+            {
+                const ExtensionType KeyShare = (ExtensionType)51; // RFC 8446, section 4.2.8
+                if (info.HandshakeType == TlsHandshakeType.ServerHello && type == KeyShare && data.Length > sizeof(ushort))
+                {
+                    expectedGroup = (TlsSupportedGroup)BinaryPrimitives.ReadUInt16BigEndian(data);
+                }
+
+                return true;
+            }
+        }
+
+        [Fact]
+        public void NegotiatedGroup_BeforeNegotiationStarted_ShouldThrow()
+        {
+            using (var ms = new MemoryStream())
+            using (var server = new SslStream(ms, leaveInnerStreamOpen: false))
+            {
+                Assert.Throws<InvalidOperationException>(() => server.NegotiatedGroup);
             }
         }
 
@@ -760,6 +838,7 @@ namespace System.Net.Security.Tests
             public bool HasSucceeded => _failure == null;
             public SslProtocols Protocol { get; private set; }
             public TlsCipherSuite CipherSuite { get; private set; }
+            public TlsSupportedGroup Group { get; private set; }
 
             public NegotiatedParams(Exception failure)
             {
@@ -771,9 +850,11 @@ namespace System.Net.Security.Tests
                 _failure = null;
                 CipherSuite = serverStream.NegotiatedCipherSuite;
                 Protocol = serverStream.SslProtocol;
+                Group = serverStream.NegotiatedGroup;
 
                 Assert.Equal(CipherSuite, clientStream.NegotiatedCipherSuite);
                 Assert.Equal(Protocol, clientStream.SslProtocol);
+                Assert.Equal(Group, clientStream.NegotiatedGroup);
             }
 
             public void Failed()

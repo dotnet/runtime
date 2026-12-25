@@ -27,7 +27,7 @@ namespace System.Net
         private readonly int dwMinExchangeLen;
         private readonly int dwMaxExchangeLen;
         private AlgNameBuffer szCertificate;
-        private readonly int dwKeyType;
+        public readonly uint dwKeyType;
 
         [InlineArray(SZ_ALG_MAX_SIZE)]
         private struct AlgNameBuffer

@@ -71,6 +71,7 @@ namespace System.Net.Security.Tests
                     ClientCertificateRequired = false,
                 });
                 using TlsBufferSession session = NewBufferSession(ctx);
+                Assert.Equal(default, session.NegotiatedGroup);
 
                 Task clientHandshake = clientSsl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                 {
@@ -86,6 +87,7 @@ namespace System.Net.Security.Tests
                 Assert.True(session.IsHandshakeComplete);
                 Assert.True(clientSsl.IsAuthenticated);
                 Assert.True(session.NegotiatedProtocol is SslProtocols.Tls12 or SslProtocols.Tls13);
+                Assert.Equal(clientSsl.NegotiatedGroup, session.NegotiatedGroup);
 
                 // Steady-state ping-pong.
                 byte[] ping = "PING"u8.ToArray();
@@ -1688,6 +1690,7 @@ namespace System.Net.Security.Tests
                 Assert.True(session.IsHandshakeComplete);
                 Assert.True(serverSsl.IsAuthenticated);
                 Assert.True(session.NegotiatedProtocol is SslProtocols.Tls12 or SslProtocols.Tls13);
+                Assert.Equal(serverSsl.NegotiatedGroup, session.NegotiatedGroup);
 
                 byte[] ping = "PING"u8.ToArray();
                 byte[] pong = "PONG"u8.ToArray();

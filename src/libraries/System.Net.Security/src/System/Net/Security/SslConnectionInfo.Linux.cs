@@ -38,6 +38,7 @@ namespace System.Net.Security
                 TlsResumed = Interop.Ssl.SslSessionReused(sslContext);
             }
             MapCipherSuite(SslGetCurrentCipherSuite(sslContext));
+            TlsSupportedGroup = (TlsSupportedGroup)Interop.Ssl.SslGetNegotiatedGroup(sslContext);
         }
 
         private static TlsCipherSuite SslGetCurrentCipherSuite(SafeSslHandle ssl)

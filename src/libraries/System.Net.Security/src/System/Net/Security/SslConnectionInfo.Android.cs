@@ -37,6 +37,10 @@ namespace System.Net.Security
             // caching and comparing SSLSession.getId() across the handshake, which is fragile.
             // Leave TlsResumed as false so that the peer certificate is always revalidated on this
             // backend, matching the safe fallback.
+
+            // The Java SSLSession/SSLEngine API used on Android does not expose the negotiated TLS
+            // named group (key exchange group): standard JSSE has no accessor, and Conscrypt does not
+            // surface it through a public API. TlsSupportedGroup is left at its default (0 = unavailable).
         }
     }
 }
