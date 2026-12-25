@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 
 namespace System.Collections.Immutable
 {
@@ -68,6 +69,15 @@ namespace System.Collections.Immutable
                 }
             }
 
+            internal TValue CurrentValue
+            {
+                get
+                {
+                    Debug.Assert(_current != null);
+                    return _current.Value.Value;
+                }
+            }
+
             /// <summary>
             /// The current element.
             /// </summary>
@@ -121,18 +131,24 @@ namespace System.Collections.Immutable
             /// <returns>A value indicating whether there is another element in the enumeration.</returns>
             public bool MoveNext()
             {
-                this.ThrowIfDisposed();
-
-                if (_stack != null)
+                if (_stack == null)
                 {
-                    Stack<RefAsValueType<SortedInt32KeyNode<TValue>>> stack = _stack.Use(ref this);
-                    if (stack.Count > 0)
+                    this.ThrowIfDisposed();
+                    _current = null;
+                    return false;
+                }
+
+                Stack<RefAsValueType<SortedInt32KeyNode<TValue>>> stack = _stack.Use(ref this);
+                if (stack.Count > 0)
+                {
+                    SortedInt32KeyNode<TValue> n = stack.Pop().Value;
+                    _current = n;
+                    SortedInt32KeyNode<TValue>? right = n.Right;
+                    if (right != null && !right.IsEmpty)
                     {
-                        SortedInt32KeyNode<TValue> n = stack.Pop().Value;
-                        _current = n;
-                        this.PushLeft(n.Right!);
-                        return true;
+                        PushLeft(stack, right);
                     }
+                    return true;
                 }
 
                 _current = null;
@@ -179,7 +195,11 @@ namespace System.Collections.Immutable
             private void PushLeft(SortedInt32KeyNode<TValue> node)
             {
                 Requires.NotNull(node, nameof(node));
-                Stack<RefAsValueType<SortedInt32KeyNode<TValue>>> stack = _stack!.Use(ref this);
+                PushLeft(_stack!.Use(ref this), node);
+            }
+
+            private static void PushLeft(Stack<RefAsValueType<SortedInt32KeyNode<TValue>>> stack, SortedInt32KeyNode<TValue> node)
+            {
                 while (!node.IsEmpty)
                 {
                     stack.Push(new RefAsValueType<SortedInt32KeyNode<TValue>>(node));

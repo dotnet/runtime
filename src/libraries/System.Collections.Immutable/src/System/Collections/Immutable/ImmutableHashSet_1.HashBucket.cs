@@ -70,6 +70,10 @@ namespace System.Collections.Immutable
                 get { return _additionalElements == null; }
             }
 
+            internal T FirstValue => _firstValue;
+
+            internal ImmutableList<T>.Node AdditionalElements => _additionalElements;
+
             /// <summary>
             /// Returns an enumerator that iterates through the collection.
             /// </summary>
