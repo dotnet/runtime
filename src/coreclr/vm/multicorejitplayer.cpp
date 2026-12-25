@@ -426,7 +426,7 @@ bool MulticoreJitManager::ModuleHasNoCode(Module * pModule)
 }
 
 
-// We only support default load context, non dynamic module (needed for dependency)
+// We only support modules that are neither dynamic nor collectible (needed for dependency)
 bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 {
     CONTRACTL
@@ -450,11 +450,12 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
         return false;
     }
 
-    if (!pPEAssembly->GetPEImage()->IsInBundle() && pPEAssembly->GetPath().IsEmpty()) // Ignore in-memory modules
+    // Methods of collectible modules are not supported, see IsMethodSupported. The player keeps pointers to
+    // modules, so it must not use a module that can be unloaded.
+    if (pModule->IsCollectible())
     {
         return false;
     }
-
 
     if (! fMethodJit)
     {
@@ -620,6 +621,11 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
     STANDARD_VM_CONTRACT;
 
     HRESULT hr = S_OK;
+
+    if (pModule->IsCollectible())
+    {
+        return hr;
+    }
 
     // Check if already matched
     for (unsigned i = 0; i < m_moduleCount; i ++)
