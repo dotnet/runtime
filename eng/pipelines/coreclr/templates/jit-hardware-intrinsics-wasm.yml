@@ -9,6 +9,9 @@ parameters:
   - name: extraBuildArgs
     type: string
     default: ''
+  - name: useHelixMonitor
+    type: boolean
+    default: true
 
 jobs:
 # Build CoreCLR + libraries for wasm, build the wasm HardwareIntrinsics tests,
@@ -38,6 +41,7 @@ jobs:
             # The CoreCLR interpreter does not implement Wasm SIMD; ReadyToRun code does.
             readyToRun: true
             extraHelixArguments: ${{ parameters.extraHelixArguments }}
+            useHelixMonitor: ${{ parameters.useHelixMonitor }}
       extraVariablesTemplates:
         - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
           parameters:

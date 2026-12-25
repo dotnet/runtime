@@ -46,12 +46,23 @@ extends:
     stages:
     - stage: Build
       jobs:
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          allowNoHelixJobs: true
+          # Keep in sync with the longest test job timeout below; the monitor waits on all Helix jobs in the stage.
+          ${{ if in(parameters.testGroup, 'jitstress-isas-x86', 'jitstress-isas-avx512') }}:
+            timeoutInMinutes: 1260
+          ${{ elseif in(parameters.testGroup, 'gcstress-extra', 'r2r-extra', 'pgo', 'pgostress', 'jit-experimental') }}:
+            timeoutInMinutes: 840
+          ${{ else }}:
+            timeoutInMinutes: 720
 
       - template: /eng/pipelines/coreclr/templates/runtime-test-jobs.yml
         parameters:
           platforms: ${{ parameters.platforms }}
           testGroup: ${{ parameters.testGroup }}
-          useHelixMonitor: false
+          useHelixMonitor: true
           # TODO: update these numbers as they were determined long ago
           ${{ if in(parameters.testGroup, 'innerloop', 'outerloop', 'jit-cfg') }}:
             timeoutInMinutes: 600

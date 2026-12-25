@@ -197,13 +197,16 @@ jobs:
           /p:LiveRuntimeDir=$(sosRuntimeDir)
           /p:HelixTestProject=$(Build.SourcesDirectory)/src/tests/SOS.Tests/SOS.Tests.csproj
           /p:OfficialBuildId=$(BUILD.BUILDNUMBER)
+          /p:EnableHelixJobMonitor=true
+          /p:WaitForWorkItemCompletion=true
           /bl:$(Build.SourcesDirectory)/artifacts/log/$(_DiagnosticsConfiguration)/SendTestsToHelix.binlog
         env:
           HelixSource: pr/dotnet/runtime/diagnostics
           HelixType: tests/sos/
           HelixConfiguration: ${{ parameters.targetRid }}_${{ parameters.buildConfig }}
           HelixTargetQueues: $(SOSHelixQueue)
-          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          # The SOSTests stage's Helix job monitor publishes the test results. The step still waits
+          # for the Helix job and fails on work item failures.
           # The enumerator replaces the legacy DAC; select cDAC on the Helix worker.
           ${{ if eq(parameters.useCdacDumpCollectProvider, true) }}:
             ${{ if eq(parameters.osGroup, 'windows') }}:
