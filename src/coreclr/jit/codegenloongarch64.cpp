@@ -5480,6 +5480,8 @@ void CodeGen::genCall(GenTreeCall* call)
                 regNumber allocatedReg = call->GetRegNumByIdx(i);
                 inst_Mov(regType, allocatedReg, returnReg, /* canSkip */ true);
             }
+
+            genProduceMultiReg(call);
         }
         else
         {
@@ -5496,9 +5498,9 @@ void CodeGen::genCall(GenTreeCall* call)
             {
                 inst_Mov(returnType, call->GetRegNum(), returnReg, /* canSkip */ false);
             }
-        }
 
-        genProduceReg(call);
+            genProduceReg(call);
+        }
     }
 
     // If there is nothing next, that means the result is thrown away, so this value is not live.

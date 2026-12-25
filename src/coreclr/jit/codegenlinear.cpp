@@ -551,7 +551,19 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
         genCodeForTreeNode(node);
         if (node->gtHasReg() && node->IsUnusedValue())
         {
-            genConsumeReg(node);
+            GenTree* actualNode = node->gtSkipReloadOrCopy();
+            if (actualNode->IsMultiRegNode())
+            {
+                unsigned regCount = actualNode->GetMultiRegCount();
+                for (unsigned i = 0; i < regCount; i++)
+                {
+                    genConsumeReg(node, i);
+                }
+            }
+            else
+            {
+                genConsumeReg(node);
+            }
         }
     } // end for each node in block
 
@@ -1352,6 +1364,7 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree)
     {
         unspillTree = tree->AsOp()->gtOp1;
     }
+    assert(!tree->gtSkipReloadOrCopy()->IsMultiRegNode());
 
     if ((unspillTree->gtFlags & GTF_SPILLED) != 0)
     {
@@ -1395,18 +1408,6 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree)
             bool reSpill   = ((unspillTree->gtFlags & GTF_SPILL) != 0);
             bool isLastUse = lcl->IsLastUse(0);
             genUnspillLocal(lcl->GetLclNum(), unspillType, lcl->AsLclVar(), tree->GetRegNum(), reSpill, isLastUse);
-        }
-        else if (unspillTree->IsMultiRegNode())
-        {
-            // Here we may have a GT_RELOAD, and we will need to use that node ('tree') to
-            // do the unspilling if needed. However, that tree doesn't have the register
-            // count, so we use 'unspillTree' for that.
-            unsigned regCount = unspillTree->GetMultiRegCount();
-            for (unsigned i = 0; i < regCount; ++i)
-            {
-                genUnspillRegIfNeeded(tree, i);
-            }
-            unspillTree->gtFlags &= ~GTF_SPILLED;
         }
         else
         {
@@ -1510,7 +1511,6 @@ void CodeGen::genCheckConsumeNode(GenTree* const node)
 }
 #endif // DEBUG
 
-#ifndef TARGET_WASMARCH
 //--------------------------------------------------------------------
 // genConsumeReg: Do liveness update for a single register of a multireg child node
 //                that is being consumed by codegen.
@@ -1524,6 +1524,7 @@ void CodeGen::genCheckConsumeNode(GenTree* const node)
 //
 regNumber CodeGen::genConsumeReg(GenTree* tree, unsigned multiRegIndex)
 {
+#if HAS_FIXED_REGISTER_SET
     regNumber reg = tree->GetRegByIndex(multiRegIndex);
     if (tree->OperIs(GT_COPY))
     {
@@ -1543,23 +1544,28 @@ regNumber CodeGen::genConsumeReg(GenTree* tree, unsigned multiRegIndex)
         gcInfo.gcMarkRegSetNpt(genRegMask(regAtIndex));
     }
     return reg;
+#else  // !HAS_FIXED_REGISTER_SET
+    unreached();
+#endif // !HAS_FIXED_REGISTER_SET
 }
-#endif // !TARGET_WASMARCH
 
 //--------------------------------------------------------------------
-// genConsumeReg: Do liveness update for a subnode that is being
-// consumed by codegen.
+// genConsumeReg: Do liveness update for a single-register node that is
+//                being consumed by codegen.
 //
 // Arguments:
-//    tree - GenTree node
+//    tree - The single-register node
 //
 // Return Value:
 //    Returns the reg number of tree.
-//    In case of multi-reg call node returns the first reg number
-//    of the multi-reg return.
+//
+// Notes:
+//    For multi-reg nodes, use genConsumeReg(tree, multiRegIndex).
 //
 regNumber CodeGen::genConsumeReg(GenTree* tree)
 {
+    assert(!tree->gtSkipReloadOrCopy()->IsMultiRegNode());
+
 #if HAS_FIXED_REGISTER_SET
     if (tree->OperIs(GT_COPY))
     {
@@ -1991,17 +1997,22 @@ void CodeGen::genSpillLocal(unsigned varNum, var_types type, GenTreeLclVar* lclN
 #endif // !TARGET_WASMARCH
 
 //-------------------------------------------------------------------------
-// genProduceReg: do liveness update for register produced by the current
+// genProduceReg: do liveness update for the register produced by a single-register
 // node in codegen after code has been emitted for it.
 //
 // Arguments:
-//     tree   -  GenTree node
+//     tree   -  The single-register node
 //
 // Return Value:
 //     None.
 //
+// Notes:
+//     Multi-reg nodes must use genProduceMultiReg.
+//
 void CodeGen::genProduceReg(GenTree* tree)
 {
+    assert(!tree->gtSkipReloadOrCopy()->IsMultiRegNode());
+
 #ifdef DEBUG
     assert((tree->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
     tree->gtDebugFlags |= GTF_DEBUG_NODE_CG_PRODUCED;
@@ -2028,28 +2039,8 @@ void CodeGen::genProduceReg(GenTree* tree)
         }
         else
         {
-            if (tree->IsMultiRegNode())
-            {
-                // In case of multi-reg node, spill flag on it indicates that one or more of its allocated regs need to
-                // be spilled, and it needs to be further queried to know which of its result regs needs to be spilled.
-                const unsigned regCount = tree->GetMultiRegCount();
-
-                for (unsigned i = 0; i < regCount; ++i)
-                {
-                    GenTreeFlags flags = tree->GetRegSpillFlagByIdx(i);
-                    if ((flags & GTF_SPILL) != 0)
-                    {
-                        regNumber reg = tree->GetRegByIndex(i);
-                        regSet.rsSpillTree(reg, tree, i);
-                        gcInfo.gcMarkRegSetNpt(genRegMask(reg));
-                    }
-                }
-            }
-            else
-            {
-                regSet.rsSpillTree(tree->GetRegNum(), tree);
-                gcInfo.gcMarkRegSetNpt(genRegMask(tree->GetRegNum()));
-            }
+            regSet.rsSpillTree(tree->GetRegNum(), tree);
+            gcInfo.gcMarkRegSetNpt(genRegMask(tree->GetRegNum()));
 
             tree->gtFlags |= GTF_SPILLED;
             tree->gtFlags &= ~GTF_SPILL;
@@ -2076,53 +2067,66 @@ void CodeGen::genProduceReg(GenTree* tree)
         //    the register as live, with a GC pointer, if the variable is dead.
         if (!genIsRegCandidateLocal(tree) || ((tree->gtFlags & GTF_VAR_DEATH) == 0))
         {
-            // Multi-reg nodes will produce more than one register result.
-            // Mark all the regs produced by the node.
-            if (tree->IsMultiRegCall())
-            {
-                const GenTreeCall*    call        = tree->AsCall();
-                const ReturnTypeDesc* retTypeDesc = call->GetReturnTypeDesc();
-                const unsigned        regCount    = retTypeDesc->GetReturnRegCount();
-
-                for (unsigned i = 0; i < regCount; ++i)
-                {
-                    regNumber reg  = call->GetRegNumByIdx(i);
-                    var_types type = retTypeDesc->GetReturnRegType(i);
-                    gcInfo.gcMarkRegPtrVal(reg, type);
-                }
-            }
-            else if (tree->IsCopyOrReloadOfMultiRegCall())
-            {
-                // we should never see reload of multi-reg call here
-                // because GT_RELOAD gets generated in reg consuming path.
-                noway_assert(tree->OperIs(GT_COPY));
-
-                // A multi-reg GT_COPY node produces those regs to which
-                // copy has taken place.
-                const GenTreeCopyOrReload* copy        = tree->AsCopyOrReload();
-                const GenTreeCall*         call        = copy->gtGetOp1()->AsCall();
-                const ReturnTypeDesc*      retTypeDesc = call->GetReturnTypeDesc();
-                const unsigned             regCount    = retTypeDesc->GetReturnRegCount();
-
-                for (unsigned i = 0; i < regCount; ++i)
-                {
-                    var_types type  = retTypeDesc->GetReturnRegType(i);
-                    regNumber toReg = copy->GetRegNumByIdx(i);
-
-                    if (toReg != REG_NA)
-                    {
-                        gcInfo.gcMarkRegPtrVal(toReg, type);
-                    }
-                }
-            }
-            else
-            {
-                gcInfo.gcMarkRegPtrVal(tree->GetRegNum(), tree->TypeGet());
-            }
+            gcInfo.gcMarkRegPtrVal(tree->GetRegNum(), tree->TypeGet());
         }
     }
 #endif // EMIT_GENERATE_GCINFO
 }
+
+#if HAS_FIXED_REGISTER_SET
+//-------------------------------------------------------------------------
+// genProduceMultiReg: update GC info and spill state for all registers produced by a multi-reg
+// node in codegen after code has been emitted for it.
+//
+// Arguments:
+//     tree   -  The multi-reg node
+//
+// Return Value:
+//     None.
+//
+// Remarks:
+//     Multi-reg nodes do not themselves define or use locals, so no local
+//     liveness updates are necessary.
+//
+void CodeGen::genProduceMultiReg(GenTree* tree)
+{
+    // The registers of a multi-reg GT_COPY are produced one at a time by genRegCopy.
+    assert(tree->IsMultiRegNode() && !tree->IsCopyOrReload());
+    assert(!tree->HasAnyLocalDefs(m_compiler));
+
+#ifdef DEBUG
+    assert((tree->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
+    tree->gtDebugFlags |= GTF_DEBUG_NODE_CG_PRODUCED;
+#endif
+
+    const unsigned regCount = tree->GetMultiRegCount();
+
+    if ((tree->gtFlags & GTF_SPILL) != 0)
+    {
+        // The spill flag on a multi-reg node indicates that one or more of its registers need to
+        // be spilled. The per-register flags tell which ones.
+        for (unsigned i = 0; i < regCount; ++i)
+        {
+            GenTreeFlags flags = tree->GetRegSpillFlagByIdx(i);
+            if ((flags & GTF_SPILL) != 0)
+            {
+                regNumber reg = tree->GetRegByIndex(i);
+                regSet.rsSpillTree(reg, tree, i);
+                gcInfo.gcMarkRegSetNpt(genRegMask(reg));
+            }
+        }
+
+        tree->gtFlags |= GTF_SPILLED;
+        tree->gtFlags &= ~GTF_SPILL;
+        return;
+    }
+
+    for (unsigned i = 0; i < regCount; ++i)
+    {
+        gcInfo.gcMarkRegPtrVal(tree->GetRegByIndex(i), tree->GetRegTypeByIndex(i));
+    }
+}
+#endif // HAS_FIXED_REGISTER_SET
 
 #ifndef TARGET_WASMARCH
 // transfer gc/byref status of src reg to dst reg

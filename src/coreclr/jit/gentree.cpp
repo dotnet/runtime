@@ -927,7 +927,7 @@ bool GenTree::IsMultiRegNode() const
 #ifdef FEATURE_HW_INTRINSICS
     if (OperIsHWIntrinsic())
     {
-        return HWIntrinsicInfo::IsMultiReg(AsHWIntrinsic()->GetHWIntrinsicId());
+        return AsHWIntrinsic()->IsMultiRegHWIntrinsic();
     }
 #endif // FEATURE_HW_INTRINSICS
 
@@ -32985,6 +32985,17 @@ bool GenTreeHWIntrinsic::OperIsBitwiseHWIntrinsic() const
     bool       isScalar = false;
     genTreeOps oper     = GetOperForHWIntrinsicId(&isScalar);
     return OperIsBitwiseHWIntrinsic(oper);
+}
+
+//------------------------------------------------------------------------
+// IsMultiRegHWIntrinsic: Check whether this node defines more than one register.
+//
+// Return Value:
+//    true if this node defines more than one register; false otherwise.
+//
+bool GenTreeHWIntrinsic::IsMultiRegHWIntrinsic() const
+{
+    return HWIntrinsicInfo::IsMultiReg(GetHWIntrinsicId());
 }
 
 //------------------------------------------------------------------------
