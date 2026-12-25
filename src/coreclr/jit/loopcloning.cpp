@@ -91,8 +91,29 @@ GenTree* LC_Array::ToGenTree(Compiler* comp, BasicBlock* bb)
     }
     else
     {
-        // TODO-CQ: Optimize for MD Array.
-        assert(!"Optimize for MD Array");
+        assert(type == MdArray);
+        assert((oper == ArrLen) || (oper == LowerBound) || (oper == UpperBound));
+        assert(mdRank > 0);
+        assert((dim >= 0) && ((unsigned)dim < mdRank));
+        GenTree* arr = comp->gtNewLclvNode(arrIndex->arrLcl, comp->lvaTable[arrIndex->arrLcl].lvType);
+
+        if (oper == ArrLen)
+        {
+            return comp->gtNewMDArrLen(arr, (unsigned)dim, mdRank);
+        }
+
+        GenTree* lowerBound = comp->gtNewMDArrLowerBound(arr, (unsigned)dim, mdRank);
+        if (oper == LowerBound)
+        {
+            return lowerBound;
+        }
+
+        // LowerBound + (Length - 1). The VM guarantees this does not overflow for non-empty
+        // dimensions; for an empty dimension it may wrap, which only makes guards fail.
+        GenTree* arr2   = comp->gtNewLclvNode(arrIndex->arrLcl, comp->lvaTable[arrIndex->arrLcl].lvType);
+        GenTree* length = comp->gtNewMDArrLen(arr2, (unsigned)dim, mdRank);
+        GenTree* lenM1  = comp->gtNewOperNode(GT_ADD, TYP_INT, length, comp->gtNewIconNode(-1));
+        return comp->gtNewOperNode(GT_ADD, TYP_INT, lowerBound, lenM1);
     }
     return nullptr;
 }
@@ -253,6 +274,44 @@ GenTree* LC_Condition::ToGenTree(Compiler* comp, BasicBlock* bb, bool invert)
 //
 bool LC_Condition::Evaluates(bool* pResult)
 {
+    // "arr.Length + k1 RELOP arr.Length + k2" can be decided from k1 and k2 alone, since
+    // array lengths are in [0, Array.MaxLength] and so neither side can overflow for the
+    // offsets checked below.
+    if ((op1.type == LC_Expr::Ident) && (op2.type == LC_Expr::Ident) && (op1.ident.type == LC_Ident::ArrAccess) &&
+        (op2.ident.type == LC_Ident::ArrAccess) && !compareUnsigned && (op1.ident.offset != op2.ident.offset))
+    {
+        const LC_Array& arr1      = op1.ident.GetArrAccess();
+        const LC_Array& arr2      = op2.ident.GetArrAccess();
+        const int       maxOffset = INT32_MAX - static_cast<int>(CORINFO_Array_MaxLength);
+        if ((arr1.oper == LC_Array::ArrLen) && (arr1 == arr2) && (op1.ident.offset <= maxOffset) &&
+            (op2.ident.offset <= maxOffset))
+        {
+            const int k1 = op1.ident.offset;
+            const int k2 = op2.ident.offset;
+            switch (oper)
+            {
+                case GT_EQ:
+                case GT_NE:
+                    *pResult = (oper == GT_NE);
+                    return true;
+                case GT_LT:
+                    *pResult = k1 < k2;
+                    return true;
+                case GT_LE:
+                    *pResult = k1 <= k2;
+                    return true;
+                case GT_GT:
+                    *pResult = k1 > k2;
+                    return true;
+                case GT_GE:
+                    *pResult = k1 >= k2;
+                    return true;
+                default:
+                    break;
+            }
+        }
+    }
+
     switch (oper)
     {
         case GT_EQ:
@@ -891,6 +950,34 @@ BasicBlock* LoopCloneContext::CondToStmtInBlock(Compiler*                       
 }
 
 //------------------------------------------------------------------------
+// CreateMdArrayIdent: Create a loop cloning identifier for a per-dimension
+// property (length, lower bound, or upper bound) of an MD array local.
+//
+// Arguments:
+//     comp   - compiler instance
+//     arrLcl - the MD array local
+//     dim    - dimension
+//     rank   - array rank
+//     oper   - which property to read
+//     offset - constant added to the property value
+//
+// Return Value:
+//     The identifier.
+//
+static LC_Ident CreateMdArrayIdent(
+    Compiler* comp, unsigned arrLcl, unsigned dim, unsigned rank, LC_Array::OperType oper, int offset = 0)
+{
+    ArrIndex* index = new (comp, CMK_LoopClone) ArrIndex(comp->getAllocator(CMK_LoopClone));
+    index->arrLcl   = arrLcl;
+    index->arrType  = TYP_REF;
+    index->rank     = rank;
+
+    LC_Array arr(LC_Array::MdArray, index, (int)dim, oper);
+    arr.mdRank = rank;
+    return LC_Ident::CreateArrAccess(arr, offset);
+}
+
+//------------------------------------------------------------------------
 // optDeriveLoopCloningConditions: Derive loop cloning conditions.
 //
 // Arguments:
@@ -936,9 +1023,34 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
         switch (optInfo->GetOptType())
         {
             case LcOptInfo::LcJaggedArray:
-            case LcOptInfo::LcMdArray:
                 checkIterationBehavior = true;
                 break;
+
+            case LcOptInfo::LcMdArray:
+            {
+                LcMdArrayOptInfo* const mdArrInfo = optInfo->AsLcMdArrayOptInfo();
+                if (!mdArrInfo->HasInvariantIndex())
+                {
+                    checkIterationBehavior = true;
+                    break;
+                }
+
+                // The index does not depend on the loop iteration, so check it once:
+                // (lowerBound == 0) && ((unsigned)idx < length).
+                context->EnsureObjDerefs(loop->GetIndex())->Push(LC_Ident::CreateVar(mdArrInfo->arrLcl, TYP_REF));
+
+                LC_Ident lowerBound =
+                    CreateMdArrayIdent(this, mdArrInfo->arrLcl, mdArrInfo->dim, mdArrInfo->rank, LC_Array::LowerBound);
+                context->EnsureConditions(loop->GetIndex())
+                    ->Push(LC_Condition(GT_EQ, LC_Expr(lowerBound), LC_Expr(LC_Ident::CreateConst(0u))));
+
+                LC_Ident length =
+                    CreateMdArrayIdent(this, mdArrInfo->arrLcl, mdArrInfo->dim, mdArrInfo->rank, LC_Array::ArrLen);
+                LC_Ident index = LC_Ident::CreateVar(mdArrInfo->invIdxLcl, TYP_INT);
+                context->EnsureConditions(loop->GetIndex())
+                    ->Push(LC_Condition(GT_LT, LC_Expr(index), LC_Expr(length), /* asUnsigned */ true));
+                break;
+            }
 
             case LcOptInfo::LcSpan:
                 checkIterationBehavior = true;
@@ -1015,6 +1127,14 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
         return false;
     }
 
+    if (iterInfo->HasMDArrayBoundedRangeLoop && !isIncreasingLoop)
+    {
+        // The bounded-range conditions below reason about IV - lowerBound for an IV that
+        // counts up from the lower bound; a decreasing IV starting there leaves the range.
+        JITDUMP("> Decreasing MD-array bounded-range loop\n");
+        return false;
+    }
+
     // We already know that this is either increasing or decreasing loop and the
     // stride is (> 0) or (< 0). Here, just take the abs() value and check if it
     // is beyond the limit.
@@ -1042,6 +1162,20 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
 
         LC_Array array(LC_Array::Jagged, limitArrIndex, LC_Array::None);
         context->EnsureArrayDerefs(loop->GetIndex())->Push(array);
+    }
+    else if (iterInfo->HasMDArrayLengthLimit || iterInfo->HasMDArrayBoundedRangeLoop)
+    {
+        // The conditions below read the limit array's bounds; check it for null first so a
+        // null array takes the original loop and throws from the same place it would there.
+        unsigned limitMdArrLcl = iterInfo->BoundedRangeArrLcl;
+        if (iterInfo->HasMDArrayLengthLimit)
+        {
+            unsigned mdDim  = 0;
+            unsigned mdRank = 0;
+            iterInfo->MDArrayLengthLimit(&limitMdArrLcl, &mdDim, &mdRank);
+        }
+
+        context->EnsureObjDerefs(loop->GetIndex())->Push(LC_Ident::CreateVar(limitMdArrLcl, TYP_REF));
     }
 
     // For an increasing loop with stride > 1, the IV after the final in-loop
@@ -1111,14 +1245,13 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
                 JITDUMP("Added stride>1 overflow guard: V%02u <= %d\n", limitLcl, maxLimit);
             }
         }
-        else if (iterInfo->HasArrayLengthLimit)
+        else if (iterInfo->HasArrayLengthLimit || iterInfo->HasMDArrayLengthLimit)
         {
             // We only get here for spans or wide strides. The limit is arr.Length + offset, so
             // Array.MaxLength alone does not keep the post-step IV in int (a span can be longer
             // than any array, and a large offset pushes the limit close to INT_MAX).
             // Emit a runtime guard on arr.Length so the fast clone only runs when the
             // post-step IV stays in int; it is elided when trivially true.
-            assert(limitArrIndex != nullptr);
             if (maxLimitBase64 >= CORINFO_Array_MaxLength)
             {
                 JITDUMP("Stride>1 overflow guard trivially holds for arr.Length (offset %d)\n", offset);
@@ -1130,9 +1263,23 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             }
             else
             {
-                const int maxLimit = (int)maxLimitBase64;
-                LC_Ident  arrLenIdent =
-                    LC_Ident::CreateArrAccess(LC_Array(LC_Array::Jagged, limitArrIndex, LC_Array::ArrLen));
+                LC_Ident arrLenIdent;
+                if (iterInfo->HasArrayLengthLimit)
+                {
+                    assert(limitArrIndex != nullptr);
+                    arrLenIdent =
+                        LC_Ident::CreateArrAccess(LC_Array(LC_Array::Jagged, limitArrIndex, LC_Array::ArrLen));
+                }
+                else
+                {
+                    unsigned mdArrLcl = BAD_VAR_NUM;
+                    unsigned mdDim    = 0;
+                    unsigned mdRank   = 0;
+                    iterInfo->MDArrayLengthLimit(&mdArrLcl, &mdDim, &mdRank);
+                    arrLenIdent = CreateMdArrayIdent(this, mdArrLcl, mdDim, mdRank, LC_Array::ArrLen);
+                }
+
+                const int    maxLimit      = (int)maxLimitBase64;
                 LC_Ident     maxConstIdent = LC_Ident::CreateConst(static_cast<unsigned>(maxLimit));
                 LC_Condition overflowGuard(GT_LE, LC_Expr(arrLenIdent), LC_Expr(maxConstIdent));
                 context->EnsureConditions(loop->GetIndex())->Push(overflowGuard);
@@ -1254,6 +1401,22 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             limitIdent = LC_Ident::CreateArrAccess(LC_Array(LC_Array::Jagged, limitArrIndex, LC_Array::ArrLen),
                                                    iterInfo->LimitOffset);
         }
+        else if (iterInfo->HasMDArrayLengthLimit)
+        {
+            unsigned mdArrLcl = BAD_VAR_NUM;
+            unsigned mdDim    = 0;
+            unsigned mdRank   = 0;
+            iterInfo->MDArrayLengthLimit(&mdArrLcl, &mdDim, &mdRank);
+
+            ArrIndex* mdIndex = new (this, CMK_LoopClone) ArrIndex(getAllocator(CMK_LoopClone));
+            mdIndex->arrLcl   = mdArrLcl;
+            mdIndex->arrType  = TYP_REF;
+            mdIndex->rank     = mdRank;
+
+            LC_Array mdLen(LC_Array::MdArray, mdIndex, (int)mdDim, LC_Array::ArrLen);
+            mdLen.mdRank = mdRank;
+            limitIdent   = LC_Ident::CreateArrAccess(mdLen, iterInfo->LimitOffset);
+        }
         else
         {
             JITDUMP("> NeedsZeroTripGuard: undetected limit\n");
@@ -1294,6 +1457,14 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             // For decreasing loop, the init value needs to be checked against the array length
             ident = LC_Ident::CreateConst(static_cast<unsigned>(iterInfo->ConstInitValue));
         }
+    }
+    else if (iterInfo->HasMDArrayBoundedRangeLoop)
+    {
+        // The IV starts at the MD array lower bound. Accesses to that same dimension are checked
+        // relative to the lower bound, and any other access requires the lower bound to be zero
+        // (see below), so no separate "IV >= 0" condition is needed. Skipping it also allows
+        // negative lower bounds.
+        assert(isIncreasingLoop);
     }
     else
     {
@@ -1391,10 +1562,112 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             context->EnsureConditions(loop->GetIndex())->Push(geZero);
         }
     }
+    else if (iterInfo->HasMDArrayLengthLimit)
+    {
+        // For an MD-array per-dim length limit, build `ident` as a symbolic
+        // MDARR_LENGTH so per-access conditions can compare against it.
+        unsigned mdArrLcl = BAD_VAR_NUM;
+        unsigned mdDim    = 0;
+        unsigned mdRank   = 0;
+        iterInfo->MDArrayLengthLimit(&mdArrLcl, &mdDim, &mdRank);
+
+        if (isIncreasingLoop)
+        {
+            ident = CreateMdArrayIdent(this, mdArrLcl, mdDim, mdRank, LC_Array::ArrLen, iterInfo->LimitOffset);
+        }
+
+        // As for SZ arrays: the length is non-negative, but length + offset can be < 0 for a
+        // negative offset or wrap for a large positive one.
+        const bool positiveOffsetCanOverflow =
+            iterInfo->LimitOffset > (INT32_MAX - static_cast<int>(CORINFO_Array_MaxLength));
+        if ((iterInfo->LimitOffset < 0) || positiveOffsetCanOverflow)
+        {
+            LC_Ident arrLenIdent =
+                CreateMdArrayIdent(this, mdArrLcl, mdDim, mdRank, LC_Array::ArrLen, iterInfo->LimitOffset);
+            LC_Condition geZero(GT_GE, LC_Expr(arrLenIdent), LC_Expr(LC_Ident::CreateConst(0u)));
+            context->EnsureConditions(loop->GetIndex())->Push(geZero);
+        }
+    }
+    else if (iterInfo->HasMDArrayBoundedRangeLoop)
+    {
+        // The loop iterates the bounded range of MD-array dim `BoundedRangeDim`
+        // of array `BoundedRangeArrLcl`: the IV runs from LowerBound toward
+        // UpperBound == LowerBound + Length - 1. Reason about IV - LowerBound,
+        // whose limit is Length - 1. For accesses to the SAME (arr, d, r) the
+        // per-access condition `Length - 1 <= Length` (LT) or `Length - 1 <
+        // Length` (LE) folds statically, stripping all per-dim bounds checks.
+        // For accesses to other arrays/dims, LowerBound is required to be zero
+        // below, so the IV itself is bounded by Length - 1.
+        assert(isIncreasingLoop);
+        ident = CreateMdArrayIdent(this, iterInfo->BoundedRangeArrLcl, iterInfo->BoundedRangeDim,
+                                   iterInfo->BoundedRangeRank, LC_Array::ArrLen, -1);
+    }
     else
     {
         JITDUMP("> Undetected limit\n");
         return false;
+    }
+
+    if (iterInfo->HasMDArrayBoundedRangeLoop)
+    {
+        // The IV starts at the lower bound of some dimension of an MD array. If the IV
+        // indexes other arrays, require that source lower bound to be zero so the dimension
+        // length also describes the maximum IV value.
+        bool requireBoundedRangeLowerBoundZero = false;
+        for (unsigned i = 0; i < optInfos->Size(); ++i)
+        {
+            LcOptInfo* optInfo = optInfos->Get(i);
+            if ((optInfo->GetOptType() == LcOptInfo::LcTypeTest) ||
+                (optInfo->GetOptType() == LcOptInfo::LcMethodAddrTest))
+            {
+                // These guards don't involve the IV.
+                continue;
+            }
+
+            if (optInfo->GetOptType() != LcOptInfo::LcMdArray)
+            {
+                requireBoundedRangeLowerBoundZero = true;
+                break;
+            }
+
+            LcMdArrayOptInfo* mdArrInfo = optInfo->AsLcMdArrayOptInfo();
+            if (mdArrInfo->HasInvariantIndex())
+            {
+                continue;
+            }
+
+            if ((iterInfo->BoundedRangeArrLcl != mdArrInfo->arrLcl) || (iterInfo->BoundedRangeDim != mdArrInfo->dim) ||
+                (iterInfo->BoundedRangeRank != mdArrInfo->rank))
+            {
+                requireBoundedRangeLowerBoundZero = true;
+                break;
+            }
+        }
+
+        if (requireBoundedRangeLowerBoundZero)
+        {
+            LC_Ident     lowerBound = CreateMdArrayIdent(this, iterInfo->BoundedRangeArrLcl, iterInfo->BoundedRangeDim,
+                                                         iterInfo->BoundedRangeRank, LC_Array::LowerBound);
+            LC_Condition boundedRangeLowerBoundIsZero(GT_EQ, LC_Expr(lowerBound), LC_Expr(LC_Ident::CreateConst(0u)));
+            context->EnsureConditions(loop->GetIndex())->Push(boundedRangeLowerBoundIsZero);
+        }
+
+        // The relative reasoning above does not keep the IV itself from overflowing: the VM
+        // allows UpperBound == INT32_MAX, so e.g. `i <= UpperBound; i++` would wrap instead of
+        // exiting. Require the post-step IV to stay in int. For LE the last IV in the loop is
+        // at most UpperBound, for LT/NE at most UpperBound - 1.
+        //
+        // An empty dimension with LowerBound == INT32_MIN has an UpperBound that wraps to
+        // INT32_MAX, so `i < UpperBound` would enter the loop with no valid index. That is the
+        // only way UpperBound wraps, so also require UpperBound < INT32_MAX.
+        const int     adjustForLT     = (iterInfo->TestOper() == GT_LE) ? 0 : 1;
+        const int64_t maxUpperBound64 = min((int64_t)INT32_MAX - stride + adjustForLT, (int64_t)INT32_MAX - 1);
+        assert(maxUpperBound64 >= 0);
+        LC_Ident upperBound = CreateMdArrayIdent(this, iterInfo->BoundedRangeArrLcl, iterInfo->BoundedRangeDim,
+                                                 iterInfo->BoundedRangeRank, LC_Array::UpperBound);
+        LC_Ident maxIdent   = LC_Ident::CreateConst(static_cast<unsigned>(maxUpperBound64));
+        context->EnsureConditions(loop->GetIndex())->Push(LC_Condition(GT_LE, LC_Expr(upperBound), LC_Expr(maxIdent)));
+        JITDUMP("Added MD-array bounded-range overflow guard: UpperBound <= %lld\n", (long long)maxUpperBound64);
     }
 
     // Increasing loops
@@ -1459,13 +1732,41 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             case LcOptInfo::LcMdArray:
             {
                 LcMdArrayOptInfo* mdArrInfo = optInfo->AsLcMdArrayOptInfo();
-                LC_Array arrLen(LC_Array(LC_Array::MdArray, mdArrInfo->GetArrIndexForDim(getAllocator(CMK_LoopClone)),
-                                         mdArrInfo->dim, LC_Array::None));
-                LC_Ident arrLenIdent = LC_Ident::CreateArrAccess(arrLen);
+                if (mdArrInfo->HasInvariantIndex())
+                {
+                    // Conditions were added above.
+                    break;
+                }
+
+                // Build a synthetic ArrIndex referring to the MD array local. The
+                // MdArray LC_Array path materializes `MDARR_LENGTH(arr, dim, rank)`
+                // or `MDARR_LOWER_BOUND(arr, dim, rank)` and only needs the
+                // arrLcl + dim + rank — indLcls are unused.
+                ArrIndex* mdIndex = new (this, CMK_LoopClone) ArrIndex(getAllocator(CMK_LoopClone));
+                mdIndex->arrLcl   = mdArrInfo->arrLcl;
+                mdIndex->arrType  = TYP_REF;
+                mdIndex->rank     = mdArrInfo->rank;
+
+                context->EnsureObjDerefs(loop->GetIndex())
+                    ->Push(LC_Ident::CreateVar(mdArrInfo->arrLcl, mdIndex->arrType));
+
+                if (!iterInfo->HasMDArrayBoundedRangeLoop || (iterInfo->BoundedRangeArrLcl != mdArrInfo->arrLcl) ||
+                    (iterInfo->BoundedRangeDim != mdArrInfo->dim) || (iterInfo->BoundedRangeRank != mdArrInfo->rank))
+                {
+                    // The actual MD check uses origIdx - lowerBound, not origIdx.
+                    // Require zero lower bound unless the loop already iterates this range.
+                    LC_Array lowerBound(LC_Array::MdArray, mdIndex, (int)mdArrInfo->dim, LC_Array::LowerBound);
+                    lowerBound.mdRank = mdArrInfo->rank;
+                    LC_Condition lowerBoundIsZero(GT_EQ, LC_Expr(LC_Ident::CreateArrAccess(lowerBound)),
+                                                  LC_Expr(LC_Ident::CreateConst(0u)));
+                    context->EnsureConditions(loop->GetIndex())->Push(lowerBoundIsZero);
+                }
+
+                LC_Array arrLen(LC_Array::MdArray, mdIndex, (int)mdArrInfo->dim, LC_Array::ArrLen);
+                arrLen.mdRank            = mdArrInfo->rank;
+                LC_Ident     arrLenIdent = LC_Ident::CreateArrAccess(arrLen);
                 LC_Condition cond(opLimitCondition, LC_Expr(ident), LC_Expr(arrLenIdent));
                 context->EnsureConditions(loop->GetIndex())->Push(cond);
-
-                // TODO: ensure array is dereference-able?
             }
             break;
 
@@ -1515,12 +1816,28 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             assert(genActualTypeIsInt(lvaGetDesc(limitLcl)));
             neLimitIdent = LC_Ident::CreateVar(limitLcl, iterInfo->LimitBase()->TypeGet(), iterInfo->LimitOffset);
         }
-        else
+        else if (iterInfo->HasArrayLengthLimit)
         {
-            assert(iterInfo->HasArrayLengthLimit);
             assert(limitArrIndex != nullptr);
             neLimitIdent = LC_Ident::CreateArrAccess(LC_Array(LC_Array::Jagged, limitArrIndex, LC_Array::ArrLen),
                                                      iterInfo->LimitOffset);
+        }
+        else if (iterInfo->HasMDArrayLengthLimit)
+        {
+            unsigned mdArrLcl = BAD_VAR_NUM;
+            unsigned mdDim    = 0;
+            unsigned mdRank   = 0;
+            iterInfo->MDArrayLengthLimit(&mdArrLcl, &mdDim, &mdRank);
+            neLimitIdent = CreateMdArrayIdent(this, mdArrLcl, mdDim, mdRank, LC_Array::ArrLen, iterInfo->LimitOffset);
+        }
+        else
+        {
+            // Compare relative to the lower bound: the IV starts at LowerBound (relative 0)
+            // and the limit is UpperBound (relative Length - 1).
+            assert(iterInfo->HasMDArrayBoundedRangeLoop);
+            neInitIdent  = LC_Ident::CreateConst(0u);
+            neLimitIdent = CreateMdArrayIdent(this, iterInfo->BoundedRangeArrLcl, iterInfo->BoundedRangeDim,
+                                              iterInfo->BoundedRangeRank, LC_Array::ArrLen, -1);
         }
 
         const genTreeOps cmpOp = isIncreasingLoop ? GT_LE : GT_GE;
@@ -1546,9 +1863,8 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
 //
 // Notes:
 //     Cloning conditions like (limit <= a.len) dereference "a", so "a" must first be
-//     known to be non-null. These null checks go in their own block, ahead of the
-//     other cloning conditions, so the conditions that follow can be evaluated
-//     without short-circuiting.
+//     known to be non-null. These null checks are emitted ahead of the other cloning
+//     conditions.
 //
 void Compiler::optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context)
 {
@@ -1718,8 +2034,100 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
             }
             break;
             case LcOptInfo::LcMdArray:
-                // TODO-CQ: CLONE: Implement.
-                break;
+            {
+                LcMdArrayOptInfo* mdInfo = optInfo->AsLcMdArrayOptInfo();
+                compCurBB                = mdInfo->useBlock;
+                // The outer COMMA is COMMA(STORE_LCL_VAR(effIdx, SUB), COMMA(BOUNDS_CHECK, LCL_VAR effIdx)).
+                // optRemoveCommaBasedRangeCheck wants the inner COMMA whose op1 is the BOUNDS_CHECK.
+                GenTree* innerComma = mdInfo->bndsChkComma->gtGetOp2();
+                assert(innerComma->OperIs(GT_COMMA));
+                if (innerComma->gtGetOp1()->OperIs(GT_BOUNDS_CHECK))
+                {
+                    JITDUMP("Remove MD bounds check ");
+                    DBEXEC(verbose, printTreeID(innerComma->gtGetOp1()));
+                    JITDUMP(" for " FMT_STMT " V%02u dim %u\n", mdInfo->stmt->GetID(), mdInfo->arrLcl, mdInfo->dim);
+                    optRemoveCommaBasedRangeCheck(innerComma, mdInfo->stmt);
+                }
+                else
+                {
+                    JITDUMP("  MD bounds check already removed\n");
+                    assert(innerComma->gtGetOp1()->OperIs(GT_NOP));
+                }
+
+                // With the check gone, the effective-index temp only feeds the address computation.
+                // Use its value directly so the invariant parts of the address are visible to hoisting.
+                // Cloning also checked that this dimension's lower bound is zero, unless the loop
+                // iterates the dimension's own bounded range with the iter var.
+                NaturalLoopIterInfo* iterInfo = context->GetLoopIterInfo(loop->GetIndex());
+                const bool lowerBoundIsZero   = mdInfo->HasInvariantIndex() || !iterInfo->HasMDArrayBoundedRangeLoop ||
+                                              (iterInfo->BoundedRangeArrLcl != mdInfo->arrLcl) ||
+                                              (iterInfo->BoundedRangeDim != mdInfo->dim) ||
+                                              (iterInfo->BoundedRangeRank != mdInfo->rank);
+                GenTree*     outerComma = mdInfo->bndsChkComma;
+                FindLinkData link       = gtFindLink(mdInfo->stmt, outerComma);
+                // Only fold the expected `COMMA(STORE tmp = idx - lowerBound, COMMA(NOP, tmp))` shape.
+                GenTree* const store = outerComma->gtGetOp1();
+                GenTree* const value = innerComma->gtGetOp2();
+                if ((link.result != nullptr) && innerComma->gtGetOp1()->OperIs(GT_NOP) &&
+                    store->OperIs(GT_STORE_LCL_VAR) && value->OperIs(GT_LCL_VAR) &&
+                    (value->AsLclVar()->GetLclNum() == store->AsLclVar()->GetLclNum()))
+                {
+                    GenTree* effIdx = store->AsLclVar()->Data();
+                    if (lowerBoundIsZero && effIdx->OperIs(GT_SUB) && effIdx->gtGetOp2()->OperIs(GT_MDARR_LOWER_BOUND))
+                    {
+                        effIdx = effIdx->gtGetOp1();
+                    }
+                    *link.result = effIdx;
+                }
+
+                context->mdArrayStmts.push_back(mdInfo->stmt);
+
+                // Cloning checked that the array is non-null, so element accesses based on it cannot fault.
+                // Keep them ordered after the cloning checks.
+                struct MarkNonFaultingVisitor : GenTreeVisitor<MarkNonFaultingVisitor>
+                {
+                    enum
+                    {
+                        DoPreOrder = true,
+                    };
+
+                    unsigned m_arrLcl;
+
+                    MarkNonFaultingVisitor(Compiler* comp, unsigned arrLcl)
+                        : GenTreeVisitor(comp)
+                        , m_arrLcl(arrLcl)
+                    {
+                    }
+
+                    fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
+                    {
+                        GenTree* node = *use;
+                        if (node->OperIs(GT_IND, GT_STOREIND))
+                        {
+                            GenTree* addr = node->AsIndir()->Addr();
+                            if (addr->OperIs(GT_ADD) && (IsArrLcl(addr->gtGetOp1()) || IsArrLcl(addr->gtGetOp2())))
+                            {
+                                node->gtFlags |= GTF_IND_NONFAULTING;
+                                node->SetHasOrderingSideEffect();
+                                node->gtFlags &= ~GTF_EXCEPT;
+                            }
+                        }
+                        return WALK_CONTINUE;
+                    }
+
+                    bool IsArrLcl(GenTree* tree)
+                    {
+                        return tree->OperIs(GT_LCL_VAR) && (tree->AsLclVar()->GetLclNum() == m_arrLcl);
+                    }
+                };
+
+                MarkNonFaultingVisitor visitor(this, mdInfo->arrLcl);
+                visitor.WalkTree(mdInfo->stmt->GetRootNodePointer(), nullptr);
+                gtUpdateStmtSideEffects(mdInfo->stmt);
+
+                DBEXEC(dynamicPath, optDebugLogLoopCloning(mdInfo->useBlock, mdInfo->stmt));
+            }
+            break;
             case LcOptInfo::LcTypeTest:
             case LcOptInfo::LcMethodAddrTest:
             {
@@ -1831,7 +2239,8 @@ bool Compiler::optIsLoopClonable(FlowGraphNaturalLoop* loop, LoopCloneContext* c
 
     if (requireIterable)
     {
-        assert(iterInfo->HasConstLimit || iterInfo->HasInvariantLocalLimit || iterInfo->HasArrayLengthLimit);
+        assert(iterInfo->HasConstLimit || iterInfo->HasInvariantLocalLimit || iterInfo->HasArrayLengthLimit ||
+               iterInfo->HasMDArrayLengthLimit || iterInfo->HasMDArrayBoundedRangeLoop);
 
         // TODO-CQ: Handle other loops like:
         // - The ones whose limit operator is "==" or "!="
@@ -2251,6 +2660,116 @@ bool Compiler::optExtractArrIndex(GenTree* tree, ArrIndex* result)
 }
 
 //---------------------------------------------------------------------------------------------------------------
+//  optExtractMdArrayPerDimBndsChk: Try to extract a multi-dimensional per-dim bounds check from "tree".
+//
+//  fgMorphArrayOps lowers a GT_ARR_ELEM into per-dim BOUNDS_CHECK trees with a shape:
+//
+//    COMMA
+//      STORE_LCL_VAR  effIdx
+//        SUB                                <-- effective index = idx - lower bound
+//          <origIdx>
+//          MDARR_LOWER_BOUND (arr, dim, rank)
+//      COMMA
+//        BOUNDS_CHECK
+//          LCL_VAR        effIdx
+//          MDARR_LENGTH   (arr, dim, rank)
+//        LCL_VAR          effIdx           <-- COMMA-value used in linearized address
+//
+//  This routine matches that exact shape and returns the array local, the original
+//  index local, and which dimension's check this is. Only LCL_VAR forms are accepted
+//  for the array reference, original index, and effIdx.
+//
+//  Arguments:
+//      tree     - candidate outer COMMA
+//      arrLcl   - [out] MD array local
+//      origIdx  - [out] original (pre-lower-bound) index local (loop iter var candidate)
+//      dim      - [out] dimension this bounds check covers
+//      rank     - [out] total rank of the MD array
+//
+//  Return Value:
+//      True on a match; false otherwise.
+//
+bool Compiler::optExtractMdArrayPerDimBndsChk(
+    GenTree* tree, unsigned* arrLcl, unsigned* origIdx, unsigned* dim, unsigned* rank)
+{
+    if (!tree->OperIs(GT_COMMA))
+    {
+        return false;
+    }
+    GenTree* outerOp1 = tree->gtGetOp1();
+    GenTree* outerOp2 = tree->gtGetOp2();
+    if (!outerOp1->OperIs(GT_STORE_LCL_VAR) || !outerOp2->OperIs(GT_COMMA))
+    {
+        return false;
+    }
+
+    GenTreeLclVar* effIdxStore = outerOp1->AsLclVar();
+    GenTree*       storeRhs    = effIdxStore->Data();
+    if (!storeRhs->OperIs(GT_SUB))
+    {
+        return false;
+    }
+
+    GenTree* origIdxNode = storeRhs->gtGetOp1();
+    GenTree* lowerBound  = storeRhs->gtGetOp2();
+    if (!origIdxNode->OperIs(GT_LCL_VAR) || !lowerBound->OperIs(GT_MDARR_LOWER_BOUND))
+    {
+        return false;
+    }
+
+    GenTreeMDArr* lbMD     = lowerBound->AsMDArr();
+    GenTree*      lbArrRef = lbMD->ArrRef();
+    if (!lbArrRef->OperIs(GT_LCL_VAR))
+    {
+        return false;
+    }
+
+    GenTree* innerBndsComma = outerOp2;
+    GenTree* bndsChk        = innerBndsComma->gtGetOp1();
+    GenTree* effIdxUse      = innerBndsComma->gtGetOp2();
+    if (!bndsChk->OperIs(GT_BOUNDS_CHECK) || !effIdxUse->OperIs(GT_LCL_VAR))
+    {
+        return false;
+    }
+    if (effIdxUse->AsLclVar()->GetLclNum() != effIdxStore->GetLclNum())
+    {
+        return false;
+    }
+
+    GenTreeBoundsChk* bchk = bndsChk->AsBoundsChk();
+    GenTree*          idx  = bchk->GetIndex();
+    GenTree*          len  = bchk->GetArrayLength();
+    if (!idx->OperIs(GT_LCL_VAR) || (idx->AsLclVar()->GetLclNum() != effIdxStore->GetLclNum()))
+    {
+        return false;
+    }
+    if (!len->OperIs(GT_MDARR_LENGTH))
+    {
+        return false;
+    }
+
+    GenTreeMDArr* lenMD     = len->AsMDArr();
+    GenTree*      lenArrRef = lenMD->ArrRef();
+    if (!lenArrRef->OperIs(GT_LCL_VAR))
+    {
+        return false;
+    }
+
+    // Length and lower-bound must reference the same array and dimension.
+    if ((lenArrRef->AsLclVar()->GetLclNum() != lbArrRef->AsLclVar()->GetLclNum()) || (lenMD->Dim() != lbMD->Dim()) ||
+        (lenMD->Rank() != lbMD->Rank()))
+    {
+        return false;
+    }
+
+    *arrLcl  = lenArrRef->AsLclVar()->GetLclNum();
+    *origIdx = origIdxNode->AsLclVar()->GetLclNum();
+    *dim     = lenMD->Dim();
+    *rank    = lenMD->Rank();
+    return true;
+}
+
+//---------------------------------------------------------------------------------------------------------------
 //  optExtractSpanIndex: Try to extract the Span element access from "tree".
 //
 //  Arguments:
@@ -2316,6 +2835,49 @@ bool Compiler::optExtractSpanIndex(GenTree* tree, SpanIndex* result)
 //
 Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info)
 {
+    // Check for a multi-dimensional per-dim bounds check, after fgMorphArrayOps
+    // has lowered GT_ARR_ELEM into:
+    //   COMMA(STORE_LCL_VAR(effIdx, SUB(origIdx, MDARR_LOWER_BOUND(arr, dim, rank))),
+    //         COMMA(BOUNDS_CHECK(effIdx, MDARR_LENGTH(arr, dim, rank)), LCL_VAR effIdx))
+    if (info->cloneForArrayBounds && tree->OperIs(GT_COMMA))
+    {
+        unsigned mdArrLcl  = BAD_VAR_NUM;
+        unsigned mdOrigIdx = BAD_VAR_NUM;
+        unsigned mdDim     = 0;
+        unsigned mdRank    = 0;
+        if (optExtractMdArrayPerDimBndsChk(tree, &mdArrLcl, &mdOrigIdx, &mdDim, &mdRank))
+        {
+            NaturalLoopIterInfo* iterInfo = info->context->GetLoopIterInfo(info->loop->GetIndex());
+            if ((iterInfo != nullptr) && (iterInfo->IterVar == mdOrigIdx) &&
+                optIsStackLocalInvariant(info->loop, mdArrLcl))
+            {
+                JITDUMP("Loop " FMT_LP " can be cloned for MD ArrIndex V%02u[..., V%02u, ...] dim %u of rank %u\n",
+                        info->loop->GetIndex(), mdArrLcl, mdOrigIdx, mdDim, mdRank);
+                info->context->EnsureLoopOptInfo(info->loop->GetIndex())
+                    ->Push(new (this, CMK_LoopOpt)
+                               LcMdArrayOptInfo(mdArrLcl, mdDim, mdRank, tree, compCurBB, info->stmt));
+            }
+            else if ((iterInfo != nullptr) && optIsStackLocalInvariant(info->loop, mdArrLcl) &&
+                     optIsStackLocalInvariant(info->loop, mdOrigIdx) && lvaGetDesc(mdOrigIdx)->TypeIs(TYP_INT))
+            {
+                // The index does not change in the loop, so the check can be done once up front.
+                JITDUMP("Loop " FMT_LP
+                        " can be cloned for MD ArrIndex V%02u[..., V%02u, ...] dim %u of rank %u (invariant index)\n",
+                        info->loop->GetIndex(), mdArrLcl, mdOrigIdx, mdDim, mdRank);
+                info->context->EnsureLoopOptInfo(info->loop->GetIndex())
+                    ->Push(new (this, CMK_LoopOpt)
+                               LcMdArrayOptInfo(mdArrLcl, mdDim, mdRank, tree, compCurBB, info->stmt, mdOrigIdx));
+            }
+            else if (iterInfo != nullptr)
+            {
+                JITDUMP("MD ArrIndex V%02u dim %u: orig index V%02u %s iter V%02u\n", mdArrLcl, mdDim, mdOrigIdx,
+                        (iterInfo->IterVar == mdOrigIdx) ? "matches but arr not invariant" : "doesn't match",
+                        iterInfo->IterVar);
+            }
+            return WALK_SKIP_SUBTREES;
+        }
+    }
+
     ArrIndex arrIndex(getAllocator(CMK_LoopClone));
 
     // Check if array index can be optimized.
@@ -2710,9 +3272,10 @@ public:
 //
 bool Compiler::optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context)
 {
-    NaturalLoopIterInfo* iterInfo               = context->GetLoopIterInfo(loop->GetIndex());
-    const bool           canCloneForArrayBounds = ((optMethodFlags & OMF_HAS_ARRAYREF) != 0) && (iterInfo != nullptr);
-    const bool           canCloneForTypeTests   = ((optMethodFlags & OMF_HAS_GUARDEDDEVIRT) != 0);
+    NaturalLoopIterInfo* iterInfo = context->GetLoopIterInfo(loop->GetIndex());
+    const bool           canCloneForArrayBounds =
+        ((optMethodFlags & (OMF_HAS_ARRAYREF | OMF_HAS_MDARRAYREF)) != 0) && (iterInfo != nullptr);
+    const bool canCloneForTypeTests = ((optMethodFlags & OMF_HAS_GUARDEDDEVIRT) != 0);
 
     if (!canCloneForArrayBounds && !canCloneForTypeTests)
     {
@@ -2862,6 +3425,7 @@ bool Compiler::optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext*
                 break;
             case LcOptInfo::LcMdArray:
                 cyclesSaved = 3.0;
+                checkBlock  = info->AsLcMdArrayOptInfo()->useBlock;
                 break;
             case LcOptInfo::LcTypeTest:
                 cyclesSaved = 3.0;
@@ -2915,6 +3479,98 @@ bool Compiler::optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext*
     return true;
 }
 
+//------------------------------------------------------------------------
+// optUnshareMdEffectiveIndices: Make MD array bounds checks that survived cloning
+//   hoistable.
+//
+// Arguments:
+//   context - loop cloning context
+//
+// Notes:
+//   MD accesses keep COMMA(STORE tmp = idx - lowerBound, COMMA(BOUNDS_CHECK(tmp, len), tmp))
+//   for dimensions whose check no loop could remove (e.g. ones indexed by an outer loop's IV
+//   that was not cloned). The in-loop store makes tmp, and so the check and address, look
+//   loop-variant. Use the value directly instead so the invariant parts can be hoisted.
+//
+//   This runs once all loops have been cloned: an outer loop is optimized before the loops it
+//   contains, and rewriting a COMMA here would detach the node that a nested loop's LcMdArray
+//   candidate refers to.
+//
+void Compiler::optUnshareMdEffectiveIndices(LoopCloneContext* context)
+{
+    struct UnshareMdEffIdxVisitor : GenTreeVisitor<UnshareMdEffIdxVisitor>
+    {
+        enum
+        {
+            DoPostOrder = true,
+        };
+
+        UnshareMdEffIdxVisitor(Compiler* comp)
+            : GenTreeVisitor(comp)
+        {
+        }
+
+        fgWalkResult PostOrderVisit(GenTree** use, GenTree* user)
+        {
+            GenTree* const node = *use;
+            if (!node->OperIs(GT_COMMA) || !node->gtGetOp1()->OperIs(GT_STORE_LCL_VAR) ||
+                !node->gtGetOp2()->OperIs(GT_COMMA))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTreeLclVar* const store  = node->gtGetOp1()->AsLclVar();
+            GenTree* const       inner  = node->gtGetOp2();
+            GenTree* const       check  = inner->gtGetOp1();
+            GenTree* const       value  = inner->gtGetOp2();
+            const unsigned       tmpLcl = store->GetLclNum();
+            if (!check->OperIs(GT_BOUNDS_CHECK) || !value->OperIs(GT_LCL_VAR) ||
+                (value->AsLclVar()->GetLclNum() != tmpLcl))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const checkIndex = check->AsBoundsChk()->GetIndex();
+            if (!checkIndex->OperIs(GT_LCL_VAR) || (checkIndex->AsLclVar()->GetLclNum() != tmpLcl))
+            {
+                return WALK_CONTINUE;
+            }
+
+            // Only `idx - MDARR_LOWER_BOUND` with a simple idx: evaluating it twice is cheap and
+            // nothing between the two evaluations can change idx.
+            GenTree* const data = store->Data();
+            if (!data->OperIs(GT_SUB) || !data->gtGetOp2()->OperIs(GT_MDARR_LOWER_BOUND))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const idx = data->gtGetOp1();
+            if (!idx->IsCnsIntOrI() && (!idx->OperIs(GT_LCL_VAR) || (idx->AsLclVar()->GetLclNum() == tmpLcl) ||
+                                        m_compiler->lvaGetDesc(idx->AsLclVar())->IsAddressExposed()))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const dataCopy = m_compiler->gtCloneExpr(data);
+            if (dataCopy == nullptr)
+            {
+                return WALK_CONTINUE;
+            }
+
+            check->AsBoundsChk()->gtOp1 = data;
+            inner->AsOp()->gtOp2        = dataCopy;
+            *use                        = inner;
+            return WALK_CONTINUE;
+        }
+    };
+
+    for (Statement* const stmt : context->mdArrayStmts)
+    {
+        UnshareMdEffIdxVisitor visitor(this);
+        visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+        gtUpdateStmtSideEffects(stmt);
+    }
+}
 //------------------------------------------------------------------------
 // optCloneLoops: Implements loop cloning optimization.
 //
@@ -3023,6 +3679,11 @@ PhaseStatus Compiler::optCloneLoops()
             context.OptimizeBlockConditions(loop->GetIndex() DEBUGARG(verbose));
             optCloneLoop(loop, &context);
         }
+    }
+
+    if (!context.mdArrayStmts.empty())
+    {
+        optUnshareMdEffectiveIndices(&context);
     }
 
     if (Metrics.LoopsCloned > 0)
