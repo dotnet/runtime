@@ -165,10 +165,12 @@ static void jitShutdown()
 
     Compiler::compShutdown();
 
+    // Other threads may still be jitting and writing to this file, so flush it instead of closing it.
+    // It is closed when the process exits.
     FILE* file = s_jitstdout;
     if ((file != nullptr) && (file != procstdout()))
     {
-        fclose(file);
+        fflush(file);
     }
 
     g_jitInitialized = false;
