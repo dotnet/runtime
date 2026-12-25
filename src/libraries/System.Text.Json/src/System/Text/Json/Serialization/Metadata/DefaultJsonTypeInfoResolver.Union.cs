@@ -154,7 +154,7 @@ namespace System.Text.Json.Serialization.Metadata
                 // so the nearest-ancestor walk in the deconstructor and constructor delegates
                 // hits the most-specific declared case before any of its bases.
                 UnionCaseEntry[] orderedCases = BuildTopologicallySortedCaseEntries();
-                ConcurrentDictionary<Type, UnionCaseEntry?> caseIndex = CreateCaseIndex(orderedCases);
+                UnionCaseIndex caseIndex = new(orderedCases);
 
                 // Pick the canonical nullable case from _caseEntries (the same order as the
                 // public UnionCases list) rather than from orderedCases. UnionNullableCaseType
@@ -174,8 +174,8 @@ namespace System.Text.Json.Serialization.Metadata
                     }
                 }
 
-                PopulateUnionDeconstructor(typeInfo, orderedCases, caseIndex, valueProperty, nullableCase);
-                PopulateUnionConstructor(typeInfo, orderedCases, caseIndex, nullableCase);
+                PopulateUnionDeconstructor(typeInfo, caseIndex, valueProperty, nullableCase);
+                PopulateUnionConstructor(typeInfo, caseIndex, nullableCase);
             }
 
             private UnionCaseEntry[] BuildTopologicallySortedCaseEntries()
@@ -196,23 +196,11 @@ namespace System.Text.Json.Serialization.Metadata
                 return orderedCases;
             }
 
-            private static ConcurrentDictionary<Type, UnionCaseEntry?> CreateCaseIndex(UnionCaseEntry[] orderedCases)
-            {
-                var caseIndex = new ConcurrentDictionary<Type, UnionCaseEntry?>();
-                foreach (UnionCaseEntry entry in orderedCases)
-                {
-                    caseIndex[entry.CaseType] = entry;
-                }
-
-                return caseIndex;
-            }
-
             [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
             [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
             private static void PopulateUnionDeconstructor(
                 JsonTypeInfo<TUnion> typeInfo,
-                UnionCaseEntry[] orderedCases,
-                ConcurrentDictionary<Type, UnionCaseEntry?> caseIndex,
+                UnionCaseIndex caseIndex,
                 PropertyInfo valueProperty,
                 UnionCaseEntry? nullableCase)
             {
@@ -255,7 +243,7 @@ namespace System.Text.Json.Serialization.Metadata
                     }
 
                     Type runtimeType = value.GetType();
-                    UnionCaseEntry? entry = ResolveUnionCase(caseIndex, orderedCases, runtimeType);
+                    UnionCaseEntry? entry = caseIndex.Resolve(runtimeType);
                     if (entry is null)
                     {
                         ThrowHelper.ThrowJsonException_UnionRuntimeTypeNotMatchedToCase(typeof(TUnion), runtimeType);
@@ -312,7 +300,7 @@ namespace System.Text.Json.Serialization.Metadata
                             }
 
                             Type caseType = parameter.ParameterType.GetElementType()!;
-                            if (!caseIndex.ContainsKey(caseType))
+                            if (!caseIndex.IsDeclaredCase(caseType))
                             {
                                 continue;
                             }
@@ -344,8 +332,7 @@ namespace System.Text.Json.Serialization.Metadata
 
             private static void PopulateUnionConstructor(
                 JsonTypeInfo<TUnion> typeInfo,
-                UnionCaseEntry[] orderedCases,
-                ConcurrentDictionary<Type, UnionCaseEntry?> caseIndex,
+                UnionCaseIndex caseIndex,
                 UnionCaseEntry? nullableCase)
             {
                 Debug.Assert(typeInfo.UnionConstructor is null,
@@ -363,7 +350,7 @@ namespace System.Text.Json.Serialization.Metadata
                         return nullableCase.Constructor(null);
                     }
 
-                    UnionCaseEntry? entry = ResolveUnionCase(caseIndex, orderedCases, caseType);
+                    UnionCaseEntry? entry = caseIndex.Resolve(caseType);
                     if (entry is null)
                     {
                         ThrowHelper.ThrowJsonException_UnionRuntimeTypeNotMatchedToCase(typeof(TUnion), caseType);
@@ -371,32 +358,6 @@ namespace System.Text.Json.Serialization.Metadata
 
                     return entry.Constructor(value);
                 };
-            }
-
-            private static UnionCaseEntry? ResolveUnionCase(
-                ConcurrentDictionary<Type, UnionCaseEntry?> caseIndex,
-                UnionCaseEntry[] orderedCases,
-                Type runtimeType)
-            {
-                if (caseIndex.TryGetValue(runtimeType, out UnionCaseEntry? cached))
-                {
-                    return cached;
-                }
-
-                // orderedCases is topologically sorted (most-derived first), so the first
-                // ancestor match is also the nearest one.
-                UnionCaseEntry? found = null;
-                foreach (UnionCaseEntry entry in orderedCases)
-                {
-                    if (IsAssignableCase(entry.CaseType, runtimeType))
-                    {
-                        found = entry;
-                        break;
-                    }
-                }
-
-                caseIndex[runtimeType] = found;
-                return found;
             }
 
             // Mirrors CLR assignment compatibility, plus the boxing rule that a boxed T can
@@ -431,6 +392,63 @@ namespace System.Text.Json.Serialization.Metadata
             {
                 Func<object?, TUnion> constructor = MemberAccessor.CreateSingleParameterConstructor<TUnion>(constructorInfo);
                 return new UnionCaseEntry(caseType, constructor, isNullable);
+            }
+
+            private sealed class UnionCaseIndex
+            {
+                private readonly UnionCaseEntry[] _orderedCases;
+                private readonly ConcurrentDictionary<Type, UnionCaseEntry?> _index = new();
+#if NET
+                private ConditionalWeakTable<Type, UnionCaseEntry?>? _collectibleIndex;
+#endif
+
+                public UnionCaseIndex(UnionCaseEntry[] orderedCases)
+                {
+                    _orderedCases = orderedCases;
+                    foreach (UnionCaseEntry entry in orderedCases)
+                    {
+                        _index[entry.CaseType] = entry;
+                    }
+                }
+
+                public bool IsDeclaredCase(Type caseType) => _index.ContainsKey(caseType);
+
+                public UnionCaseEntry? Resolve(Type runtimeType)
+                {
+                    if (_index.TryGetValue(runtimeType, out UnionCaseEntry? cached))
+                    {
+                        return cached;
+                    }
+
+#if NET
+                    if (_collectibleIndex is { } collectibleIndex && collectibleIndex.TryGetValue(runtimeType, out cached))
+                    {
+                        return cached;
+                    }
+#endif
+
+                    // orderedCases is topologically sorted (most-derived first), so the first
+                    // ancestor match is also the nearest one.
+                    UnionCaseEntry? found = null;
+                    foreach (UnionCaseEntry entry in _orderedCases)
+                    {
+                        if (IsAssignableCase(entry.CaseType, runtimeType))
+                        {
+                            found = entry;
+                            break;
+                        }
+                    }
+
+#if NET
+                    if (runtimeType.IsCollectible)
+                    {
+                        (_collectibleIndex ??= new()).TryAdd(runtimeType, found);
+                        return found;
+                    }
+#endif
+                    _index[runtimeType] = found;
+                    return found;
+                }
             }
 
             private sealed class UnionCaseEntry
