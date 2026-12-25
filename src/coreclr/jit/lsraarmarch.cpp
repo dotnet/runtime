@@ -340,6 +340,14 @@ int LinearScan::BuildPutArgStk(GenTreePutArgStk* argNode)
             // We consume all of the items in the GT_FIELD_LIST
             for (GenTreeFieldList::Use& use : src->AsFieldList()->Uses())
             {
+                if (use.GetNode()->isContained())
+                {
+#ifndef TARGET_ARM64
+                    unreached();
+#endif // !TARGET_ARM64
+                    continue;
+                }
+
                 BuildUse(use.GetNode());
                 srcCount++;
 
@@ -376,9 +384,8 @@ int LinearScan::BuildPutArgStk(GenTreePutArgStk* argNode)
             }
         }
     }
-    else
+    else if (!src->isContained())
     {
-        assert(!src->isContained());
         srcCount = BuildOperandUses(src);
 #if defined(FEATURE_SIMD)
         if (compAppleArm64Abi() && argNode->GetStackByteSize() == 12)
@@ -390,6 +397,12 @@ int LinearScan::BuildPutArgStk(GenTreePutArgStk* argNode)
         }
 #endif // FEATURE_SIMD
     }
+#ifndef TARGET_ARM64
+    else
+    {
+        unreached();
+    }
+#endif // !TARGET_ARM64
     buildInternalRegisterUses();
     return srcCount;
 }
