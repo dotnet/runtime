@@ -302,6 +302,50 @@ namespace System.Net.Http.Functional.Tests
             });
         }
 
+        [Fact]
+        public async Task Expect100Continue_CanceledWhileWaiting_ThrowsImmediately()
+        {
+            TaskCompletionSource serverReceivedHeaders = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource releaseServer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            await LoopbackServerFactory.CreateClientAndServerAsync(async uri =>
+            {
+                try
+                {
+                    using var handler = CreateHttpClientHandler();
+                    using var invoker = new HttpMessageInvoker(handler);
+                    var socketsHandler = GetUnderlyingSocketsHttpHandler(handler);
+                    socketsHandler.Expect100ContinueTimeout = Timeout.InfiniteTimeSpan;
+
+                    var contentSentTcs = new TaskCompletionSource<bool>();
+                    var content = new SetTcsContent(new MemoryStream(new byte[1]), contentSentTcs);
+                    var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content, Version = UseVersion };
+                    request.Headers.ExpectContinue = true;
+
+                    using var cts = new CancellationTokenSource();
+                    Task sendTask = invoker.SendAsync(TestAsync, request, cts.Token);
+
+                    await serverReceivedHeaders.Task.WaitAsync(TestHelper.PassingTestTimeout);
+                    cts.Cancel();
+
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sendTask).WaitAsync(TestHelper.PassingTestTimeout);
+                    Assert.False(contentSentTcs.Task.IsCompleted);
+                }
+                finally
+                {
+                    releaseServer.TrySetResult();
+                }
+            }, async server =>
+            {
+                await server.AcceptConnectionAsync(async connection =>
+                {
+                    await connection.ReadRequestDataAsync(readBody: false);
+                    serverReceivedHeaders.TrySetResult();
+                    await releaseServer.Task.WaitAsync(TestHelper.PassingTestTimeout);
+                });
+            });
+        }
+
         [OuterLoop("We wait for PendingConnectionTimeout which defaults to 5 seconds.")]
         [Fact]
         public async Task CancelPendingRequest_DropsStalledConnectionAttempt()
