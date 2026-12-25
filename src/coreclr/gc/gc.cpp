@@ -1829,7 +1829,7 @@ heap_segment* seg_mapping_table_segment_of (uint8_t* o)
     // Regions are never going to intersect an ro seg, so this can never be ro_in_entry.
     assert (first_field != 0);
     assert (first_field != ro_in_entry);
-    if (first_field < 0)
+    if (is_basic_region_offset (first_field))
     {
         index += first_field;
     }
