@@ -12,7 +12,7 @@ using System.Runtime.Loader;
 using System.Threading;
 
 // Records a multi-core JIT profile in one process and plays it back in another one. Checks that the methods of an assembly that
-// was loaded from memory are compiled by the background thread, and that playback goes on if that assembly is not loaded.
+// was loaded from memory are compiled by the background thread, and that collectible assemblies are ignored.
 public static class McjInMemoryAssembly
 {
     private const int Pass = 100;
@@ -29,13 +29,13 @@ public static class McjInMemoryAssembly
         string lib = $"McjInMemoryAssembly.{Environment.ProcessId}.bin";
         try
         {
-            // The name of the file does not match the name of the assembly, so the assembly can't be found by name
+            // The name of the file does not match the name of the assembly, so only the Resolving handler can find the assembly by name
             CreateLib(lib);
 
             bool passed = true;
 
-            // An assembly loaded from memory, in the default and in a custom load context
-            foreach (string scenario in new[] { "default", "custom" })
+            // An assembly loaded from memory, in a custom and in the default load context
+            foreach (string scenario in new[] { "custom", "default" })
             {
                 File.Delete(profile);
                 passed &= RunProcess(scenario + "-record", profile, lib);
@@ -43,9 +43,8 @@ public static class McjInMemoryAssembly
                 passed &= RunProcess(scenario + "-play", profile, lib);
             }
 
-            // The assembly in the profile is loaded after playback, or it is collectible this time
-            passed &= RunProcess("late-play", profile, lib);
-            passed &= RunProcess("collectible-play", profile, lib);
+            // The player loads the assembly by name, the Resolving handler of the default load context loads it from memory
+            passed &= RunProcess("default-resolve-play", profile, lib);
 
             // The recording has a collectible assembly
             File.Delete(profile);
@@ -88,22 +87,18 @@ public static class McjInMemoryAssembly
     private static int RunScenario(string scenario, string profile, string lib)
     {
         bool play = scenario.EndsWith("-play");
-        bool late = scenario.StartsWith("late");
+        bool resolve = scenario == "default-resolve-play";
         AssemblyLoadContext context = scenario.StartsWith("default")
             ? AssemblyLoadContext.Default
             : new AssemblyLoadContext("custom", isCollectible: scenario.StartsWith("collectible"));
 
-        bool libResolving = false;
-        context.Resolving += (_, name) =>
-        {
-            libResolving |= name.Name == LibName;
-            return null;
-        };
+        Assembly resolved = null;
+        context.Resolving += (_, name) => resolve && name.Name == LibName ? resolved = LoadLib(context, lib) : null;
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
-        Func<int> libRun = late ? null : LoadLib(context, lib);
+        Func<int> libRun = resolve ? null : GetRun(LoadLib(context, lib));
 
         context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
         context.StartProfileOptimization(profile);
@@ -113,7 +108,17 @@ public static class McjInMemoryAssembly
             WaitForPlayback();
         }
 
-        libRun ??= LoadLib(context, lib);
+        if (resolve)
+        {
+            if (resolved == null)
+            {
+                Console.WriteLine($"{scenario}: the player didn't load the library");
+                return 1;
+            }
+
+            libRun = GetRun(resolved);
+        }
+
         long libMethods = CountCompiledMethods(libRun, out int libResult);
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
 
@@ -122,8 +127,8 @@ public static class McjInMemoryAssembly
 
         Console.WriteLine($"{scenario}: the main thread compiled {libMethods} methods of the library, {appMethods} methods of the app");
 
-        bool libPlayedBack = scenario is "default-play" or "custom-play";
-        bool passed = libResult == 3 && appResult == 1 && !libResolving;
+        bool libPlayedBack = play && !context.IsCollectible;
+        bool passed = libResult == 3 && appResult == 1;
         passed &= libPlayedBack ? libMethods == 0 : libMethods != 0;
         passed &= !play || appMethods == 0;
         return passed ? Pass : 1;
@@ -165,11 +170,12 @@ public static class McjInMemoryAssembly
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static Func<int> LoadLib(AssemblyLoadContext context, string path)
-    {
-        Assembly assembly = context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)));
-        return assembly.GetType(LibName).GetMethod("Run").CreateDelegate<Func<int>>();
-    }
+    private static Assembly LoadLib(AssemblyLoadContext context, string path)
+        => context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<int> GetRun(Assembly assembly)
+        => assembly.GetType(LibName).GetMethod("Run").CreateDelegate<Func<int>>();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int AppMethod() => 1;

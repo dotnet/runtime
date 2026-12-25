@@ -475,26 +475,6 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 
 
 // static
-// Modules loaded from memory have no path. They can be recorded and played back, but the player can't load them by name.
-bool MulticoreJitManager::IsInMemoryModule(Module * pModule)
-{
-    CONTRACTL
-    {
-        NOTHROW;
-        GC_NOTRIGGER;
-        MODE_ANY;
-    }
-    CONTRACTL_END;
-
-    PEAssembly * pPEAssembly = pModule->GetPEAssembly();
-
-    return !pPEAssembly->IsReflectionEmit() &&
-           !pPEAssembly->GetPEImage()->IsInBundle() &&
-           pPEAssembly->GetPath().IsEmpty();
-}
-
-
-// static
 Module * MulticoreJitManager::DecodeModuleFromIndex(void * pModuleContext, DWORD ix)
 {
     STANDARD_VM_CONTRACT
@@ -796,14 +776,6 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
 
             MulticoreJitPlayerModuleEnumerator moduleEnumerator(this);
             moduleEnumerator.EnumerateLoadedModules(pAppDomain);
-
-            if (!mod.IsModuleLoaded() && mod.m_pRecord->IsInMemory())
-            {
-                // The module can't be found by name. Skip it instead of aborting, the application may not have loaded it
-                // yet, or may not load it in this run. Until it is loaded, its methods are filtered out.
-                m_stats.m_nMissingModuleSkip++;
-                return S_OK;
-            }
 
             if (!mod.m_pModule)
             {
