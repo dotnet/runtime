@@ -215,4 +215,15 @@ internal static class ThrowHelper
             throw new ArgumentNullException(argumentName, SR.Format(resourceName, propertyName));
         }
     }
+
+    public static void ValidateRsaPadding(string argumentName, bool allowRsaPssPadding, bool allowRsaPkcs1Padding)
+    {
+        if (!allowRsaPssPadding || !allowRsaPkcs1Padding)
+        {
+            string propertyName = !allowRsaPssPadding
+                ? nameof(SslClientAuthenticationOptions.AllowRsaPssPadding)
+                : nameof(SslClientAuthenticationOptions.AllowRsaPkcs1Padding);
+            throw new ArgumentException(SR.Format(SR.net_quic_ssl_option, propertyName), argumentName);
+        }
+    }
 }
