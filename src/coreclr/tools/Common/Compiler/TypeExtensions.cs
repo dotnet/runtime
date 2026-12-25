@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Internal.TypeSystem;
 
 using Debug = System.Diagnostics.Debug;
@@ -406,7 +405,8 @@ namespace ILCompiler
 
         public static MethodDesc TryResolveConstraintMethodApprox(this TypeDesc constrainedType, TypeDesc interfaceType, MethodDesc interfaceMethod, out bool forceRuntimeLookup)
         {
-            return TryResolveConstraintMethodApprox(constrainedType, interfaceType, interfaceMethod, out forceRuntimeLookup, ref Unsafe.NullRef<DefaultInterfaceMethodResolution>());
+            DefaultInterfaceMethodResolution staticResolution = default;
+            return TryResolveConstraintMethodApprox(constrainedType, interfaceType, interfaceMethod, out forceRuntimeLookup, ref staticResolution);
         }
 
         /// <summary>
@@ -420,231 +420,250 @@ namespace ILCompiler
         {
             forceRuntimeLookup = false;
 
-            // Interface method may or may not be fully canonicalized here.
-            // It would be canonical on the CoreCLR side so canonicalize here to keep the algorithms similar.
+            bool isStatic = interfaceMethod.Signature.IsStatic;
+            Debug.Assert(!isStatic || (interfaceType.IsInterface && interfaceMethod.OwningType.IsInterface));
+
+            // Exact static calls can use the full resolver. Type equivalence also
+            // needs that resolver because equivalent types can canonicalize differently.
+            bool scanInterfaces = true;
+            if (isStatic)
+            {
+                scanInterfaces = !interfaceType.HasTypeEquivalence &&
+                    (constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any) ||
+                     interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any) ||
+                     interfaceMethod.IsCanonicalMethod(CanonicalFormKind.Any));
+            }
+
+            // Match CoreCLR's canonical method, but keep the caller's original arguments
+            // for the fallback and for binding the selected target.
             Instantiation methodInstantiation = interfaceMethod.Instantiation;
             interfaceMethod = interfaceMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
 
-            // Static virtual methods are resolved separately, matching the C++ early return path
-            // in MethodTable::TryResolveConstraintMethodApprox.
-            if (interfaceMethod.Signature.IsStatic)
+            // We can't resolve constrained instance calls effectively for reference types, and there's
+            // not a lot of perf. benefit in doing it anyway.
+            if (!isStatic && !constrainedType.IsValueType)
+                return null;
+
+            MethodDesc genInterfaceMethod = interfaceMethod.GetMethodDefinition();
+            MethodDesc method = null;
+            TypeDesc resolutionType = constrainedType;
+            TypeDesc staticInterfaceType = interfaceType;
+
+            if (genInterfaceMethod.OwningType.IsInterface && scanInterfaces)
             {
-                // ResolveVirtualStaticMethod in the C++ only resolves when the interface and method
-                // are exact (not shared by generic instantiations). For canonical forms, return null.
-                // Note: interfaceMethod was canonicalized above so its instantiation may contain
-                // __Canon even when the original was exact. Check methodInstantiation (saved before
-                // canonicalization) to match the C++ IsSharedByGenericMethodInstantiations check.
-                bool methodHasCanonInstantiation = false;
-                foreach (TypeDesc arg in methodInstantiation)
+                // For an instance call, find the method that would implement the constraint
+                // if we were making a call on a boxed value type.
+                TypeDesc scanType = isStatic ? constrainedType : constrainedType.ConvertToCanonForm(CanonicalFormKind.Specific);
+
+                // For shared static calls, resolve on the definition before canonicalization
+                // merges distinct parameters. The scan still needs the instantiated interfaces.
+                if (isStatic && constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any))
+                    resolutionType = constrainedType.GetTypeDefinition();
+
+                // Variance changes only reference arguments, so every possible match
+                // has the same canonical form. A shared static call can use a target
+                // only if all matching slots agree on the method and its owner.
+                int potentialMatchingInterfaces = 0;
+                TypeDesc matchingInterface = null;
+                TypeDesc canonInterfaceType = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
+                DefType[] runtimeInterfaces = scanType.RuntimeInterfaces;
+                Debug.Assert(!isStatic || resolutionType.RuntimeInterfaces.Length == runtimeInterfaces.Length);
+                for (int i = 0; i < runtimeInterfaces.Length; i++)
                 {
-                    if (arg.IsCanonicalSubtype(CanonicalFormKind.Any))
+                    DefType potentialInterface = runtimeInterfaces[i];
+                    if (potentialInterface.ConvertToCanonForm(CanonicalFormKind.Specific) != canonInterfaceType)
+                        continue;
+
+                    potentialMatchingInterfaces++;
+                    matchingInterface = potentialInterface;
+
+                    // Instantiation preserves the order of the interface map.
+                    TypeDesc owner = resolutionType == constrainedType ? potentialInterface : resolutionType.RuntimeInterfaces[i];
+                    MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, owner);
+                    if (!isStatic)
                     {
-                        methodHasCanonInstantiation = true;
+                        // Do not lose track of `method` if we were able to resolve it previously.
+                        method = scanType.ResolveInterfaceMethodToVirtualMethodOnType(slot) ?? method;
+                        // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+                        if (method != null && !method.OwningType.IsValueType)
+                        {
+                            // The lookup above doesn't consider default interface methods.
+                            // We wouldn't want to abort here if it found a default implementation.
+                            Debug.Assert(!method.OwningType.IsInterface);
+                            return null;
+                        }
+                        continue;
+                    }
+
+                    MethodDesc candidate = ResolveStaticVirtualCandidate(resolutionType, slot)
+                        ?? ResolveDefaultCandidate(resolutionType, slot, out _);
+
+                    // MethodDesc identity includes the declaring instantiation.
+                    if (potentialMatchingInterfaces == 1)
+                    {
+                        method = candidate;
+                    }
+                    else if (candidate == null || candidate != method)
+                    {
+                        method = null;
                         break;
                     }
                 }
 
-                if (methodHasCanonInstantiation ||
-                    interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any))
-                {
-                    return null;
-                }
+                Debug.Assert(isStatic || potentialMatchingInterfaces != 0);
 
-                // Check that there is no implementation of the interface on this type which is the canonical interface for a shared generic. If so, that indicates that
-                // we cannot exactly compute a target method result, as even if there is an exact match in the type hierarchy
-                // it isn't guaranteed that we will always find the right result, as we may find a match on a base type when we should find the match
-                // on a more derived type.
-                TypeDesc interfaceTypeCanonical = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
-                if (interfaceType != interfaceTypeCanonical)
-                {
-                    foreach (DefType runtimeIface in constrainedType.RuntimeInterfaces)
-                    {
-                        if (runtimeIface == interfaceTypeCanonical)
-                        {
-                            return null;
-                        }
-                    }
-                }
-
-                MethodDesc staticMethodDef = interfaceMethod.GetMethodDefinition();
-                MethodDesc exactInterfaceMethod = staticMethodDef;
-                if (staticMethodDef.OwningType != interfaceType)
-                    exactInterfaceMethod = constrainedType.Context.GetMethodForInstantiatedType(
-                        staticMethodDef.GetTypicalMethodDefinition(), (InstantiatedType)interfaceType);
-
-                MethodDesc result = constrainedType.ResolveVariantInterfaceMethodToStaticVirtualMethodOnType(exactInterfaceMethod);
-                if (result is null)
-                {
-                    staticResolution = constrainedType.ResolveVariantInterfaceMethodToDefaultImplementationOnType(exactInterfaceMethod, out result);
-                    if (staticResolution != DefaultInterfaceMethodResolution.DefaultImplementation)
-                        result = null;
-                }
-
-                if (result is null)
-                {
-                    return null;
-                }
-
-                if (methodInstantiation.Length != 0)
-                    result = result.MakeInstantiatedMethod(methodInstantiation);
-
-                return result;
-            }
-
-            // We can't resolve constraint calls effectively for reference types, and there's
-            // not a lot of perf. benefit in doing it anyway.
-            if (!constrainedType.IsValueType)
-            {
-                return null;
-            }
-
-            // 1. Find the (possibly generic) method that would implement the
-            // constraint if we were making a call on a boxed value type.
-
-            TypeDesc canonType = constrainedType.ConvertToCanonForm(CanonicalFormKind.Specific);
-            TypeSystemContext context = constrainedType.Context;
-
-            MethodDesc genInterfaceMethod = interfaceMethod.GetMethodDefinition();
-            MethodDesc method = null;
-            if (genInterfaceMethod.OwningType.IsInterface)
-            {
-                // Sometimes (when compiling shared generic code)
-                // we don't have enough exact type information at JIT time
-                // even to decide whether we will be able to resolve to an unboxed entry point...
-                // To cope with this case we always go via the helper function if there's any
-                // chance of this happening by checking for all interfaces which might possibly
-                // be compatible with the call (verification will have ensured that
-                // at least one of them will be)
-
-                // Enumerate all potential interface instantiations
-                int potentialMatchingInterfaces = 0;
-                foreach (DefType potentialInterfaceType in canonType.RuntimeInterfaces)
-                {
-                    if (potentialInterfaceType.ConvertToCanonForm(CanonicalFormKind.Specific) ==
-                        interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific))
-                    {
-                        potentialMatchingInterfaces++;
-
-                        MethodDesc potentialInterfaceMethod = genInterfaceMethod;
-                        if (potentialInterfaceMethod.OwningType != potentialInterfaceType)
-                        {
-                            potentialInterfaceMethod = context.GetMethodForInstantiatedType(
-                                potentialInterfaceMethod.GetTypicalMethodDefinition(), (InstantiatedType)potentialInterfaceType);
-                        }
-
-                        method = canonType.ResolveInterfaceMethodToVirtualMethodOnType(potentialInterfaceMethod)
-                            // Do not lose track of `method` if we were able to resolve it previously
-                            ?? method;
-
-                        // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-                        if (method != null && !method.OwningType.IsValueType)
-                        {
-                            // We explicitly wouldn't want to abort if we found a default implementation.
-                            // The above resolution doesn't consider the default methods.
-                            Debug.Assert(!method.OwningType.IsInterface);
-                            return null;
-                        }
-                    }
-                }
-
-                Debug.Assert(potentialMatchingInterfaces != 0);
-
+                // Static targets can agree even when the exact interface is unknown.
+                // Otherwise multiple matches require an exact receiver and interface.
                 if (potentialMatchingInterfaces > 1)
                 {
-                    // We have more potentially matching interfaces
                     Debug.Assert(interfaceType.HasInstantiation);
+                    static bool IsExact(TypeDesc type) =>
+                        !type.IsCanonicalSubtype(CanonicalFormKind.Any) && !type.IsGenericDefinition;
 
-                    bool isExactMethodResolved = false;
-
-                    if (!interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
-                        !interfaceType.IsGenericDefinition &&
-                        !constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
-                        !constrainedType.IsGenericDefinition)
+                    bool resolved = isStatic && method != null;
+                    if (!resolved && IsExact(interfaceType) && IsExact(constrainedType) && constrainedType.CanCastTo(interfaceType))
                     {
-                        // We have exact interface and type instantiations (no generic variables and __Canon used
-                        // anywhere)
-                        if (constrainedType.CanCastTo(interfaceType))
-                        {
-                            // We can resolve to exact method
-                            MethodDesc exactInterfaceMethod = context.GetMethodForInstantiatedType(
-                                genInterfaceMethod.GetTypicalMethodDefinition(), (InstantiatedType)interfaceType);
-
-                            method = constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(exactInterfaceMethod);
-
-                            isExactMethodResolved = method != null;
-                        }
+                        MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, interfaceType);
+                        method = isStatic
+                            ? ResolveStaticVirtualCandidate(constrainedType, slot)
+                            : constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot);
+                        resolved = method != null;
                     }
 
-                    if (!isExactMethodResolved)
-                    {
-                        // We couldn't resolve the interface statically
-                        // Notify the caller that it should use runtime lookup
-                        // Note that we can leave pMD incorrect, because we will use runtime lookup
+                    // An instance candidate can still describe the calling convention
+                    // even when the runtime must determine the actual entry point.
+                    if (!resolved && !isStatic)
                         forceRuntimeLookup = true;
-                    }
                 }
                 else
                 {
-                    // If we can resolve the interface exactly then do so (e.g. when doing the exact
-                    // lookup at runtime, or when not sharing generic code).
-                    if (constrainedType.CanCastTo(interfaceType))
-                    {
-                        MethodDesc exactInterfaceMethod = genInterfaceMethod;
-                        if (genInterfaceMethod.OwningType != interfaceType)
-                            exactInterfaceMethod = context.GetMethodForInstantiatedType(
-                                genInterfaceMethod.GetTypicalMethodDefinition(), (InstantiatedType)interfaceType);
+                    if (isStatic && potentialMatchingInterfaces == 1)
+                        staticInterfaceType = matchingInterface;
 
-                        method = constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(exactInterfaceMethod);
+                    // A single static match already supplies its implementation.
+                    // Otherwise try the requested interface before falling back.
+                    if ((!isStatic || method == null) && constrainedType.CanCastTo(interfaceType))
+                    {
+                        MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, interfaceType);
+                        method = isStatic
+                            ? ResolveStaticVirtualCandidate(constrainedType, slot)
+                            : constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot)
+                                ?? ResolveDefaultCandidate(constrainedType, slot, out _);
                     }
                 }
             }
-            else if (genInterfaceMethod.IsVirtual)
+            else if (!isStatic && genInterfaceMethod.IsVirtual)
             {
                 MethodDesc targetMethod = interfaceType.FindMethodOnTypeWithMatchingTypicalMethod(genInterfaceMethod);
                 method = constrainedType.FindVirtualFunctionTargetMethodOnObjectType(targetMethod);
             }
-            else
-            {
-                // The method will be null if calling a non-virtual instance
-                // methods on System.Object, i.e. when these are used as a constraint.
-                method = null;
-            }
 
             if (method == null)
             {
-                // Fall back to VSD
-                return null;
-            }
+                // An instance call can remain unresolved here, including constrained
+                // calls to non-virtual instance methods on System.Object.
+                if (!isStatic)
+                    return null;
 
-            //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-            // Only return a method if the value type itself declares the method,
-            // otherwise we might get a method from Object or System.ValueType
-            if (!method.OwningType.IsValueType)
-            {
-                // Fall back to VSD
-                return null;
+                method = ResolveStaticConstraintFallback(
+                    constrainedType, staticInterfaceType, genInterfaceMethod, methodInstantiation, ref staticResolution);
+                if (method == null)
+                    return null;
             }
-
-            // We've resolved the method, ignoring its generic method arguments
-            // If the method is a generic method then go and get the instantiated descriptor
-            if (methodInstantiation.Length != 0)
+            else if (isStatic)
             {
-                method = method.MakeInstantiatedMethod(methodInstantiation);
+                // Map definition-form results back to the constrained type before instantiating.
+                if (method.OwningType.IsInterface)
+                {
+                    if (resolutionType != constrainedType)
+                        method = method.InstantiateSignature(constrainedType.Instantiation, default);
+
+                    staticResolution = DefaultInterfaceMethodResolution.DefaultImplementation;
+                }
+                else if (resolutionType != constrainedType)
+                    method = constrainedType.FindMethodOnTypeWithMatchingTypicalMethod(method);
             }
-
-            // It's difficult to discern what runtime determined form the interface method
-            // is on later so fail the resolution if this would be that.
-            // This is pretty conservative and can be narrowed down.
-            if (method.IsCanonicalMethod(CanonicalFormKind.Any)
-                && !method.OwningType.IsValueType)
+            else if (!method.OwningType.IsValueType)
             {
-                Debug.Assert(method.Signature.IsStatic);
+                //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+                // Only use an unboxed entry point if the value type itself declares the method.
+                // Inherited methods and instance defaults still require a boxed receiver.
                 return null;
             }
 
             Debug.Assert(method != null);
+            Debug.Assert(method.Signature.IsStatic == isStatic);
+            Debug.Assert(method.Instantiation.Length == methodInstantiation.Length);
 
-            return method;
+            // Apply the method arguments only after resolving the declaring type.
+            return methodInstantiation.Length == 0
+                ? method
+                : method.GetMethodDefinition().MakeInstantiatedMethod(methodInstantiation);
+        }
+
+        private static MethodDesc GetInterfaceMethodForConstraint(MethodDesc method, TypeDesc owner)
+        {
+            Debug.Assert(method.OwningType.HasSameTypeDefinition(owner));
+            if (method.OwningType == owner)
+                return method;
+
+            return method.Context.GetMethodForInstantiatedType(method.GetTypicalMethodDefinition(), (InstantiatedType)owner);
+        }
+
+        private static MethodDesc ResolveStaticConstraintFallback(TypeDesc constrainedType, TypeDesc interfaceType,
+            MethodDesc method, Instantiation methodInstantiation, ref DefaultInterfaceMethodResolution staticResolution)
+        {
+            // ResolveVirtualStaticMethod in the VM only resolves when the interface and method
+            // are exact (not shared by generic instantiations). For canonical forms, return null.
+            // Note: interfaceMethod was canonicalized above so its instantiation may contain
+            // __Canon even when the original was exact. Check methodInstantiation (saved before
+            // canonicalization) to match the C++ IsSharedByGenericMethodInstantiations check.
+            if (interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any))
+                return null;
+
+            foreach (TypeDesc arg in methodInstantiation)
+            {
+                if (arg.IsCanonicalSubtype(CanonicalFormKind.Any))
+                    return null;
+            }
+
+            // CoreCLR's ClassLoader::LoadGenericInstantiationThrowing normalizes I<__Canon[]> to I<__Canon>
+            // before MethodTable::ResolveVirtualStaticMethod checks the interface map. Do the same here
+            // to defer resolution when the exact arguments can change the target.
+            TypeDesc canonInterfaceType = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
+            if (interfaceType != canonInterfaceType)
+            {
+                foreach (DefType runtimeInterface in constrainedType.RuntimeInterfaces)
+                {
+                    if (runtimeInterface.NormalizeInstantiation() == canonInterfaceType)
+                        return null;
+                }
+            }
+
+            MethodDesc slot = GetInterfaceMethodForConstraint(method, interfaceType);
+            return ResolveStaticVirtualCandidate(constrainedType, slot)
+                ?? ResolveDefaultCandidate(constrainedType, slot, out staticResolution);
+        }
+
+        // Resolve one static interface method candidate on the given form of the constrained
+        // type, honoring variance where the interface declares it.
+        private static MethodDesc ResolveStaticVirtualCandidate(TypeDesc type, MethodDesc interfaceMethod)
+        {
+            return interfaceMethod.OwningType.HasVariance
+                ? type.ResolveVariantInterfaceMethodToStaticVirtualMethodOnType(interfaceMethod)
+                : type.ResolveInterfaceMethodToStaticVirtualMethodOnType(interfaceMethod);
+        }
+
+        // The default-interface-method complement to the virtual-candidate resolvers, shared by
+        // the static and instance halves. Partial resolutions (diamond, reabstraction) are
+        // reported but produce no candidate.
+        private static MethodDesc ResolveDefaultCandidate(TypeDesc type, MethodDesc interfaceMethod, out DefaultInterfaceMethodResolution resolution)
+        {
+            MethodDesc candidate;
+            resolution = interfaceMethod.OwningType.HasVariance
+                ? type.ResolveVariantInterfaceMethodToDefaultImplementationOnType(interfaceMethod, out candidate)
+                : type.ResolveInterfaceMethodToDefaultImplementationOnType(interfaceMethod, out candidate);
+            return resolution == DefaultInterfaceMethodResolution.DefaultImplementation ? candidate : null;
         }
 
         // Rebind a resolved constrained target to its runtime-determined declaring context and
@@ -699,6 +718,8 @@ namespace ILCompiler
                 if (iface.ConvertToCanonForm(CanonicalFormKind.Specific) != canonicalOwner)
                     continue;
 
+                // Different owners can share a canonical body but need different
+                // dictionaries. Let constrained dispatch recover the exact owner.
                 if (result != null && result != iface)
                     return null;
 
