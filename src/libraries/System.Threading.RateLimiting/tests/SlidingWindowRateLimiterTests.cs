@@ -1078,6 +1078,45 @@ namespace System.Threading.RateLimiting.Test
         }
 
         [Fact]
+        public async Task SubMillisecondReplenishmentPeriodWithAutoReplenishmentDoesNotDisableTimer()
+        {
+            // The timer period is Window / SegmentsPerWindow, so it can be sub-millisecond even when
+            // Window isn't. Timer truncates its period to whole milliseconds, so that used to give a 0
+            // period: one tick, then nothing. The timer is clamped to 1ms now.
+
+            // Window itself is sub-millisecond.
+            var subMillisecondWindow = TimeSpan.FromTicks(TimeSpan.TicksPerMillisecond / 2); // 500 microseconds
+            using ReplenishingRateLimiter limiter = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 1,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 1,
+                Window = subMillisecondWindow,
+                SegmentsPerWindow = 1,
+                AutoReplenishment = true
+            });
+            Assert.True(limiter.IsAutoReplenishing);
+            Assert.Equal(subMillisecondWindow, limiter.ReplenishmentPeriod);
+            await AssertKeepsReplenishingAsync(limiter);
+
+            // Window is 5ms, but 5ms / 10 segments is 500us.
+            var window = TimeSpan.FromMilliseconds(5);
+            using ReplenishingRateLimiter limiter2 = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 1,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 1,
+                Window = window,
+                SegmentsPerWindow = 10,
+                AutoReplenishment = true
+            });
+            Assert.True(limiter2.IsAutoReplenishing);
+            // Only the timer is clamped, the derived ReplenishmentPeriod is unchanged.
+            Assert.Equal(new TimeSpan(window.Ticks / 10), limiter2.ReplenishmentPeriod);
+            await AssertKeepsReplenishingAsync(limiter2);
+        }
+
+        [Fact]
         public override async Task CanFillQueueWithNewestFirstAfterCancelingQueuedRequestWithAnotherQueuedRequest()
         {
             var limiter = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions

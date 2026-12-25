@@ -130,5 +130,19 @@ namespace System.Threading.RateLimiting.Test
 
         [Fact]
         public abstract void GetStatisticsThrowsAfterDispose();
+
+        // Takes the only permit, then waits for three replenishments. A timer that fired once
+        // and stopped can satisfy at most one of them.
+        protected static async Task AssertKeepsReplenishingAsync(RateLimiter limiter)
+        {
+            Assert.True(limiter.AttemptAcquire(1).IsAcquired);
+
+            for (int i = 0; i < 3; i++)
+            {
+                Task<RateLimitLease> acquire = limiter.AcquireAsync(1).AsTask();
+                Assert.Same(acquire, await Task.WhenAny(acquire, Task.Delay(TimeSpan.FromSeconds(30))));
+                Assert.True((await acquire).IsAcquired);
+            }
+        }
     }
 }
