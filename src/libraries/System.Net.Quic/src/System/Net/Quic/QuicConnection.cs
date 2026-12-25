@@ -10,7 +10,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -189,6 +191,8 @@ public sealed partial class QuicConnection : IAsyncDisposable
     /// Occurres when an additional stream capacity has been released by the peer. Corresponds to receiving a MAX_STREAMS frame.
     /// </summary>
     private Action<QuicConnection, QuicStreamCapacityChangedArgs>? _streamCapacityCallback;
+    private QuicTlsExporterOptions? _tlsExporterOptions;
+    private byte[]? _exportedKeyingMaterial;
     /// <summary>
     /// Optimization to avoid `Action` instantiation with every <see cref="OpenOutboundStreamAsync(QuicStreamType, CancellationToken)"/>.
     /// Holds <see cref="DecrementStreamCapacity(QuicStreamType)"/> method.
@@ -278,6 +282,15 @@ public sealed partial class QuicConnection : IAsyncDisposable
     /// </summary>
     /// <returns>The name of the server the client is trying to connect to.</returns>
     public string TargetHostName => _sslConnectionOptions.TargetHost;
+
+    /// <summary>
+    /// Gets the TLS keying material requested by <see cref="QuicConnectionOptions.TlsExporterOptions"/>,
+    /// or empty memory if no export was requested.
+    /// </summary>
+    /// <remarks>
+    /// Treat the contents as secret. The memory belongs to the connection and is cleared on disposal.
+    /// </remarks>
+    public ReadOnlyMemory<byte> ExportedKeyingMaterial => _exportedKeyingMaterial;
 
     /// <summary>
     /// The certificate provided by the peer.
@@ -380,6 +393,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
             _defaultStreamErrorCode = options.DefaultStreamErrorCode;
             _defaultCloseErrorCode = options.DefaultCloseErrorCode;
             _streamCapacityCallback = options.StreamCapacityCallback;
+            _tlsExporterOptions = options.TlsExporterOptions;
 
             if (!options.RemoteEndPoint.TryParse(out string? host, out IPAddress? address, out int port))
             {
@@ -460,6 +474,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
             _defaultStreamErrorCode = options.DefaultStreamErrorCode;
             _defaultCloseErrorCode = options.DefaultCloseErrorCode;
             _streamCapacityCallback = options.StreamCapacityCallback;
+            _tlsExporterOptions = options.TlsExporterOptions;
 
             // RFC 6066 forbids IP literals, avoid setting IP address here for consistency with SslStream
             if (IPAddress.IsValid(targetHost))
@@ -623,7 +638,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
         return valueTask;
     }
 
-    private unsafe int HandleEventConnected(ref CONNECTED_DATA data)
+    private unsafe int HandleEventConnected(QUIC_HANDLE* connection, ref CONNECTED_DATA data)
     {
         _negotiatedApplicationProtocol = new SslApplicationProtocol(new Span<byte>(data.NegotiatedAlpn, data.NegotiatedAlpnLength).ToArray());
 
@@ -644,6 +659,18 @@ public sealed partial class QuicConnection : IAsyncDisposable
 
         // Final (1-RTT) secrets have been derived, log them if desired to allow decrypting application traffic.
         _tlsSecret?.WriteSecret();
+
+        // MsQuic can release the server TLS context as soon as the CONNECTED callback returns.
+        if (_tlsExporterOptions is { } exporter)
+        {
+            _tlsExporterOptions = null;
+            int status = ExportKeyingMaterial(connection, exporter);
+            if (StatusFailed(status))
+            {
+                _connectedTcs.TrySetException(ThrowHelper.GetExceptionForMsQuicStatus(status));
+                return status;
+            }
+        }
 
         if (NetEventSource.Log.IsEnabled())
         {
@@ -764,10 +791,43 @@ public sealed partial class QuicConnection : IAsyncDisposable
         return QUIC_STATUS_PENDING;
     }
 
-    private int HandleConnectionEvent(ref QUIC_CONNECTION_EVENT connectionEvent)
+    private unsafe int ExportKeyingMaterial(QUIC_HANDLE* connection, QuicTlsExporterOptions options)
+    {
+        if (!MsQuicApi.SupportsTlsExporter)
+        {
+            return QUIC_STATUS_NOT_SUPPORTED;
+        }
+
+        Span<byte> label = stackalloc byte[options.Label.Length + 1];
+        Encoding.ASCII.GetBytes(options.Label, label);
+        label[^1] = 0;
+        byte[] material = new byte[options.OutputLength];
+        fixed (byte* pLabel = label, context = options.Context.Span, output = material)
+        {
+            QUIC_KEYING_MATERIAL_CONFIG config = new()
+            {
+                Label = pLabel,
+                Context = context,
+                ContextLength = (uint)options.Context.Length,
+                OutputLength = (uint)material.Length
+            };
+            int status = ((QUIC_API_TABLE_V2_6*)MsQuicApi.Api.ApiTable)->ConnectionExportKeyingMaterial(connection, &config, output);
+            if (StatusFailed(status))
+            {
+                CryptographicOperations.ZeroMemory(material);
+            }
+            else
+            {
+                _exportedKeyingMaterial = material;
+            }
+            return status;
+        }
+    }
+
+    private unsafe int HandleConnectionEvent(QUIC_HANDLE* connection, ref QUIC_CONNECTION_EVENT connectionEvent)
         => connectionEvent.Type switch
         {
-            QUIC_CONNECTION_EVENT_TYPE.CONNECTED => HandleEventConnected(ref connectionEvent.CONNECTED),
+            QUIC_CONNECTION_EVENT_TYPE.CONNECTED => HandleEventConnected(connection, ref connectionEvent.CONNECTED),
             QUIC_CONNECTION_EVENT_TYPE.SHUTDOWN_INITIATED_BY_TRANSPORT => HandleEventShutdownInitiatedByTransport(ref connectionEvent.SHUTDOWN_INITIATED_BY_TRANSPORT),
             QUIC_CONNECTION_EVENT_TYPE.SHUTDOWN_INITIATED_BY_PEER => HandleEventShutdownInitiatedByPeer(ref connectionEvent.SHUTDOWN_INITIATED_BY_PEER),
             QUIC_CONNECTION_EVENT_TYPE.SHUTDOWN_COMPLETE => HandleEventShutdownComplete(),
@@ -803,7 +863,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
             {
                 NetEventSource.Info(instance, $"{instance} Received event {connectionEvent->Type} {connectionEvent->ToString()}");
             }
-            return instance.HandleConnectionEvent(ref *connectionEvent);
+            return instance.HandleConnectionEvent(connection, ref *connectionEvent);
         }
         catch (Exception ex)
         {
@@ -853,6 +913,10 @@ public sealed partial class QuicConnection : IAsyncDisposable
         Debug.Assert(_connectedTcs.IsCompleted);
         Debug.Assert(_connectionCloseTcs.Task.IsCompleted);
         _handle.Dispose();
+        if (_exportedKeyingMaterial is not null)
+        {
+            CryptographicOperations.ZeroMemory(_exportedKeyingMaterial);
+        }
         _shutdownTokenSource.Dispose();
         _configuration?.Dispose();
 

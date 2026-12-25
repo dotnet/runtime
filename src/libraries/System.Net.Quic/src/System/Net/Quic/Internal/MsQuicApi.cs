@@ -66,6 +66,12 @@ internal sealed unsafe partial class MsQuicApi
     // Workaround for https://github.com/microsoft/msquic/issues/4132
     internal static bool SupportsAsyncCertValidation => Version > new Version(2, 4);
 
+    // Some prerelease builds reported 2.6.0 before the exporter was added to the preview table.
+    internal static bool SupportsTlsExporter =>
+        Version is { Major: 2, Minor: 6, Build: >= 1 } or { Major: 2, Minor: 7 } &&
+        sizeof(QUIC_API_TABLE) == 31 * sizeof(nint) &&
+        ((QUIC_API_TABLE_V2_6*)Api.ApiTable)->ConnectionExportKeyingMaterial != null;
+
     internal static bool UsesSChannelBackend { get; }
 
     internal static bool Tls13ServerMayBeDisabled { get; }
