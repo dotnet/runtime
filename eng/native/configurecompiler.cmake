@@ -373,6 +373,21 @@ elseif(CLR_CMAKE_HOST_APPLE)
     if(LINKER_SUPPORTS_BIND_AT_LOAD_FLAG)
       add_linker_flag("-Wl,-bind_at_load")
     endif()
+
+    if(NOT CLR_CMAKE_ENABLE_SANITIZERS)
+      # CMake uses ThinLTO by default. Full LTO makes the libraries smaller.
+      set(CMAKE_C_COMPILE_OPTIONS_IPO -flto=full)
+      set(CMAKE_CXX_COMPILE_OPTIONS_IPO -flto=full)
+      set(CMAKE_C_LINK_OPTIONS_IPO -flto=full)
+      set(CMAKE_CXX_LINK_OPTIONS_IPO -flto=full)
+
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_DEBUG OFF)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_CHECKED OFF)
+
+      # dsymutil reads the debug info from the object files, so keep the ones that LTO generates.
+      add_link_options("LINKER:-object_path_lto,${CMAKE_BINARY_DIR}/$<TARGET_PROPERTY:NAME>.lto.o")
+    endif()
   endif()
 elseif(CLR_CMAKE_HOST_HAIKU)
   # Haiku uses the GNU toolchain, which supports WHOLE_ARCHIVE, but only CMake 3.31.0+ recognizes this.

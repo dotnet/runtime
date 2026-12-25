@@ -24,9 +24,6 @@ endif()
 foreach(target superpmi-jitinterface superpmi-shim-jitinterface)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-    # NativeAOT links these libraries, so they can't use LTO.
-    set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
-
     if (MSVC)
         # NativeAOT links with the release C runtime; the C++ headers also tell the C runtime from _DEBUG.
         set_target_properties(${target} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
