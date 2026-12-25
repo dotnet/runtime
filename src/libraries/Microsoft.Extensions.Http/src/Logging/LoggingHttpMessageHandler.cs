@@ -60,24 +60,25 @@ namespace Microsoft.Extensions.Http.Logging
                 _logger.LogRequestStart(request, shouldRedactHeaderValue);
                 var stopwatch = ValueStopwatch.StartNew();
 
+                HttpResponseMessage response;
                 try
                 {
-                    HttpResponseMessage response = useAsync
+                    response = useAsync
                         ? await base.SendAsync(request, cancellationToken).ConfigureAwait(false)
 #if NET
                         : base.Send(request, cancellationToken);
 #else
                         : throw new NotImplementedException("Unreachable code");
 #endif
-                    _logger.LogRequestEnd(response, stopwatch.GetElapsedTime(), shouldRedactHeaderValue);
-
-                    return response;
                 }
-                catch (HttpRequestException ex)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogRequestFailed(stopwatch.GetElapsedTime(), ex);
                     throw;
                 }
+
+                _logger.LogRequestEnd(response, stopwatch.GetElapsedTime(), shouldRedactHeaderValue);
+                return response;
             }
         }
 
