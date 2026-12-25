@@ -737,6 +737,8 @@ public:
     }
 };
 
+typedef unsigned short MultiRegFlags;
+
 #ifndef HOST_64BIT
 #include <pshpack4.h>
 #endif
@@ -1956,8 +1958,6 @@ public:
     // Returns true if it is a call node returning its value in more than one register
     inline bool IsMultiRegCall() const;
 
-    // Returns true if it is a struct store lclVar node residing in multiple registers.
-
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
 
@@ -1973,11 +1973,21 @@ public:
     // Returns the byte offset of the regIndex'th register within the struct value produced by this node.
     unsigned GetSourceRegisterOffset(Compiler* comp, int regIndex) const;
 
+    // Returns the per-register flags of a multi-reg node.
+    MultiRegFlags&       GetMultiRegFlagsRef();
+    const MultiRegFlags& GetMultiRegFlagsRef() const;
+
     // Returns the GTF flag equivalent for the regIndex'th register of a multi-reg node.
     GenTreeFlags GetRegSpillFlagByIdx(int regIndex) const;
 
     // Sets the GTF flag equivalent for the regIndex'th register of a multi-reg node.
     void SetRegSpillFlagByIdx(GenTreeFlags flags, int regIndex);
+
+    // Returns whether the regIndex'th register of a multi-reg node has no consumer.
+    bool IsRegUnusedByIdx(int regIndex) const;
+
+    // Marks the regIndex'th register of a multi-reg node as having no consumer, or clears the mark.
+    void SetRegUnusedByIdx(int regIndex, bool unused);
 
 #ifdef TARGET_ARM64
     bool NeedsConsecutiveRegisters() const;
@@ -3835,19 +3845,22 @@ public:
 };
 
 //------------------------------------------------------------------------
-// MultiRegSpillFlags
+// MultiRegFlags
 //
-// GTF_SPILL or GTF_SPILLED flag on a multi-reg node indicates that one or
-// more of its result regs are in that state.  The spill flags of each register
-// are stored here. We only need 2 bits per returned register,
-// so this is treated as a 2-bit array. No architecture needs more than 8 bits.
+// Per-register flags of a multi-reg node. GTF_SPILL or GTF_SPILLED on a multi-reg
+// node indicates that one or more of its result regs are in that state; the spill
+// flags of each register are stored here, along with a bit that records whether
+// the register is unused (it has no consumer).
+// We need 3 bits per returned register, so this is treated as a 3-bit array.
+// The MultiRegFlags type itself is declared before GenTree.
 //
-typedef unsigned char MultiRegSpillFlags;
-static const unsigned PACKED_GTF_SPILL   = 1;
-static const unsigned PACKED_GTF_SPILLED = 2;
+static const unsigned PACKED_GTF_SPILL    = 1;
+static const unsigned PACKED_GTF_SPILLED  = 2;
+static const unsigned PACKED_REG_UNUSED   = 4;
+static const unsigned PACKED_BITS_PER_REG = 3;
 
 //----------------------------------------------------------------------
-// GetMultiRegSpillFlagsByIdx: get spill flag associated with the return register
+// GetMultiRegFlagsByIdx: get the spill flags associated with the return register
 // specified by its index.
 //
 // Arguments:
@@ -3856,12 +3869,13 @@ static const unsigned PACKED_GTF_SPILLED = 2;
 // Return Value:
 //    Returns GTF_* flags associated with the register. Only GTF_SPILL and GTF_SPILLED are considered.
 //
-inline GenTreeFlags GetMultiRegSpillFlagsByIdx(MultiRegSpillFlags flags, unsigned idx)
+inline GenTreeFlags GetMultiRegFlagsByIdx(MultiRegFlags flags, unsigned idx)
 {
-    static_assert(MAX_MULTIREG_COUNT * 2 <= sizeof(unsigned char) * BITS_PER_BYTE);
+    static_assert(MAX_MULTIREG_COUNT * PACKED_BITS_PER_REG <= sizeof(MultiRegFlags) * BITS_PER_BYTE);
     assert(idx < MAX_MULTIREG_COUNT);
 
-    unsigned     bits       = flags >> (idx * 2); // It doesn't matter that we possibly leave other high bits here.
+    unsigned bits =
+        flags >> (idx * PACKED_BITS_PER_REG); // It doesn't matter that we possibly leave other high bits here.
     GenTreeFlags spillFlags = GTF_EMPTY;
     if (bits & PACKED_GTF_SPILL)
     {
@@ -3875,26 +3889,22 @@ inline GenTreeFlags GetMultiRegSpillFlagsByIdx(MultiRegSpillFlags flags, unsigne
 }
 
 //----------------------------------------------------------------------
-// SetMultiRegSpillFlagsByIdx: set spill flags for the register specified by its index.
+// SetMultiRegFlagsByIdx: set the spill flags for the register specified by its index.
 //
 // Arguments:
-//    oldFlags   - The current value of the MultiRegSpillFlags for a node.
+//    flags      - The MultiRegFlags of a node, updated in place.
 //    flagsToSet - GTF_* flags. Only GTF_SPILL and GTF_SPILLED are allowed.
 //                 Note that these are the flags used on non-multireg nodes,
 //                 and this method adds the appropriate flags to the
-//                 incoming MultiRegSpillFlags and returns it.
+//                 incoming MultiRegFlags.
 //    idx    -     Position or index of the register
 //
-// Return Value:
-//    The new value for the node's MultiRegSpillFlags.
-//
-inline MultiRegSpillFlags SetMultiRegSpillFlagsByIdx(MultiRegSpillFlags oldFlags, GenTreeFlags flagsToSet, unsigned idx)
+inline void SetMultiRegFlagsByIdx(MultiRegFlags& flags, GenTreeFlags flagsToSet, unsigned idx)
 {
-    static_assert(MAX_MULTIREG_COUNT * 2 <= sizeof(unsigned char) * BITS_PER_BYTE);
+    static_assert(MAX_MULTIREG_COUNT * PACKED_BITS_PER_REG <= sizeof(MultiRegFlags) * BITS_PER_BYTE);
     assert(idx < MAX_MULTIREG_COUNT);
 
-    MultiRegSpillFlags newFlags = oldFlags;
-    unsigned           bits     = 0;
+    unsigned bits = 0;
     if (flagsToSet & GTF_SPILL)
     {
         bits |= PACKED_GTF_SPILL;
@@ -3904,11 +3914,44 @@ inline MultiRegSpillFlags SetMultiRegSpillFlagsByIdx(MultiRegSpillFlags oldFlags
         bits |= PACKED_GTF_SPILLED;
     }
 
-    const unsigned char packedFlags = PACKED_GTF_SPILL | PACKED_GTF_SPILLED;
+    const unsigned packedFlags = PACKED_GTF_SPILL | PACKED_GTF_SPILLED;
 
-    // Clear anything that was already there by masking out the bits before 'or'ing in what we want there.
-    newFlags = (unsigned char)((newFlags & ~(packedFlags << (idx * 2))) | (bits << (idx * 2)));
-    return newFlags;
+    // Clear the spill bits that were already there by masking them out before 'or'ing in what we want there.
+    // The unused bit is left untouched.
+    unsigned shift = idx * PACKED_BITS_PER_REG;
+    flags          = (MultiRegFlags)((flags & ~(packedFlags << shift)) | (bits << shift));
+}
+
+//----------------------------------------------------------------------
+// IsMultiRegUnusedByIdx: check whether the register specified by its index is marked unused.
+//
+// Arguments:
+//    flags - The MultiRegFlags of a node.
+//    idx   - Position or index of the register
+//
+// Return Value:
+//    True if the register has no consumer.
+//
+inline bool IsMultiRegUnusedByIdx(MultiRegFlags flags, unsigned idx)
+{
+    assert(idx < MAX_MULTIREG_COUNT);
+    return ((flags >> (idx * PACKED_BITS_PER_REG)) & PACKED_REG_UNUSED) != 0;
+}
+
+//----------------------------------------------------------------------
+// SetMultiRegUnusedByIdx: mark the register specified by its index as unused or used.
+//
+// Arguments:
+//    flags  - The MultiRegFlags of a node, updated in place.
+//    idx    - Position or index of the register
+//    unused - Whether the register has no consumer
+//
+inline void SetMultiRegUnusedByIdx(MultiRegFlags& flags, unsigned idx, bool unused)
+{
+    assert(idx < MAX_MULTIREG_COUNT);
+
+    unsigned bit = PACKED_REG_UNUSED << (idx * PACKED_BITS_PER_REG);
+    flags        = (MultiRegFlags)(unused ? (flags | bit) : (flags & ~bit));
 }
 
 // gtLclVar -- load/store/addr of local variable
@@ -3983,6 +4026,9 @@ struct GenTreeStoreLclVars : public GenTreeUnOp
         assert(index < gtCount);
         return gtDestinations[index];
     }
+
+    Destination* TryMatchDestinationToRegister(Compiler* comp, unsigned destIndex, unsigned regIndex);
+    void         UpdateUnusedSourceRegisters(Compiler* comp);
 
     static bool AreDestinationsEqual(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second);
 
@@ -5113,7 +5159,7 @@ struct GenTreeCall final : public GenTree
     // The following array holds the other reg numbers of multi-reg return.
     regNumberSmall gtOtherRegs[MAX_RET_REG_COUNT - 1];
 
-    MultiRegSpillFlags gtSpillFlags;
+    MultiRegFlags gtMultiRegFlags;
 
 #endif // FEATURE_MULTIREG_RET
 
@@ -5278,40 +5324,30 @@ struct GenTreeCall final : public GenTree
     // Get reg mask of all the valid registers of gtOtherRegs array
     regMaskTP GetOtherRegMask() const;
 
-    GenTreeFlags GetRegSpillFlagByIdx(unsigned idx) const
-    {
 #if FEATURE_MULTIREG_RET
-        return GetMultiRegSpillFlagsByIdx(gtSpillFlags, idx);
-#else
-        assert(!"unreached");
-        return GTF_EMPTY;
-#endif
-    }
-
-    void SetRegSpillFlagByIdx(GenTreeFlags flags, unsigned idx)
+    MultiRegFlags& GetMultiRegFlagsRef()
     {
-#if FEATURE_MULTIREG_RET
-        gtSpillFlags = SetMultiRegSpillFlagsByIdx(gtSpillFlags, flags, idx);
-#endif
+        return gtMultiRegFlags;
     }
+#endif // FEATURE_MULTIREG_RET
 
     //-------------------------------------------------------------------
-    // clearOtherRegFlags: clear GTF_* flags associated with gtOtherRegs
+    // ClearMultiRegFlags: clear the per-register flags (all registers)
     //
     // Arguments:
     //     None
     //
     // Return Value:
     //     None
-    void ClearOtherRegFlags()
+    void ClearMultiRegFlags()
     {
 #if FEATURE_MULTIREG_RET
-        gtSpillFlags = 0;
+        gtMultiRegFlags = 0;
 #endif
     }
 
     //-------------------------------------------------------------------------
-    // CopyOtherRegFlags: copy GTF_* flags associated with gtOtherRegs from
+    // CopyMultiRegFlags: copy the per-register flags (all registers) from
     // the given call node.
     //
     // Arguments:
@@ -5320,10 +5356,10 @@ struct GenTreeCall final : public GenTree
     // Return Value:
     //    None
     //
-    void CopyOtherRegFlags(GenTreeCall* fromCall)
+    void CopyMultiRegFlags(GenTreeCall* fromCall)
     {
 #if FEATURE_MULTIREG_RET
-        this->gtSpillFlags = fromCall->gtSpillFlags;
+        this->gtMultiRegFlags = fromCall->gtMultiRegFlags;
 #endif
     }
 
@@ -5872,17 +5908,18 @@ struct GenTreeMultiRegOp : public GenTreeOp
     regNumber gtOtherReg;
 
     // GTF_SPILL or GTF_SPILLED flag on a multi-reg node indicates that one or
-    // more of its result regs are in that state.  The spill flag of each of the
-    // return register is stored here. We only need 2 bits per returned register,
-    // so this is treated as a 2-bit array. No architecture needs more than 8 bits.
+    // more of its result regs are in that state.  The spill flags of each
+    // return register are stored here, along with a bit marking an unused
+    // register. We need 3 bits per returned register, so this is treated as a
+    // 3-bit array.
 
-    MultiRegSpillFlags gtSpillFlags;
+    MultiRegFlags gtMultiRegFlags;
 
     GenTreeMultiRegOp(genTreeOps oper, var_types type, GenTree* op1, GenTree* op2)
         : GenTreeOp(oper, type, op1, op2)
         , gtOtherReg(REG_NA)
     {
-        ClearOtherRegFlags();
+        ClearMultiRegFlags();
     }
 
     unsigned GetRegCount() const
@@ -5911,16 +5948,9 @@ struct GenTreeMultiRegOp : public GenTreeOp
         return gtOtherReg;
     }
 
-    GenTreeFlags GetRegSpillFlagByIdx(unsigned idx) const
+    MultiRegFlags& GetMultiRegFlagsRef()
     {
-        return GetMultiRegSpillFlagsByIdx(gtSpillFlags, idx);
-    }
-
-    void SetRegSpillFlagByIdx(GenTreeFlags flags, unsigned idx)
-    {
-#if FEATURE_MULTIREG_RET
-        gtSpillFlags = SetMultiRegSpillFlagsByIdx(gtSpillFlags, flags, idx);
-#endif
+        return gtMultiRegFlags;
     }
 
     //--------------------------------------------------------------------------
@@ -5949,7 +5979,7 @@ struct GenTreeMultiRegOp : public GenTreeOp
     }
 
     //-------------------------------------------------------------------
-    // clearOtherRegFlags: clear GTF_* flags associated with gtOtherRegs
+    // ClearMultiRegFlags: clear the per-register flags (all registers)
     //
     // Arguments:
     //     None
@@ -5957,9 +5987,9 @@ struct GenTreeMultiRegOp : public GenTreeOp
     // Return Value:
     //     None
     //
-    void ClearOtherRegFlags()
+    void ClearMultiRegFlags()
     {
-        gtSpillFlags = 0;
+        gtMultiRegFlags = 0;
     }
 
 #if DEBUGGABLE_GENTREE
@@ -6424,11 +6454,11 @@ protected:
 #endif // FEATURE_READYTORUN
         };
     };
-    regNumberSmall     gtOtherReg;   // The second register for multi-reg intrinsics.
-    MultiRegSpillFlags gtSpillFlags; // Spill flags for multi-reg intrinsics.
-    unsigned char  gtAuxiliaryType;  // For intrinsics than need another type (e.g. Avx2.Gather* or SIMD (by element))
-    unsigned char  gtSimdBaseType;   // SIMD vector base JIT type
-    unsigned char  gtSimdSize;       // SIMD vector size in bytes, use 0 for scalar intrinsics
+    MultiRegFlags  gtMultiRegFlags; // Per-register flags for multi-reg intrinsics.
+    regNumberSmall gtOtherReg;      // The second register for multi-reg intrinsics.
+    unsigned char  gtAuxiliaryType; // For intrinsics than need another type (e.g. Avx2.Gather* or SIMD (by element))
+    unsigned char  gtSimdBaseType;  // SIMD vector base JIT type
+    unsigned char  gtSimdSize;      // SIMD vector size in bytes, use 0 for scalar intrinsics
     NamedIntrinsic gtHWIntrinsicId;
 
 public:
@@ -6510,14 +6540,9 @@ public:
         gtOtherReg = (regNumberSmall)reg;
     }
 
-    GenTreeFlags GetRegSpillFlagByIdx(unsigned idx) const
+    MultiRegFlags& GetMultiRegFlagsRef()
     {
-        return GetMultiRegSpillFlagsByIdx(gtSpillFlags, idx);
-    }
-
-    void SetRegSpillFlagByIdx(GenTreeFlags flags, unsigned idx)
-    {
-        gtSpillFlags = SetMultiRegSpillFlagsByIdx(gtSpillFlags, flags, idx);
+        return gtMultiRegFlags;
     }
 
     var_types GetAuxiliaryType() const
@@ -6562,8 +6587,8 @@ public:
                         unsigned      simdSize,
                         Operands... operands)
         : GenTreeMultiOp(oper, type, allocator, gtInlineOperands DEBUGARG(false), operands...)
+        , gtMultiRegFlags(0)
         , gtOtherReg(REG_NA)
-        , gtSpillFlags(0)
         , gtAuxiliaryType(TYP_UNKNOWN)
         , gtSimdBaseType((unsigned char)simdBaseType)
         , gtSimdSize((unsigned char)simdSize)
@@ -6588,8 +6613,8 @@ protected:
                          nodeBuilder.GetBuiltOperands(),
                          nodeBuilder.GetOperandCount(),
                          gtInlineOperands DEBUGARG(false))
+        , gtMultiRegFlags(0)
         , gtOtherReg(REG_NA)
-        , gtSpillFlags(0)
         , gtAuxiliaryType(TYP_UNKNOWN)
         , gtSimdBaseType((unsigned char)simdBaseType)
         , gtSimdSize((unsigned char)simdSize)
@@ -10332,29 +10357,7 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
 //
 inline GenTreeFlags GenTree::GetRegSpillFlagByIdx(int regIndex) const
 {
-#if FEATURE_MULTIREG_RET
-    if (IsMultiRegCall())
-    {
-        return AsCall()->GetRegSpillFlagByIdx(regIndex);
-    }
-
-#if !defined(TARGET_64BIT)
-    if (OperIsMultiRegOp())
-    {
-        return AsMultiRegOp()->GetRegSpillFlagByIdx(regIndex);
-    }
-#endif // !defined(TARGET_64BIT)
-#endif // FEATURE_MULTIREG_RET
-
-#ifdef FEATURE_HW_INTRINSICS
-    if (OperIsHWIntrinsic())
-    {
-        return AsHWIntrinsic()->GetRegSpillFlagByIdx(regIndex);
-    }
-#endif // FEATURE_HW_INTRINSICS
-
-    assert(!"Invalid node type for GetRegSpillFlagByIdx");
-    return GTF_EMPTY;
+    return GetMultiRegFlagsByIdx(GetMultiRegFlagsRef(), regIndex);
 }
 
 //-----------------------------------------------------------------------------------
@@ -10372,32 +10375,80 @@ inline GenTreeFlags GenTree::GetRegSpillFlagByIdx(int regIndex) const
 //
 inline void GenTree::SetRegSpillFlagByIdx(GenTreeFlags flags, int regIndex)
 {
+    SetMultiRegFlagsByIdx(GetMultiRegFlagsRef(), flags, regIndex);
+}
+
+//-----------------------------------------------------------------------------------
+// IsRegUnusedByIdx: Check whether a specific register of this multi-reg node has no consumer.
+//
+// Arguments:
+//     regIndex - which register to check
+//
+// Return Value:
+//     True if the register was marked as unused.
+//
+// Notes:
+//     This must be a multireg node and 'regIndex' must be a valid index for this node.
+//     Unused registers are defined and immediately dead, like the registers of an unused value.
+//
+inline bool GenTree::IsRegUnusedByIdx(int regIndex) const
+{
+    return IsMultiRegUnusedByIdx(GetMultiRegFlagsRef(), regIndex);
+}
+
+//-----------------------------------------------------------------------------------
+// SetRegUnusedByIdx: Mark a specific register of this multi-reg node as unused or used.
+//
+// Arguments:
+//     regIndex - which register to mark
+//     unused   - whether the register has no consumer
+//
+// Notes:
+//     This must be a multireg node and 'regIndex' must be a valid index for this node.
+//
+inline void GenTree::SetRegUnusedByIdx(int regIndex, bool unused)
+{
+    SetMultiRegUnusedByIdx(GetMultiRegFlagsRef(), regIndex, unused);
+}
+
+//-----------------------------------------------------------------------------------
+// GetMultiRegFlagsRef: Get a reference to the per-register flags of this multi-reg node.
+//
+// Return Value:
+//     The node's MultiRegFlags.
+//
+// Notes:
+//     This must be a multireg node.
+//
+inline MultiRegFlags& GenTree::GetMultiRegFlagsRef()
+{
 #if FEATURE_MULTIREG_RET
     if (IsMultiRegCall())
     {
-        AsCall()->SetRegSpillFlagByIdx(flags, regIndex);
-        return;
+        return AsCall()->GetMultiRegFlagsRef();
     }
 
 #if !defined(TARGET_64BIT)
     if (OperIsMultiRegOp())
     {
-        AsMultiRegOp()->SetRegSpillFlagByIdx(flags, regIndex);
-        return;
+        return AsMultiRegOp()->GetMultiRegFlagsRef();
     }
 #endif // !defined(TARGET_64BIT)
-
 #endif // FEATURE_MULTIREG_RET
 
 #ifdef FEATURE_HW_INTRINSICS
     if (OperIsHWIntrinsic())
     {
-        AsHWIntrinsic()->SetRegSpillFlagByIdx(flags, regIndex);
-        return;
+        return AsHWIntrinsic()->GetMultiRegFlagsRef();
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    assert(!"Invalid node type for SetRegSpillFlagByIdx");
+    unreached();
+}
+
+inline const MultiRegFlags& GenTree::GetMultiRegFlagsRef() const
+{
+    return const_cast<GenTree*>(this)->GetMultiRegFlagsRef();
 }
 
 //-----------------------------------------------------------------------------------

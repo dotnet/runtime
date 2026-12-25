@@ -38,10 +38,9 @@ GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local
 //   - A later definition of the same local overwrites an earlier one.
 // After lowering:
 //   - The source is a multi-register node.
-//   - gtCount is the source's register count.
-//   - Destination i is defined from source register i.
-//   - Each destination's Offset equals its source register's offset within the source.
-//   - Each destination has a type that can be captured from its source register.
+//   - Destinations correspond to an ordered subsequence of source registers, matched by byte offset.
+//     There may be gaps, i.e. some source registers may be unused.
+//   - Each destination's type can be captured directly from its source register.
 GTNODE(STORE_LCL_VARS   , GenTreeStoreLclVars,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE)
 
 //-----------------------------------------------------------------------------
