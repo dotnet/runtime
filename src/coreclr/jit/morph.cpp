@@ -15576,9 +15576,11 @@ PhaseStatus Compiler::fgRetypeImplicitByRefArgs()
                 // Otherwise, see how many appearances there are. We keep two early ref counts: total
                 // number of references to the struct or some field, and how many of these are
                 // arguments to calls. We undo promotion unless we see enough non-call uses.
+                // Note that lvRefCnt saturates at USHRT_MAX, so cap callAppearances to match.
                 //
                 const unsigned totalAppearances = varDsc->lvRefCnt(RCS_EARLY);
-                const unsigned callAppearances  = (unsigned)varDsc->lvRefCntWtd(RCS_EARLY);
+                const unsigned callAppearances =
+                    static_cast<unsigned>(min(varDsc->lvRefCntWtd(RCS_EARLY), static_cast<weight_t>(USHRT_MAX)));
                 assert(totalAppearances >= callAppearances);
                 const unsigned nonCallAppearances = totalAppearances - callAppearances;
 
