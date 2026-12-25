@@ -11,12 +11,12 @@ using System.Text;
 
 namespace R2RTest
 {
-    class CompileSerpCommand
+    internal sealed class CompileSerpCommand
     {
-        private static readonly string BackupFolder  = "backup";
-        private static readonly string CompileFolder  = "compile";
-        private static readonly string SerpCompositeFilename = "Microsoft.Search.Frontend.CoreUX.R2R.dll";
-        private static readonly string AnswersGlueAssemblyFilename = "Microsoft.Search.Frontend.AnswersGlue.dll";
+        private const string BackupFolder = "backup";
+        private const string CompileFolder = "compile";
+        private const string SerpCompositeFilename = "Microsoft.Search.Frontend.CoreUX.R2R.dll";
+        private const string AnswersGlueAssemblyFilename = "Microsoft.Search.Frontend.AnswersGlue.dll";
 
         private List<string> _packageCompileAssemblies;
         private List<string> _packageReferenceAssemblies;
@@ -53,7 +53,7 @@ namespace R2RTest
             {
                 throw new ArgumentException($"Error: Asp.NET Core path must contain Microsoft.AspNetCore.dll");
             }
-            
+
             SerpDir = _options.InputDirectory.FullName;
             BinDir = Path.Combine(SerpDir, "bin");
 
@@ -71,7 +71,7 @@ namespace R2RTest
 
             // Add all assemblies from the various SERP packages (filtered by ShouldInclude)
             _packageCompileAssemblies = Directory.GetFiles(Path.Combine(SerpDir, "App_Data\\Answers\\Services\\Packages"), "*.dll", SearchOption.AllDirectories)
-                    .Where((string x) => ShouldInclude(x))
+                    .Where(ShouldInclude)
                     .ToList();
             _packageReferenceAssemblies = new List<string>();
             {
@@ -79,8 +79,7 @@ namespace R2RTest
                 foreach (var binFile in _packageCompileAssemblies)
                 {
                     var directory = Path.GetDirectoryName(binFile);
-                    if (!packageReferenceAssemblyDirectories.Contains(directory))
-                        packageReferenceAssemblyDirectories.Add(directory);
+                    packageReferenceAssemblyDirectories.Add(directory);
                 }
 
                 foreach (string binFile in ResolveReferences(packageReferenceAssemblyDirectories))
@@ -107,8 +106,7 @@ namespace R2RTest
                 foreach (var binFile in _coreCompileAssemblies)
                 {
                     var directory = Path.GetDirectoryName(binFile);
-                    if (!coreReferenceAssemblyDirectories.Contains(directory))
-                        coreReferenceAssemblyDirectories.Add(directory);
+                    coreReferenceAssemblyDirectories.Add(directory);
                 }
 
                 foreach (string binFile in ResolveReferences(coreReferenceAssemblyDirectories))
@@ -172,7 +170,7 @@ namespace R2RTest
             string compileOutRoot = Path.Combine(serpRoot, CompileFolder);
             if (Directory.Exists(compileOutRoot))
                 Directory.Delete(compileOutRoot, true);
-            
+
             List<ProcessInfo> fileCompilations = new List<ProcessInfo>();
 
             // Single composite image for all of Serp
@@ -189,7 +187,7 @@ namespace R2RTest
                 string compositeDllPath = Path.Combine(BinDir, SerpCompositeFilename);
                 if (File.Exists(compositeDllPath))
                     File.Delete(compositeDllPath);
-                
+
                 string compositeDllCompile = GetCompileFile(serpRoot, compositeDllPath);
                 Crossgen2RunnerOptions crossgen2Options = new Crossgen2RunnerOptions() { Composite = true, CompositeRoot = GetBackupFile(serpRoot, SerpDir), PartialComposite = true };
                 var runner = new Crossgen2Runner(_options, crossgen2Options, combinedCompileAssembliesBackup);
@@ -201,7 +199,7 @@ namespace R2RTest
                 // Framework assemblies
                 {
                     List<string> frameworkCompileAssembliesBackup = BackupAndUseOriginalAssemblies(serpRoot, _frameworkCompileAssemblies);
-                
+
                     Crossgen2RunnerOptions crossgen2Options = new Crossgen2RunnerOptions() { Composite = false };
                     var runner = new Crossgen2Runner(_options, crossgen2Options, new List<string>());
                     foreach (string assembly in frameworkCompileAssembliesBackup)
@@ -219,7 +217,7 @@ namespace R2RTest
                     aspCombinedReferences.AddRange(_frameworkCompileAssemblies);
                     List<string> aspCombinedReferencesBackup = BackupAndUseOriginalAssemblies(serpRoot, aspCombinedReferences);
                     List<string> aspCompileAssembliesBackup = BackupAndUseOriginalAssemblies(serpRoot, _aspCompileAssemblies);
-                    
+
                     Crossgen2RunnerOptions crossgen2Options = new Crossgen2RunnerOptions() { Composite = false };
                     var runner = new Crossgen2Runner(_options, crossgen2Options, aspCombinedReferencesBackup);
                     foreach (string assembly in aspCompileAssembliesBackup)
@@ -272,7 +270,7 @@ namespace R2RTest
             }
 
             ParallelRunner.Run(fileCompilations, _options.DegreeOfParallelism);
-            
+
             bool success = true;
             foreach (var compilationProcess in fileCompilations)
             {
@@ -305,7 +303,7 @@ namespace R2RTest
                     File.Move(componentAssembly, destinationFile, true);
                 }
             }
-            
+
             // Move everything we compiled to the main directory structure
             var compiledFiles = Directory.GetFiles(Path.Combine(serpRoot, CompileFolder), "*.dll", SearchOption.AllDirectories);
             foreach (var file in compiledFiles)
@@ -337,7 +335,7 @@ namespace R2RTest
             return false;
         }
 
-        private IEnumerable<string> GetCrossgenAllowedBinDlls()
+        private static string[] GetCrossgenAllowedBinDlls()
         {
             // This list is hard-coded somewhere in Serp's deployment scripting.
             return new string[]
@@ -451,9 +449,8 @@ namespace R2RTest
             foreach (var x in assemblyFileList)
             {
                 string simpleName = Path.GetFileNameWithoutExtension(x);
-                if (!simpleNameSet.Contains(simpleName))
+                if (simpleNameSet.Add(simpleName))
                 {
-                    simpleNameSet.Add(simpleName);
                     yield return x;
                 }
             }

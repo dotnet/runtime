@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace R2RTest
 {
-    class CompileDirectoryCommand
+    internal static class CompileDirectoryCommand
     {
         public static int CompileDirectory(BuildOptions options)
         {
@@ -25,10 +25,7 @@ namespace R2RTest
                 return 1;
             }
 
-            if (options.OutputDirectory == null)
-            {
-                options.OutputDirectory = options.InputDirectory;
-            }
+            options.OutputDirectory ??= options.InputDirectory;
 
             if (options.OutputDirectory.IsParentOf(options.InputDirectory))
             {
