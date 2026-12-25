@@ -4060,6 +4060,16 @@ void AsyncTransformation::RestoreFromDataOnResumption(const ContinuationLayout& 
         LIR::AsRange(resumeBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
     }
 
+    // The resumption stub passes a null generic context, so the slot reported to the GC
+    // (written in the prolog) must also be updated with the restored context. Otherwise
+    // nothing keeps a collectible instantiation alive once the continuation dies.
+    if (m_compiler->lvaReportParamTypeArg() && subLayout.ContainsLocal(m_compiler->info.compTypeCtxtArg))
+    {
+        GenTree* typeCtxt = m_compiler->gtNewLclvNode(m_compiler->info.compTypeCtxtArg, TYP_I_IMPL);
+        GenTree* store    = m_compiler->gtNewStoreLclVarNode(GetReportedGenericContextVar(), typeCtxt);
+        LIR::AsRange(resumeBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
+    }
+
     if (subLayout.NeedsKeepAlive())
     {
         // Ensure that the continuation remains alive until we finished loading the generic context
@@ -4067,6 +4077,28 @@ void AsyncTransformation::RestoreFromDataOnResumption(const ContinuationLayout& 
         GenTree* keepAlive    = m_compiler->gtNewKeepAliveNode(continuation);
         LIR::AsRange(resumeBB).InsertAtEnd(LIR::SeqTree(m_compiler, keepAlive));
     }
+}
+
+//------------------------------------------------------------------------
+// AsyncTransformation::GetReportedGenericContextVar:
+//   Get the local whose stack home is the generic context slot reported to the GC.
+//
+// Returns:
+//   Local number. Frame layout places it at the reported slot.
+//
+unsigned AsyncTransformation::GetReportedGenericContextVar()
+{
+    if (m_compiler->lvaAsyncReportedGenericContextVar == BAD_VAR_NUM)
+    {
+        unsigned   lclNum           = m_compiler->lvaGrabTemp(false DEBUGARG("Async reported generic context"));
+        LclVarDsc* dsc              = m_compiler->lvaGetDesc(lclNum);
+        dsc->lvType                 = TYP_I_IMPL;
+        dsc->lvImplicitlyReferenced = true;
+        m_compiler->lvaSetVarAddrExposed(lclNum DEBUGARG(AddressExposedReason::EXTERNALLY_VISIBLE_IMPLICITLY));
+        m_compiler->lvaAsyncReportedGenericContextVar = lclNum;
+    }
+
+    return m_compiler->lvaAsyncReportedGenericContextVar;
 }
 
 //------------------------------------------------------------------------
