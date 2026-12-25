@@ -25,19 +25,20 @@ public class DllImportTests : BlazorWasmTestBase
         _enablePerTestCleanup = true;
     }
 
-    public static TheoryData<Configuration, bool, bool> DllImportTheoryData()
+    public static TheoryData<Configuration, bool, bool, bool> DllImportTheoryData()
     {
-        var data = new TheoryData<Configuration, bool, bool>();
-        data.Add(Configuration.Debug, /*build*/true, /*publish*/false);
-        data.Add(Configuration.Release, /*build*/true, /*publish*/false);
-        data.Add(Configuration.Release, /*build*/false, /*publish*/true);
-        data.Add(Configuration.Release, /*build*/true, /*publish*/true);
+        var data = new TheoryData<Configuration, bool, bool, bool>();
+        data.Add(Configuration.Debug, /*build*/true, /*publish*/false, /*metadataUpdater*/false);
+        data.Add(Configuration.Release, /*build*/true, /*publish*/false, /*metadataUpdater*/false);
+        data.Add(Configuration.Release, /*build*/false, /*publish*/true, /*metadataUpdater*/false);
+        data.Add(Configuration.Release, /*build*/false, /*publish*/true, /*metadataUpdater*/true);
+        data.Add(Configuration.Release, /*build*/true, /*publish*/true, /*metadataUpdater*/false);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(DllImportTheoryData))]
-    public async Task WithDllImportInMainAssembly(Configuration config, bool build, bool publish)
+    public async Task WithDllImportInMainAssembly(Configuration config, bool build, bool publish, bool metadataUpdater)
     {
         // Based on https://github.com/dotnet/runtime/issues/59255
         string prefix = $"blz_dllimp_{config}_{s_unicodeChars}";
@@ -47,13 +48,20 @@ public class DllImportTests : BlazorWasmTestBase
             prefix += "build";
         else
             prefix += "publish";
-        bool checkDevelopmentRelink = publish && !build;
+        if (metadataUpdater)
+            prefix += "_hotreload";
+        // The implicit relink keeps Hot Reload, so it must not be rejected as the Production prelink.
+        bool checkDevelopmentRelink = publish && !build && !metadataUpdater;
         string extraItems = @"<NativeFileReference Include=""mylib.cpp"" />";
-        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems,
-            extraProperties: checkDevelopmentRelink ? """
+        string extraProperties = checkDevelopmentRelink ? """
                 <WasmNativeFlavor>Development</WasmNativeFlavor>
                 <WasmTestSupport>false</WasmTestSupport>
-                """ : "");
+                """ : metadataUpdater ? """
+                <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
+                <EnableDiagnostics>false</EnableDiagnostics>
+                """ : "";
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems,
+            extraProperties: extraProperties);
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "MyDllImport.cs"), Path.Combine(_projectDir, "Pages", "MyDllImport.cs"));
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "native-libs", "mylib.cpp"), Path.Combine(_projectDir, "mylib.cpp"));
         UpdateFile(Path.Combine("Pages", "MyDllImport.cs"), new Dictionary<string, string> { { "##NAMESPACE##", info.ProjectName } });

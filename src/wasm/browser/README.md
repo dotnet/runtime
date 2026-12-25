@@ -281,6 +281,12 @@ runtime is available.
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
 `WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
 
+The Production prelink does not support Hot Reload. `MetadataUpdaterSupport=true`
+selects Development when neither native flavor nor native diagnostics is specified.
+A `RuntimeHostConfigurationOption` that sets
+`System.Reflection.Metadata.MetadataUpdater.IsSupported` to `true` with `Trim="true"`
+is treated the same way.
+
 ## Upgrading Emscripten
 
 Bumping Emscripten version involves these steps:

@@ -172,9 +172,10 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics, bool requestHotReload)
     {
         const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
         const Configuration config = Configuration.Debug;
@@ -198,8 +199,9 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
             expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
 
+        string publishProperty = requestHotReload ? "-p:MetadataUpdaterSupport=true" : $"-p:WasmNativeFlavor={publishFlavor}";
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
-            ExtraMSBuildArgs: $"--no-build -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
+            ExtraMSBuildArgs: $"--no-build {publishProperty} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
         string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
         Assert.DoesNotContain("Linking browser WASM", publishOutput);
         AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics, publishWithDiagnostics);
@@ -225,6 +227,96 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string? publishedDiagnosticPorts = null;
         bootConfig.environmentVariables?.TryGetValue("DOTNET_DiagnosticPorts", out publishedDiagnosticPorts);
         Assert.Equal(publishWithDiagnostics ? diagnosticPorts : null, publishedDiagnosticPorts);
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData(false, "EnableDiagnostics=false")]
+    [InlineData(true, "WasmNativeFlavor=Production")]
+    public void CoreClrPrelinkedHotReloadRejectsProduction(bool publish, string disableDiagnostics)
+    {
+        const Configuration config = Configuration.Release;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_hotreload_conflict",
+            extraProperties: """
+                <PublishTrimmed>false</PublishTrimmed>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                """);
+        string args = $"-p:MetadataUpdaterSupport=true -p:{disableDiagnostics}";
+        string output;
+        if (publish)
+        {
+            BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
+            (_, output) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, ExpectSuccess: false,
+                UseCache: false, ExtraMSBuildArgs: $"--no-build {args}"));
+        }
+        else
+        {
+            (_, output) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false, ExpectSuccess: false,
+                ExtraMSBuildArgs: args));
+        }
+
+        Assert.Contains("Hot Reload requires the Development native prelink.", output);
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CoreClrPrelinkedTrimmedPublishHonorsMetadataUpdaterHostOption(bool forceProduction)
+    {
+        const Configuration config = Configuration.Release;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_hotreload_host_option_{forceProduction}",
+            extraProperties: """
+                <PublishTrimmed>true</PublishTrimmed>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                <WasmBuildNative>false</WasmBuildNative>
+                <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+                """,
+            extraItems: """<RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported" Value="true" Trim="true" />""");
+
+        (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false,
+            ExpectSuccess: !forceProduction, UseCache: false,
+            ExtraMSBuildArgs: forceProduction ? "--no-build -p:WasmNativeFlavor=Production" : "--no-build"));
+
+        if (forceProduction)
+        {
+            Assert.Contains("Hot Reload requires the Development native prelink.", publishOutput);
+        }
+        else
+        {
+            Assert.DoesNotContain("Linking browser WASM", publishOutput);
+            AssertPrelinkedNativeAssets(buildOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+                expectDiagnostics: true, expectSymbolMap: false);
+        }
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public async Task CoreClrPrelinkedMetadataUpdaterFollowsNativeFlavor(string nativeFlavor, bool expectSupported)
+    {
+        const Configuration config = Configuration.Debug;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_metadata_updater_{nativeFlavor}",
+            extraProperties: $"""
+                <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                """,
+            extraItems: """<WasmEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />""");
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "MetadataUpdaterProbe.cs"),
+            Path.Combine(_projectDir, "MetadataUpdaterProbe.cs"));
+        UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
+        {
+            ["currentCount++;"] = "currentCount++;\n        MetadataUpdaterProbe.Run();"
+        });
+
+        (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
+        Assert.DoesNotContain("Linking browser WASM", buildOutput);
+
+        RunResult result = await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
+        Assert.Contains(result.TestOutput, m => m.Contains($"MetadataUpdater.IsSupported: {expectSupported}"));
+        if (!expectSupported)
+        {
+            Assert.Contains(result.TestOutput, m => m.Contains("MetadataUpdater.ApplyUpdate: System.PlatformNotSupportedException"));
+        }
     }
 
     private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)

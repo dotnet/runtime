@@ -48,7 +48,9 @@ application relinks generate interop helpers for their own managed assembly clos
 The production flavor links the disabled EventPipe component. Managed `EventSource` events can
 still reach in-process `EventListener` instances when `EventSourceSupport` is enabled. The
 production flavor is placed alongside the native libraries in the libraries `sharedFramework`
-output. The diagnostics flavor links the enabled
+output. Linking it builds a separate CoreCLR archive without `FEATURE_METADATA_UPDATER`, so
+it keeps the metadata updater QCalls but does not support Hot Reload. The diagnostics prelink
+and application relinking use the standard CoreCLR archive. The diagnostics flavor links the enabled
 EventPipe component and is placed under `sharedFramework/native-flavors/diagnostics`. The runtime
 pack ships that alternative asset set under `data/native-flavors/diagnostics`, outside the runtime
 asset group, so the SDK can select it without colliding with the production filenames.

@@ -50,9 +50,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Error Condition="'$(WasmNativeFlavor)' != '' and '$(WasmNativeFlavor)' != 'Development' and '$(WasmNativeFlavor)' != 'Production'"
            Text="WasmNativeFlavor must be Development or Production. The current value is '$(WasmNativeFlavor)'." />
     <PropertyGroup>
+      <_WasmCoreClrRequiresHotReload Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true' and
+                                               ('$(MetadataUpdaterSupport)' == 'true' or
+                                                @(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Reflection.Metadata.MetadataUpdater.IsSupported')->WithMetadataValue('Value', 'true')->WithMetadataValue('Trim', 'true')->Count()) != 0)">true</_WasmCoreClrRequiresHotReload>
+      <_WasmCoreClrPrelinkedHotReloadConflict>Hot Reload requires the Development native prelink. Remove the setting that disables native diagnostics.</_WasmCoreClrPrelinkedHotReloadConflict>
       <_WasmRequestedDiagnostics>$(EnableDiagnostics)</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Development'">true</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Production'">false</_WasmRequestedDiagnostics>
+      <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(_WasmCoreClrRequiresHotReload)' == 'true' and '$(WasmBuildNative)' != 'true'">true</_WasmRequestedDiagnostics>
       <_WasmBuildEnableDiagnostics>$(_WasmRequestedDiagnostics)</_WasmBuildEnableDiagnostics>
       <_WasmPublishEnableDiagnostics>$(_WasmRequestedDiagnostics)</_WasmPublishEnableDiagnostics>
       <_WasmPublishEnableDiagnostics Condition="'$(_WasmPublishEnableDiagnostics)' == ''">false</_WasmPublishEnableDiagnostics>
@@ -96,6 +101,11 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_WasmCoreClrResolveNativeFlavorAssets"
           BeforeTargets="_ComputeWasmBuildCandidates"
           Condition="'$(WasmBuildNative)' != 'true'">
+    <!-- A publish can still relink in its nested native build, so _WasmCoreClrSelectPublishNativeFlavor checks the final assets. -->
+    <Error Condition="'$(_WasmCoreClrRequiresHotReload)' == 'true' and '$(_WasmBuildEnableDiagnostics)' != 'true' and
+                      '$(_IsPublishing)' != 'true' and '$(WasmBuildingForNestedPublish)' != 'true' and
+                      '$(WasmBuildOnlyAfterPublish)' != 'true' and '$(DeployOnBuild)' != 'true'"
+           Text="$(_WasmCoreClrPrelinkedHotReloadConflict)" />
     <PropertyGroup>
       <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(_WasmBuildEnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrPrelinkedBuildFlavor>
       <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(_WasmBuildEnableDiagnostics)' != 'true'">production</_WasmCoreClrPrelinkedBuildFlavor>
@@ -119,6 +129,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <WasmNativeAsset Remove="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
       <_WasmCoreClrRelinkedWasm Include="@(WasmNativeAsset)" Condition="'%(WasmNativeAsset.Filename)%(WasmNativeAsset.Extension)' == 'dotnet.native.wasm'" />
     </ItemGroup>
+    <Error Condition="'@(_WasmCoreClrRelinkedWasm)' == '' and '$(_WasmCoreClrRequiresHotReload)' == 'true' and '$(_WasmPublishEnableDiagnostics)' != 'true'"
+           Text="$(_WasmCoreClrPrelinkedHotReloadConflict)" />
     <PropertyGroup>
       <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(_WasmPublishEnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrPrelinkedPublishFlavor>
       <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(_WasmPublishEnableDiagnostics)' != 'true'">production</_WasmCoreClrPrelinkedPublishFlavor>
