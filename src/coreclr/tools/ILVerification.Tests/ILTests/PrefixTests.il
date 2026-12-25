@@ -42,9 +42,21 @@
     .size 1
 }
 
+.class public auto ansi sealed Int32Enum
+       extends [System.Runtime]System.Enum
+{
+    .field public specialname rtspecialname int32 value__
+}
+
 .class public auto ansi beforefieldinit PrefixTestsType
        extends [System.Runtime]System.Object
 {
+    .class nested public auto ansi sealed NestedInt32Enum
+           extends [System.Runtime]System.Enum
+    {
+        .field public specialname rtspecialname int32 value__
+    }
+
     .method static public hidebysig void StaticMethod() cil managed
     {
         ret
@@ -82,6 +94,161 @@
     {
         constrained. !!T
         call    void PrefixTestsType::StaticMethod()
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.UInt32OnInt32Pointer_Valid(int32& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.UInt32
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.EnumOnInt32Pointer_Valid(int32& p) cil managed
+    {
+        ldarg.0
+        constrained. Int32Enum
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.Int32OnEnumPointer_Valid(valuetype Int32Enum& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Int32
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.ByteOnBoolPointer_Valid(bool& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Byte
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.BoolOnBytePointer_Valid(uint8& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Boolean
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.CharOnInt16Pointer_Valid(int16& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Char
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.Int32OnInt16Pointer_Invalid_ConstrainedCallThisMismatch(int16& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Int32
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.SingleOnInt32Pointer_Invalid_ConstrainedCallThisMismatch(int32& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Single
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.NonImplStructOnImplStructPointer_Invalid_ConstrainedCallThisMismatch(valuetype ImplStruct& p) cil managed
+    {
+        ldarg.0
+        constrained. NonImplStruct
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.EnumMethodOnInt32Pointer_Valid(int32& p) cil managed
+    {
+        ldarg.0
+        ldnull
+        constrained. Int32Enum
+        callvirt instance bool [System.Runtime]System.Enum::HasFlag(class [System.Runtime]System.Enum)
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodNestedEnumOnInt32Pointer_Valid(int32& p) cil managed
+    {
+        ldarg.0
+        constrained. PrefixTestsType/NestedInt32Enum
+        callvirt instance object [System.Runtime]System.Object::MemberwiseClone()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.EnumMethodInt32OnEnumPointer_Invalid_StackUnexpected(valuetype Int32Enum& p) cil managed
+    {
+        ldarg.0
+        ldnull
+        constrained. [System.Runtime]System.Int32
+        callvirt instance bool [System.Runtime]System.Enum::HasFlag(class [System.Runtime]System.Enum)
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodInt32OnNestedEnumPointer_Invalid_MethodAccess(valuetype PrefixTestsType/NestedInt32Enum& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Int32
+        callvirt instance object [System.Runtime]System.Object::MemberwiseClone()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.ObjectOnStringPointer_Invalid_ConstrainedCallThisMismatch(string& p) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Object
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodArrayOnArrayPointer_Invalid_MethodAccess(int32[]& p) cil managed
+    {
+        ldarg.0
+        constrained. int32[]
+        callvirt instance object [System.Runtime]System.Object::MemberwiseClone()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.FamilyMethodArrayOnInt32Pointer_Invalid_ConstrainedCallThisMismatch.MethodAccess(int32& p) cil managed
+    {
+        ldarg.0
+        constrained. int32[]
+        callvirt instance object [System.Runtime]System.Object::MemberwiseClone()
+        pop
+        ret
+    }
+
+    .method static public hidebysig void ConstrainedCallvirt.Int32OnInt32Value_Invalid_ConstrainedCallWithNonByRefThis(int32 i) cil managed
+    {
+        ldarg.0
+        constrained. [System.Runtime]System.Int32
+        callvirt instance string [System.Runtime]System.Object::ToString()
+        pop
         ret
     }
 
