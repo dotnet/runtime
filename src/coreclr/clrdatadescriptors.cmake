@@ -38,14 +38,12 @@ function(generate_data_descriptors)
 
     add_library(${INTERMEDIARY_LIBRARY} OBJECT "${DATA_DESCRIPTOR_SHARED_SOURCE_DIR}/datadescriptor.cpp")
 
-    if(CLR_CMAKE_TARGET_WIN32)
-      # turn off whole program optimization:
-      # 1. it creates object files that cdac-build-tool can't read
-      # 2. we never link INTERMEDIARY_LIBRARY into the final product - it's only job is to be scraped
-      set_target_properties(${INTERMEDIARY_LIBRARY} PROPERTIES
-          INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
-          INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
-    endif()
+    # turn off whole program optimization:
+    # 1. it creates object files that cdac-build-tool can't read
+    # 2. we never link INTERMEDIARY_LIBRARY into the final product - it's only job is to be scraped
+    set_target_properties(${INTERMEDIARY_LIBRARY} PROPERTIES
+        INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
+        INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
 
     # inherit definitions, include directories, and dependencies from the INTERFACE target
     target_link_libraries(${INTERMEDIARY_LIBRARY} PRIVATE ${DATA_DESCRIPTORS_INTERFACE_TARGET})

@@ -230,6 +230,8 @@ Function:
     SEHProcessException
 
     Send the PAL exception to any handler registered.
+    It also saves its return address so that PAL_VirtualUnwind can detect the frame of its caller.
+    It must not be inlined. Otherwise it would save the return address of its caller.
 
 Parameters:
     PAL_SEHException* exception
@@ -240,6 +242,7 @@ Return value:
     Returns FALSE if the exception happened in managed code and it was not handled.
     In case the exception was handled by calling a catch handler, it doesn't return at all.
 --*/
+__attribute__((noinline))
 BOOL
 SEHProcessException(PAL_SEHException* exception)
 {

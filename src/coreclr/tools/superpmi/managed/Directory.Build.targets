@@ -13,6 +13,12 @@
     <NativeSystemLibrary Include="c++" Condition="'$(TargetCxxStandardLibraryStatic)' != 'true'" />
   </ItemGroup>
 
+  <!-- The native sides use LTO in Release builds. dsymutil reads their debug info from the object file that LTO generates,
+       so keep it. -->
+  <ItemGroup Condition="'$(LinkStandardCPlusPlusLibrary)' == 'true' and '$(TargetsOSX)' == 'true'">
+    <LinkerArg Include="-Wl,-object_path_lto,&quot;$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)$(AssemblyName).lto.o', '$(MSBuildProjectDirectory)'))&quot;" />
+  </ItemGroup>
+
   <!-- On Windows, the symbols go to PDB\, like those of the native binaries. -->
   <Target Name="PublishSymbolsToPdbDirectory"
           BeforeTargets="_ComputeResolvedFilesToPublishTypes"

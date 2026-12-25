@@ -51,12 +51,9 @@ install(FILES ../error_codes.h DESTINATION corehost RENAME host_error_codes.h)
 install(FILES nethost.h DESTINATION corehost)
 install_with_stripped_symbols(nethost TARGETS corehost)
 
-if (MSVC)
-    # We ship libnethost.lib as a static library for external consumption, so
-    # LTCG must be disabled to ensure that non-MSVC toolchains can work with it.
-
-    set_target_properties(libnethost PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
-endif()
+# We ship libnethost as a static library for external consumption, so LTO must be
+# disabled to ensure that other toolchains can work with it.
+set_target_properties(libnethost PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 
 # Only Windows creates a symbols file for static libs.
 if (WIN32)
