@@ -81,6 +81,14 @@ namespace System.Threading
         {
         }
 
+        internal static void EnsureMultipleWorkersRequested()
+        {
+        }
+
+        internal static void NotifyExternalWorkItemQueued()
+        {
+        }
+
         internal static void NotifyWorkItemProgress()
         {
         }

@@ -88,6 +88,12 @@ namespace System.Threading
             SystemJS_ScheduleBackgroundJob();
         }
 
+        internal static void EnsureMultipleWorkersRequested() => EnsureWorkerRequested();
+
+        internal static void NotifyExternalWorkItemQueued()
+        {
+        }
+
         internal static void NotifyWorkItemProgress()
         {
         }

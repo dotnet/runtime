@@ -104,12 +104,11 @@ namespace System.Threading
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 3 + sizeof(int) * 2)]
             public safe int nextCompletedWorkRequestsTime;
 
-            // This flag is used for communication between item enqueuing and workers that process the items.
-            // There are two states of this flag:
-            // 0: has no guarantees
-            // 1: means a worker will check work queues and ensure that
-            //    any work items inserted in work queue before setting the flag
-            //    are picked up.
+            // This field is used for communication between item enqueuing and workers that process the items.
+            // There are three states:
+            // 0: no outstanding request
+            // 1: a single work item was queued; the worker taking it can skip requesting another worker after dequeuing it
+            // 2: multiple (or an unknown number of) work items may be queued; the worker must re-request after dequeuing one
             //    Note: The state must be cleared by the worker thread _before_
             //       checking. Otherwise there is a window between finding no work
             //       and resetting the flag, when the flag is in a wrong state.
@@ -122,6 +121,12 @@ namespace System.Threading
             // SAFETY: Overlaps no other field.
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 4 + sizeof(int))]
             public safe int gateThreadRunningState;
+
+            // Stopwatch timestamp of a recent work item queued from outside the thread pool's workers,
+            // including items whose worker request was coalesced. See NotifyExternalWorkItemQueued.
+            /// <safety>This long occupies its own cache-line offset and overlaps no other field, so accessing it cannot forge a managed reference or read out of bounds.</safety>
+            [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 5)]
+            public safe long lastExternalWorkItemTimestamp;
         }
 
         private long _currentSampleStartTime;
@@ -484,11 +489,56 @@ namespace System.Threading
             return _pendingBlockingAdjustment == PendingBlockingAdjustment.None;
         }
 
+        internal void NotifyExternalWorkItemQueued()
+        {
+            long granularity = WorkerThread.ExternalWorkItemTimestampGranularity;
+            if (granularity < 0)
+            {
+                // The recency check is disabled.
+                return;
+            }
+
+            // Record external producers even when another request is already outstanding.
+            // Publish at most once per granularity interval to limit writes to the shared cache line.
+            long currentTimestamp = Stopwatch.GetTimestamp();
+            // This is only an advisory duplicate-write check; no acquire ordering is needed.
+            // Volatile.Read keeps the 64-bit read atomic on 32-bit platforms.
+            if (currentTimestamp - Volatile.Read(ref _separated.lastExternalWorkItemTimestamp) >= granularity)
+            {
+                Volatile.Write(ref _separated.lastExternalWorkItemTimestamp, currentTimestamp);
+            }
+        }
+
+        private const int RequestNone = 0;
+        private const int RequestSingle = 1;
+        private const int RequestMultiple = 2;
+
         internal void EnsureWorkerRequested()
         {
             // Only one worker is requested at a time to mitigate Thundering Herd problem.
-            if (_separated._hasOutstandingThreadRequest == 0 &&
-                Interlocked.Exchange(ref _separated._hasOutstandingThreadRequest, 1) == 0)
+            // Track 0 -> 1 -> 2 so Dispatch can skip requesting another worker when only one item was queued.
+            int current = Volatile.Read(ref _separated._hasOutstandingThreadRequest);
+            while (current < RequestMultiple)
+            {
+                int prev = Interlocked.CompareExchange(ref _separated._hasOutstandingThreadRequest, current + 1, current);
+                if (prev == current)
+                {
+                    if (current == RequestNone)
+                    {
+                        WorkerThread.MaybeAddWorkingWorker(this);
+                        GateThread.EnsureRunning(this);
+                    }
+                    return;
+                }
+
+                current = prev;
+            }
+        }
+
+        internal void EnsureMultipleWorkersRequested()
+        {
+            if (Volatile.Read(ref _separated._hasOutstandingThreadRequest) < RequestMultiple &&
+                Interlocked.Exchange(ref _separated._hasOutstandingThreadRequest, RequestMultiple) == RequestNone)
             {
                 WorkerThread.MaybeAddWorkingWorker(this);
                 GateThread.EnsureRunning(this);
