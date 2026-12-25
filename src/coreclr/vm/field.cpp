@@ -154,13 +154,42 @@ TypeHandle FieldDesc::LookupFieldTypeHandle(ClassLoadLevel level, BOOL dropGener
 }
 #endif //DACCESS_COMPILE
 
+static MethodTable* s_soaRefFieldStorage;
+
+bool FieldDesc::IsSoaRefFieldStorageType(TypeHandle type)
+{
+    LIMITED_METHOD_CONTRACT;
+    MethodTable* storage = VolatileLoad(&s_soaRefFieldStorage);
+    return storage != nullptr && type == TypeHandle(storage);
+}
+
+TypeHandle FieldDesc::GetSoaRefFieldStorageType()
+{
+    STANDARD_VM_CONTRACT;
+    if (MethodTable* storage = VolatileLoad(&s_soaRefFieldStorage))
+        return TypeHandle(storage);
+
+    TypeHandle type = ClassLoader::LoadTypeByNameThrowing(
+        CoreLibBinder::GetModule()->GetAssembly(), "System", "SoaReferenceStorage");
+    MethodTable* mt = type.AsMethodTable();
+    FieldDesc* fields = mt->GetApproxFieldDescListRaw();
+    if (mt->GetNumInstanceFields() != 3 || mt->GetNumInstanceFieldBytes() != 3 * TARGET_POINTER_SIZE ||
+        fields[0].GetOffset() != 0 || fields[1].GetOffset() != TARGET_POINTER_SIZE ||
+        fields[2].GetOffset() != 2 * TARGET_POINTER_SIZE ||
+        !fields[0].IsObjRef() || !fields[1].IsByRef())
+        ThrowHR(COR_E_BADIMAGEFORMAT);
+    VolatileStore(&s_soaRefFieldStorage, mt);
+    return type;
+}
+
 TypeHandle FieldDesc::GetFieldTypeHandleThrowing(ClassLoadLevel level/*=CLASS_LOADED*/,
                                                  BOOL dropGenericArgumentLevel /*=FALSE*/)
 {
     WRAPPER_NO_CONTRACT;
 
     MetaSig sig(this);
-    sig.NextArg();
+    if (sig.NextArg() == ELEMENT_TYPE_BYREF && GetFieldType() == ELEMENT_TYPE_VALUETYPE)
+        return GetSoaRefFieldStorageType();
 
     return sig.GetLastTypeHandleThrowing(ClassLoader::LoadTypes, level, dropGenericArgumentLevel);
 }

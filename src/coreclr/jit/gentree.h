@@ -494,6 +494,7 @@ enum GenTreeFlags : unsigned
                                               //                                 addressing mode
 
     GTF_RELOP_NAN_UN            = 0x80000000, // GT_<relop> -- Is branch taken if ops are NaN?
+    GTF_RELOP_SOA_DISPATCH      = 0x20000000, // GT_<relop> -- selects the ABI of a mixed SoA ref call
     GTF_RELOP_JMP_USED          = 0x40000000, // GT_<relop> -- result of compare used for jump or ?:
                                               //               with explicit "loop test" in the header block.
 

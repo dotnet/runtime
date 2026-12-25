@@ -21,6 +21,9 @@ namespace System.Collections.Generic
     {
         internal override int IndexOf(T[] array, T value, int startIndex, int count)
         {
+            if (Array.HasSoaLayout(array))
+                return base.IndexOf(array, value, startIndex, count);
+
             int endIndex = startIndex + count;
             if (value == null)
             {
@@ -41,6 +44,9 @@ namespace System.Collections.Generic
 
         internal override int LastIndexOf(T[] array, T value, int startIndex, int count)
         {
+            if (Array.HasSoaLayout(array))
+                return base.LastIndexOf(array, value, startIndex, count);
+
             int endIndex = startIndex - count + 1;
             if (value == null)
             {
@@ -107,6 +113,9 @@ namespace System.Collections.Generic
     {
         internal override int IndexOf(T[] array, T value, int startIndex, int count)
         {
+            if (Array.HasSoaLayout(array))
+                return base.IndexOf(array, value, startIndex, count);
+
             int endIndex = startIndex + count;
             if (value == null)
             {
@@ -127,6 +136,9 @@ namespace System.Collections.Generic
 
         internal override int LastIndexOf(T[] array, T value, int startIndex, int count)
         {
+            if (Array.HasSoaLayout(array))
+                return base.LastIndexOf(array, value, startIndex, count);
+
             int endIndex = startIndex - count + 1;
             if (value == null)
             {

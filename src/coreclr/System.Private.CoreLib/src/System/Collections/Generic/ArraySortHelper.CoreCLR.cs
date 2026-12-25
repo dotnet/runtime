@@ -39,37 +39,4 @@ namespace System.Collections.Generic
         : IArraySortHelper<T>
     {
     }
-
-    internal interface IArraySortHelper<TKey, TValue>
-    {
-        void Sort(Span<TKey> keys, Span<TValue> values, IComparer<TKey>? comparer);
-    }
-
-    internal sealed partial class ArraySortHelper<TKey, TValue>
-        : IArraySortHelper<TKey, TValue>
-    {
-        private static readonly IArraySortHelper<TKey, TValue> s_defaultArraySortHelper = CreateArraySortHelper();
-
-        public static IArraySortHelper<TKey, TValue> Default => s_defaultArraySortHelper;
-
-        private static IArraySortHelper<TKey, TValue> CreateArraySortHelper()
-        {
-            IArraySortHelper<TKey, TValue> defaultArraySortHelper;
-
-            if (RuntimeFeature.IsDynamicCodeCompiled && typeof(IComparable<TKey>).IsAssignableFrom(typeof(TKey)))
-            {
-                defaultArraySortHelper = (IArraySortHelper<TKey, TValue>)RuntimeTypeHandle.CreateInstanceForAnotherGenericParameter((RuntimeType)typeof(GenericArraySortHelper<string, string>), (RuntimeType)typeof(TKey), (RuntimeType)typeof(TValue));
-            }
-            else
-            {
-                defaultArraySortHelper = new ArraySortHelper<TKey, TValue>();
-            }
-            return defaultArraySortHelper;
-        }
-    }
-
-    internal sealed partial class GenericArraySortHelper<TKey, TValue>
-        : IArraySortHelper<TKey, TValue>
-    {
-    }
 }

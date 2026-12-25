@@ -1830,8 +1830,8 @@ MethodTableBuilder::BuildMethodTableThrowing(
     }
 #endif // FEATURE_COMINTEROP
 
-    if (HasExplicitFieldOffsetLayout())
-        // Perform relevant GC calculations for tdexplicit
+    if (HasExplicitFieldOffsetLayout() || bmtGCSeries.numSeries != 0)
+        // Emit pointer series computed from placed field offsets.
         HandleGCForExplicitLayout();
     else
         // Perform relevant GC calculations for value classes
@@ -4057,6 +4057,7 @@ MethodTableBuilder::EnumerateClassFields()
 
     DWORD   dwFieldLiteralInitOnly = fdLiteral | fdInitOnly;
     DWORD   dwMaxFieldDefRid = pMDInternalImport->GetCountWithTokenKind(mdtFieldDef);
+    const bool validateSoaFields = MethodTable::IsSoaPrototypeEnabled() && !GetModule()->IsSystem();
 
     for (i = 0; hEnumField.EnumNext(&tok); i++)
     {
@@ -4072,6 +4073,72 @@ MethodTableBuilder::EnumerateClassFields()
         if (FAILED(pMDInternalImport->GetFieldDefProps(tok, &dwMemberAttrs)))
         {
             BuildMethodTableThrowException(COR_E_BADIMAGEFORMAT, BFA_BAD_FIELD_TOKEN, tok);
+        }
+
+        if (validateSoaFields)
+        {
+            hr = pMDInternalImport->GetCustomAttributeByName(tok, "SoaPrototype.SoaAttribute", nullptr, nullptr);
+            IfFailThrow(hr);
+            const bool isSoaField = hr == S_OK;
+            UINT error = 0;
+            if (isSoaField)
+            {
+                if (!IsValueClass() || IsFdStatic(dwMemberAttrs))
+                {
+                    error = IDS_CLASSLOAD_SOA_FIELD_TARGET;
+                }
+                else
+                {
+                    // FieldOffsetAttribute normally appears as a FieldLayout row, not a custom attribute.
+                    ULONG offset;
+                    hr = pMDInternalImport->GetFieldOffset(tok, &offset);
+                    IfFailThrow(hr);
+                    if (hr != S_OK)
+                    {
+                        hr = pMDInternalImport->GetCustomAttributeByName(
+                            tok, "System.Runtime.InteropServices.FieldOffsetAttribute", nullptr, nullptr);
+                        IfFailThrow(hr);
+                    }
+                    if (hr == S_OK)
+                        error = IDS_CLASSLOAD_SOA_FIELD_OFFSET;
+
+                    if (error == 0)
+                    {
+                        PCCOR_SIGNATURE signature;
+                        DWORD signatureSize;
+                        IfFailThrow(pMDInternalImport->GetSigOfFieldDef(tok, &signatureSize, &signature));
+                        IfFailThrow(validateTokenSig(tok, signature, signatureSize, dwMemberAttrs, pMDInternalImport));
+
+                        MetaSig sig(signature, signatureSize, GetModule(), &bmtGenerics->typeContext, MetaSig::sigField);
+                        CorElementType fieldType = sig.NextArg();
+                        MethodTable* valueType = nullptr;
+                        if (fieldType == ELEMENT_TYPE_VALUETYPE)
+                        {
+                            TypeHandle handle = sig.GetArgProps().GetTypeHandleThrowing(
+                                GetModule(), &bmtGenerics->typeContext, ClassLoader::LoadTypes, CLASS_LOAD_APPROXPARENTS);
+                            valueType = handle.GetMethodTable();
+                        }
+                        if (FieldDesc::GetSoaPrototypeColumnWidth(fieldType, valueType) == 0)
+                        {
+                            error = IDS_CLASSLOAD_SOA_FIELD_TYPE;
+                        }
+                    }
+                }
+
+                if (bmtMetaData.firstSoaColumn == 0)
+                    bmtMetaData.firstSoaColumn = tok;
+            }
+            else if (bmtMetaData.firstSoaColumn != 0 && !IsFdStatic(dwMemberAttrs))
+            {
+                error = IDS_CLASSLOAD_SOA_FIELD_ORDER;
+            }
+
+            if (error != 0)
+            {
+                LPCUTF8 fieldName;
+                IfFailThrow(pMDInternalImport->GetNameOfFieldDef(tok, &fieldName));
+                BuildMethodTableThrowException(error, fieldName);
+            }
         }
 
         //
@@ -4690,6 +4757,19 @@ VOID    MethodTableBuilder::InitializeFieldDescs(FieldDesc *pFieldDescList,
                     // Non-byref-like types cannot contain byref-like instance fields
                     BuildMethodTableThrowException(IDS_CLASSLOAD_BYREF_OR_BYREFLIKE_INSTANCEFIELD);
                 }
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+                if (MethodTable::IsSoaPrototypeEnabled() && !g_pConfig->ReadyToRun() && !GetModule()->IsSystem())
+                {
+                    TypeHandle byref = fsig.GetArgProps().GetTypeHandleThrowing(GetModule(), &bmtGenerics->typeContext);
+                    TypeHandle element = byref.GetTypeParam();
+                    if (element.IsValueType() && element.AsMethodTable()->GetSoaPrototypeElementShape() != 0)
+                    {
+                        pByValueClass = FieldDesc::GetSoaRefFieldStorageType().AsMethodTable();
+                        FieldDescElementType = ElementType = ELEMENT_TYPE_VALUETYPE;
+                        goto IS_VALUETYPE;
+                    }
+                }
+#endif
                 break;
             }
 
@@ -8742,6 +8822,55 @@ VOID MethodTableBuilder::PlaceInstanceFields(MethodTable** pByValueClassCache)
 
     if (bmtLayout.layoutType == EEClassLayoutInfo::LayoutType::Sequential)
     {
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+        // Normal sequential types with references have an auto-managed layout.
+        // An eligible SoA value type needs its marked fields to stay at the end.
+        if (hasGCFields && bmtMetaData.firstSoaColumn != 0 && IsValueClass() && !hasNonTrivialParent &&
+            bmtGenerics->GetNumGenericArgs() == 0 && bmtFP.NumInlineArrayElements == 0 &&
+            bmtLayout.packingSize >= TARGET_POINTER_SIZE)
+        {
+            FieldDesc* fields = GetHalfBakedClass()->GetFieldDescList();
+            ULONG soaColumnToAlign = 0;
+            bool supported = true;
+            unsigned referenceCount = 0;
+            for (DWORD i = 0; i < bmtEnumFields.dwNumInstanceFields; i++)
+            {
+                FieldDesc& field = fields[i];
+                if (field.GetMemberDef() == bmtMetaData.firstSoaColumn)
+                    soaColumnToAlign = i + 1;
+                if (field.IsObjRef())
+                {
+                    referenceCount++;
+                }
+                else if (FieldDesc::GetSoaPrototypeColumnWidth(field.GetFieldType(),
+                             field.IsByValue() ? pByValueClassCache[i] : nullptr) == 0)
+                {
+                    supported = false;
+                    break;
+                }
+            }
+
+            if (supported && soaColumnToAlign != 0 && referenceCount != 0)
+            {
+                HandleSequentialLayout(pByValueClassCache, soaColumnToAlign);
+                bmtGCSeries.pSeries = new bmtGCSeriesInfo::Series[referenceCount];
+                for (DWORD i = 0; i < bmtEnumFields.dwNumInstanceFields; i++)
+                {
+                    if (!fields[i].IsObjRef())
+                        continue;
+                    const DWORD offset = fields[i].GetOffset();
+                    _ASSERTE(IS_ALIGNED(offset, TARGET_POINTER_SIZE));
+                    const DWORD count = bmtGCSeries.numSeries;
+                    if (count != 0 && bmtGCSeries.pSeries[count - 1].offset + bmtGCSeries.pSeries[count - 1].len == offset)
+                        bmtGCSeries.pSeries[count - 1].len += TARGET_POINTER_SIZE;
+                    else
+                        bmtGCSeries.pSeries[bmtGCSeries.numSeries++] = {offset, TARGET_POINTER_SIZE};
+                }
+                bmtFP.NumGCPointerSeries = bmtGCSeries.numSeries;
+                return;
+            }
+        }
+#endif
         // If the parent type is not Object, ValueType, or Sequential, or if this type has GC fields,
         // we will use Auto layout instead of Sequential layout and set the packing size.
         if ((hasNonTrivialParent && !pParentMT->IsManagedSequential()) || hasGCFields)
@@ -9215,7 +9344,7 @@ VOID MethodTableBuilder::HandleAutoLayout(MethodTable ** pByValueClassCache)
         //===============================================================
 }
 
-VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache)
+VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache, ULONG soaColumnToAlign)
 {
     STANDARD_VM_CONTRACT;
 
@@ -9231,7 +9360,8 @@ VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache
         bmtEnumFields.dwNumDeclaredFields,
         bmtLayout.packingSize,
         bmtLayout.classSize,
-        GetParentMethodTable()
+        GetParentMethodTable(),
+        soaColumnToAlign
     );
 
     // Handle InlineArray element layout
@@ -11667,6 +11797,8 @@ MethodTableBuilder::SetupMethodTable2(
                                    GetMemTracker());
 
     pMT->SetClass(pClass);
+    if (bmtMetaData.firstSoaColumn != 0)
+        pMT->SetHasSoaPrototypeColumns();
     pClass->m_pMethodTable = pMT;
     m_pHalfBakedMT = pMT;
 

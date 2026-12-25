@@ -501,7 +501,8 @@ ULONG EEClassLayoutInfo::InitializeSequentialFieldLayout(
     ULONG cFields,
     BYTE packingSize,
     ULONG classSizeInMetadata,
-    MethodTable* pParentMT
+    MethodTable* pParentMT,
+    ULONG soaColumnToAlign
 )
 {
     STANDARD_VM_CONTRACT;
@@ -521,6 +522,15 @@ ULONG EEClassLayoutInfo::InitializeSequentialFieldLayout(
     BYTE fieldsAlignmentRequirement;
     InitializeLayoutFieldInfoArray(pFields, cFields, pByValueClassCache, packingSize, pInfoArray, &numInstanceFields, &fieldsAlignmentRequirement);
 
+    // For a SoA type with ordinary reference fields, the prefix repeats
+    // independently of the columns and must keep its pointers aligned.
+    if (soaColumnToAlign != 0)
+    {
+        _ASSERTE(soaColumnToAlign <= numInstanceFields);
+        RawFieldPlacementInfo& column = pInfoArray[soaColumnToAlign - 1].m_placement;
+        column.m_alignment = max(column.m_alignment, (UINT32)TARGET_POINTER_SIZE);
+    }
+
     BYTE alignmentRequirement = max(max<BYTE>(1, min(packingSize, parentAlignmentRequirement)), fieldsAlignmentRequirement);
 
     // The packingSize acts as a ceiling on all individual alignment
@@ -538,6 +548,8 @@ ULONG EEClassLayoutInfo::InitializeSequentialFieldLayout(
     if (classSizeInMetadata != 0)
     {
         managedSize = CalculateSizeWithMetadataSize(cbAdjustedParentLayoutSize, lastFieldEnd, classSizeInMetadata);
+        if (soaColumnToAlign != 0)
+            managedSize = AlignSize(managedSize, alignmentRequirement);
     }
     else
     {

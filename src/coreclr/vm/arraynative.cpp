@@ -14,8 +14,21 @@
 #include "excep.h"
 #include "field.h"
 #include "invokeutil.h"
+#include "rejit.h"
 
 #include "arraynative.inl"
+
+FCIMPL1(ArrayBase*, Array_GetSoaSpanArray, BYTE* anchor)
+{
+    FCALL_CONTRACT;
+
+    // Span creates the anchor at Array.GetRawData(). This runs cooperatively
+    // without a GC transition, so no heap search or pinning is needed.
+    ArrayBase* array = reinterpret_cast<ArrayBase*>(anchor - OBJECT_SIZE);
+    _ASSERTE(array->GetMethodTable()->IsSoaPrototypeArray());
+    return array;
+}
+FCIMPLEND
 
 // Returns a bool to indicate if the array is of primitive types or not.
 FCIMPL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE)
@@ -28,6 +41,44 @@ FCIMPL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE)
 }
 FCIMPLEND
 
+extern "C" INT32 QCALLTYPE Array_GetNextSoaColumn(QCall::TypeHandle arrayType, INT32* fieldIndex,
+                                                 UINT32* offset, UINT32* width, UINT32* referenceSlots, QCall::StringHandleOnStack name,
+                                                 QCall::ObjectHandleOnStack type, QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    INT32 found = 0;
+    BEGIN_QCALL;
+
+    TypeHandle array = arrayType.AsTypeHandle();
+    _ASSERTE(array.IsArray() && array.AsMethodTable()->IsSoaPrototypeArray());
+    MethodTable* element = array.GetArrayElementTypeHandle().AsMethodTable();
+    FieldDesc* fields = element->GetApproxFieldDescListRaw();
+    while (static_cast<UINT32>(*fieldIndex) < element->GetNumInstanceFields())
+    {
+        FieldDesc& field = fields[(*fieldIndex)++];
+        if (!field.IsSoaPrototypeColumn())
+        {
+            if (field.IsObjRef())
+                *referenceSlots |= UINT32{1} << (field.GetOffset() / sizeof(INT32));
+            continue;
+        }
+
+        // SoA arrays only accept non-generic sequential element types.
+        TypeHandle fieldType = field.GetFieldTypeHandleThrowing();
+        *offset = field.GetOffset();
+        *width = field.LoadSize();
+        name.Set(field.GetName());
+        GCX_COOP();
+        type.Set(fieldType.GetManagedClassObject());
+        found = 1;
+        break;
+    }
+
+    END_QCALL;
+    return found;
+}
+
 extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHandle pArrayTypeHnd, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -38,13 +89,34 @@ extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHand
 
     TypeHandle th = pArrayTypeHnd.AsTypeHandle();
     MethodTable* pElemMT = th.GetArrayElementTypeHandle().AsMethodTable();
-    ctorEntrypoint = pElemMT->GetDefaultConstructor()->GetMultiCallableAddrOfCode();
+    MethodDesc* constructor = pElemMT->GetDefaultConstructor();
+    if (th.AsMethodTable()->IsSoaPrototypeArray())
+    {
+        constructor = GetOrCreateSoaRefBridge(constructor);
+        if (constructor == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+    }
+    ctorEntrypoint = constructor->GetMultiCallableAddrOfCode();
 
     pElemMT->EnsureInstanceActive();
 
     END_QCALL;
 
     return ctorEntrypoint;
+}
+
+extern "C" const LONG* QCALLTYPE Array_GetReJITRequestFlag(QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    static const LONG unavailable = 0;
+    const LONG* flag = &unavailable;
+    BEGIN_QCALL;
+#ifdef FEATURE_REJIT
+    flag = const_cast<const LONG*>(ReJitManager::s_hasRequestedReJIT.GetPointer());
+#endif
+    END_QCALL;
+    return flag;
 }
 
 //

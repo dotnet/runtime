@@ -2069,6 +2069,7 @@ private:
         DWORD    cFields;                   // # meta-data fields of this class
         mdToken *pFields;                   // Enumeration of metadata fields
         DWORD   *pFieldAttrs;               // Enumeration of the attributes of the fields
+        mdToken firstSoaColumn;             // First marked instance field, or zero
 
         //-----------------------------------------------------------------------------------------
         // Stores the method impl tokens as a pair structure to enable qsort to be
@@ -3003,7 +3004,7 @@ private:
         MethodTable **);
 
     VOID HandleSequentialLayout(
-        MethodTable **);
+        MethodTable **, ULONG soaColumnToAlign = 0);
 
     VOID HandleExplicitLayout(
         MethodTable **);
