@@ -50,6 +50,10 @@
            class's `r2r` category keeps it out of the lane's main work item. -->
       <_SplitOutReadyToRunTests>false</_SplitOutReadyToRunTests>
       <_SplitOutReadyToRunTests Condition="'$(TestUsingWorkloads)' != 'true' and '$(WasmEnableWebcil)' != 'false' and '$(WasmFingerprintAssets)' == 'true' and '$(WasmBundlerFriendlyBootConfig)' == 'false' and '$(WasmRunWasmOpt)' != 'true'">true</_SplitOutReadyToRunTests>
+      <_SplitOutPgoRoundtripTests Condition="'$(_SplitOutReadyToRunTests)' == 'true' and '$(BrowserHost)' == 'windows'">true</_SplitOutPgoRoundtripTests>
+      <_PgoRoundtripTestMethod>Wasm.Build.Tests.Blazor.EventPipeDiagnosticsTests.BlazorReadyToRunPgoRoundtrip</_PgoRoundtripTestMethod>
+      <_BuildWasmAppsMainTestFilters Condition="'$(_SplitOutReadyToRunTests)' == 'true'">-notrait category=r2r</_BuildWasmAppsMainTestFilters>
+      <_BuildWasmAppsMainTestFilters Condition="'$(_SplitOutPgoRoundtripTests)' == 'true'">$(_BuildWasmAppsMainTestFilters) -nomethod $(_PgoRoundtripTestMethod)</_BuildWasmAppsMainTestFilters>
     </PropertyGroup>
 
     <!-- The fan-out lane has no catch-all work item, so a missing list means the tests silently do not run. -->
@@ -70,7 +74,7 @@
 
       <HelixWorkItem Include="$(WorkItemPrefix)Wasm.Build.Tests" Condition="'$(_FanOutPerTestClass)' != 'true'">
         <PayloadArchive>$(_BuildWasmAppsPayloadArchive)</PayloadArchive>
-        <PreCommands Condition="'$(_SplitOutReadyToRunTests)' == 'true'">$(EnvVarCommand) &quot;HELIX_XUNIT_ARGS=-notrait category=r2r&quot;</PreCommands>
+        <PreCommands Condition="'$(_BuildWasmAppsMainTestFilters)' != ''">$(EnvVarCommand) &quot;HELIX_XUNIT_ARGS=$(_BuildWasmAppsMainTestFilters)&quot;</PreCommands>
         <Command>$(HelixCommand)</Command>
         <Timeout>$(_workItemTimeout)</Timeout>
       </HelixWorkItem>
@@ -78,6 +82,13 @@
       <HelixWorkItem Include="$(WorkItemPrefix)Wasm.Build.Tests.ReadyToRunTests" Condition="'$(_SplitOutReadyToRunTests)' == 'true'">
         <PayloadArchive>$(_BuildWasmAppsPayloadArchive)</PayloadArchive>
         <PreCommands>$(EnvVarCommand) &quot;HELIX_XUNIT_ARGS=-class Wasm.Build.Tests.ReadyToRunTests&quot;</PreCommands>
+        <Command>$(HelixCommand)</Command>
+        <Timeout>$(_workItemTimeout)</Timeout>
+      </HelixWorkItem>
+
+      <HelixWorkItem Include="$(WorkItemPrefix)Wasm.Build.Tests.BlazorReadyToRunPgoRoundtrip" Condition="'$(_SplitOutPgoRoundtripTests)' == 'true'">
+        <PayloadArchive>$(_BuildWasmAppsPayloadArchive)</PayloadArchive>
+        <PreCommands>$(EnvVarCommand) &quot;HELIX_XUNIT_ARGS=-method $(_PgoRoundtripTestMethod)&quot;</PreCommands>
         <Command>$(HelixCommand)</Command>
         <Timeout>$(_workItemTimeout)</Timeout>
       </HelixWorkItem>

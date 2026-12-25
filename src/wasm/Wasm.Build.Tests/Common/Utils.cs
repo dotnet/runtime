@@ -11,6 +11,8 @@ using System.Text;
 using Xunit;
 using Xunit.Abstractions;
 
+namespace Wasm.Build.Tests;
+
 internal static class Utils
 {
     public static void DirectoryCopy(string sourceDirName, string destDirName, Func<string, bool>? predicate=null, bool copySubDirs=true, bool silent=false, ITestOutputHelper? testOutput = null, bool overwrite = false)
