@@ -14,7 +14,6 @@ using Xunit;
 public class InterpreterTester
 {
     [SkipOnCoreClr("Temporarily disabled due to problems generating interpreter bytecode for methods with an existing prestub.", RuntimeTestModes.AnyJitOptimizationStress)]
-    [SkipOnCoreClr("Temporarily disabled due to https://github.com/dotnet/runtime/issues/112827.", RuntimeTestModes.AnyGCStress)]
     [Fact]
     public static void RunTests()
     {
