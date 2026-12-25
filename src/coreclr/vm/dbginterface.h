@@ -237,6 +237,12 @@ public:
                                 SString * pSwitchName,
                                 SString * pMessage) = 0;
 
+    // Tell a managed-only debugger that a native breakpoint it does not own was hit, and where.
+    // pThread may be NULL for threads the runtime has never seen.
+    virtual void NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD * pExceptionRecord,
+                                                 CONTEXT * pContext,
+                                                 Thread * pThread) = 0;
+
     // send a custom notification from the target to the RS. This will become an ICorDebugThread and
     // ICorDebugAppDomain on the RS.
     virtual void SendCustomDebuggerNotification(Thread * pThread, Assembly * pAssembly, mdTypeDef classToken) = 0;
