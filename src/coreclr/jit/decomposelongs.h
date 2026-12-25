@@ -22,6 +22,7 @@ public:
     DecomposeLongs(Compiler* compiler, Lowering* lowering)
         : m_compiler(compiler)
         , m_lowering(lowering)
+        , m_longLclLowHalves(compiler->getAllocator(CMK_Generic))
         , m_storeLclVarsTemps(compiler->getAllocator(CMK_Generic))
     {
     }
@@ -37,8 +38,8 @@ private:
         return *m_range;
     }
 
-    void PromoteLongVars();
-    void TryPromoteLongVar(unsigned lclNum);
+    void TrySplitLongLocal(unsigned lclNum);
+    bool TryGetLongHalves(unsigned longLclNum, unsigned* loLclNum, unsigned* hiLclNum) const;
 
     // Driver functions
     void     DecomposeRangeHelper();
@@ -90,6 +91,7 @@ private:
     Lowering*   m_lowering;
     LIR::Range* m_range;
 
+    jitstd::vector<unsigned> m_longLclLowHalves;
     jitstd::vector<unsigned> m_storeLclVarsTemps;
 };
 
