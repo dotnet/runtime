@@ -238,6 +238,15 @@ ep_delete_provider (EventPipeProvider *provider);
 EventPipeProvider *
 ep_get_provider (const ep_char8_t *provider_name);
 
+// Calls state_func with the provider's current state while holding the EventPipe lock. Provider callbacks run
+// outside the lock and can finish out of order, so their arguments may already be stale; a provider that keeps
+// its own copy of this state should update it from here instead. state_func must only update that copy.
+void
+ep_provider_apply_current_state (
+	EventPipeProvider *provider,
+	EventPipeProviderStateFunc state_func,
+	void *user_data);
+
 bool
 ep_add_provider_to_session (
 	EventPipeSessionProvider *provider,
