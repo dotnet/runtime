@@ -43,7 +43,7 @@ generate_data_descriptors(
     CONTRACT_NAME "GCContractDescriptorWKS"
     INTERFACE_TARGET nativeaot_gc_wks_descriptor_interface)
 
-if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6 OR CLR_CMAKE_TARGET_ARCH_I386))
+if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_I386))
   add_library(nativeaot_gc_segments_descriptor_interface INTERFACE)
   target_include_directories(nativeaot_gc_segments_descriptor_interface INTERFACE
     ${GC_DESCRIPTOR_DIR})
