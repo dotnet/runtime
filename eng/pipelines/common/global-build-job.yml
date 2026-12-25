@@ -8,6 +8,9 @@ parameters:
   osSubgroup: ''
   container: ''
   crossBuild: false
+  cxxStandardLibrary: ''
+  cxxStandardLibraryStatic: false
+  cxxAbiLibrary: ''
   variables: []
   targetRid: ''
   timeoutInMinutes: ''
@@ -29,6 +32,7 @@ parameters:
   testGroup: ''
   liveLibrariesBuildConfig: ''
   helixQueues: ''
+  helixQueueGroup: ''
   enablePublishTestResults: false
   testResultsFormat: ''
   postBuildSteps: []
