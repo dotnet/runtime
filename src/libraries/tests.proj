@@ -257,10 +257,6 @@
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)Microsoft.CSharp\tests\Microsoft.CSharp.Tests.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetOS)' == 'maccatalyst'">
-    <ProjectExclusions Include="$(RepoRoot)/src/tests/FunctionalTests/AppleMobile/Simulator/LibraryMode/Simulator.LibraryMode.Test.csproj" />
-  </ItemGroup>
-
   <!-- Run only explicitly selected tests for Mac Catalyst in App Sandbox -->
   <ItemGroup Condition="'$(TargetOS)' == 'maccatalyst' and '$(EnableAppSandbox)' == 'true'">
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)*/tests/**/*.Tests.csproj" />
@@ -297,9 +293,6 @@
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)Microsoft.Extensions.Options.ConfigurationExtensions\tests\SourceGenerationTests\Microsoft.Extensions.Options.ConfigurationExtensions.SourceGeneration.Tests.csproj" />
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)Microsoft.Extensions.Options/tests/SourceGenerationTests/Microsoft.Extensions.Options.SourceGeneration.Tests.csproj" />
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)Microsoft.Extensions.Options/tests/SourceGeneration.Unit.Tests/Microsoft.Extensions.Options.SourceGeneration.Unit.Tests.csproj" />
-    <!-- Tracking issue: https://github.com/dotnet/runtime/issues/116558 -->
-    <ProjectExclusions Include="$(RepoRoot)/src/tests/FunctionalTests/AppleMobile/Device/LibraryMode/Device.LibraryMode.Test.csproj" />
-    <ProjectExclusions Include="$(RepoRoot)/src/tests/FunctionalTests/AppleMobile/Simulator/LibraryMode/Simulator.LibraryMode.Test.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsAppleMobile)' == 'true' and '$(UseNativeAOTRuntime)' == 'true' and '$(RunDisablediOSTests)' != 'true'">
