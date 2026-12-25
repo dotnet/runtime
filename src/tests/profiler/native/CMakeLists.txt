@@ -41,6 +41,7 @@ set(SOURCES
     rejitprofiler/sigparse.cpp
     releaseondetach/releaseondetach.cpp
     runtimeasyncapis/runtimeasyncapisprofiler.cpp
+    runtimeasyncelt/runtimeasynceltprofiler.cpp
     runtimeasynctypes/runtimeasynctypesprofiler.cpp
     transitions/transitions.cpp
     profiler.def
