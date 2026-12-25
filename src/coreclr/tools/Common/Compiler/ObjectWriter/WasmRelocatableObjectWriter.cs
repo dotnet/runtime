@@ -94,6 +94,8 @@ namespace ILCompiler.ObjectWriter
         private protected override string WasmProducerName => "ILCompiler";
 #endif
 
+        private static readonly ObjectNodeSection s_bssSection = new(".bss", SectionType.Uninitialized);
+
         private readonly InstructionSetSupport _instructionSetSupport;
         private WasmDataSection _dataSection;
 #if !READYTORUN
@@ -119,10 +121,15 @@ namespace ILCompiler.ObjectWriter
 
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
+            // wasm-ld omits zero-initialized segments whose names start with ".bss".
+            if (section == ObjectNodeSection.BssSection)
+            {
+                return s_bssSection;
+            }
+
 #if !READYTORUN
             if (section == ObjectNodeSection.HydrationTargetSection)
             {
-                // wasm-ld omits zero-initialized segments whose names start with ".bss".
                 return HydrationTargetSection;
             }
 #endif

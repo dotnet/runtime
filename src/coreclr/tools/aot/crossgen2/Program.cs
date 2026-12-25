@@ -83,6 +83,26 @@ namespace ILCompiler
             (TargetArchitecture targetArchitecture, TargetOS targetOS, TargetAbi targetAbi) =
                 Helpers.GetTargetSpec(Get(_command.TargetArchitecture), Get(_command.TargetOS));
 
+            bool supportsPortableCallHelpers = (targetArchitecture, targetOS) is
+                (TargetArchitecture.Wasm32, TargetOS.Browser or TargetOS.Wasi) or
+                (TargetArchitecture.Wasm64, TargetOS.Browser);
+            if (_generatePortableCallHelpers is not null && !supportsPortableCallHelpers)
+            {
+                throw new CommandLineException(SR.GeneratePortableCallHelpersRequiresWasmTarget);
+            }
+            string wasiRuntimeConfigPath = _command.Result.GetResult(_command.WasiRuntimeConfig) is null
+                ? null
+                : Get(_command.WasiRuntimeConfig) ?? "";
+            int? wasiR2RImageSize = Get(_command.WasiR2RImageSize);
+            if ((wasiRuntimeConfigPath is not null || wasiR2RImageSize is not null) &&
+                (_generatePortableCallHelpers is null || targetOS != TargetOS.Wasi))
+            {
+                throw new CommandLineException(SR.WasiRelinkOptionsRequireWasi);
+            }
+            if (wasiR2RImageSize <= 0)
+            {
+                throw new CommandLineException(SR.WasiR2RImageSizeMustBePositive);
+            }
             if (Get(_command.GenerateWasmDataObject) is string symbol)
             {
                 if (targetArchitecture is not (TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64) ||
@@ -98,13 +118,6 @@ namespace ILCompiler
                 return 0;
             }
 
-            bool supportsPortableCallHelpers = (targetArchitecture, targetOS) is
-                (TargetArchitecture.Wasm32, TargetOS.Browser or TargetOS.Wasi) or
-                (TargetArchitecture.Wasm64, TargetOS.Browser);
-            if (_generatePortableCallHelpers is not null && !supportsPortableCallHelpers)
-            {
-                throw new CommandLineException(SR.GeneratePortableCallHelpersRequiresWasmTarget);
-            }
             if (targetArchitecture == TargetArchitecture.Wasm64 && _generatePortableCallHelpers is null &&
                 (targetOS != TargetOS.Browser || Get(_command.OutputFormat) != ReadyToRunContainerFormat.Wasm))
             {
@@ -319,6 +332,8 @@ namespace ILCompiler
                     // The normalized name, so that platform attributes match regardless of how
                     // --targetos was spelled on the command line.
                     TargetOS = targetOS.ToString().ToLowerInvariant(),
+                    WasiRuntimeConfigPath = wasiRuntimeConfigPath,
+                    WasiR2RImageSize = wasiR2RImageSize.GetValueOrDefault(),
                 }, logger);
             }
 

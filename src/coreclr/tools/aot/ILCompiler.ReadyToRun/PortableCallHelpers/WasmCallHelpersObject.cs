@@ -53,7 +53,7 @@ namespace ILCompiler.PortableCallHelpers
         public static void Emit(Stream output, NodeFactory factory,
             List<PInvokeInfo> pinvokes, PInvokeTableModel model, List<PInvokeCallback> callbacks,
             IEnumerable<WasmSignature> nativeSignatures, IEnumerable<WasmSignature> managedSignatures,
-            InteropLogger log, Logger logger)
+            PortableCallHelpersGeneratorOptions options, InteropLogger log, Logger logger)
         {
             var builder = new Builder(factory);
             var strings = new StringPoolNode("__callhelpers_strings");
@@ -62,7 +62,49 @@ namespace ILCompiler.PortableCallHelpers
             AddPInvokeResolvers(builder, factory, strings, model);
             AddReverseThunks(builder, factory, strings, callbacks);
             AddInterpToNativeThunks(builder, factory, strings, nativeSignatures, managedSignatures);
+            if (options.WasiRuntimeConfigPath is not null)
+                AddWasiRuntimeConfig(builder, options.WasiRuntimeConfigPath);
+            if (options.WasiR2RImageSize > 0)
+            {
+                builder.Root(new WasiR2RImageBufferNode(options.WasiR2RImageSize));
+                builder.Root(new WasiR2RImageCapacityNode(factory, options.WasiR2RImageSize));
+            }
             builder.Write(output, logger);
+        }
+
+        private static void AddWasiRuntimeConfig(Builder builder, string path)
+        {
+            Dictionary<string, string> properties;
+            try
+            {
+                properties = path.Length == 0 ? [] : RuntimeConfigProperties.ReadFile(path,
+                    "RUNTIME_IDENTIFIER",
+                    "APP_CONTEXT_BASE_DIRECTORY",
+                    "TRUSTED_PLATFORM_ASSEMBLIES",
+                    "APP_PATHS",
+                    "HOST_RUNTIME_CONTRACT");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new LogAsErrorException($"Could not read runtime configuration '{path}': {ex.Message}");
+            }
+
+            string[] keys = new string[properties.Count];
+            properties.Keys.CopyTo(keys, 0);
+            Array.Sort(keys, StringComparer.Ordinal);
+
+            var strings = new StringPoolNode("__runtimeconfig_strings");
+            int[] keyOffsets = new int[keys.Length];
+            int[] valueOffsets = new int[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                keyOffsets[i] = strings.Add(keys[i]);
+                valueOffsets[i] = strings.Add(properties[keys[i]]);
+            }
+
+            builder.Root(new StringPointerArrayNode("g_runtimeconfig_keys", strings, keyOffsets));
+            builder.Root(new StringPointerArrayNode("g_runtimeconfig_values", strings, valueOffsets));
+            builder.Root(CountNode("g_runtimeconfig_property_count", keys.Length));
         }
 
         /// <summary>Adds the P/Invoke and QCall resolvers for the tables in <paramref name="model"/>.</summary>
@@ -466,6 +508,60 @@ namespace ILCompiler.PortableCallHelpers
                     body.Add(Local.Get(i));
                 body.Add(ControlFlow.Call(_thunk));
                 instructionEncoder.FunctionBody = new WasmFunctionBody(FuncType, body.ToArray());
+            }
+        }
+
+        private sealed class WasiR2RImageCapacityNode(NodeFactory factory, int capacity)
+            : FunctionNode(factory, "wasi_r2r_image_cap", Type([], [WasmValueType.I32]))
+        {
+            public override int ClassCode => 1528410286;
+
+            protected override void EmitCode(NodeFactory factory, ref WasmEmitter instructionEncoder, bool relocsOnly)
+                => instructionEncoder.FunctionBody = new WasmFunctionBody(FuncType, [I32.Const(capacity)]);
+        }
+
+        private sealed class WasiR2RImageBufferNode(int capacity) : ObjectNode, ISymbolDefinitionNode
+        {
+            private const string SymbolName = "g_wasi_r2r_image";
+            private const int ImageAlignment = 128;
+
+            public override bool IsShareable => false;
+            public override bool StaticDependenciesAreComputed => true;
+            public override int ClassCode => 1528410287;
+            public int Offset => 0;
+            public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.BssSection;
+            protected override string GetName(NodeFactory factory) => SymbolName;
+            public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb) => sb.Append(SymbolName);
+            public override int CompareToImpl(ISortableNode other, CompilerComparer comparer) => 0;
+
+            public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                => new ObjectData(relocsOnly ? [] : new byte[capacity], [], ImageAlignment, [this]);
+        }
+
+        private sealed class StringPointerArrayNode(string name, StringPoolNode strings, int[] offsets)
+            : ObjectNode, ISymbolDefinitionNode
+        {
+            private readonly string _name = name;
+
+            public override bool IsShareable => false;
+            public override bool StaticDependenciesAreComputed => true;
+            public override int ClassCode => 1528410288;
+            public int Offset => 0;
+            public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.ReadOnlyDataSection;
+            protected override string GetName(NodeFactory factory) => _name;
+            public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb) => sb.Append(_name);
+            public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
+                => string.CompareOrdinal(_name, ((StringPointerArrayNode)other)._name);
+
+            public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+            {
+                var builder = new ObjectDataBuilder(factory, relocsOnly);
+                builder.RequireInitialPointerAlignment();
+                builder.AddSymbol(this);
+                foreach (int offset in offsets)
+                    builder.EmitPointerReloc(strings, offset);
+                builder.EmitZeroPointer();
+                return builder.ToObjectData();
             }
         }
 

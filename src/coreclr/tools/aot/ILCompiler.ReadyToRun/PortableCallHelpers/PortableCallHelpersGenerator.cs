@@ -27,6 +27,12 @@ namespace ILCompiler.PortableCallHelpers
         public IReadOnlyList<string> PInvokeModules { get; init; } = [];
         public IReadOnlyList<string> PInvokeModuleLists { get; init; } = [];
         public string TargetOS { get; init; }
+
+        /// <summary>The WASI application's runtime config path, empty for an empty table or null to omit it.</summary>
+        public string WasiRuntimeConfigPath { get; init; }
+
+        /// <summary>The WASI composite's staging buffer capacity, or zero to omit it.</summary>
+        public int WasiR2RImageSize { get; init; }
     }
 
     /// <summary>
@@ -136,7 +142,7 @@ namespace ILCompiler.PortableCallHelpers
             NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
             WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
                 s => WasmCallHelpersObject.Emit(s, factory, pinvokes, pinvokeTable, callbacks, signatures.Values,
-                    internalCallCollector.Signatures.Values, log, logger));
+                    internalCallCollector.Signatures.Values, options, log, logger));
         }
 
         private static NodeFactory CreateWasmObjectFactory(ReadyToRunCompilerContext context,
@@ -158,8 +164,8 @@ namespace ILCompiler.PortableCallHelpers
         {
             using var buffer = new MemoryStream();
             emit(buffer);
-            byte[] content = buffer.ToArray();
-            if (File.Exists(path) && content.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
+            ReadOnlySpan<byte> content = buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length));
+            if (File.Exists(path) && content.SequenceEqual(File.ReadAllBytes(path)))
             {
                 log.Verbose($"{path} is unchanged.");
                 return;
