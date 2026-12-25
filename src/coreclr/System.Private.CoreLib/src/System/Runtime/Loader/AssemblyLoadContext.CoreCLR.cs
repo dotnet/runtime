@@ -197,7 +197,21 @@ namespace System.Runtime.Loader
         public void StartProfileOptimization(string? profile)
         {
 #if FEATURE_MULTITHREADING
-            StartProfile(profile, _nativeAssemblyLoadContext);
+            if (!IsCollectible)
+            {
+                StartProfile(profile, _nativeAssemblyLoadContext);
+                return;
+            }
+
+            // The lock keeps the native load context from being deleted. Stopping a profile doesn't use it, so that also works
+            // after unloading.
+            lock (_unloadLock)
+            {
+                if (_state == InternalState.Alive || string.IsNullOrEmpty(profile))
+                {
+                    StartProfile(profile, _nativeAssemblyLoadContext);
+                }
+            }
 #endif
         }
 

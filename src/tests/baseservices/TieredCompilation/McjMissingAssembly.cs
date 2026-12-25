@@ -25,9 +25,12 @@ public static class McjMissingAssembly
     {
         if (args.Length != 0)
         {
-            return args[0].StartsWith("collectible")
-                ? RunCollectibleScenario(args[0], args[1], args[2], args[3])
-                : RunScenario(args[0], args[1], args[2], args[3]);
+            return args[0].Split('-')[0] switch
+            {
+                "collectible" => RunCollectibleScenario(args[0], args[1], args[2], args[3]),
+                "unloaded" => RunUnloadedScenario(args[1]),
+                _ => RunScenario(args[0], args[1], args[2], args[3])
+            };
         }
 
         string profile = $"McjMissingAssembly.{Environment.ProcessId}.mcj";
@@ -58,6 +61,9 @@ public static class McjMissingAssembly
             passed &= RunProcess("collectible-record", profile, lib, dependency);
             passed &= File.Exists(profile);
             passed &= RunProcess("collectible-play", profile, lib, dependency);
+
+            // The load context of the profile is unloaded already
+            passed &= RunProcess("unloaded-play", profile, lib, dependency);
 
             return passed ? Pass : 1;
         }
@@ -214,6 +220,23 @@ public static class McjMissingAssembly
 
         Console.WriteLine($"{scenario}: libraries as expected: {passed}, the main thread compiled {appMethods} methods of the app");
         return passed && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
+    }
+
+    // Starting a profile for a load context that is unloaded already does nothing
+    private static int RunUnloadedScenario(string profile)
+    {
+        AssemblyLoadContext context = new("unloaded", isCollectible: true);
+        context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
+        context.Unload();
+        for (int i = 0; i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        context.StartProfileOptimization(profile);
+        context.StartProfileOptimization(null);
+        return Pass;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
