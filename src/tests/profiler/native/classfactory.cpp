@@ -20,6 +20,7 @@
 #include "metadatagetdispenser/metadatagetdispenser.h"
 #include "nullprofiler/nullprofiler.h"
 #include "rejitprofiler/rejitprofiler.h"
+#include "rejitcollectible/rejitcollectible.h"
 #include "releaseondetach/releaseondetach.h"
 #include "runtimeasyncapis/runtimeasyncapisprofiler.h"
 #include "runtimeasynctypes/runtimeasynctypesprofiler.h"
@@ -93,6 +94,10 @@ HRESULT STDMETHODCALLTYPE ClassFactory::CreateInstance(IUnknown *pUnkOuter, REFI
     else if (clsid == ReJITProfiler::GetClsid())
     {
         profiler = new ReJITProfiler();
+    }
+    else if (clsid == ReJITCollectibleProfiler::GetClsid())
+    {
+        profiler = new ReJITCollectibleProfiler();
     }
     else if (clsid == EventPipeReadingProfiler::GetClsid())
     {

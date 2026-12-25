@@ -2242,6 +2242,8 @@ internal partial struct RuntimeTypeSystem_1 : IRuntimeTypeSystem
                 return false;
             if (IsWrapperStub(md))
                 return false;
+            if (((IRuntimeTypeSystem)this).IsCollectibleMethod(methodDesc))
+                return false;
             return _target.Contracts.CodeVersions.CodeVersionManagerSupportsMethod(methodDesc.Address);
         }
         return false;

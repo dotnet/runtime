@@ -53,6 +53,8 @@ public:
 #endif
 
 public:
+    void RemoveMethodsOfUnloadedLoaderAllocator(LoaderAllocator* pLoaderAllocator);
+
     static bool TryScheduleBackgroundWorkerWithoutGCTrigger_Locked();
     static void CreateBackgroundWorker();
 private:
@@ -68,13 +70,13 @@ public:
 
 private:
     static DWORD StaticBackgroundWorkCallback(void* args);
-    bool DoBackgroundWork(int64_t *workDurationTicksRef, int64_t minWorkDurationTicks, int64_t maxWorkDurationTicks);
+    bool DoBackgroundWork(OBJECTHANDLE keepAliveHandle, int64_t *workDurationTicksRef, int64_t minWorkDurationTicks, int64_t maxWorkDurationTicks);
 
 private:
     void OptimizeMethod(NativeCodeVersion nativeCodeVersion);
     HRESULT DeoptimizeMethodHelper(Module* pModule, mdMethodDef methodDef);
 
-    NativeCodeVersion GetNextMethodToOptimize();
+    NativeCodeVersion GetNextMethodToOptimize(OBJECTHANDLE keepAliveHandle);
     BOOL CompileCodeVersion(NativeCodeVersion nativeCodeVersion);
     void ActivateCodeVersion(NativeCodeVersion nativeCodeVersion);
 public:

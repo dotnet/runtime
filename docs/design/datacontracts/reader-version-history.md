@@ -57,3 +57,15 @@ Updating the reader is recommended because ReadyToRun transitions may no longer 
 value-type layouts loaded. Such targets publish `StackWalk` version `c2`, so older readers
 cannot silently use the signature-only algorithm when signature layouts have not been loaded.
 Version 3 readers continue to support `c1` targets, where the cached-map field may be absent.
+
+## Version 4
+
+Added support for code versioning of collectible methods:
+
+- `CodeVersions` version `c2` supports collectible methods, which are now eligible for tiered compilation. Version `c1` targets
+  do not support them.
+- Collectible methods are not eligible for ReJIT. Instantiations of a generic method share the active IL version, so version `c2`
+  ignores an IL version that was created by ReJIT for the collectible ones.
+
+Updating the reader is recommended because older readers do not recognize `CodeVersions` version `c2`. Version 4 readers continue
+to support `c1` targets.

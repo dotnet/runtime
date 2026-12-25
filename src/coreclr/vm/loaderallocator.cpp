@@ -517,6 +517,53 @@ LoaderAllocator * LoaderAllocator::GCLoaderAllocators_RemoveAssemblies(AppDomain
     return pFirstDestroyedLoaderAllocator;
 } // LoaderAllocator::GCLoaderAllocators_RemoveAssemblies
 
+#ifdef FEATURE_TIERED_COMPILATION
+void LoaderAllocator::DetachFromTieredCompilation()
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_PREEMPTIVE;
+        PRECONDITION(IsCollectible());
+        PRECONDITION(!IsAlive());
+    }
+    CONTRACTL_END;
+
+    if (m_callCountingManager == NULL)
+    {
+        return;
+    }
+
+    // The background worker only uses recorded methods and call counting infos inside this lock, or while it keeps the managed
+    // LoaderAllocator alive
+    CodeVersionManager::LockHolder codeVersioningLockHolder;
+
+    // Delete the call counting manager first, completing call counting queues methods for tier 1
+    delete m_callCountingManager;
+    m_callCountingManager = NULL;
+
+    GetAppDomain()->GetTieredCompilationManager()->RemoveMethodsOfUnloadedLoaderAllocator(this);
+}
+#endif // FEATURE_TIERED_COMPILATION
+
+#ifdef FEATURE_PGO
+void LoaderAllocator::DeletePgoManager()
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_TRIGGERS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    PgoManager* pPgoManager = m_pgoManager;
+    m_pgoManager = NULL;
+    delete pPgoManager;
+}
+#endif // FEATURE_PGO
+
 //---------------------------------------------------------------------------------------
 //
 // Collect unreferenced assemblies, delete all their remaining resources.
@@ -587,6 +634,21 @@ void LoaderAllocator::GCLoaderAllocators(LoaderAllocator* pOriginalLoaderAllocat
 #endif
         pOriginalLoaderAllocator->m_pLoaderAllocatorDestroyNext = pFirstDestroyedLoaderAllocator;
         pFirstDestroyedLoaderAllocator = pOriginalLoaderAllocator;
+    }
+
+    // The tiering background worker may still have methods of these LoaderAllocators queued, and their PGO data is in a global
+    // list. Remove them before anything is deleted, a method may be instantiated over types from a different LoaderAllocator in
+    // the list.
+    pDomainLoaderAllocatorDestroyIterator = pFirstDestroyedLoaderAllocator;
+    while (pDomainLoaderAllocatorDestroyIterator != NULL)
+    {
+#ifdef FEATURE_TIERED_COMPILATION
+        pDomainLoaderAllocatorDestroyIterator->DetachFromTieredCompilation();
+#endif // FEATURE_TIERED_COMPILATION
+#ifdef FEATURE_PGO
+        pDomainLoaderAllocatorDestroyIterator->DeletePgoManager();
+#endif // FEATURE_PGO
+        pDomainLoaderAllocatorDestroyIterator = pDomainLoaderAllocatorDestroyIterator->m_pLoaderAllocatorDestroyNext;
     }
 
     // Iterate through free list, deleting Assemblies
@@ -1393,6 +1455,10 @@ void LoaderAllocator::Terminate()
         m_onStackReplacementManager = NULL;
     }
 #endif // FEATURE_ON_STACK_REPLACEMENT
+
+#ifdef FEATURE_PGO
+    DeletePgoManager();
+#endif // FEATURE_PGO
 
     if (m_asyncContinuationsManager != NULL)
     {

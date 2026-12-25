@@ -246,6 +246,12 @@ internal sealed class MockLoaderAssembly : TypedView
         set => WritePointerField(ModuleFieldName, value);
     }
 
+    public bool IsCollectible
+    {
+        get => ReadByteField(IsCollectibleFieldName) != 0;
+        set => WriteByteField(IsCollectibleFieldName, value ? (byte)1 : (byte)0);
+    }
+
     public uint NotifyFlags
     {
         get => ReadUInt32Field(NotifyFlagsFieldName);
