@@ -88,6 +88,13 @@ namespace System.Text.Json.Serialization.Metadata
 
         internal bool IsEmpty => !_isConfigured && _derivedTypes is not { Count: > 0 };
 
+        /// <summary>
+        /// Set when explicit <see cref="JsonPolymorphicAttribute.InferClosedTypePolymorphism"/>
+        /// requires converter metadata support for a value-info contract whose derived types were not
+        /// populated at runtime (e.g. a source-generated type with a custom converter).
+        /// </summary>
+        internal bool RequiresConverterMetadataSupport { get; set; }
+
         internal static JsonPolymorphismOptions? CreateFromAttributeDeclarations(
             Type baseType,
             out JsonPolymorphicAttribute? polymorphicAttribute)
@@ -95,8 +102,15 @@ namespace System.Text.Json.Serialization.Metadata
             JsonPolymorphismOptions? options = null;
             polymorphicAttribute = baseType.GetCustomAttribute<JsonPolymorphicAttribute>(inherit: false);
 
-            if (polymorphicAttribute is not null)
+            if (polymorphicAttribute is not null &&
+                (polymorphicAttribute.InferClosedTypePolymorphismOrNull is not false ||
+                 HasNonDefaultPolymorphismSettings(polymorphicAttribute)))
             {
+                // A declaration that explicitly opts out of closed-type inference without specifying any other
+                // polymorphism metadata is using JsonPolymorphicAttribute solely to exclude the type from a
+                // global opt-in rather than to declare a hierarchy. Leave options null unless explicit
+                // JsonDerivedTypeAttribute declarations follow, instead of failing configuration on an empty
+                // registration list.
                 options = new()
                 {
                     IgnoreUnrecognizedTypeDiscriminators = polymorphicAttribute.IgnoreUnrecognizedTypeDiscriminators,
@@ -111,6 +125,12 @@ namespace System.Text.Json.Serialization.Metadata
             }
 
             return options;
+
+            static bool HasNonDefaultPolymorphismSettings(JsonPolymorphicAttribute attribute) =>
+                attribute.IgnoreUnrecognizedTypeDiscriminators ||
+                attribute.TypeClassifier is not null ||
+                attribute.TypeDiscriminatorPropertyName is not null ||
+                attribute.UnknownDerivedTypeHandling != default;
         }
 
         private sealed class DerivedTypeList : ConfigurationList<JsonDerivedType>
