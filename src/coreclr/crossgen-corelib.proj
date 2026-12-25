@@ -29,6 +29,10 @@
     <ProjectReferenceTargets Include="GetTargetPath" Targets="Build" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="GetTargetPath" Targets="Build" />
+  </ItemGroup>
+
   <PropertyGroup>
     <CustomAfterNoTargets>$(MSBuildThisFileDirectory)crossgen-corelib.targets</CustomAfterNoTargets>
     <OSPlatformConfig>$(TargetOS).$(TargetArchitecture).$(Configuration)</OSPlatformConfig>

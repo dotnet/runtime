@@ -27,7 +27,7 @@
       ]
     },
     "microsoft.dotnet.helix.jobmonitor": {
-      "version": "12.0.0-beta.26610.125",
+      "version": "12.0.0-beta.26618.118",
       "commands": [
         "dotnet-helix-job-monitor"
       ]
