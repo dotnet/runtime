@@ -1491,6 +1491,13 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
     }
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
+    if (fFixups && pConfig->IsForMulticoreJit())
+    {
+        // The multi-core JIT player can get here before the module is activated. Precompiled code can be used only after
+        // the eager fixups have run, which is also when the code range of the module gets registered.
+        m_pModule->GetAssembly()->EnsureLoadLevel(FILE_LOAD_EAGER_FIXUPS);
+    }
+
     if (hasFixups && fFixups)
     {
         BOOL mayUsePrecompiledPInvokeMethods = TRUE;
