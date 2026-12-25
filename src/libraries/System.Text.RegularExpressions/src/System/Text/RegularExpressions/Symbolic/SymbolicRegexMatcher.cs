@@ -529,7 +529,7 @@ namespace System.Text.RegularExpressions.Symbolic
                 // The search did not finish, so we either failed to transition (which should only happen if we were in DFA mode and
                 // need to switch over to NFA mode) or ran out of input in the inner loop. Check if the inner loop still had more
                 // input available.
-                if (pos < innerLoopLength)
+                if (currentState.NfaState is null && pos < innerLoopLength)
                 {
                     // Because there was still more input available, a failure to transition in DFA mode must be the cause
                     // of the early exit. Upgrade to NFA mode.
@@ -602,7 +602,7 @@ namespace System.Text.RegularExpressions.Symbolic
                 // The search did not finish, so we either failed to transition (which should only happen if we were in DFA mode and
                 // need to switch over to NFA mode) or ran out of input in the inner loop. Check if the inner loop still had more
                 // input available.
-                if (pos < innerLoopLength)
+                if (currentState.NfaState is null && pos < innerLoopLength)
                 {
                     // Because there was still more input available, a failure to transition in DFA mode must be the cause
                     // of the early exit. Upgrade to NFA mode.
@@ -796,9 +796,8 @@ namespace System.Text.RegularExpressions.Symbolic
         /// lazily building out the graph as needed.
         /// </summary>
         /// <returns>
-        /// A positive value if iteration completed because it reached a deadend state or nullable state and the call is an isMatch.
-        /// 0 if iteration completed because we reached an initial state.
-        /// A negative value if iteration completed because we ran out of input or we failed to transition.
+        /// true if the search is finished (a deadend state was reached, or a match was found and the call is an isMatch);
+        /// false if iteration stopped because it reached <paramref name="length"/>, so more input may remain to explore.
         /// </returns>
         private bool FindEndPositionDeltasNFA<TNullabilityHandler>(
                 ReadOnlySpan<char> input, int length, RegexRunnerMode mode,
@@ -828,8 +827,10 @@ namespace System.Text.RegularExpressions.Symbolic
                 }
 
                 // If there is more input available try to transition with the next character.
+                // Otherwise the caller either stops at the end of the input or continues after a timeout check.
                 if (pos >= length || !NfaStateHandler.TryTakeTransition(this, ref state, positionId))
                 {
+                    result = false;
                     break;
                 }
 
