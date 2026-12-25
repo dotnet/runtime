@@ -20,8 +20,8 @@ The .NET Foundation licenses this file to you under the MIT license.
     <ObjectSuffix>.obj</ObjectSuffix>
     <LibrarySuffix>.lib</LibrarySuffix>
     <FullRuntimeName>Runtime.WorkstationGC</FullRuntimeName>
-    <FullRuntimeName Condition="'$(IlcGCHeapLayout)' == 'Segments'">Runtime.WorkstationGC.Segments</FullRuntimeName>
-    <FullRuntimeName Condition="'$(ServerGarbageCollection)' == 'true' or '$(IlcLinkServerGC)' == 'true'">Runtime.ServerGC</FullRuntimeName>
+    <FullRuntimeName Condition="'$(ServerGarbageCollection)' == 'true'">Runtime.ServerGC</FullRuntimeName>
+    <FullRuntimeName Condition="'$(IlcGCFlavor)' != ''">Runtime.$(IlcGCFlavor)</FullRuntimeName>
     <BootstrapperName>bootstrapper</BootstrapperName>
     <BootstrapperName Condition="'$(NativeLib)' != '' or '$(CustomNativeMain)' == 'true'">bootstrapperdll</BootstrapperName>
     <VxSortSupportName>Runtime.VxsortDisabled</VxSortSupportName>
