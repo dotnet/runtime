@@ -1253,46 +1253,32 @@ ep_rt_system_time_get (EventPipeSystemTime *system_time)
         value.wSecond,
         value.wMilliseconds);
 #else
-    time_t tt;
-    struct tm *ut_ptr;
-    struct timeval time_val;
-    int timeofday_retval;
+    struct timespec tt;
+    uint16_t milliseconds = 0;
+    struct tm ut, *ut_ptr = NULL;
 
     EP_ASSERT (system_time != NULL);
 
-    tt = time (NULL);
+    if (clock_gettime(CLOCK_REALTIME, &tt) != -1)
+      ut_ptr = gmtime_r(&tt.tv_sec, &ut);
 
-    timeofday_retval = gettimeofday (&time_val, NULL);
-
-    ut_ptr = gmtime (&tt);
-
-    uint16_t milliseconds = 0;
-    if (timeofday_retval != -1) {
-        int old_seconds;
-        int new_seconds;
-
-        milliseconds = (uint16_t)(time_val.tv_usec / 1000);
-
-        old_seconds = ut_ptr->tm_sec;
-        new_seconds = time_val.tv_sec % 60;
-
-        /* just in case we reached the next second in the interval between time () and gettimeofday () */
-        if (old_seconds != new_seconds)
-            milliseconds = 999;
-    }
+    if (ut_ptr)
+      milliseconds = (uint16_t)(tt.tv_nsec / 1000000ul);
+    else
+      memset(&ut, 0, sizeof(ut));
 
     ep_system_time_set (
         system_time,
-        (uint16_t)(1900 + ut_ptr->tm_year),
-        (uint16_t)ut_ptr->tm_mon + 1,
-        (uint16_t)ut_ptr->tm_wday,
-        (uint16_t)ut_ptr->tm_mday,
-        (uint16_t)ut_ptr->tm_hour,
-        (uint16_t)ut_ptr->tm_min,
-        (uint16_t)ut_ptr->tm_sec,
+        (uint16_t)(1900 + ut.tm_year),
+        (uint16_t)ut.tm_mon + 1,
+        (uint16_t)ut.tm_wday,
+        (uint16_t)ut.tm_mday,
+        (uint16_t)ut.tm_hour,
+        (uint16_t)ut.tm_min,
+        (uint16_t)ut.tm_sec,
         milliseconds);
-#endif
 
+#endif
 }
 
 static
