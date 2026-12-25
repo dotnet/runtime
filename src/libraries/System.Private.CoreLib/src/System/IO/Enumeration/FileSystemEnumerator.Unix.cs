@@ -119,7 +119,7 @@ namespace System.IO.Enumeration
                         return false;
 
                         FileAttributes attributes = FileSystemEntry.Initialize(
-                            ref entry, _entry, _currentPath, _rootDirectory, _originalRootDirectory, new Span<char>(_pathBuffer));
+                            ref entry, _directoryHandle, _entry, _currentPath, _rootDirectory, _originalRootDirectory, new Span<char>(_pathBuffer));
                         bool isDirectory = (attributes & FileAttributes.Directory) != 0;
                         bool isSymlink = (attributes & FileAttributes.ReparsePoint) != 0;
 

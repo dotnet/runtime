@@ -375,6 +375,13 @@ PALEXPORT int32_t SystemNative_Stat(const char* path, FileStatus* output);
 PALEXPORT int32_t SystemNative_LStat(const char* path, FileStatus* output);
 
 /**
+ * Get file status relative to a directory stream. Implemented as shim to fstatat(2) using dirfd(3).
+ *
+ * Returns 0 for success, -1 for failure. Sets errno on failure.
+ */
+PALEXPORT int32_t SystemNative_FStatAtDir(DIR* dir, const char* path, int32_t followSymlinks, FileStatus* output);
+
+/**
  * Open or create a file or device. Implemented as shim to open(2).
  *
  * Returns file descriptor or -1 for failure. Sets errno on failure.
