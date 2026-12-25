@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -60,11 +60,11 @@ namespace System.Threading
                 overlapped._boundHandle = this;
 
                 if (NativeRuntimeEventSource.Log.IsEnabled())
-                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped._nativeOverlapped);
+                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped.NativeOverlapped);
 
                 Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle!);
 
-                return overlapped._nativeOverlapped;
+                return overlapped.NativeOverlapped;
             }
             catch
             {
@@ -91,11 +91,11 @@ namespace System.Threading
                 overlapped._boundHandle = this;
 
                 if (NativeRuntimeEventSource.Log.IsEnabled())
-                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped._nativeOverlapped);
+                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped.NativeOverlapped);
 
                 Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle!);
 
-                return overlapped._nativeOverlapped;
+                return overlapped.NativeOverlapped;
             }
             catch
             {
@@ -125,7 +125,7 @@ namespace System.Threading
             if (data._preAllocated != null)
                 data._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
+                data.Free();
         }
 
         [UnmanagedCallersOnly]
@@ -145,7 +145,7 @@ namespace System.Threading
 
             try
             {
-                data.RunCompletionCallbackUnsafe(ioResult, (uint)numberOfBytesTransferred, overlapped);
+                data.PerformCallbackUnsafe(ioResult, (uint)numberOfBytesTransferred);
             }
             catch (Exception e) when (ExceptionHandling.IsHandledByGlobalHandler(e))
             {

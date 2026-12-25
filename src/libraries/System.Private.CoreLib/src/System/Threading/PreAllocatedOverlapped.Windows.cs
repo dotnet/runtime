@@ -123,13 +123,13 @@ namespace System.Threading
             {
                 if (disposed)
                 {
-                    Overlapped.Free(_overlapped._nativeOverlapped);
+                    _overlapped.Free();
                 }
                 else
                 {
                     _overlapped._boundHandle = null;
                     _overlapped._completed = false;
-                    *_overlapped._nativeOverlapped = default;
+                    *_overlapped.NativeOverlapped = default;
                 }
             }
         }
