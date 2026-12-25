@@ -280,7 +280,14 @@ namespace System
         /// <summary>Explicitly converts a 128-bit unsigned integer to a <see cref="Half" /> value.</summary>
         /// <param name="value">The value to convert.</param>
         /// <returns><paramref name="value" /> converted to a <see cref="Half" />.</returns>
-        public static explicit operator Half(UInt128 value) => (Half)(double)(value);
+        public static explicit operator Half(UInt128 value)
+        {
+            if (value._upper != 0)
+            {
+                return Half.PositiveInfinity;
+            }
+            return (Half)value._lower;
+        }
 
         /// <summary>Explicitly converts a 128-bit unsigned integer to a <see cref="short" /> value.</summary>
         /// <param name="value">The value to convert.</param>
