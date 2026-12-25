@@ -549,19 +549,50 @@ namespace System.Reflection.Emit
             }
 
             int tempVal = local.LocalIndex;
-            string name = opcode.Name!;
 
-            if (name.StartsWith("ldloca"))
+            if (opcode == default(OpCode))
+            {
+                throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
+            }
+
+            // Only Ldloc, Stloc and Ldloca are special-cased, like in RuntimeILGenerator.
+            // Everything else is emitted verbatim, with the local index as the operand
+            // for variable opcodes.
+            if (opcode.Equals(OpCodes.Ldloca))
             {
                 _il.LoadLocalAddress(tempVal);
             }
-            else if (name.StartsWith("ldloc"))
+            else if (opcode.Equals(OpCodes.Ldloc))
             {
                 _il.LoadLocal(tempVal);
             }
-            else if (name.StartsWith("stloc"))
+            else if (opcode.Equals(OpCodes.Stloc))
             {
                 _il.StoreLocal(tempVal);
+            }
+            else
+            {
+                _il.OpCode((ILOpCode)opcode.Value);
+
+                if (opcode.OperandType == OperandType.InlineNone)
+                {
+                    UpdateStackSize(opcode);
+                    return;
+                }
+
+                if (!OpCodes.TakesSingleByteArgument(opcode))
+                {
+                    _builder.WriteInt16((short)tempVal);
+                }
+                else
+                {
+                    if (tempVal > byte.MaxValue)
+                    {
+                        throw new InvalidOperationException(SR.InvalidOperation_BadInstructionOrIndexOutOfBound);
+                    }
+
+                    _builder.WriteByte((byte)tempVal);
+                }
             }
 
             UpdateStackSize(opcode);
