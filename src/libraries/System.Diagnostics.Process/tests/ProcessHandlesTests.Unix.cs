@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.DotNet.RemoteExecutor;
@@ -18,6 +19,9 @@ namespace System.Diagnostics.Tests
 
         [DllImport("libc", SetLastError = true)]
         private static extern unsafe int close(int fd);
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern unsafe int sysctlbyname(string name, void* oldp, nint* oldlenp, void* newp, nint newlen);
 
         // Regression test for a bug where SetCloexecForAllFdsFallback() (the fallback used when
         // close_range()/fdwalk() are unavailable, in pal_process.c) bounded its cleanup loop by the
@@ -227,6 +231,63 @@ namespace System.Diagnostics.Tests
             {
                 throw new Win32Exception(result);
             }
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FileDescriptorLimit_RaisedOnStartup_OSX(bool startAboveTarget)
+        {
+            // On startup the runtime raises the soft RLIMIT_NOFILE to the hard limit, capped at kern.maxfilesperproc,
+            // and keeps a soft limit that is already higher. Set the soft limit in a child and check it in a grandchild.
+            RemoteExecutor.Invoke(static (string startAboveTargetArg) =>
+            {
+                Interop.Sys.RLimit limit;
+                int maxFilesPerProc;
+                nint size = sizeof(int);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limit));
+                    Assert.Equal(0, sysctlbyname("kern.maxfilesperproc", &maxFilesPerProc, &size, null, 0));
+                }
+
+                ulong target = Math.Min(limit.MaximumLimit, (ulong)maxFilesPerProc);
+                ulong expected;
+                if (bool.Parse(startAboveTargetArg))
+                {
+                    if (limit.MaximumLimit <= target + 100)
+                    {
+                        return; // The hard limit doesn't leave room above the target.
+                    }
+
+                    limit.CurrentLimit = expected = target + 100;
+                }
+                else
+                {
+                    limit.CurrentLimit = Math.Min(256, limit.MaximumLimit);
+                    expected = target;
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limit));
+                }
+
+                RemoteExecutor.Invoke(static (string expectedArg) =>
+                {
+                    Interop.Sys.RLimit childLimit;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out childLimit));
+                    }
+
+                    Assert.Equal(ulong.Parse(expectedArg), childLimit.CurrentLimit);
+                }, expected.ToString(CultureInfo.InvariantCulture)).Dispose();
+            }, startAboveTarget.ToString()).Dispose();
         }
 
         [DllImport("libc", SetLastError = false)]
