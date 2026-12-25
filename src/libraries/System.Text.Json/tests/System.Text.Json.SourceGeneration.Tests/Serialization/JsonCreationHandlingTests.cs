@@ -277,6 +277,8 @@ namespace System.Text.Json.SourceGeneration.Tests
 #if NET
     [JsonSerializable(typeof(ClassWithReadOnlyProperty<StructReadOnlySet<int>>))]
     [JsonSerializable(typeof(ClassWithReadOnlyProperty<StructReadOnlySet<int>?>))]
+    [JsonSerializable(typeof(ClassWithReadOnlyInitializedProperty<GenericICollectionAndIReadOnlySetWrapper<int>>))]
+    [JsonSerializable(typeof(ClassWithReadOnlyInitializedProperty<GenericQueueAndIReadOnlySetWrapper<int>>))]
 #endif
 
     [JsonSerializable(typeof(ClassWithReadOnlyProperty<StructDictionary<string, int>>))]
