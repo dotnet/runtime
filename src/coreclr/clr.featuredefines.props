@@ -63,7 +63,7 @@
         <FeatureCachedInterfaceDispatch>true</FeatureCachedInterfaceDispatch>
     </PropertyGroup>
 
-    <PropertyGroup Condition="('$(Platform)' == 'x64' OR '$(Platform)' == 'arm64') AND ('$(Configuration)' == 'debug' OR '$(Configuration)' == 'checked')">
+    <PropertyGroup Condition="'$(Platform)' == 'x64' OR '$(Platform)' == 'arm64'">
         <FeatureCachedInterfaceDispatch>true</FeatureCachedInterfaceDispatch>
     </PropertyGroup>
 

@@ -182,10 +182,9 @@ if (NOT FEATURE_DYNAMIC_CODE_COMPILED)
   set(FEATURE_CORECLR_CACHED_INTERFACE_DISPATCH 1)
   set(FEATURE_CORECLR_VIRTUAL_STUB_DISPATCH 0)
 else()
-  # Enable cached interface dispatch so that we can test/debug it more easily on non-embedded scenarios (set DOTNET_UseCachedInterfaceDispatch=1)
-  # Only enable in chk/debug builds as this support isn't intended for retail use elsewhere
+  # TEMPORARY: cached interface dispatch is compiled in for all configurations on x64 and arm64 and used by default.
   if (CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_ARM64)
-    set(FEATURE_CORECLR_CACHED_INTERFACE_DISPATCH $<IF:$<CONFIG:Debug,Checked>,1,0>)
+    set(FEATURE_CORECLR_CACHED_INTERFACE_DISPATCH 1)
   else()
     set(FEATURE_CORECLR_CACHED_INTERFACE_DISPATCH 0)
   endif()
@@ -198,7 +197,3 @@ endif()
 # but that would be more expensive.
 set(FEATURE_CORECLR_FLUSH_INSTRUCTION_CACHE_TO_PROTECT_STUB_READS 1)
 
-if (CLR_CMAKE_HOST_UNIX AND CLR_CMAKE_HOST_ARCH_AMD64)
-  # Allow 16 byte compare-exchange (cmpxchg16b)
-  add_compile_options($<${FEATURE_CORECLR_CACHED_INTERFACE_DISPATCH}:-mcx16>)
-endif()
