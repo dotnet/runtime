@@ -23,7 +23,12 @@ namespace System.Security.Cryptography.X509Certificates
                 throw new ArgumentNullException(nameof(chainContext));
             }
 
-            SafeX509ChainHandle certChainHandle = Interop.Crypt32.CertDuplicateCertificateChain(chainContext);
+            SafeX509ChainHandle certChainHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                certChainHandle = Interop.Crypt32.CertDuplicateCertificateChain(chainContext);
+            }
             if (certChainHandle == null || certChainHandle.IsInvalid)
             {
                 certChainHandle?.Dispose();
@@ -41,6 +46,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             exception = null;
 
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Crypt32.CERT_CHAIN_POLICY_PARA para = default;
@@ -64,6 +70,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     CERT_CHAIN_CONTEXT* pCertChainContext = (CERT_CHAIN_CONTEXT*)(_chain.DangerousGetHandle());
@@ -92,6 +99,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     CERT_CHAIN_CONTEXT* pCertChainContext = (CERT_CHAIN_CONTEXT*)(_chain.DangerousGetHandle());
@@ -112,7 +120,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static partial bool ReleaseSafeX509ChainHandle(IntPtr handle)
         {
-            Interop.Crypt32.CertFreeCertificateChain(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypt32.CertFreeCertificateChain(handle);
+            }
             return true;
         }
 

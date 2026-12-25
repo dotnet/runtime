@@ -81,7 +81,7 @@ namespace System.Security.Cryptography.X509Certificates
             throw new CryptographicException();
         }
 
-        internal unsafe byte[] ExportPkcs8(PbeParameters pbeParameters, ReadOnlySpan<char> password)
+        internal byte[] ExportPkcs8(PbeParameters pbeParameters, ReadOnlySpan<char> password)
         {
             Debug.Assert(_identityHandle != null);
 

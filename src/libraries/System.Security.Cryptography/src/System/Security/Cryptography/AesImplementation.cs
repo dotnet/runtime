@@ -86,7 +86,7 @@ namespace System.Security.Cryptography
             IV = RandomNumberGenerator.GetBytes(BlockSize / BitsPerByte);
         }
 
-        public sealed override unsafe void GenerateKey()
+        public sealed override void GenerateKey()
         {
             Span<byte> key = stackalloc byte[KeySize / BitsPerByte];
 

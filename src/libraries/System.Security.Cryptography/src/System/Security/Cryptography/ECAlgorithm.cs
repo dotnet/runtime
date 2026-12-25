@@ -125,7 +125,7 @@ namespace System.Security.Cryptography
         /// enables compatibility with other systems which use a text encoding other than
         /// UTF-8 when processing passwords with PBKDF2 (Password-Based Key Derivation Function 2).
         /// </remarks>
-        public override unsafe bool TryExportEncryptedPkcs8PrivateKey(
+        public override bool TryExportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<byte> passwordBytes,
             PbeParameters pbeParameters,
             Span<byte> destination,
@@ -197,7 +197,7 @@ namespace System.Security.Cryptography
         /// (Password-Based Key Derivation Function 2), the password is converted
         /// to bytes via the UTF-8 encoding.
         /// </remarks>
-        public override unsafe bool TryExportEncryptedPkcs8PrivateKey(
+        public override bool TryExportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<char> password,
             PbeParameters pbeParameters,
             Span<byte> destination,
@@ -252,7 +252,7 @@ namespace System.Security.Cryptography
         /// <exception cref="NotSupportedException">
         /// A derived class has not provided an implementation for <see cref="ExportParameters" />.
         /// </exception>
-        public override unsafe bool TryExportPkcs8PrivateKey(
+        public override bool TryExportPkcs8PrivateKey(
             Span<byte> destination,
             out int bytesWritten)
         {
@@ -357,7 +357,7 @@ namespace System.Security.Cryptography
         ///   should be used.
         /// </p>
         /// </remarks>
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<byte> passwordBytes,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -431,7 +431,7 @@ namespace System.Security.Cryptography
         ///   should be used.
         /// </p>
         /// </remarks>
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -492,7 +492,7 @@ namespace System.Security.Cryptography
         /// If the value is Base64-encoded, the caller must Base64-decode the contents before calling this method.
         /// If the value is PEM-encoded, <see cref="ImportFromPem" /> should be used.
         /// </remarks>
-        public override unsafe void ImportPkcs8PrivateKey(
+        public override void ImportPkcs8PrivateKey(
             ReadOnlySpan<byte> source,
             out int bytesRead)
         {
@@ -591,7 +591,7 @@ namespace System.Security.Cryptography
         /// If the value is Base64-encoded, the caller must Base64-decode the contents before calling this method.
         /// If the value is PEM-encoded, <see cref="ImportFromPem" /> should be used.
         /// </remarks>
-        public virtual unsafe void ImportECPrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
+        public virtual void ImportECPrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
         {
             ECParameters ecParameters = EccKeyFormatHelper.FromECPrivateKey(source, out int localRead);
 
@@ -612,7 +612,7 @@ namespace System.Security.Cryptography
         /// <summary>Exports the current key in the ECPrivateKey format.</summary>
         /// <returns>A byte array containing the ECPrivateKey representation of this key.</returns>
         /// <exception cref="CryptographicException">The key could not be exported.</exception>
-        public virtual unsafe byte[] ExportECPrivateKey()
+        public virtual byte[] ExportECPrivateKey()
         {
             ECParameters ecParameters = ExportParameters(true);
 
@@ -648,7 +648,7 @@ namespace System.Security.Cryptography
         /// <exception cref="NotSupportedException">
         /// A derived class has not provided an implementation for <see cref="ExportParameters" />.
         /// </exception>
-        public virtual unsafe bool TryExportECPrivateKey(Span<byte> destination, out int bytesWritten)
+        public virtual bool TryExportECPrivateKey(Span<byte> destination, out int bytesWritten)
         {
             ECParameters ecParameters = ExportParameters(true);
 
@@ -875,7 +875,7 @@ namespace System.Security.Cryptography
         ///   encoding rules.
         /// </p>
         /// </remarks>
-        public unsafe string ExportECPrivateKeyPem()
+        public string ExportECPrivateKeyPem()
         {
             byte[] exported = ExportECPrivateKey();
 

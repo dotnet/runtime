@@ -720,7 +720,7 @@ namespace System.Security.Cryptography
             return pkcs1PublicKey.TryEncode(destination, out bytesWritten);
         }
 
-        public override unsafe bool TryExportSubjectPublicKeyInfo(Span<byte> destination, out int bytesWritten)
+        public override bool TryExportSubjectPublicKeyInfo(Span<byte> destination, out int bytesWritten)
         {
             // The PKCS1 RSAPublicKey format is just the modulus (KeySize bits) and Exponent (usually 3 bytes),
             // with each field having up to 7 bytes of overhead and then up to 6 extra bytes of overhead for the
@@ -762,7 +762,7 @@ namespace System.Security.Cryptography
             return writer.TryEncode(destination, out bytesWritten);
         }
 
-        private unsafe AsnWriter WritePkcs8PrivateKey()
+        private AsnWriter WritePkcs8PrivateKey()
         {
             // A PKCS1 RSAPrivateKey is the Modulus (KeySize bits), D (~KeySize bits)
             // P, Q, DP, DQ, InverseQ (all ~KeySize/2 bits)
@@ -850,7 +850,7 @@ namespace System.Security.Cryptography
             return RSAKeyFormatHelper.WritePkcs1PublicKey(rsaParameters);
         }
 
-        private unsafe AsnWriter WritePkcs1PrivateKey()
+        private AsnWriter WritePkcs1PrivateKey()
         {
             RSAParameters rsaParameters = ExportParameters(true);
 
@@ -872,7 +872,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public override unsafe void ImportSubjectPublicKeyInfo(ReadOnlySpan<byte> source, out int bytesRead)
+        public override void ImportSubjectPublicKeyInfo(ReadOnlySpan<byte> source, out int bytesRead)
         {
             ReadOnlySpan<byte> pkcs1 = RSAKeyFormatHelper.ReadSubjectPublicKeyInfo(
                 source,
@@ -906,7 +906,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public virtual unsafe void ImportRSAPrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
+        public virtual void ImportRSAPrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
         {
             try
             {
@@ -933,7 +933,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public override unsafe void ImportPkcs8PrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
+        public override void ImportPkcs8PrivateKey(ReadOnlySpan<byte> source, out int bytesRead)
         {
             ReadOnlySpan<byte> pkcs1 = RSAKeyFormatHelper.ReadPkcs8(source, out int localRead);
 
@@ -941,7 +941,7 @@ namespace System.Security.Cryptography
             bytesRead = localRead;
         }
 
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<byte> passwordBytes,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -972,7 +972,7 @@ namespace System.Security.Cryptography
             bytesRead = localRead;
         }
 
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -1214,7 +1214,7 @@ namespace System.Security.Cryptography
         ///   encoding rules.
         /// </p>
         /// </remarks>
-        public unsafe string ExportRSAPrivateKeyPem()
+        public string ExportRSAPrivateKeyPem()
         {
             byte[] exported = ExportRSAPrivateKey();
 

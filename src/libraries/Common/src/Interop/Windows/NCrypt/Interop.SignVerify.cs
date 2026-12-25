@@ -19,7 +19,11 @@ internal static partial class Interop
             fixed (byte* pHash = &Helpers.GetNonNullPinnableReference(pbHashValue))
             fixed (byte* pSignature = &Helpers.GetNonNullPinnableReference(pbSignature))
             {
-                return NCryptSignHash(hKey, pPaddingInfo, pHash, pbHashValue.Length, pSignature, pbSignature.Length, out pcbResult, dwFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NCryptSignHash(hKey, pPaddingInfo, pHash, pbHashValue.Length, pSignature, pbSignature.Length, out pcbResult, dwFlags);
+                }
             }
         }
 
@@ -32,7 +36,11 @@ internal static partial class Interop
             fixed (byte* pHash = &Helpers.GetNonNullPinnableReference(pbHashValue))
             fixed (byte* pSignature = &Helpers.GetNonNullPinnableReference(pbSignature))
             {
-                return NCryptVerifySignature(hKey, pPaddingInfo, pHash, cbHashValue, pSignature, cbSignature, dwFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NCryptVerifySignature(hKey, pPaddingInfo, pHash, cbHashValue, pSignature, cbSignature, dwFlags);
+                }
             }
         }
     }

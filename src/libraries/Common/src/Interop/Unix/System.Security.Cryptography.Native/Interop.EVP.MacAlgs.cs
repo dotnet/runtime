@@ -27,11 +27,17 @@ internal static partial class Interop
             }
 
             [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacFetch", StringMarshalling = StringMarshalling.Utf8)]
-            private static partial SafeEvpMacHandle CryptoNative_EvpMacFetch(string algorithm, out int haveFeature);
+            private static unsafe partial SafeEvpMacHandle CryptoNative_EvpMacFetch(string algorithm, out int haveFeature);
 
             private static SafeEvpMacHandle? EvpMacFetch(string algorithm)
             {
-                SafeEvpMacHandle mac = CryptoNative_EvpMacFetch(algorithm, out int haveFeature);
+                int haveFeature;
+                SafeEvpMacHandle mac;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mac = CryptoNative_EvpMacFetch(algorithm, out haveFeature);
+                }
 
                 if (haveFeature == 0)
                 {

@@ -11,7 +11,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeEvpPKeyHandle CryptoNative_CreateEvpPkeyFromEcKey(IntPtr ecKey, out int keySize);
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_CreateEvpPkeyFromEcKey(IntPtr ecKey, out int keySize);
 
         /// <summary>
         /// Creates a new EVP_PKEY from a raw EC_KEY pointer (IntPtr).
@@ -20,7 +20,12 @@ internal static partial class Interop
         /// </summary>
         internal static SafeEvpPKeyHandle CreateEvpPkeyFromEcKey(IntPtr ecKeyHandle, out int keySize)
         {
-            SafeEvpPKeyHandle pkey = CryptoNative_CreateEvpPkeyFromEcKey(ecKeyHandle, out keySize);
+            SafeEvpPKeyHandle pkey;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pkey = CryptoNative_CreateEvpPkeyFromEcKey(ecKeyHandle, out keySize);
+            }
 
             if (pkey.IsInvalid)
             {

@@ -30,7 +30,12 @@ namespace System.Security.Cryptography.X509Certificates
                 throw new CryptographicException(SR.Cryptography_OpenInvalidHandle);
             }
 
-            Interop.Crypto.EvpAlgorithmFamilyId evpAlgId = Interop.Crypto.EvpPKeyFamily(privateKey);
+            Interop.Crypto.EvpAlgorithmFamilyId evpAlgId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                evpAlgId = Interop.Crypto.EvpPKeyFamily(privateKey);
+            }
 
             AsymmetricAlgorithm? alg = evpAlgId switch
             {
@@ -77,15 +82,19 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static void PushHandle(IntPtr certPtr, SafeX509StackHandle publicCerts)
         {
-            using (SafeX509Handle certHandle = Interop.Crypto.X509UpRef(certPtr))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (!Interop.Crypto.PushX509StackField(publicCerts, certHandle))
+                using (SafeX509Handle certHandle = Interop.Crypto.X509UpRef(certPtr))
                 {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
-                }
+                    if (!Interop.Crypto.PushX509StackField(publicCerts, certHandle))
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
 
-                // The handle ownership has been transferred into the STACK_OF(X509).
-                certHandle.SetHandleAsInvalid();
+                    // The handle ownership has been transferred into the STACK_OF(X509).
+                    certHandle.SetHandleAsInvalid();
+                }
             }
         }
 
@@ -93,21 +102,25 @@ namespace System.Security.Cryptography.X509Certificates
         {
             // Pack all of the certificates into a new PKCS7*, export it to a byte[],
             // then free the PKCS7*, since we don't need it any more.
-            using (SafeX509StackHandle certs = Interop.Crypto.NewX509Stack())
+            // SAFETY: To be audited
+            unsafe
             {
-                foreach (X509Certificate2 cert in _certs!)
+                using (SafeX509StackHandle certs = Interop.Crypto.NewX509Stack())
                 {
-                    PushHandle(cert.Handle, certs);
-                    GC.KeepAlive(cert); // ensure cert's safe handle isn't finalized while raw handle is in use
-                }
+                    foreach (X509Certificate2 cert in _certs!)
+                    {
+                        PushHandle(cert.Handle, certs);
+                        GC.KeepAlive(cert); // ensure cert's safe handle isn't finalized while raw handle is in use
+                    }
 
-                using (SafePkcs7Handle pkcs7 = Interop.Crypto.Pkcs7CreateCertificateCollection(certs))
-                {
-                    Interop.Crypto.CheckValidOpenSslHandle(pkcs7);
-                    return Interop.Crypto.OpenSslEncode(
-                        Interop.Crypto.GetPkcs7DerSize,
-                        Interop.Crypto.EncodePkcs7,
-                        pkcs7);
+                    using (SafePkcs7Handle pkcs7 = Interop.Crypto.Pkcs7CreateCertificateCollection(certs))
+                    {
+                        Interop.Crypto.CheckValidOpenSslHandle(pkcs7);
+                        return Interop.Crypto.OpenSslEncode(
+                            Interop.Crypto.GetPkcs7DerSize,
+                            Interop.Crypto.EncodePkcs7,
+                            pkcs7);
+                    }
                 }
             }
         }
