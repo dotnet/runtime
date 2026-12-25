@@ -211,8 +211,22 @@ GenTree* Lowering::LowerJTrue(GenTreeOp* jtrue)
 //
 GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
 {
-    if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_AND))
+    if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_AND, GT_OR))
     {
+        genTreeOps nOp;
+        if (binOp->OperIs(GT_AND))
+        {
+            nOp = GT_AND_NOT;
+        }
+        else if (binOp->OperIs(GT_OR))
+        {
+            nOp = GT_OR_NOT;
+        }
+        else
+        {
+            unreached();
+        }
+
         GenTree* opNode  = nullptr;
         GenTree* notNode = nullptr;
         if (binOp->gtGetOp1()->OperIs(GT_NOT))
@@ -230,7 +244,7 @@ GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
         {
             binOp->gtOp1 = opNode;
             binOp->gtOp2 = notNode->AsUnOp()->gtGetOp1();
-            binOp->ChangeOper(GT_AND_NOT);
+            binOp->ChangeOper(nOp);
             BlockRange().Remove(notNode);
         }
     }
@@ -758,6 +772,43 @@ void Lowering::ContainCheckBoundsChk(GenTreeBoundsChk* node)
     {
         CheckImmedAndMakeContained(node, node->GetArrayLength());
     }
+}
+
+//------------------------------------------------------------------------
+// TryLowerNotToNor : Lower NOT(OR) node to a NOR node.
+//
+// Arguments:
+//    tree - pointer to the node
+//
+// Return Value:
+//    false if no changes were made
+//
+bool Lowering::TryLowerNotToNor(GenTreeOp* tree)
+{
+    if (m_compiler->opts.OptimizationDisabled())
+    {
+        return false;
+    }
+
+    GenTree* op = tree->gtGetOp1();
+
+    if(!op->OperIs(GT_OR))
+    {
+        return false;
+    }
+
+    GenTreeOp* orNode = op->AsOp();
+    if(orNode->gtGetOp1()->isContained() ||
+       orNode->gtGetOp2()->isContained())
+    {
+        return false;
+    }
+
+    tree->gtOp1 = orNode->gtGetOp1();
+    tree->gtOp2 = orNode->gtGetOp2();
+    tree->ChangeOper(GT_NOR);
+    BlockRange().Remove(orNode);
+    return true;
 }
 
 #ifdef FEATURE_HW_INTRINSICS
