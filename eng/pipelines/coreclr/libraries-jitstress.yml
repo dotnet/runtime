@@ -20,12 +20,11 @@ extends:
     stages:
     - stage: Build
       jobs:
-      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
-        - template: /eng/common/core-templates/job/helix-job-monitor.yml
-          parameters:
-            helixAccessToken: $(HelixApiAccessToken)
-            timeoutInMinutes: 540
-            allowNoHelixJobs: true
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          timeoutInMinutes: 540
+          allowNoHelixJobs: true
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
