@@ -350,7 +350,7 @@ namespace System.Threading.Tasks
 
         // Debugger support
         private string DebuggerDisplayMethodDescription =>
-            m_action?.Method.ToString() ?? "{null}";
+            (m_action as Delegate)?.Method.ToString() ?? "{null}";
 
 
         // internal helper function breaks out logic used by TaskCompletionSource
@@ -443,6 +443,22 @@ namespace System.Threading.Tasks
                     "Should only be used when the task completed successfully and there's no wait notification enabled");
                 return m_result!;
             }
+        }
+
+        internal override Exception? GetRuntimeAsyncAwaitResult(ref byte result)
+        {
+            if (IsWaitNotificationEnabledOrNotRanToCompletion &&
+                TaskAwaiter.GetExceptionForNonSuccessAndDebuggerNotification(this) is Exception e)
+            {
+                return e;
+            }
+
+            if (!Unsafe.IsNullRef(ref result))
+            {
+                Unsafe.As<byte, TResult>(ref result) = ResultOnSuccess;
+            }
+
+            return null;
         }
 
         // Implements Result.  Result delegates to this method if the result isn't already available.
