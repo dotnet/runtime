@@ -104,9 +104,9 @@ namespace Microsoft.Extensions.Hosting.Internal
 
         public static void HostedServiceStartupFaulted(this ILogger logger, Exception? ex)
         {
-            if (logger.IsEnabled(LogLevel.Error))
+            if (logger.IsEnabled(LogLevel.Critical))
             {
-                logger.LogError(
+                logger.LogCritical(
                    eventId: LoggerEventIds.HostedServiceStartupFaulted,
                    exception: ex,
                    message: "Hosting failed to start");
