@@ -1,7 +1,6 @@
 <Project>
   <ItemGroup>
     <!-- Mibc data to use when exact architecture match is available -->
-    <MIBCPackageDef Include="optimization.windows_nt-x86.mibc.runtime" Version="$(optimizationwindows_ntx86MIBCRuntimeVersion)" MibcArchitecture="windows/x86"/>
     <MIBCPackageDef Include="optimization.windows_nt-x64.mibc.runtime" Version="$(optimizationwindows_ntx64MIBCRuntimeVersion)" MibcArchitecture="windows/x64"/>
     <MIBCPackageDef Include="optimization.windows_nt-arm64.mibc.runtime" Version="$(optimizationwindows_ntarm64MIBCRuntimeVersion)" MibcArchitecture="windows/arm64"/>
     <MIBCPackageDef Include="optimization.linux-x64.mibc.runtime" Version="$(optimizationlinuxx64MIBCRuntimeVersion)" MibcArchitecture="linux/x64"/>
@@ -9,7 +8,7 @@
     <MIBCPackageDef Include="optimization.browser-wasm.mibc.runtime" Version="$(optimizationbrowserwasmMIBCRuntimeVersion)" MibcArchitecture="browser/wasm"/>
     <MIBCPackageDef Include="optimization.browser-wasm.mibc.runtime" Version="$(optimizationbrowserwasmMIBCRuntimeVersion)" MibcArchitecture="browser/wasm64"/>
 
-    <!-- Mibc data to use when exact architecture match not available -->
+    <!-- Mibc data to use when no exact architecture match is available, including Windows x86. -->
     <MIBCPackageDef Include="optimization.windows_nt-x64.mibc.runtime" Version="$(optimizationwindows_ntx64MIBCRuntimeVersion)" MibcArchitecture="windows"/>
     <MIBCPackageDef Include="optimization.linux-x64.mibc.runtime" Version="$(optimizationlinuxx64MIBCRuntimeVersion)" MibcArchitecture="linux"/>
     <MIBCPackageDef Include="optimization.linux-x64.mibc.runtime" Version="$(optimizationlinuxx64MIBCRuntimeVersion)" MibcArchitecture="osx"/>
