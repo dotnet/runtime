@@ -40,31 +40,6 @@ const size_t Compiler::s_optCSEhashSizeInitial  = EXPSET_SZ * 2;
 const size_t Compiler::s_optCSEhashGrowthFactor = 2;
 const size_t Compiler::s_optCSEhashBucketSize   = 4;
 
-// Set the cut off values to use for deciding when we want to use aggressive, moderate or conservative
-//
-// The value of aggressiveRefCnt and moderateRefCnt start off as zero and
-// when enregCount reached a certain value we assign the current LclVar
-// (weighted) ref count to aggressiveRefCnt or moderateRefCnt.
-//
-//
-// On Windows x64 this yields:
-// CNT_AGGRESSIVE_ENREG == 12 and CNT_MODERATE_ENREG == 38
-// Thus we will typically set the cutoff values for
-//   aggressiveRefCnt based upon the weight of T13 (the 13th tracked LclVar)
-//   moderateRefCnt based upon the weight of T39 (the 39th tracked LclVar)
-//
-// For other architecture and platforms these values dynamically change
-// based upon the number of callee saved and callee scratch registers.
-//
-#define CNT_AGGRESSIVE_ENREG ((CNT_CALLEE_ENREG_FOR_CSE * 3) / 2)
-#define CNT_MODERATE_ENREG   ((CNT_CALLEE_ENREG_FOR_CSE * 3) + (CNT_CALLEE_TRASH_FOR_CSE * 2))
-
-#define CNT_AGGRESSIVE_ENREG_FLT ((CNT_CALLEE_ENREG_FLOAT_FOR_CSE * 3) / 2)
-#define CNT_MODERATE_ENREG_FLT   ((CNT_CALLEE_ENREG_FLOAT_FOR_CSE * 3) + (CNT_CALLEE_TRASH_FLOAT_FOR_CSE * 2))
-
-#define CNT_AGGRESSIVE_ENREG_MSK ((CNT_CALLEE_ENREG_MASK_FOR_CSE * 3) / 2)
-#define CNT_MODERATE_ENREG_MSK   ((CNT_CALLEE_ENREG_MASK_FOR_CSE * 3) + (CNT_CALLEE_TRASH_MASK_FOR_CSE * 2))
-
 /*****************************************************************************
  *
  *  We've found all the candidates, build the index for easy access.
@@ -308,7 +283,6 @@ bool Compiler::optCSE_canSwap(GenTree* op1, GenTree* op2)
 /*****************************************************************************
  *
  *  Compare function passed to jitstd::sort() by CSE_Heuristic::SortCandidates
- *  when (CodeOptKind() != Compiler::SMALL_CODE)
  */
 
 /* static */
@@ -335,42 +309,6 @@ bool Compiler::optCSEcostCmpEx::operator()(const CSEdsc* dsc1, const CSEdsc* dsc
     if (dsc1->csdDefWtCnt != dsc2->csdDefWtCnt)
     {
         return dsc1->csdDefWtCnt < dsc2->csdDefWtCnt;
-    }
-
-    // In order to ensure that we have a stable sort, we break ties using the csdIndex
-    return dsc1->csdIndex < dsc2->csdIndex;
-}
-
-/*****************************************************************************
- *
- *  Compare function passed to jitstd::sort() by CSE_Heuristic::SortCandidates
- *  when (CodeOptKind() == Compiler::SMALL_CODE)
- */
-
-/* static */
-bool Compiler::optCSEcostCmpSz::operator()(const CSEdsc* dsc1, const CSEdsc* dsc2)
-{
-    GenTree* exp1 = dsc1->csdTreeList.tslTree;
-    GenTree* exp2 = dsc2->csdTreeList.tslTree;
-
-    auto expCost1 = exp1->GetCostSz();
-    auto expCost2 = exp2->GetCostSz();
-
-    if (expCost2 != expCost1)
-    {
-        return expCost2 < expCost1;
-    }
-
-    // Sort the higher Use Counts toward the top
-    if (dsc2->csdUseCount != dsc1->csdUseCount)
-    {
-        return dsc2->csdUseCount < dsc1->csdUseCount;
-    }
-
-    // With the same use count, Sort the lower Def Counts toward the top
-    if (dsc1->csdDefCount != dsc2->csdDefCount)
-    {
-        return dsc1->csdDefCount < dsc2->csdDefCount;
     }
 
     // In order to ensure that we have a stable sort, we break ties using the csdIndex
@@ -771,6 +709,7 @@ unsigned Compiler::optValnumCSE_Index(GenTree* tree, Statement* stmt)
             hashDsc->csdIndex          = 0;
             hashDsc->csdIsSharedConst  = false;
             hashDsc->csdMixedExcSets   = false;
+            hashDsc->csdCallUseWtCnt   = 0;
             hashDsc->csdLiveAcrossCall = false;
             hashDsc->csdDefCount       = 0;
             hashDsc->csdUseCount       = 0;
@@ -878,6 +817,8 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
     {
         /* Make the block publicly available */
         compCurBB = block;
+        // With JitOptRepeat, an earlier CSE pass may have replaced the block's only helper call with a temp.
+        block->RemoveFlags(BBF_HAS_CALL);
 
         /* Walk the statement trees in this basic block */
         for (Statement* const stmt : block->NonPhiStatements())
@@ -888,6 +829,11 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
             bool stmtHasArrLenCandidate = false;
             for (GenTree* const tree : stmt->TreeList())
             {
+                if (tree->IsCall())
+                {
+                    block->SetFlags(BBF_HAS_CALL);
+                }
+
                 if (!heuristic->ConsiderTree(tree, isReturn))
                 {
                     continue;
@@ -1707,23 +1653,13 @@ void Compiler::optValnumCSE_Availability()
                     isUse = BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailBit);
                     isDef = !isUse; // If is isn't a CSE use, it is a CSE def
 
-                    // Is this a "use", that we haven't yet marked as live across a call
-                    // and it is not available when we have calls that kill CSE's (cseAvailCrossCallBit)
-                    // if the above is true then we will mark this the CSE as live across a call
-                    //
-                    bool madeLiveAcrossCall = false;
-                    if (isUse && !desc->csdLiveAcrossCall &&
-                        !BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit))
-                    {
-                        desc->csdLiveAcrossCall = true;
-                        madeLiveAcrossCall      = true;
-                    }
-
+                    // A use can avoid a reload if the value is still available
+                    // when we treat calls as killing all available expressions.
+                    const bool crossesCall =
+                        isUse && !BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit);
 #ifdef DEBUG
-                    // If this is a CSE def (i.e. the CSE is not available here, since it is being defined), then the
-                    // call-kill bit
-                    // should also be zero since it is also not available across a call.
-                    //
+                    // A value unavailable on entry to the definition cannot be
+                    // available under the stricter call-kill rule either.
                     if (isDef)
                     {
                         assert(!BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit));
@@ -1735,7 +1671,7 @@ void Compiler::optValnumCSE_Availability()
                         printTreeID(tree);
 
                         printf(" %s of " FMT_CSE " [weight=%s]%s\n", isUse ? "Use" : "Def", CSEnum, refCntWtd2str(stmw),
-                               madeLiveAcrossCall ? " *** Now Live Across Call ***" : "");
+                               crossesCall ? " *** Live Across Call ***" : "");
                     }
 #endif // DEBUG
 
@@ -1911,6 +1847,12 @@ void Compiler::optValnumCSE_Availability()
 
                         // When we get here we have accepted this node as a valid CSE use
 
+                        if (crossesCall)
+                        {
+                            desc->csdLiveAcrossCall = true;
+                            desc->csdCallUseWtCnt += stmw;
+                        }
+
                         desc->csdUseCount += 1;
                         desc->csdUseWtCnt += stmw;
                     }
@@ -1982,7 +1924,6 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     sortTab        = nullptr;
     sortSiz        = 0;
     madeChanges    = false;
-    codeOptKind    = m_compiler->compCodeOpt();
     enableConstCSE = Compiler::optConstantCSEEnabled();
 #if defined(TARGET_AMD64)
     cntCalleeTrashInt = pCompiler->get_CNT_CALLEE_TRASH_INT();
@@ -2066,19 +2007,8 @@ bool CSE_HeuristicCommon::CanConsiderTree(GenTree* tree, bool isReturn)
         return false;
     }
 
-    unsigned cost;
-    if (codeOptKind == Compiler::SMALL_CODE)
-    {
-        cost = tree->GetCostSz();
-    }
-    else
-    {
-        cost = tree->GetCostEx();
-    }
-
-    //  Don't bother if the potential savings are very low
-    //
-    if (cost < Compiler::MIN_CSE_COST)
+    // Ignore occurrences that would save too little work.
+    if (tree->GetCostEx() < Compiler::MIN_CSE_COST)
     {
         return false;
     }
@@ -2409,7 +2339,7 @@ void CSE_HeuristicRandom::ConsiderCandidates()
     {
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = *ptr;
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         JITDUMP("\nRandomly attempting " FMT_CSE "\n", candidate.CseIndex());
         JITDUMP("CSE Expression : \n");
@@ -2523,7 +2453,7 @@ void CSE_HeuristicReplay::ConsiderCandidates()
         }
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = m_compiler->optCSEtab[index];
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         JITDUMP("\nReplay attempting " FMT_CSE "\n", candidate.CseIndex());
         JITDUMP("CSE Expression : \n");
@@ -2702,7 +2632,7 @@ void CSE_HeuristicParameterized::GreedyPolicy()
         //
         assert(dsc->IsViable());
 
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -3294,7 +3224,7 @@ void CSE_HeuristicRLHook::ConsiderCandidates()
             }
 
             const int     attempt = m_compiler->optCSEattempt++;
-            CSE_Candidate candidate(this, dsc);
+            CSE_Candidate candidate(dsc);
 
             JITDUMP("\nRLHook attempting " FMT_CSE "\n", candidate.CseIndex());
             JITDUMP("CSE Expression : \n");
@@ -3386,7 +3316,7 @@ void CSE_HeuristicRLHook::GetFeatures(CSEdsc* cse, int* features)
 {
     assert(cse != nullptr);
     assert(features != nullptr);
-    CSE_Candidate candidate(this, cse);
+    CSE_Candidate candidate(cse);
 
     int enregCount = 0;
 
@@ -3828,7 +3758,7 @@ void CSE_HeuristicRL::SoftmaxPolicy()
         //
         assert(dsc->IsViable());
 
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -4033,7 +3963,7 @@ void CSE_HeuristicRL::UpdateParameters()
         // We are actually going to do this CSE since
         // we want the state to evolve as it did originally
         //
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -4215,8 +4145,6 @@ CSE_Heuristic::CSE_Heuristic(Compiler* pCompiler)
     , enregCountInt(0)
     , enregCountFlt(0)
     , enregCountMsk(0)
-    , largeFrame(false)
-    , hugeFrame(false)
 {
 }
 
@@ -4236,263 +4164,65 @@ bool CSE_Heuristic::ConsiderTree(GenTree* tree, bool isReturn)
 }
 
 //------------------------------------------------------------------------
-// Initialize: initialize the standard CSE heuristic
+// GetRegisterBudget: Get the tracked demand and register counts for a type.
 //
-// Notes:
-// Perform the Initialization step for our CSE Heuristics. Determine the various cut off values to use for
-// the aggressive, moderate and conservative CSE promotions. Count the number of enregisterable variables.
-// Determine if the method has a large or huge stack frame.
+// Arguments:
+//    type - type of an enregisterable local or CSE
+//
+// Returns:
+//    A reference to the register class's demand and its target-specific limits.
+//
+CSE_Heuristic::RegisterBudget CSE_Heuristic::GetRegisterBudget(var_types type)
+{
+    if (varTypeUsesIntReg(type))
+    {
+        return {enregCountInt, CNT_CALLEE_ENREG_FOR_CSE, CNT_CALLEE_TRASH_FOR_CSE};
+    }
+    if (varTypeUsesMaskReg(type))
+    {
+        return {enregCountMsk, CNT_CALLEE_ENREG_MASK_FOR_CSE, CNT_CALLEE_TRASH_MASK_FOR_CSE};
+    }
+    assert(varTypeUsesFloatReg(type));
+    return {enregCountFlt, CNT_CALLEE_ENREG_FLOAT_FOR_CSE, CNT_CALLEE_TRASH_FLOAT_FOR_CSE};
+}
+
+//------------------------------------------------------------------------
+// Initialize: Estimate the reference count cutoffs for register allocation.
 //
 void CSE_Heuristic::Initialize()
 {
-    // Record the weighted ref count of the last "for sure" callee saved LclVar
-
-    unsigned   frameSize           = 0;
-    unsigned   regAvailEstimateInt = CNT_MODERATE_ENREG + 1;
-    unsigned   regAvailEstimateFlt = CNT_MODERATE_ENREG_FLT + 1;
-    unsigned   regAvailEstimateMsk = CNT_MODERATE_ENREG_MSK + 1;
-    unsigned   lclNum;
-    LclVarDsc* varDsc;
-
-    for (lclNum = 0, varDsc = m_compiler->lvaTable; lclNum < m_compiler->lvaCount; lclNum++, varDsc++)
+    // The first local beyond each register budget sets the corresponding
+    // weighted reference count cutoff. For example, on Windows x64 the
+    // integer limits are normally 12 (aggressive) and 38 (moderate).
+    for (unsigned index = 0; index < m_compiler->lvaTrackedCount; index++)
     {
-        // Locals with no references don't use any local stack frame slots
-        if (varDsc->lvRefCnt() == 0)
+        LclVarDsc* local = m_compiler->lvaGetDescByTrackedIndex(index);
+        if ((local->lvRefCnt() == 0) || local->lvDoNotEnregister)
         {
             continue;
         }
 
-        // Incoming stack arguments don't use any local stack frame slots
-        if (varDsc->lvIsParam && !varDsc->lvIsRegArg)
-        {
-            continue;
-        }
+        const var_types type = local->TypeGet();
+        RegisterBudget  regs = GetRegisterBudget(type);
+        regs.demand += varTypeIsMultiReg(type) ? 2 : 1;
 
-#if FEATURE_FIXED_OUT_ARGS
-        // Skip the OutgoingArgArea in computing frame size, since
-        // its size is not yet known and it doesn't affect local
-        // offsets from the frame pointer (though it may affect
-        // them from the stack pointer).
-        noway_assert(m_compiler->lvaOutgoingArgSpaceVar != BAD_VAR_NUM);
-        if (lclNum == m_compiler->lvaOutgoingArgSpaceVar)
+        if ((aggressiveRefCnt == 0) && (regs.demand > regs.AggressiveLimit()))
         {
-            continue;
+            aggressiveRefCnt = local->lvRefCntWtd() + BB_UNITY_WEIGHT;
         }
-#endif // FEATURE_FIXED_OUT_ARGS
-
-        unsigned* pRegAvailEstimate;
-
-        if (varTypeUsesIntReg(varDsc->TypeGet()))
+        if ((moderateRefCnt == 0) && (regs.demand > regs.ModerateLimit()))
         {
-            pRegAvailEstimate = &regAvailEstimateInt;
-        }
-        else if (varTypeUsesMaskReg(varDsc->TypeGet()))
-        {
-            pRegAvailEstimate = &regAvailEstimateMsk;
-        }
-        else
-        {
-            assert(varTypeUsesFloatReg(varDsc->TypeGet()));
-            pRegAvailEstimate = &regAvailEstimateFlt;
-        }
-
-        // true when it is likely that this LclVar will have a stack home
-        bool onStack = (*pRegAvailEstimate) == 0;
-
-        // Some LclVars always have stack homes
-        if (varDsc->lvDoNotEnregister)
-        {
-            onStack = true;
-        }
-
-#ifdef TARGET_X86
-        // Treat 64 bit integers as always on the stack
-        if (varTypeIsLong(varDsc->TypeGet()))
-        {
-            onStack = true;
-        }
-#endif // TARGET_X86
-
-        // TODO-SVE: What are the consequences of excluding Vector<T> here?
-        if (onStack && !varTypeHasUnknownSize(varDsc))
-        {
-            frameSize += m_compiler->lvaLclStackHomeSize(lclNum);
-        }
-        else
-        {
-            // For the purposes of estimating the frameSize we
-            // will consider this LclVar as being enregistered.
-            // Now we reduce the remaining regAvailEstimate by
-            // an appropriate amount.
-            //
-            if (varDsc->lvRefCnt() <= 2)
-            {
-                // a single use single def LclVar only uses 1
-                *pRegAvailEstimate -= 1;
-            }
-            else
-            {
-                // a LclVar with multiple uses and defs uses 2
-                if (*pRegAvailEstimate >= 2)
-                {
-                    *pRegAvailEstimate -= 2;
-                }
-                else
-                {
-                    // Don't try to subtract when regAvailEstimate is 1
-                    *pRegAvailEstimate = 0;
-                }
-            }
-        }
-
-#ifdef TARGET_XARCH
-        if (frameSize > 0x080)
-        {
-            // We likely have a large stack frame.
-            //
-            // On XARCH stack frame displacements can either use a 1-byte or a 4-byte displacement.
-            // With a large frame we will need to use some 4-byte displacements.
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_ARM)
-        if (frameSize > 0x0400)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On ARM32 this means using rsGetRsvdReg() to hold the large displacement
-            largeFrame = true;
-        }
-        if (frameSize > 0x10000)
-        {
-            hugeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_ARM64)
-        if (frameSize > 0x1000)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On ARM64 this means using rsGetRsvdReg() or R21 to hold the large displacement
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-        if (frameSize > 0x7ff)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On LoongArch64 this means using rsGetRsvdReg() to hold the large displacement.
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#endif
-    }
-
-    // Iterate over the sorted list of tracked local variables. These are the register candidates for LSRA.
-    // We normally visit the LclVars in order of their weighted ref counts and our heuristic assumes that the
-    // highest weighted ref count LclVars will be enregistered and that the lowest weighted ref count
-    // are likely be allocated in the stack frame. The value of enregCount is incremented when we visit a LclVar
-    // that can be enregistered.
-    //
-    for (unsigned trackedIndex = 0; trackedIndex < m_compiler->lvaTrackedCount; trackedIndex++)
-    {
-        LclVarDsc* varDsc = m_compiler->lvaGetDescByTrackedIndex(trackedIndex);
-        var_types  varTyp = varDsc->TypeGet();
-
-        // Locals with no references aren't enregistered
-        if (varDsc->lvRefCnt() == 0)
-        {
-            continue;
-        }
-
-        // Some LclVars always have stack homes
-        if (varDsc->lvDoNotEnregister)
-        {
-            continue;
-        }
-
-        unsigned enregCount;
-        unsigned cntAggressiveEnreg;
-        unsigned cntModerateEnreg;
-
-        if (varTypeUsesIntReg(varTyp))
-        {
-            enregCountInt++;
-
-#ifndef TARGET_64BIT
-            if (varTyp == TYP_LONG)
-            {
-                enregCountInt++; // on 32-bit targets longs use two registers
-            }
-#endif // TARGET_64BIT
-
-            enregCount         = enregCountInt;
-            cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG;
-            cntModerateEnreg   = CNT_MODERATE_ENREG;
-        }
-        else if (varTypeUsesMaskReg(varTyp))
-        {
-            enregCountMsk++;
-
-            enregCount         = enregCountMsk;
-            cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_MSK;
-            cntModerateEnreg   = CNT_MODERATE_ENREG_MSK;
-        }
-        else
-        {
-            assert(varTypeUsesFloatReg(varTyp));
-            enregCountFlt++;
-
-            enregCount         = enregCountFlt;
-            cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_FLT;
-            cntModerateEnreg   = CNT_MODERATE_ENREG_FLT;
-        }
-
-        if ((aggressiveRefCnt == 0) && (enregCount > cntAggressiveEnreg))
-        {
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                aggressiveRefCnt = varDsc->lvRefCnt();
-            }
-            else
-            {
-                aggressiveRefCnt = varDsc->lvRefCntWtd();
-            }
-            aggressiveRefCnt += BB_UNITY_WEIGHT;
-        }
-        if ((moderateRefCnt == 0) && (enregCount > cntModerateEnreg))
-        {
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                moderateRefCnt = varDsc->lvRefCnt();
-            }
-            else
-            {
-                moderateRefCnt = varDsc->lvRefCntWtd();
-            }
-            moderateRefCnt += (BB_UNITY_WEIGHT / 2);
+            moderateRefCnt = local->lvRefCntWtd() + (BB_UNITY_WEIGHT / 2);
         }
     }
 
-    // The minimum value that we want to use for aggressiveRefCnt is BB_UNITY_WEIGHT / 2
-    // so increase it when we are below that value
-    //
     aggressiveRefCnt = max(BB_UNITY_WEIGHT / 2, aggressiveRefCnt);
+    moderateRefCnt   = max(BB_UNITY_WEIGHT, moderateRefCnt);
 
-    // The minumum value that we want to use for moderateRefCnt is BB_UNITY_WEIGHT
-    // so increase it when we are below that value
-    //
-    moderateRefCnt = max(BB_UNITY_WEIGHT, moderateRefCnt);
+    // AdjustHeuristic raises the cutoffs as we introduce temps that span calls.
+    // Keep the original estimate for candidates that do not need to survive a call.
+    initialAggressiveRefCnt = aggressiveRefCnt;
+    initialModerateRefCnt   = moderateRefCnt;
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4503,8 +4233,6 @@ void CSE_Heuristic::Initialize()
         printf("enregCountInt is %u\n", enregCountInt);
         printf("enregCountFlt is %u\n", enregCountFlt);
         printf("enregCountMsk is %u\n", enregCountMsk);
-        printf("Framesize estimate is 0x%04X\n", frameSize);
-        printf("We have a %s frame\n", hugeFrame ? "huge" : (largeFrame ? "large" : "small"));
     }
 #endif
 }
@@ -4524,14 +4252,7 @@ void CSE_Heuristic::SortCandidates()
     sortSiz = m_compiler->optCSECandidateCount * sizeof(*sortTab);
     memcpy(sortTab, m_compiler->optCSEtab, sortSiz);
 
-    if (CodeOptKind() == Compiler::SMALL_CODE)
-    {
-        jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpSz());
-    }
-    else
-    {
-        jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpEx());
-    }
+    jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpEx());
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4543,22 +4264,9 @@ void CSE_Heuristic::SortCandidates()
             CSEdsc*  dsc  = sortTab[cnt];
             GenTree* expr = dsc->csdTreeList.tslTree;
 
-            weight_t def;
-            weight_t use;
-            unsigned cost;
-
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                def  = dsc->csdDefCount; // def count
-                use  = dsc->csdUseCount; // use count (excluding the implicit uses at defs)
-                cost = dsc->csdTreeList.tslTree->GetCostSz();
-            }
-            else
-            {
-                def  = dsc->csdDefWtCnt; // weighted def count
-                use  = dsc->csdUseWtCnt; // weighted use count (excluding the implicit uses at defs)
-                cost = dsc->csdTreeList.tslTree->GetCostEx();
-            }
+            const weight_t def  = dsc->csdDefWtCnt;
+            const weight_t use  = dsc->csdUseWtCnt;
+            const unsigned cost = expr->GetCostEx();
 
             if (!Compiler::Is_Shared_Const_CSE(dsc->csdHashKey))
             {
@@ -4582,6 +4290,594 @@ void CSE_Heuristic::SortCandidates()
 }
 
 //------------------------------------------------------------------------
+// GetCSEInputLocal: Find the register input under an optional integer cast
+// and constant scale. Stop at any operation with another variable input.
+//
+// Arguments:
+//    operand - operand of a CSE occurrence, or nullptr for an absent operand
+//    result  - CSE result that would replace the input
+//
+// Returns:
+//    A single-register local in the same register class as the result, or nullptr.
+//
+static GenTreeLclVar* GetCSEInputLocal(GenTree* operand, GenTree* result)
+{
+    if (operand == nullptr)
+    {
+        return nullptr;
+    }
+
+    if (operand->OperIs(GT_LSH) && operand->gtGetOp2()->IsCnsIntOrI())
+    {
+        operand = operand->gtGetOp1();
+    }
+    if (operand->OperIs(GT_CAST) && !operand->gtOverflow() && varTypeIsIntegral(operand) &&
+        varTypeIsIntegral(operand->AsCast()->CastOp()))
+    {
+        operand = operand->AsCast()->CastOp();
+    }
+    if (!operand->OperIs(GT_LCL_VAR) || !varTypeIsEnregisterable(operand) || !varTypeIsSingleReg(operand) ||
+        !varTypeUsesSameRegType(operand, result))
+    {
+        return nullptr;
+    }
+    return operand->AsLclVar();
+}
+
+//------------------------------------------------------------------------
+// CSECost: Separate the work eliminated at uses from the cost of
+// materializing the temporary and keeping an additional value live.
+//
+struct CSECost
+{
+    weight_t removed     = 0;
+    weight_t capture     = 0;
+    weight_t reads       = 0;
+    weight_t pressure    = 0;
+    weight_t reloads     = 0;
+    unsigned sizeSavings = 0;
+
+    // Charge maxSpillCost once the weight of uses competing for preserved
+    // registers reaches spillWeight. Charge proportionally below it.
+    weight_t maxSpillCost = 0;
+    weight_t spillWeight  = 0;
+
+    weight_t WithCSE() const
+    {
+        return capture + reads + pressure + reloads;
+    }
+};
+
+//------------------------------------------------------------------------
+// EstimateCSECost: Price all active occurrences. An existing input lifetime
+// can cover the temporary even if the allocator chooses a different register.
+// Materialization at an endpoint is a separate question.
+//
+// Arguments:
+//    compiler      - compiler for the current method
+//    candidate     - CSE candidate being priced
+//    canEnregister - whether the result type can be enregistered
+//    defCost       - initial cost of capturing the result at a definition
+//    useCost       - initial cost of reading the temporary at a use
+//    preserved     - registers that can preserve the entire value across a call
+//
+// Returns:
+//    The work removed at uses, estimated costs of the temporary and code size savings.
+//
+static CSECost EstimateCSECost(Compiler*      compiler,
+                               CSE_Candidate* candidate,
+                               bool           canEnregister,
+                               unsigned       defCost,
+                               unsigned       useCost,
+                               unsigned       preserved)
+{
+    CSEdsc*        dsc         = candidate->CseDsc();
+    GenTree*       expr        = candidate->Expr();
+    const weight_t defWeight   = candidate->DefCount();
+    weight_t       useWeight   = candidate->UseCount();
+    const bool     crossesCall = candidate->LiveAcrossCall();
+    const bool     singleDef   = dsc->csdDefCount == 1;
+    const bool     singleUse   = dsc->csdUseCount == 1;
+
+    // A native temporary can reuse the register of a dying input or
+    // displace another live value. A Wasm local has its own virtual register.
+    const bool usesPhysicalRegister = HAS_FIXED_REGISTER_SET && canEnregister;
+    const bool hasPressure          = usesPhysicalRegister && (useCost > 1);
+    const bool canShareAcrossCall =
+        usesPhysicalRegister && crossesCall && singleDef && singleUse && (useWeight >= defWeight);
+
+    // On load/store targets a load or a multi-instruction literal already
+    // produces a register value. Only credit results that fit one register.
+    const bool loadStoreResult       = CPU_LOAD_STORE_ARCH && usesPhysicalRegister && varTypeIsSingleReg(expr);
+    const bool priceCallFreeLifetime = canEnregister && !crossesCall;
+
+    // A single definition can replace an input's live range if both values
+    // use one register of the same class.
+    bool checkInputs = hasPressure && candidate->IsConservative() && singleDef && varTypeIsSingleReg(expr) &&
+                       expr->OperIsSimple() && (!crossesCall || (singleUse && compiler->compEnregLocals()));
+    bool storedComputation = checkInputs && canShareAcrossCall;
+
+    // ARM64 and RISC-V group constants by ignoring their low 12 bits.
+    // ARM64 can cover the entire adjustment with one ADD or SUB.
+    // RISC-V ADDI only accepts a signed 12-bit immediate.
+    // Across calls, only amortize the capture when all uses share one
+    // definition. With multiple definitions, uses on one path may pay
+    // for keeping an unrelated base live across a call on another path.
+    const bool canCreditSharedBase =
+        TargetArchitecture::IsArm64 && candidate->IsSharedConst() && (!crossesCall || singleDef);
+
+    // Only identical literals can use the base register without an adjustment.
+    bool canReuseLiteral = false;
+    if (loadStoreResult && expr->IsIntegralConst())
+    {
+        canReuseLiteral = priceCallFreeLifetime;
+        if (canCreditSharedBase && crossesCall)
+        {
+            // Reserve the first use for keeping the literal live across the call.
+            canReuseLiteral =
+                candidate->IsModerate() && (useCost > 1) && (useWeight > defWeight) && compiler->compEnregLocals();
+        }
+    }
+
+    // Only a direct assignment can share the destination local's register.
+    auto isStoredToEnregisterableLocal = [compiler](GenTree* root, GenTree* tree) {
+        return root->OperIs(GT_STORE_LCL_VAR) && (root->Data() == tree) &&
+               compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl();
+    };
+
+    auto hasBinaryOperands = [](GenTree* tree) {
+        return tree->OperIsBinary() && !tree->OperIs(GT_COMMA, GT_INTRINSIC) && (tree->gtGetOp1() != nullptr) &&
+               (tree->gtGetOp2IfPresent() != nullptr);
+    };
+
+    // These expressions normally produce a register result on load/store
+    // targets. A compare may only set flags, and a shift or cast folded
+    // into an address is excluded during candidate discovery.
+    auto canMaterializeInRegister = [=](GenTree* tree) {
+        return tree->OperIs(GT_IND) || GenTree::OperIsArrMetaData(tree->OperGet()) ||
+               (hasBinaryOperands(tree) && !tree->OperIsCompare());
+    };
+
+    auto isMaterializedStoreValue = [=](GenTree* root, GenTree* tree) {
+        // A store still needs the value when it is the right side of a comma.
+        if (!root->OperIsStore() || (root->Data()->gtEffectiveVal() != tree))
+        {
+            return false;
+        }
+
+        // Keep this credit conservative for reference loads. A store can
+        // consume a reference directly, but sharing it across a call can
+        // require an extra callee-saved register and copies at both ends.
+        if (!varTypeIsIntegral(tree) || !varTypeIsSingleReg(tree) || !root->TypeIs(tree->TypeGet()))
+        {
+            return false;
+        }
+
+        // An update such as x.f += delta can compute the same value
+        // that later uses would read back from memory.
+        return canMaterializeInRegister(tree);
+    };
+
+    // Morph normally puts constants on the right of commutative operations
+    // and comparisons. Check only the adjacent consumer to avoid walking
+    // the statement to find the parent.
+    auto isRightOperand = [](GenTree* tree) {
+        GenTree* user = tree->gtNext;
+        return (user != nullptr) &&
+               (user->OperIs(GT_ADD, GT_SUB, GT_MUL, GT_AND, GT_OR, GT_XOR) || user->OperIsCmpCompare()) &&
+               (user->gtGetOp2() == tree);
+    };
+
+    // Two locals holding the same value can have different reload costs
+    // because of their reference counts. Don't credit the more expensive
+    // reload when the same unary operation already has a cheaper input.
+    // Preserve the cost of the operation itself at this particular use.
+    auto adjustLocalInputCost = [expr](GenTree* tree, unsigned* useEx, unsigned* useSz) {
+        if ((tree->OperGet() != expr->OperGet()) || !tree->OperIsUnary())
+        {
+            return;
+        }
+
+        GenTree* input = tree->gtGetOp1();
+        GenTree* other = expr->gtGetOp1();
+        if ((input == nullptr) || !input->OperIs(GT_LCL_VAR) || (other == nullptr) || !other->OperIs(GT_LCL_VAR) ||
+            (input->GetVN(VNK_Liberal) != other->GetVN(VNK_Liberal)))
+        {
+            return;
+        }
+
+        // A folded operand may already cost less than its input.
+        auto adjust = [](unsigned cost, unsigned inputCost, unsigned otherCost) {
+            return (cost >= inputCost) ? cost - inputCost + min(inputCost, otherCost) : cost;
+        };
+        *useEx = adjust(*useEx, input->GetCostEx(), other->GetCostEx());
+        *useSz = adjust(*useSz, input->GetCostSz(), other->GetCostSz());
+    };
+
+    // Look for (base + offset) + displacement where assertion propagation
+    // can turn the computed offset into a constant after CSE.
+    auto canFoldIntoDisplacement = [compiler](GenTree* tree) {
+        if (!tree->OperIs(GT_ADD) || tree->gtOverflow())
+        {
+            return false;
+        }
+
+        GenTree* offset = tree->gtGetOp2();
+        if (!tree->gtGetOp1()->OperIs(GT_LCL_VAR) || offset->OperIsLeaf())
+        {
+            return false;
+        }
+
+        // Match the adjacent constant and its ADD without walking the statement.
+        GenTree* displacement = tree->gtNext;
+        if ((displacement == nullptr) || !displacement->IsIntCnsFitsInI32() || displacement->IsIconHandle())
+        {
+            return false;
+        }
+
+        GenTree* addr = displacement->gtNext;
+        if ((addr == nullptr) || !addr->OperIs(GT_ADD) || !addr->IsPartOfAddressMode())
+        {
+            return false;
+        }
+
+        if ((addr->gtGetOp1() != tree) || (addr->gtGetOp2() != displacement))
+        {
+            return false;
+        }
+
+        int32_t value;
+        if (!compiler->vnStore->IsVNIntegralConstant(offset->GetVN(VNK_Conservative), &value))
+        {
+            return false;
+        }
+
+        // Use a signed byte as a conservative estimate of a small displacement.
+        const int64_t combined = static_cast<int64_t>(value) + displacement->AsIntCon()->IconValue();
+        return FitsIn<int8_t>(combined);
+    };
+
+    // Keep only SSA names used by every active occurrence, in either operand position.
+    GenTreeLclVar* commonInputs[2] = {};
+    BasicBlock*    defBlock        = nullptr;
+
+    auto sameInput = [](GenTreeLclVar* input, GenTreeLclVar* other) {
+        return (other != nullptr) && (input->GetLclNum() == other->GetLclNum()) &&
+               (input->GetSsaNum() == other->GetSsaNum());
+    };
+
+    CSECost  cost;
+    weight_t materializedDefWeight = 0;
+    weight_t storedDefWeight       = 0;
+    weight_t hoistedDefWeight      = 0;
+    unsigned hoistedSize           = 0;
+    unsigned hoistedUses           = 0;
+    bool     allUsesAreLoads       = true;
+    bool     endsAtStore           = false;
+    unsigned uses                  = 0;
+    for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
+    {
+        GenTree* tree = occurrence->tslTree;
+        if (static_cast<unsigned>(GET_CSE_INDEX(tree->gtCSEnum)) != candidate->CseIndex())
+        {
+            continue;
+        }
+
+        GenTree* root = occurrence->tslStmt->GetRootNode();
+        // A computation feeding a local already needs a register at each end.
+        // Count distinct variable inputs. An immediate can fold into its user,
+        // and two copies of the same value only need one live input.
+        if (storedComputation)
+        {
+            storedComputation = isStoredToEnregisterableLocal(root, tree) && hasBinaryOperands(tree) &&
+                                !tree->gtGetOp1()->IsInvariant() && !tree->gtGetOp2()->IsInvariant() &&
+                                (tree->gtGetOp1()->GetVN(VNK_Liberal) != tree->gtGetOp2()->GetVN(VNK_Liberal));
+        }
+
+        if (checkInputs)
+        {
+            GenTreeLclVar* left  = nullptr;
+            GenTreeLclVar* right = nullptr;
+            if (tree->OperIsSimple())
+            {
+                left  = GetCSEInputLocal(tree->gtGetOp1(), expr);
+                right = GetCSEInputLocal(tree->gtGetOp2IfPresent(), expr);
+            }
+
+            // The first active occurrence can be a use.
+            if ((uses == 0) && (defBlock == nullptr))
+            {
+                commonInputs[0] = left;
+                commonInputs[1] = right;
+            }
+            else
+            {
+                for (GenTreeLclVar*& input : commonInputs)
+                {
+                    if ((input != nullptr) && !sameInput(input, left) && !sameInput(input, right))
+                    {
+                        input = nullptr;
+                    }
+                }
+            }
+
+            checkInputs = (commonInputs[0] != nullptr) || (commonInputs[1] != nullptr);
+        }
+
+        unsigned useEx = tree->GetCostEx();
+        unsigned useSz = tree->GetCostSz();
+
+        bool mayReuseLoadResult = loadStoreResult && tree->OperIs(GT_IND);
+
+        const bool costlyLiteral  = loadStoreResult && (useEx > 1) && tree->IsIntegralConst();
+        const bool hoisted        = (tree->gtFlags & GTF_MAKE_CSE) != 0;
+        const bool hoistedLiteral = hoisted && costlyLiteral && !tree->IsIconHandle();
+
+        if (canReuseLiteral)
+        {
+            canReuseLiteral = costlyLiteral && !tree->IsIconHandle() &&
+                              (tree->GetVN(VNK_Liberal) == expr->GetVN(VNK_Liberal)) &&
+                              (!crossesCall || hoistedLiteral || isRightOperand(tree));
+            assert(!canReuseLiteral || (useSz >= useCost));
+        }
+
+        if (IS_CSE_DEF(tree->gtCSEnum))
+        {
+            assert(!checkInputs || (defBlock == nullptr));
+            defBlock = occurrence->tslBlock;
+
+            // A hoisted literal must be materialized in the preheader. Replace
+            // the one-unit capture with its tree cost, retaining any pressure
+            // surcharge. The resulting register can still feed identical uses.
+            if (hoistedLiteral)
+            {
+                const weight_t weight = occurrence->tslBlock->getBBWeight(compiler);
+                hoistedDefWeight += weight;
+                cost.capture += weight * (useEx - 1);
+                hoistedSize += useSz;
+                continue;
+            }
+
+            // A register result can become the CSE temp without a copy.
+            // Retain at least one unit of capture cost unless an aggressive
+            // single definition can reuse the register of a load.
+            if (priceCallFreeLifetime && (defCost > 1) && loadStoreResult && canMaterializeInRegister(tree))
+            {
+                materializedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
+            else if (priceCallFreeLifetime && candidate->IsAggressive() && singleDef && mayReuseLoadResult)
+            {
+                materializedDefWeight = min(defWeight, useWeight);
+            }
+            // A store already needs its input. Across a call, only credit
+            // a load that would have to go through a register anyway.
+            else if (canEnregister && (!crossesCall || mayReuseLoadResult) && isMaterializedStoreValue(root, tree))
+            {
+                storedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
+            else if ((defCost > 1) && canCreditSharedBase && costlyLiteral && !hoisted)
+            {
+                materializedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
+            continue;
+        }
+
+        uses++;
+        // optPerformHoistExpr inserts an unused copy in the preheader. When
+        // another definition reaches it, eliminating the copy saves no work.
+        if (hoistedLiteral)
+        {
+            hoistedUses++;
+            useWeight = max(0.0, useWeight - occurrence->tslBlock->getBBWeight(compiler));
+            continue;
+        }
+
+        allUsesAreLoads &= tree->OperIs(GT_IND, GT_LCL_FLD) || GenTree::OperIsArrMetaData(tree->OperGet());
+        if (canEnregister && singleUse && (useCost > 1))
+        {
+            endsAtStore =
+                isStoredToEnregisterableLocal(root, tree) && varTypeIsSingleReg(tree) && !tree->TypeIs(TYP_STRUCT);
+        }
+
+        adjustLocalInputCost(tree, &useEx, &useSz);
+
+        // Once the offsets fold together, only the base read remains.
+        if (canFoldIntoDisplacement(tree))
+        {
+            useEx = tree->gtGetOp1()->GetCostEx();
+            useSz = tree->gtGetOp1()->GetCostSz();
+        }
+
+        cost.removed += occurrence->tslBlock->getBBWeight(compiler) * useEx;
+        if (useSz > useCost)
+        {
+            cost.sizeSavings += useSz - useCost;
+        }
+    }
+    assert(uses == dsc->csdUseCount);
+
+    // The credit applies to every eligible definition. A single cold load
+    // among arithmetic uses should not earn it for the whole candidate.
+    if (allUsesAreLoads)
+    {
+        // If this would make capture free, limit the saving to the
+        // frequency of the reads it can replace.
+        materializedDefWeight += (defCost == 1) ? min(storedDefWeight, useWeight) : storedDefWeight;
+    }
+
+    auto canReplaceInput = [&](GenTreeLclVar* input) {
+        if ((input == nullptr) || !input->HasSsaName())
+        {
+            return false;
+        }
+
+        LclVarDsc* var = compiler->lvaGetDesc(input);
+        if (!var->lvTracked || var->lvIsStructField || var->lvImplicitlyReferenced || var->lvPinned ||
+            !var->IsEnregisterableLcl())
+        {
+            return false;
+        }
+
+        // Reentering the CSE definition's block must also redefine the input.
+        LclSsaVarDsc* ssa = var->GetPerSsaData(input->GetSsaNum());
+        if ((ssa->GetDefNode() == nullptr) || (ssa->GetBlock() != defBlock))
+        {
+            return false;
+        }
+
+        // The definition and each use consume the input once. SSA counts can
+        // be stale after earlier optimizations, so this is a cost estimate only.
+        return !ssa->HasPhiUse() && (ssa->GetNumUses() != USHRT_MAX) && (ssa->GetNumUses() == 1 + uses);
+    };
+
+    const bool replacesInput = checkInputs && (canReplaceInput(commonInputs[0]) || canReplaceInput(commonInputs[1]));
+
+    // The temp may replace an existing live range or feed the sole
+    // destination directly. Otherwise account for the cost above one read.
+    cost.reads = useWeight;
+    if (!replacesInput && (!endsAtStore || crossesCall))
+    {
+        // Moderate promotion expects a register between calls. Charge a
+        // reload only at uses which may have crossed a call. Earlier CSEs
+        // may have removed uses, so cap the estimate at the remaining weight.
+        //
+        // A shared constant base can still require an adjustment at a
+        // call-free use. Its cost is amortized separately below.
+        if (hasPressure && candidate->IsModerate() && crossesCall && !candidate->IsSharedConst())
+        {
+            const weight_t crossed = min(useWeight, dsc->csdCallUseWtCnt);
+            cost.reloads           = crossed * (useCost - 1);
+            if (allUsesAreLoads)
+            {
+                // A stack temp can turn even a call-free use back into a load.
+                cost.maxSpillCost = (useWeight - crossed) * (useCost - 1);
+            }
+        }
+        else
+        {
+            // A conservative temp may need a stack home on every path.
+            cost.pressure = useWeight * (useCost - 1);
+        }
+    }
+
+    // Replacing a load that feeds a local store lets the destination
+    // take over the preserved value. Keep the pressure charge for the
+    // lifetime across the call even when the copies disappear.
+    const bool replacesLoad = canShareAcrossCall && allUsesAreLoads && endsAtStore;
+    if ((replacesLoad || storedComputation) && !replacesInput)
+    {
+        if (hasPressure && replacesLoad && !storedComputation)
+        {
+            // A spilled result still needs a store and a reload to reach the destination.
+            cost.maxSpillCost += (defWeight - materializedDefWeight) + cost.reads;
+        }
+        materializedDefWeight = defWeight;
+        cost.reads            = 0;
+    }
+    else if (canReuseLiteral && !crossesCall)
+    {
+        // Reuse the register at every real use. Only definitions already
+        // present before hoisting can also save the capture.
+        materializedDefWeight = defWeight - hoistedDefWeight;
+        cost.reads            = 0;
+        cost.sizeSavings += uses - hoistedUses;
+    }
+    else if (canCreditSharedBase)
+    {
+        // Only repeated uses can save more than the adjustment costs.
+        const weight_t repeated = max(0.0, useWeight - defWeight);
+        materializedDefWeight   = min(materializedDefWeight, repeated);
+
+        // An identical literal needs no adjustment on subsequent reads.
+        if (canReuseLiteral)
+        {
+            cost.reads -= repeated;
+        }
+    }
+    if (allUsesAreLoads)
+    {
+        // A spill can undo the credit for sharing a load. Phase out the
+        // credit over one exposed use per definition or invocation.
+        cost.spillWeight = min(defWeight, BB_UNITY_WEIGHT);
+    }
+    else if ((cost.reloads > 0) && (preserved != 0))
+    {
+        // Spilling a computation can introduce a new memory access.
+        // Charge one register's share, at most once per definition.
+        cost.spillWeight  = min(defWeight, cost.reloads);
+        cost.maxSpillCost = cost.spillWeight / preserved;
+    }
+
+    cost.capture += defWeight * defCost - materializedDefWeight;
+    cost.sizeSavings -= min(cost.sizeSavings, hoistedSize);
+    return cost;
+}
+
+//------------------------------------------------------------------------
+// GetSpillFraction: Estimate competition for callee-saved registers.
+//
+// Arguments:
+//    candidate - CSE with uses that may cross a call
+//    preserved - available callee-saved registers of the relevant class
+//    threshold - exposed use weight at which to charge the full cost
+//
+// Returns:
+//    The fraction of the maximum spill cost to charge, between zero and one.
+//
+weight_t CSE_Heuristic::GetSpillFraction(CSE_Candidate* candidate, unsigned preserved, weight_t threshold)
+{
+    const var_types type      = candidate->Expr()->TypeGet();
+    weight_t        exposed   = 0;
+    const unsigned  index     = candidate->CseIndex();
+    const unsigned  available = Compiler::getCSEAvailBit(index);
+    const unsigned  callFree  = Compiler::getCSEAvailCrossCallBit(index);
+    for (treeStmtLst* occurrence = &candidate->CseDsc()->csdTreeList; occurrence != nullptr;
+         occurrence              = occurrence->tslNext)
+    {
+        // Only active uses carry the positive candidate index.
+        if (occurrence->tslTree->gtCSEnum != static_cast<int>(index))
+        {
+            continue;
+        }
+
+        // At entry the expression must be available, but a call on an
+        // incoming path must have killed call-free availability.
+        BasicBlock* block = occurrence->tslBlock;
+        if (!BitVecOps::IsMember(m_compiler->cseLivenessTraits, block->bbCseIn, available) ||
+            BitVecOps::IsMember(m_compiler->cseLivenessTraits, block->bbCseIn, callFree) ||
+            VarSetOps::MayBeUninit(block->bbLiveIn))
+        {
+            continue;
+        }
+
+        // SSA liveness is approximate here. Stop as soon as the live-in
+        // locals could occupy all preserved registers of this class.
+        unsigned        live     = 0;
+        unsigned        varIndex = 0;
+        VarSetOps::Iter iter(m_compiler, block->bbLiveIn);
+        while ((live < preserved) && iter.NextElem(&varIndex))
+        {
+            LclVarDsc* local = m_compiler->lvaGetDescByTrackedIndex(varIndex);
+            if (!local->lvDoNotEnregister && varTypeUsesSameRegType(local->TypeGet(), type))
+            {
+                live += varTypeIsMultiReg(local->TypeGet()) ? 2 : 1;
+            }
+        }
+
+        if (live >= preserved)
+        {
+            exposed += block->getBBWeight(m_compiler);
+            if ((exposed > 0) && (exposed >= threshold))
+            {
+                return 1;
+            }
+        }
+    }
+
+    return (exposed > 0) ? (exposed / threshold) : 0;
+}
+
+//------------------------------------------------------------------------
 // PromotionCheck: decide whether to perform this CSE
 //
 // Arguments:
@@ -4601,296 +4897,125 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     }
 #endif
 
-    /*
-      Our calculation is based on the following cost estimate formula
-
-      Existing costs are:
-
-      (def + use) * cost
-
-      If we introduce a CSE temp at each definition and
-      replace each use with a CSE temp then our cost is:
-
-      (def * (cost + cse-def-cost)) + (use * cse-use-cost)
-
-      We must estimate the values to use for cse-def-cost and cse-use-cost
-
-      If we are able to enregister the CSE then the cse-use-cost is one
-      and cse-def-cost is either zero or one.  Zero in the case where
-      we needed to evaluate the def into a register and we can use that
-      register as the CSE temp as well.
-
-      If we are unable to enregister the CSE then the cse-use-cost is IND_COST
-      and the cse-def-cost is also IND_COST.
-
-      If we want to be conservative we use IND_COST as the value
-      for both cse-def-cost and cse-use-cost and then we never introduce
-      a CSE that could pessimize the execution time of the method.
-
-      If we want to be more moderate we use (IND_COST_EX + 1) / 2 as the
-      values for both cse-def-cost and cse-use-cost.
-
-      If we want to be aggressive we use 1 as the values for both
-      cse-def-cost and cse-use-cost.
-
-      If we believe that the CSE is very valuable in terms of weighted ref counts
-      such that it would always be enregistered by the register allocator we choose
-      the aggressive use def costs.
-
-      If we believe that the CSE is somewhat valuable in terms of weighted ref counts
-      such that it could be likely be enregistered by the register allocator we choose
-      the moderate use def costs.
-
-      Otherwise we choose the conservative use def costs.
-
-    */
-
+    // At a definition we still evaluate the expression, then save the result in
+    // a temporary and immediately read it back. At each subsequent use we replace
+    // the expression with a read of the temporary. The cost of evaluating the
+    // expression at original definitions cancels out. A definition inserted
+    // by loop hoisting may introduce work, accounted for in EstimateCSECost.
+    //
+    //   Without CSE = sum(cost of each expression replaced at a use)
+    //   With CSE    = defCount * cse_def_cost + useCount * cse_use_cost
+    //
+    // The sum matters because trees with the same value number can have different
+    // costs. For example, an earlier CSE may have simplified just one of the uses.
+    // Weight each occurrence by block frequency when estimating execution cost.
+    //
+    // To estimate the temporary's costs before register allocation, compare its
+    // reference count with the cutoffs derived from the tracked locals. For
+    // execution cost, aggressive promotion assumes the temporary stays in a
+    // register. Moderate promotion charges more to capture the result and allows
+    // for a reload across a call. Conservative promotion also charges for the
+    // pressure of keeping another value live between the definition and its uses.
+    //
+    // EstimateCSECost prices reads, reloads and pressure. A temporary
+    // that replaces a dying input need not add pressure.
+    // We favor CSE when the work removed plus the credit for code size savings
+    // covers capture, reads, register pressure and call preservation costs.
     unsigned cse_def_cost;
     unsigned cse_use_cost;
 
-    weight_t no_cse_cost    = 0;
-    weight_t yes_cse_cost   = 0;
     unsigned extra_yes_cost = 0;
-    unsigned extra_no_cost  = 0;
 
-    // The 'cseRefCnt' is the RefCnt that we will have if we promote this CSE into a new LclVar
-    // Each CSE Def will contain two Refs and each CSE Use will have one Ref of this new LclVar
-    weight_t cseRefCnt = (candidate->DefCount() * 2) + candidate->UseCount();
+    // Only temps spanning calls compete for callee-saved registers.
+    const weight_t cseRefCnt        = candidate->RefCount();
+    const weight_t aggressiveCutoff = candidate->LiveAcrossCall() ? aggressiveRefCnt : initialAggressiveRefCnt;
+    const weight_t moderateCutoff   = candidate->LiveAcrossCall() ? moderateRefCnt : initialModerateRefCnt;
 
-    bool     canEnregister      = true;
-    unsigned slotCount          = 1;
-    unsigned enregCount         = 0;
-    unsigned cntAggressiveEnreg = 0;
+    // A new temp competes with the current tracked locals. If the budget
+    // is full, allow for a stack home even for an enregisterable type.
+    const bool canTrack = m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack();
 
-    if (candidate->Expr()->TypeIs(TYP_STRUCT))
+    const var_types type                 = candidate->Expr()->TypeGet();
+    const bool      canEnregister        = type != TYP_STRUCT;
+    unsigned        slotCount            = 1;
+    unsigned        preserved            = 0;
+    bool            belowAggressiveLimit = false;
+    bool            needsSpillAcrossCall = false;
+    if (canEnregister)
     {
-        // This is a non-enregisterable struct.
-        canEnregister = false;
-        unsigned size = candidate->Expr()->GetLayout(m_compiler)->GetSize();
-        // Note that the slotCount is used to estimate the reference cost, but it may overestimate this
-        // because it doesn't take into account that we might use a vector register for struct copies.
-        slotCount = (size + TARGET_POINTER_SIZE - 1) / TARGET_POINTER_SIZE;
-    }
-    else if (varTypeUsesIntReg(candidate->Expr()->TypeGet()))
-    {
-        enregCount         = enregCountInt;
-        cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG;
-    }
-    else if (varTypeUsesMaskReg(candidate->Expr()->TypeGet()))
-    {
-        enregCount         = enregCountMsk;
-        cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_MSK;
+        const RegisterBudget regs = GetRegisterBudget(type);
+        preserved                 = regs.preserved;
+        belowAggressiveLimit      = regs.demand < regs.AggressiveLimit();
+        needsSpillAcrossCall      = preserved == 0;
+#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
+        needsSpillAcrossCall |= Compiler::varTypeNeedsPartialCalleeSave(type);
+#endif
     }
     else
     {
-        assert(varTypeUsesFloatReg(candidate->Expr()->TypeGet()));
-        enregCount         = enregCountFlt;
-        cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_FLT;
+        // Estimate the cost of copying a struct in pointer-sized slots.
+        unsigned size = candidate->Expr()->GetLayout(m_compiler)->GetSize();
+        slotCount     = (size + TARGET_POINTER_SIZE - 1) / TARGET_POINTER_SIZE;
     }
 
-    if (CodeOptKind() == Compiler::SMALL_CODE)
+    // WasmRegAlloc gives each eligible temp its own virtual register, even for i64.
+    // It survives calls without competing for registers.
+    bool hasRegisterPressure = true;
+    if (TargetArchitecture::IsWasm && canEnregister && canTrack && m_compiler->compEnregLocals())
     {
-        // Note that when optimizing for SMALL_CODE we set the cse_def_cost/cse_use_cost based
-        // upon the code size and we use unweighted ref counts instead of weighted ref counts.
-        // Also note that optimizing for SMALL_CODE is rare, we typically only optimize this way
-        // for class constructors, because we know that they will only run once.
-        //
-        if (cseRefCnt >= aggressiveRefCnt)
-        {
-            // Record that we are choosing to use the aggressive promotion rules
-            //
-            candidate->SetAggressive();
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
-            }
-#endif
-            // With aggressive promotion we expect that the candidate will be enregistered
-            // so we set the use and def costs to their miniumum values
-            //
-            cse_def_cost = 1;
-            cse_use_cost = 1;
-
-            // Check if this candidate is likely to live on the stack
-            //
-            if (candidate->LiveAcrossCall() || !canEnregister)
-            {
-                // Increase the costs when we have a large or huge frame
-                //
-                if (largeFrame)
-                {
-                    cse_def_cost++;
-                    cse_use_cost++;
-                }
-                if (hugeFrame)
-                {
-                    cse_def_cost++;
-                    cse_use_cost++;
-                }
-            }
-        }
-        else // not aggressiveRefCnt
-        {
-            // Record that we are choosing to use the conservative promotion rules
-            //
-            candidate->SetConservative();
-            if (largeFrame)
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Codesize CSE Promotion (%s frame)\n", hugeFrame ? "huge" : "large");
-                }
-#endif
-#ifdef TARGET_XARCH
-                /* The following formula is good choice when optimizing CSE for SMALL_CODE */
-                cse_def_cost = 6; // mov [EBP-0x00001FC],reg
-                cse_use_cost = 5; //     [EBP-0x00001FC]
-#else                             // TARGET_ARM
-                if (hugeFrame)
-                {
-                    cse_def_cost = 10 + 2; // movw/movt r10 and str reg,[sp+r10]
-                    cse_use_cost = 10 + 2;
-                }
-                else
-                {
-                    cse_def_cost = 6 + 2; // movw r10 and str reg,[sp+r10]
-                    cse_use_cost = 6 + 2;
-                }
-#endif
-            }
-            else // small frame
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Codesize CSE Promotion (small frame)\n");
-                }
-#endif
-#ifdef TARGET_XARCH
-                /* The following formula is good choice when optimizing CSE for SMALL_CODE */
-                cse_def_cost = 3; // mov [EBP-1C],reg
-                cse_use_cost = 2; //     [EBP-1C]
-
-#else // TARGET_ARM
-
-                cse_def_cost = 2; // str reg,[sp+0x9c]
-                cse_use_cost = 2; // ldr reg,[sp+0x9c]
-#endif
-            }
-        }
-#ifdef TARGET_XARCH
-        if (varTypeIsFloating(candidate->Expr()->TypeGet()))
-        {
-            // floating point loads/store encode larger
-            cse_def_cost += 2;
-            cse_use_cost += 1;
-        }
-#endif // TARGET_XARCH
+        // Locals live across handler boundaries need a stack home. GC references
+        // live at safepoints also need shadow-stack stores. Before lowering,
+        // approximate these with a multi-block lifetime in an EH method and
+        // call liveness, respectively.
+        CSEdsc*    dsc = candidate->CseDsc();
+        const bool mayCrossHandler =
+            (m_compiler->compHndBBtabCount != 0) && (dsc->csdTreeList.tslBlock != dsc->csdTreeLast->tslBlock);
+        const bool gcLiveAcrossCall = varTypeIsGC(candidate->Expr()) && candidate->LiveAcrossCall();
+        hasRegisterPressure         = mayCrossHandler || gcLiveAcrossCall;
     }
-    else // not SMALL_CODE ...
-    {
-        // Note that when optimizing for BLENDED_CODE or FAST_CODE we set cse_def_cost/cse_use_cost
-        // based upon the execution costs of the code and we use weighted ref counts.
-        //
-        if ((cseRefCnt >= aggressiveRefCnt) && canEnregister)
-        {
-            // Record that we are choosing to use the aggressive promotion rules
-            //
-            candidate->SetAggressive();
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
-            }
-#endif
-            // With aggressive promotion we expect that the candidate will be enregistered
-            // so we set the use and def costs to their miniumum values
-            //
-            cse_def_cost = 1;
-            cse_use_cost = 1;
-        }
-        else if (cseRefCnt >= moderateRefCnt)
-        {
-            // Record that we are choosing to use the moderate promotion rules
-            //
-            candidate->SetModerate();
-            if (!candidate->LiveAcrossCall() && canEnregister)
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Moderate CSE Promotion (CSE never live at call) (%f >= %f)\n", cseRefCnt, moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                cse_use_cost = 1;
-            }
-            else // candidate is live across call or not enregisterable.
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Moderate CSE Promotion (%s) (%f >= %f)\n",
-                           candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                           moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                if (canEnregister)
-                {
-                    if (enregCount < cntAggressiveEnreg)
-                    {
-                        cse_use_cost = 1;
-                    }
-                    else
-                    {
-                        cse_use_cost = 2;
-                    }
-                }
-                else
-                {
-                    cse_use_cost = 3;
-                }
-            }
-        }
-        else // Conservative CSE promotion
-        {
-            // Record that we are choosing to use the conservative promotion rules
-            //
-            candidate->SetConservative();
-            if (!candidate->LiveAcrossCall() && canEnregister)
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Conservative CSE Promotion (%s) (%f < %f)\n",
-                           candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                           moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                cse_use_cost = 2;
-            }
-            else // candidate is live across call
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                cse_use_cost = 3;
-            }
 
-            // If we have maxed out lvaTrackedCount then this CSE may end up as an untracked variable
-            if (m_compiler->lvaTrackedCount == (unsigned)JitConfig.JitMaxLocalsToTrack())
-            {
-                cse_def_cost += 1;
-                cse_use_cost += 1;
-            }
+    // Use the minimum costs when we expect the temp to stay in a register.
+    // On Wasm, local.tee captures the definition and local.get reads each use.
+    if (canEnregister && (!hasRegisterPressure || (cseRefCnt >= aggressiveCutoff)))
+    {
+        candidate->SetAggressive();
+        if (hasRegisterPressure)
+        {
+            JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveCutoff);
+        }
+        else
+        {
+            JITDUMP("Aggressive CSE Promotion (virtual register)\n");
+        }
+        cse_def_cost = 1;
+        cse_use_cost = 1;
+    }
+    else if (cseRefCnt >= moderateCutoff)
+    {
+        candidate->SetModerate();
+        JITDUMP("Moderate CSE Promotion (%f >= %f)\n", cseRefCnt, moderateCutoff);
+
+        // Expect a register between calls. If the callee-saved registers
+        // are busy we may also need to reload the value after a call.
+        cse_def_cost = 2;
+        cse_use_cost = canEnregister ? 1 : 3;
+        if (canEnregister && candidate->LiveAcrossCall() && !belowAggressiveLimit)
+        {
+            cse_use_cost++;
+        }
+    }
+    else
+    {
+        candidate->SetConservative();
+        JITDUMP("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateCutoff);
+
+        // Allow for a stack home throughout the lifetime.
+        cse_def_cost = 2;
+        cse_use_cost = (canEnregister && !candidate->LiveAcrossCall()) ? 2 : 3;
+        if (!canTrack)
+        {
+            cse_def_cost++;
+            cse_use_cost++;
         }
     }
 
@@ -4900,110 +5025,68 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         cse_use_cost *= slotCount;
     }
 
-    // If this CSE is live across a call then we may have additional costs
-    //
-    if (candidate->LiveAcrossCall())
+    // A physical register may need to be saved across a call.
+    if (hasRegisterPressure && candidate->LiveAcrossCall())
     {
-        // If we have certain CSEs that are both live across a call and there
-        // are no callee-saved registers available, the RA will have to spill at
-        // the def site and reload at the (first) use site, if the variable is a register
-        // candidate. Account for that.
-        if (!candidate->IsConservative())
+        // Conservative costs already allow for spills. Otherwise charge for
+        // saving and restoring a value that no register can preserve in full.
+        if (needsSpillAcrossCall && !candidate->IsConservative())
         {
-            bool hasRequiredSpill = false;
-
-            if (varTypeUsesIntReg(candidate->Expr()))
-            {
-                assert(CNT_CALLEE_SAVED_FOR_CSE != 0);
-            }
-            else if (varTypeUsesMaskReg(candidate->Expr()))
-            {
-                if (CNT_CALLEE_SAVED_MASK_FOR_CSE == 0)
-                {
-                    hasRequiredSpill = true;
-                }
-            }
-            else
-            {
-                assert(varTypeUsesFloatReg(candidate->Expr()));
-
-                if (CNT_CALLEE_SAVED_FLOAT_FOR_CSE == 0)
-                {
-                    hasRequiredSpill = true;
-                }
-#if defined(FEATURE_SIMD)
-#if defined(TARGET_XARCH)
-                else if (candidate->Expr()->TypeIs(TYP_SIMD32, TYP_SIMD64))
-                {
-                    hasRequiredSpill = true;
-                }
-#elif defined(TARGET_ARM64)
-                else if (candidate->Expr()->TypeIs(TYP_SIMD16))
-                {
-                    hasRequiredSpill = true;
-                }
-#endif
-#endif // FEATURE_SIMD
-            }
-
-            if (hasRequiredSpill)
-            {
-                cse_def_cost += 1;
-                cse_use_cost += 1;
-            }
+            cse_def_cost++;
+            cse_use_cost++;
         }
 
-        // If we don't have a lot of variables to enregister or we have a floating point type
-        // then we will likely need to spill an additional caller save register.
-        //
-        if (enregCount < cntAggressiveEnreg)
+        if (belowAggressiveLimit)
         {
             // Extra cost in case we have to spill/restore a caller saved register
             extra_yes_cost = BB_UNITY_WEIGHT_UNSIGNED;
 
-            if (cseRefCnt < moderateRefCnt) // If Conservative CSE promotion
+            if (cseRefCnt < moderateCutoff) // If Conservative CSE promotion
             {
                 extra_yes_cost *= 2; // full cost if we are being Conservative
             }
         }
     }
 
-    // estimate the cost from lost codesize reduction if we do not perform the CSE
-    if (candidate->Size() > cse_use_cost)
+    CSECost cost = EstimateCSECost(m_compiler, candidate, canEnregister, cse_def_cost, cse_use_cost,
+                                   needsSpillAcrossCall ? 0u : preserved);
+
+    constexpr unsigned sizeWeight    = 2;
+    const unsigned     extra_no_cost = cost.sizeSavings * sizeWeight;
+    const weight_t     no_cse_cost   = cost.removed + extra_no_cost;
+    weight_t           yes_cse_cost  = cost.WithCSE() + extra_yes_cost;
+
+    auto profitableAt = [no_cse_cost](weight_t price) {
+        return (price <= no_cse_cost) || Compiler::fgProfileWeightsNearlyEqual(price, no_cse_cost);
+    };
+
+    // Only inspect live sets if spilling could change the decision.
+    if ((cost.maxSpillCost > 0) && profitableAt(yes_cse_cost) && !profitableAt(yes_cse_cost + cost.maxSpillCost))
     {
-        CSEdsc* dsc = candidate->CseDsc(); // We need to retrieve the actual use count, not the
-        // weighted count
-        extra_no_cost = candidate->Size() - cse_use_cost;
-        extra_no_cost = extra_no_cost * dsc->csdUseCount * 2;
+        cost.pressure += cost.maxSpillCost * GetSpillFraction(candidate, preserved, cost.spillWeight);
+        yes_cse_cost = cost.WithCSE() + extra_yes_cost;
     }
 
-    /* no_cse_cost  is the cost estimate when we decide not to make a CSE */
-    /* yes_cse_cost is the cost estimate when we decide to make a CSE     */
-
-    no_cse_cost  = candidate->UseCount() * candidate->Cost();
-    yes_cse_cost = (candidate->DefCount() * cse_def_cost) + (candidate->UseCount() * cse_use_cost);
-
-    no_cse_cost += extra_no_cost;
-    yes_cse_cost += extra_yes_cost;
+    const bool profitable = profitableAt(yes_cse_cost);
 
 #ifdef DEBUG
     if (m_compiler->verbose)
     {
-        printf("cseRefCnt=%f, aggressiveRefCnt=%f, moderateRefCnt=%f\n", cseRefCnt, aggressiveRefCnt, moderateRefCnt);
+        printf("cseRefCnt=%f, aggressiveRefCnt=%f, moderateRefCnt=%f\n", cseRefCnt, aggressiveCutoff, moderateCutoff);
         printf("defCnt=%f, useCnt=%f, cost=%d, size=%d%s\n", candidate->DefCount(), candidate->UseCount(),
                candidate->Cost(), candidate->Size(), candidate->LiveAcrossCall() ? ", LiveAcrossCall" : "");
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
-        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost,
-               (no_cse_cost >= yes_cse_cost) ? "passes" : "fails");
+        printf("CSE work removed=%f, capture=%f, reads=%f, live range cost=%f, reloads=%f\n", cost.removed,
+               cost.capture, cost.reads, cost.pressure, cost.reloads);
+        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost, profitable ? "passes" : "fails");
     }
 #endif // DEBUG
 
-    // Should we make this candidate into a CSE?
-    // Is the yes cost less than the no cost
-    //
-    if (yes_cse_cost <= no_cse_cost)
+    // Promote candidates that pass the profitability check. Under stress,
+    // also consider rejected candidates, favoring those closest to breaking even.
+    if (profitable)
     {
         result = true; // Yes make this a CSE
     }
@@ -5567,24 +5650,18 @@ void CSE_HeuristicCommon::InsertUseIntoSsa(IncrementalSsaBuilder& ssaBuilder, co
 
 void CSE_Heuristic::AdjustHeuristic(CSE_Candidate* successfulCandidate)
 {
-    weight_t cseRefCnt = (successfulCandidate->DefCount() * 2) + successfulCandidate->UseCount();
-
-    // FACTOR THIS
-    if (successfulCandidate->LiveAcrossCall() != 0)
+    if (successfulCandidate->LiveAcrossCall())
     {
-        // As we introduce new LclVars for these CSE we slightly
-        // increase the cutoffs for aggressive and moderate CSE's
-        //
-        weight_t incr = BB_UNITY_WEIGHT;
+        const weight_t cseRefCnt = successfulCandidate->RefCount();
 
         if (cseRefCnt > aggressiveRefCnt)
         {
-            aggressiveRefCnt += incr;
+            aggressiveRefCnt += BB_UNITY_WEIGHT;
         }
 
         if (cseRefCnt > moderateRefCnt)
         {
-            moderateRefCnt += (incr / 2);
+            moderateRefCnt += BB_UNITY_WEIGHT / 2;
         }
     }
 }
@@ -5605,7 +5682,7 @@ void CSE_HeuristicCommon::ConsiderCandidates()
     {
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = *ptr;
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (!dsc->IsViable())
         {

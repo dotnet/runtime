@@ -7200,6 +7200,7 @@ public:
 #endif // DEBUG
 
     static bool fgProfileWeightsEqual(weight_t weight1, weight_t weight2, weight_t epsilon = 0.01);
+    static bool fgProfileWeightsNearlyEqual(weight_t value, weight_t reference);
     static bool fgProfileWeightsConsistent(weight_t weight1, weight_t weight2);
     static bool fgProfileWeightsConsistentOrSmall(weight_t weight1, weight_t weight2, weight_t epsilon = 1e-4);
 
@@ -8061,10 +8062,6 @@ protected:
     bool optCSE_canSwap(GenTree* firstNode, GenTree* secondNode);
 
     struct optCSEcostCmpEx
-    {
-        bool operator()(const CSEdsc* op1, const CSEdsc* op2);
-    };
-    struct optCSEcostCmpSz
     {
         bool operator()(const CSEdsc* op1, const CSEdsc* op2);
     };

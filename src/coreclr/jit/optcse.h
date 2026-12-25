@@ -18,13 +18,12 @@ class CSE_HeuristicCommon
 protected:
     CSE_HeuristicCommon(Compiler*);
 
-    Compiler*              m_compiler;
-    unsigned               m_addCSEcount;
-    CSEdsc**               sortTab;
-    size_t                 sortSiz;
-    bool                   madeChanges;
-    Compiler::codeOptimize codeOptKind;
-    bool                   enableConstCSE;
+    Compiler* m_compiler;
+    unsigned  m_addCSEcount;
+    CSEdsc**  sortTab;
+    size_t    sortSiz;
+    bool      madeChanges;
+    bool      enableConstCSE;
 
 #ifdef DEBUG
     jitstd::vector<unsigned>* m_sequence;
@@ -98,11 +97,6 @@ public:
     bool MadeChanges() const
     {
         return madeChanges;
-    }
-
-    Compiler::codeOptimize CodeOptKind() const
-    {
-        return codeOptKind;
     }
 
     bool IsCompatibleType(var_types cseLclVarTyp, var_types expTyp);
@@ -335,13 +329,33 @@ public:
 class CSE_Heuristic : public CSE_HeuristicCommon
 {
 private:
+    weight_t initialAggressiveRefCnt;
+    weight_t initialModerateRefCnt;
     weight_t aggressiveRefCnt;
     weight_t moderateRefCnt;
     unsigned enregCountInt;
     unsigned enregCountFlt;
     unsigned enregCountMsk;
-    bool     largeFrame;
-    bool     hugeFrame;
+
+    struct RegisterBudget
+    {
+        unsigned& demand;
+        unsigned  preserved;
+        unsigned  scratch;
+
+        unsigned AggressiveLimit() const
+        {
+            return (preserved * 3) / 2;
+        }
+
+        unsigned ModerateLimit() const
+        {
+            return (preserved * 3) + (scratch * 2);
+        }
+    };
+
+    RegisterBudget GetRegisterBudget(var_types type);
+    weight_t       GetSpillFraction(CSE_Candidate* candidate, unsigned preserved, weight_t threshold);
 
 public:
     CSE_Heuristic(Compiler*);
@@ -382,8 +396,9 @@ struct CSEdsc
     unsigned short csdDefCount; // definition   count
     unsigned short csdUseCount; // use          count  (excluding the implicit uses at defs)
 
-    weight_t csdDefWtCnt; // weighted def count
-    weight_t csdUseWtCnt; // weighted use count  (excluding the implicit uses at defs)
+    weight_t csdDefWtCnt;     // weighted def count
+    weight_t csdUseWtCnt;     // weighted use count  (excluding the implicit uses at defs)
+    weight_t csdCallUseWtCnt; // weight of uses that may need a reload after a call
 
     treeStmtLst  csdTreeList; // list of matching tree nodes: head
     treeStmtLst* csdTreeLast; // list of matching tree nodes: tail
@@ -449,8 +464,7 @@ struct CSEdsc
 //
 class CSE_Candidate
 {
-    CSE_HeuristicCommon* m_context;
-    CSEdsc*              m_CseDsc;
+    CSEdsc* m_CseDsc;
 
     unsigned m_cseIndex;
     weight_t m_defCount;
@@ -487,9 +501,8 @@ class CSE_Candidate
     bool m_Random;
 
 public:
-    CSE_Candidate(CSE_HeuristicCommon* context, CSEdsc* cseDsc)
-        : m_context(context)
-        , m_CseDsc(cseDsc)
+    explicit CSE_Candidate(CSEdsc* cseDsc)
+        : m_CseDsc(cseDsc)
         , m_cseIndex(m_CseDsc->csdIndex)
         , m_defCount(0)
         , m_useCount(0)
@@ -511,6 +524,14 @@ public:
     {
         return m_cseIndex;
     }
+
+    // Each definition stores the result and immediately reads it. UseCount
+    // counts only the reads replacing subsequent evaluations.
+    weight_t RefCount()
+    {
+        return (DefCount() * 2) + UseCount();
+    }
+
     weight_t DefCount()
     {
         return m_defCount;
@@ -595,19 +616,10 @@ public:
 
     void InitializeCounts()
     {
-        m_Size = Expr()->GetCostSz(); // always the GetCostSz()
-        if (m_context->CodeOptKind() == Compiler::SMALL_CODE)
-        {
-            m_Cost     = m_Size;                // the estimated code size
-            m_defCount = m_CseDsc->csdDefCount; // def count
-            m_useCount = m_CseDsc->csdUseCount; // use count (excluding the implicit uses at defs)
-        }
-        else
-        {
-            m_Cost     = Expr()->GetCostEx();   // the estimated execution cost
-            m_defCount = m_CseDsc->csdDefWtCnt; // weighted def count
-            m_useCount = m_CseDsc->csdUseWtCnt; // weighted use count (excluding the implicit uses at defs)
-        }
+        m_Size     = Expr()->GetCostSz();
+        m_Cost     = Expr()->GetCostEx();
+        m_defCount = m_CseDsc->csdDefWtCnt;
+        m_useCount = m_CseDsc->csdUseWtCnt;
     }
 };
 
