@@ -4765,283 +4765,29 @@ ClrDataAccess::SetOtherNotificationFlags(
     return status;
 }
 
-enum
-{
-    STUB_BUF_FLAGS_START,
-
-    STUB_BUF_METHOD_JITTED,
-    STUB_BUF_FRAME_PUSHED,
-    STUB_BUF_STUB_MANAGER_PUSHED,
-
-    STUB_BUF_FLAGS_END,
-};
-
-union STUB_BUF
-{
-    CLRDATA_FOLLOW_STUB_BUFFER apiBuf;
-    struct
-    {
-        ULONG64 flags;
-        ULONG64 addr;
-        ULONG64 arg1;
-    } u;
-};
-
-HRESULT
-ClrDataAccess::FollowStubStep(
-    /* [in] */ Thread* thread,
-    /* [in] */ ULONG32 inFlags,
-    /* [in] */ TADDR inAddr,
-    /* [in] */ union STUB_BUF* inBuffer,
-    /* [out] */ TADDR* outAddr,
-    /* [out] */ union STUB_BUF* outBuffer,
-    /* [out] */ ULONG32* outFlags)
-{
-    TraceDestination trace;
-    bool traceDone = false;
-    BYTE* retAddr;
-    T_CONTEXT localContext;
-    REGDISPLAY regDisp;
-    MethodDesc* methodDesc;
-
-    ZeroMemory(outBuffer, sizeof(*outBuffer));
-
-    if (inBuffer)
-    {
-        switch(inBuffer->u.flags)
-        {
-        case STUB_BUF_METHOD_JITTED:
-            if (inAddr != GFN_TADDR(DACNotifyCompilationFinished))
-            {
-                return E_INVALIDARG;
-            }
-
-            // It's possible that this notification is
-            // for a different method, so double-check
-            // and recycle the notification if necessary.
-            methodDesc = PTR_MethodDesc(CORDB_ADDRESS_TO_TADDR(inBuffer->u.addr));
-            if (methodDesc->HasNativeCode())
-            {
-                *outAddr = methodDesc->GetCodeForInterpreterOrJitted();
-                *outFlags = CLRDATA_FOLLOW_STUB_EXIT;
-                return S_OK;
-            }
-
-            // We didn't end up with native code so try again.
-            trace.InitForUnjittedMethod(methodDesc);
-            traceDone = true;
-            break;
-
-        case STUB_BUF_FRAME_PUSHED:
-            if (!thread ||
-                inAddr != inBuffer->u.addr)
-            {
-                return E_INVALIDARG;
-            }
-
-            trace.InitForFramePush(CORDB_ADDRESS_TO_TADDR(inBuffer->u.addr));
-            DacGetThreadContext(thread, &localContext);
-            thread->FillRegDisplay(&regDisp, &localContext);
-            if (!thread->GetFrame()->
-                TraceFrame(thread,
-                           TRUE,
-                           &trace,
-                           &regDisp))
-            {
-                return E_FAIL;
-            }
-
-            traceDone = true;
-            break;
-
-        case STUB_BUF_STUB_MANAGER_PUSHED:
-            if (!thread ||
-                inAddr != inBuffer->u.addr ||
-                !inBuffer->u.arg1)
-            {
-                return E_INVALIDARG;
-            }
-
-            trace.InitForManagerPush(CORDB_ADDRESS_TO_TADDR(inBuffer->u.addr),
-                                     PTR_StubManager(CORDB_ADDRESS_TO_TADDR(inBuffer->u.arg1)));
-            DacGetThreadContext(thread, &localContext);
-            if (!trace.GetStubManager()->
-                TraceManager(thread,
-                             &trace,
-                             &localContext,
-                             &retAddr))
-            {
-                return E_FAIL;
-            }
-
-            traceDone = true;
-            break;
-
-        default:
-            return E_INVALIDARG;
-        }
-    }
-
-    if ((!traceDone &&
-         !StubManager::TraceStub(inAddr, &trace)) ||
-        !StubManager::FollowTrace(&trace))
-    {
-        return E_NOINTERFACE;
-    }
-
-    switch(trace.GetTraceType())
-    {
-    case TRACE_UNMANAGED:
-    case TRACE_MANAGED:
-        // We've hit non-stub code so we're done.
-        *outAddr = trace.GetAddress();
-        *outFlags = CLRDATA_FOLLOW_STUB_EXIT;
-        break;
-
-    case TRACE_UNJITTED_METHOD:
-        // The stub causes jitting, so return
-        // the address of the jit-complete routine
-        // so that the real native address can
-        // be picked up once the JIT is done.
-
-        methodDesc = trace.GetMethodDesc();
-
-        *outAddr = GFN_TADDR(DACNotifyCompilationFinished);
-        outBuffer->u.flags = STUB_BUF_METHOD_JITTED;
-        outBuffer->u.addr = PTR_HOST_TO_TADDR(methodDesc);
-        *outFlags = CLRDATA_FOLLOW_STUB_INTERMEDIATE;
-        break;
-
-    case TRACE_FRAME_PUSH:
-        if (!thread)
-        {
-            return E_INVALIDARG;
-        }
-
-        *outAddr = trace.GetAddress();
-        outBuffer->u.flags = STUB_BUF_FRAME_PUSHED;
-        outBuffer->u.addr = trace.GetAddress();
-        *outFlags = CLRDATA_FOLLOW_STUB_INTERMEDIATE;
-        break;
-
-    case TRACE_MGR_PUSH:
-        if (!thread)
-        {
-            return E_INVALIDARG;
-        }
-
-        *outAddr = trace.GetAddress();
-        outBuffer->u.flags = STUB_BUF_STUB_MANAGER_PUSHED;
-        outBuffer->u.addr = trace.GetAddress();
-        outBuffer->u.arg1 = PTR_HOST_TO_TADDR(trace.GetStubManager());
-        *outFlags = CLRDATA_FOLLOW_STUB_INTERMEDIATE;
-        break;
-
-    default:
-        return E_INVALIDARG;
-    }
-
-    return S_OK;
-}
-
 HRESULT STDMETHODCALLTYPE
 ClrDataAccess::FollowStub(
     /* [in] */ ULONG32 inFlags,
     /* [in] */ CLRDATA_ADDRESS inAddr,
-    /* [in] */ CLRDATA_FOLLOW_STUB_BUFFER* _inBuffer,
+    /* [in] */ CLRDATA_FOLLOW_STUB_BUFFER* inBuffer,
     /* [out] */ CLRDATA_ADDRESS* outAddr,
-    /* [out] */ CLRDATA_FOLLOW_STUB_BUFFER* _outBuffer,
+    /* [out] */ CLRDATA_FOLLOW_STUB_BUFFER* outBuffer,
     /* [out] */ ULONG32* outFlags)
 {
-    return FollowStub2(NULL, inFlags, inAddr, _inBuffer,
-                       outAddr, _outBuffer, outFlags);
+    return E_NOTIMPL;
 }
 
 HRESULT STDMETHODCALLTYPE
 ClrDataAccess::FollowStub2(
     /* [in] */ IXCLRDataTask* task,
     /* [in] */ ULONG32 inFlags,
-    /* [in] */ CLRDATA_ADDRESS _inAddr,
-    /* [in] */ CLRDATA_FOLLOW_STUB_BUFFER* _inBuffer,
-    /* [out] */ CLRDATA_ADDRESS* _outAddr,
-    /* [out] */ CLRDATA_FOLLOW_STUB_BUFFER* _outBuffer,
+    /* [in] */ CLRDATA_ADDRESS inAddr,
+    /* [in] */ CLRDATA_FOLLOW_STUB_BUFFER* inBuffer,
+    /* [out] */ CLRDATA_ADDRESS* outAddr,
+    /* [out] */ CLRDATA_FOLLOW_STUB_BUFFER* outBuffer,
     /* [out] */ ULONG32* outFlags)
 {
-    HRESULT status;
-
-    if ((inFlags & ~(CLRDATA_FOLLOW_STUB_DEFAULT)) != 0)
-    {
-        return E_INVALIDARG;
-    }
-
-    STUB_BUF* inBuffer = (STUB_BUF*)_inBuffer;
-    STUB_BUF* outBuffer = (STUB_BUF*)_outBuffer;
-
-    if (inBuffer &&
-        (inBuffer->u.flags <= STUB_BUF_FLAGS_START ||
-         inBuffer->u.flags >= STUB_BUF_FLAGS_END))
-    {
-        return E_INVALIDARG;
-    }
-
-    DAC_ENTER();
-
-    EX_TRY
-    {
-        STUB_BUF cycleBuf;
-        TADDR inAddr = TO_TADDR(_inAddr);
-        TADDR outAddr;
-        Thread* thread = task ? ((ClrDataTask*)task)->GetThread() : NULL;
-        ULONG32 loops = 4;
-
-        while (true)
-        {
-            if ((status = FollowStubStep(thread,
-                                         inFlags,
-                                         inAddr,
-                                         inBuffer,
-                                         &outAddr,
-                                         outBuffer,
-                                         outFlags)) != S_OK)
-            {
-                break;
-            }
-
-            // Some stub tracing just requests further iterations
-            // of processing, so detect that case and loop.
-            if (outAddr != inAddr)
-            {
-                // We can make forward progress, we're done.
-                *_outAddr = TO_CDADDR(outAddr);
-                break;
-            }
-
-            // We need more processing.  As a protection
-            // against infinite loops in corrupted or buggy
-            // situations, we only allow this to happen a
-            // small number of times.
-            if (--loops == 0)
-            {
-                ZeroMemory(outBuffer, sizeof(*outBuffer));
-                status = E_FAIL;
-                break;
-            }
-
-            cycleBuf = *outBuffer;
-            inBuffer = &cycleBuf;
-        }
-    }
-    EX_CATCH
-    {
-        if (!DacExceptionFilter(GET_EXCEPTION(), this, &status))
-        {
-            EX_RETHROW;
-        }
-    }
-    EX_END_CATCH
-
-    DAC_LEAVE();
-    return status;
+    return E_NOTIMPL;
 }
 
 #ifdef _MSC_VER

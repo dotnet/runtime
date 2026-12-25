@@ -24,7 +24,6 @@
 #ifdef DEBUGGING_SUPPORTED
 
 extern PCODE g_FCDynamicallyAssignedImplementations[ECall::NUM_DYNAMICALLY_ASSIGNED_FCALL_IMPLEMENTATIONS];
-extern "C" void STDCALL ThePreStubPatchLabel(void);
 
 template<typename T, template<typename> class U>
 struct is_type_template_instantiation

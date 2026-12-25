@@ -1217,15 +1217,6 @@ public:
                              /* [size_is][out] */ _Out_writes_bytes_opt_(bufLen) WCHAR nameBuf[  ],
                              /* [out] */ CLRDATA_ADDRESS* displacement);
 
-    HRESULT FollowStubStep(
-        /* [in] */ Thread* thread,
-        /* [in] */ ULONG32 inFlags,
-        /* [in] */ TADDR inAddr,
-        /* [in] */ union STUB_BUF* inBuffer,
-        /* [out] */ TADDR* outAddr,
-        /* [out] */ union STUB_BUF* outBuffer,
-        /* [out] */ ULONG32* outFlags);
-
     HRESULT GetMethodExtents(MethodDesc* methodDesc,
                              METH_EXTENTS** extents);
     HRESULT GetMethodVarInfo(MethodDesc* methodDesc,
