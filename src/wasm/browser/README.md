@@ -281,6 +281,10 @@ runtime is available.
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
 `WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
 
+The Production prelink omits native VM event tracing as well as native EventPipe.
+In-process managed `EventListener` delivery, including thread activity IDs, still
+works when `EventSourceSupport` is enabled.
+
 The Production prelink does not support Hot Reload. `MetadataUpdaterSupport=true`
 selects Development when neither native flavor nor native diagnostics is specified.
 A `RuntimeHostConfigurationOption` that sets

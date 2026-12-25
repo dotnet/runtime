@@ -7,7 +7,7 @@
 
 #include <minipal/guid.h>
 
-#ifdef FEATURE_PERFTRACING
+#if defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
 
 extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(uint32_t controlCode, GUID *pActivityId, QCallExceptionStatus* qcallError)
 {
@@ -66,4 +66,4 @@ extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(uint32_t contr
     return retVal;
 }
 
-#endif // FEATURE_PERFTRACING
+#endif // defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
