@@ -12,12 +12,12 @@ using Internal.TypeSystem;
 
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    class TypeRefTypeSystemField : FieldDesc
+    internal class TypeRefTypeSystemField : FieldDesc
     {
-        TypeRefTypeSystemType _type;
-        byte[] _name;
-        TypeDesc _fieldType;
-        EmbeddedSignatureData[] _embeddedSignatureData;
+        private TypeRefTypeSystemType _type;
+        private byte[] _name;
+        private TypeDesc _fieldType;
+        private EmbeddedSignatureData[] _embeddedSignatureData;
 
         public TypeRefTypeSystemField(TypeRefTypeSystemType type, ReadOnlySpan<byte> name, TypeDesc fieldType, EmbeddedSignatureData[] embeddedSigData)
         {

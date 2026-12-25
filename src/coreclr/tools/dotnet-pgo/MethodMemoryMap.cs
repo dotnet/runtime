@@ -24,7 +24,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private readonly ulong[] _infoKeys;
         public readonly MemoryRegionInfo[] _infos;
 
-        struct JittedID : IEquatable<JittedID>
+        private struct JittedID : IEquatable<JittedID>
         {
             public JittedID(long methodID, long reJITID)
             {
@@ -51,8 +51,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             TraceTypeSystemContext tsc,
             TraceRuntimeDescToTypeSystemDesc idParser,
             int clrInstanceID,
-            string preciseDebugInfoFile,
-            Logger logger)
+            string preciseDebugInfoFile)
         {
             // Capture the addresses of jitted code
             List<MemoryRegionInfo> infos = new List<MemoryRegionInfo>();
@@ -156,7 +155,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
                 catch
                 {
-                    logger.PrintWarning($"Failed to load method entry points from R2R module {module.FilePath}");
+                    Logger.PrintWarning($"Failed to load method entry points from R2R module {module.FilePath}");
                 }
             }
 
@@ -218,7 +217,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 if (cur.EndAddress <= next.StartAddress)
                     continue;
 
-                logger.PrintWarning($"Overlap in memory ranges {cur.Method} overlaps with {next.Method}");
+                Logger.PrintWarning($"Overlap in memory ranges {cur.Method} overlaps with {next.Method}");
             }
 #endif
         }
