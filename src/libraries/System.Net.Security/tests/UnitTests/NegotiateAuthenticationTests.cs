@@ -457,7 +457,7 @@ namespace System.Net.Security.Tests
             }
         }
 
-        private void DoNtlmExchange(FakeNtlmServer fakeNtlmServer, NegotiateAuthentication ntAuth)
+        private static void DoNtlmExchange(FakeNtlmServer fakeNtlmServer, NegotiateAuthentication ntAuth)
         {
             NegotiateAuthenticationStatusCode statusCode;
             byte[]? negotiateBlob = ntAuth.GetOutgoingBlob((byte[])null, out statusCode);
@@ -470,6 +470,42 @@ namespace System.Net.Security.Tests
             Assert.NotNull(authenticateBlob);
             byte[]? empty = fakeNtlmServer.GetOutgoingBlob(authenticateBlob);
             Assert.Null(empty);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnPlatform(TestPlatforms.Windows, "Managed NTLM is used only on non-Windows platforms")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ManagedNtlm_ValidatesTokenAgainstContextState(bool completeExchange)
+        {
+            RemoteExecutor.Invoke(static completeExchange =>
+            {
+                bool isCompleted = bool.Parse(completeExchange);
+                AppContext.SetSwitch("System.Net.Security.UseManagedNtlm", true);
+                var credential = new NetworkCredential("user", "PLACEHOLDER");
+                using var client = new NegotiateAuthentication(new NegotiateAuthenticationClientOptions
+                {
+                    Package = "NTLM",
+                    Credential = credential,
+                    TargetName = "HTTP/foo"
+                });
+
+                if (isCompleted)
+                {
+                    using var server = new FakeNtlmServer(credential);
+                    DoNtlmExchange(server, client);
+                    Assert.True(client.IsAuthenticated);
+                }
+                else
+                {
+                    Assert.NotNull(client.GetOutgoingBlob(ReadOnlySpan<byte>.Empty, out NegotiateAuthenticationStatusCode initialStatus));
+                    Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, initialStatus);
+                }
+
+                Assert.Null(client.GetOutgoingBlob(new byte[] { 0 }, out NegotiateAuthenticationStatusCode status));
+                Assert.Equal(isCompleted ? NegotiateAuthenticationStatusCode.OutOfSequence : NegotiateAuthenticationStatusCode.InvalidToken, status);
+                Assert.Equal(isCompleted, client.IsAuthenticated);
+            }, completeExchange.ToString()).Dispose();
         }
 
         [ConditionalTheory(typeof(NegotiateAuthenticationTests), nameof(UseManagedNtlm))]
@@ -545,6 +581,45 @@ namespace System.Net.Security.Tests
                 }
             }
             while (!ntAuth.IsAuthenticated);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnPlatform(TestPlatforms.Windows, "Managed SPNEGO is used only on non-Windows platforms")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ManagedSpnego_MicExchange_ValidatesFinalState(bool requestMicOnCompletion)
+        {
+            RemoteExecutor.Invoke(static requestMicOnCompletion =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseManagedNtlm", true);
+                var credential = new NetworkCredential("user", "PLACEHOLDER");
+                using var ntlmServer = new FakeNtlmServer(credential);
+                var server = new FakeNegotiateServer(ntlmServer) { RequestMICOnCompletion = bool.Parse(requestMicOnCompletion) };
+                using var client = new NegotiateAuthentication(new NegotiateAuthenticationClientOptions
+                {
+                    Package = "Negotiate",
+                    Credential = credential,
+                    TargetName = "HTTP/foo",
+                    RequiredProtectionLevel = ProtectionLevel.Sign
+                });
+
+                byte[]? initialBlob = client.GetOutgoingBlob(ReadOnlySpan<byte>.Empty, out NegotiateAuthenticationStatusCode status);
+                Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, status);
+                Assert.NotNull(initialBlob);
+                byte[]? challenge = server.GetOutgoingBlob(initialBlob);
+                Assert.NotNull(challenge);
+                byte[]? response = client.GetOutgoingBlob(challenge, out status);
+                Assert.Equal(NegotiateAuthenticationStatusCode.ContinueNeeded, status);
+                Assert.NotNull(response);
+                Assert.False(client.IsAuthenticated);
+                byte[]? finalBlob = server.GetOutgoingBlob(response);
+                Assert.NotNull(finalBlob);
+                Assert.True(ntlmServer.IsAuthenticated);
+
+                Assert.Null(client.GetOutgoingBlob(finalBlob, out status));
+                Assert.Equal(server.RequestMICOnCompletion ? NegotiateAuthenticationStatusCode.OutOfSequence : NegotiateAuthenticationStatusCode.Completed, status);
+                Assert.Equal(!server.RequestMICOnCompletion, client.IsAuthenticated);
+            }, requestMicOnCompletion.ToString()).Dispose();
         }
 
         [ConditionalFact(typeof(NegotiateAuthenticationTests), nameof(OSDoesNotSupportExtendedProtection))]

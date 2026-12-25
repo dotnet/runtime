@@ -55,6 +55,7 @@ namespace System.Net.Security
 
         // Behavior modifiers
         public bool RequestMIC { get; set; } = true;
+        public bool RequestMICOnCompletion { get; set; }
 
         // Negotiation results
         public bool IsAuthenticated { get; private set; }
@@ -237,7 +238,7 @@ namespace System.Net.Security
                         {
                             if (_ntlmServer.IsAuthenticated)
                             {
-                                writer.WriteEnumeratedValue(NegState.AcceptCompleted);
+                                writer.WriteEnumeratedValue(RequestMICOnCompletion ? NegState.RequestMic : NegState.AcceptCompleted);
                             }
                             else if (outgoingBlob != null)
                             {
