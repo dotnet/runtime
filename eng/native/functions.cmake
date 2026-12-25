@@ -531,6 +531,56 @@ function(install_static_library targetName destination component)
   endif()
 endfunction()
 
+# partially_link_static_library(targetName [LOCALIZE_SYMBOLS symbolFile])
+#
+# Where CLR_CMAKE_PARTIAL_LINK_STATIC_LIBRARIES is set, replaces the members of the static library
+# with a single object produced by a partial (relocatable) link of all of them. Where
+# CLR_CMAKE_PARTIAL_LINK_LTO is set, the C/C++ sources of the target are compiled to LLVM bitcode in
+# optimized configurations and the partial link performs link-time optimization. Object libraries
+# archived into the target participate in LTO only if they are compiled with
+# CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS.
+#
+# LOCALIZE_SYMBOLS makes the symbols listed in symbolFile local to the partially linked object,
+# after references to them from other members of the archive have been resolved.
+function(partially_link_static_library targetName)
+  cmake_parse_arguments(PARTIAL_LINK "" "LOCALIZE_SYMBOLS" "" ${ARGN})
+
+  if(NOT CLR_CMAKE_PARTIAL_LINK_STATIC_LIBRARIES)
+    return()
+  endif()
+
+  target_compile_options(${targetName} PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
+
+  set(archive "$<TARGET_FILE:${targetName}>")
+  set(object "$<TARGET_FILE_DIR:${targetName}>/${targetName}.o")
+  set(localizeCommand "")
+  if(PARTIAL_LINK_LOCALIZE_SYMBOLS)
+    set(localizeCommand COMMAND "${CMAKE_OBJCOPY}" "--localize-symbols=${PARTIAL_LINK_LOCALIZE_SYMBOLS}" "${object}")
+  endif()
+
+  add_custom_command(TARGET ${targetName} POST_BUILD
+    COMMAND ${CLR_PARTIAL_LINK_COMMAND} -o "${object}" ${CLR_PARTIAL_LINK_WHOLE_ARCHIVE} "${archive}" ${CLR_PARTIAL_LINK_NO_WHOLE_ARCHIVE}
+    ${localizeCommand}
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${archive}"
+    COMMAND "${CMAKE_AR}" qcs "${archive}" "${object}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${object}"
+    COMMENT "Partially linking ${targetName}"
+    COMMAND_EXPAND_LISTS
+    VERBATIM
+  )
+endfunction()
+
+# Calls partially_link_static_library for every static library created in the current directory.
+function(partially_link_directory_static_libraries)
+  get_directory_property(targets BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS targets)
+    get_target_property(targetType ${target} TYPE)
+    if(targetType STREQUAL "STATIC_LIBRARY")
+      partially_link_static_library(${target})
+    endif()
+  endforeach()
+endfunction()
+
 # install_clr(TARGETS targetName [targetName2 ...] [DESTINATIONS destination [destination2 ...]] [COMPONENT componentName] [OPTIONAL])
 function(install_clr)
   set(multiValueArgs TARGETS DESTINATIONS)
