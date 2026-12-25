@@ -312,7 +312,7 @@ namespace System.Net
                 var connections = new List<HttpConnection>(_unregisteredConnections);
 
                 foreach (HttpConnection c in connections)
-                    c.Close(true);
+                    c.Abort();
                 _unregisteredConnections.Clear();
             }
         }
