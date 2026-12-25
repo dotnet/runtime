@@ -26,6 +26,7 @@ namespace JSImportGenerator.Unit.Tests
             yield return new object[] { CodeSnippets.AllDefault };
             yield return new object[] { CodeSnippets.AllAnnotated };
             yield return new object[] { CodeSnippets.TaskAndDelegateSignatures };
+            yield return new object[] { CodeSnippets.NestedTaskAndDelegateSignatures };
             yield return new object[] { CodeSnippets.NestedDeclarations };
             yield return new object[] { CodeSnippets.EscapedIdentifiersAndLiterals };
             yield return new object[] { CodeSnippets.DefaultReturnMarshaler<int>() };
@@ -93,13 +94,23 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Theory]
-        [InlineData(false, false)]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        [InlineData(true, true)]
-        public void GeneratedSourcesUseValueEquality(bool changeSignature, bool useCallbacks)
+        [InlineData(false, nameof(CodeSnippets.IncrementalGeneration))]
+        [InlineData(false, nameof(CodeSnippets.TaskAndDelegateSignatures))]
+        [InlineData(false, nameof(CodeSnippets.NestedTaskAndDelegateSignatures))]
+        [InlineData(true, nameof(CodeSnippets.IncrementalGeneration))]
+        [InlineData(true, nameof(CodeSnippets.TaskAndDelegateSignatures))]
+        [InlineData(true, nameof(CodeSnippets.NestedTaskAndDelegateSignatures))]
+        public void GeneratedSourcesUseValueEquality(bool changeSignature, string snippet)
         {
-            string source = useCallbacks ? CodeSnippets.TaskAndDelegateSignatures : CodeSnippets.IncrementalGeneration;
+            // the source, a method body and its replacement, and the number of import and export stubs
+            (string source, string body, string updatedBody, int[] stubs) = snippet switch
+            {
+                nameof(CodeSnippets.IncrementalGeneration) => (CodeSnippets.IncrementalGeneration, "=> value;", "=> value + 1;", new[] { 1, 1 }),
+                nameof(CodeSnippets.TaskAndDelegateSignatures) => (CodeSnippets.TaskAndDelegateSignatures, "=> value;", "=> value ?? throw new System.InvalidOperationException();", new[] { 4, 4 }),
+                // the nested annotations are trees, so this checks that equal trees compare equal
+                nameof(CodeSnippets.NestedTaskAndDelegateSignatures) => (CodeSnippets.NestedTaskAndDelegateSignatures, "=> throw null;", "=> throw new System.NotImplementedException();", new[] { 5, 4 }),
+                _ => throw new ArgumentOutOfRangeException(nameof(snippet)),
+            };
             Compilation compilation = TestUtils.CreateCompilation(source);
             GeneratorDriver driver = CreateTrackedDriver(compilation);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation generatedCompilation, out var diagnostics);
@@ -109,7 +120,7 @@ namespace JSImportGenerator.Unit.Tests
 
             string updatedSource = changeSignature
                 ? source.Replace("value", "renamed", StringComparison.Ordinal)
-                : source.Replace("=> value;", useCallbacks ? "=> value ?? throw new System.InvalidOperationException();" : "=> value + 1;", StringComparison.Ordinal);
+                : source.Replace(body, updatedBody, StringComparison.Ordinal);
             SyntaxTree originalTree = compilation.SyntaxTrees.Single();
             compilation = compilation.ReplaceSyntaxTree(originalTree, CSharpSyntaxTree.ParseText(updatedSource, (CSharpParseOptions)originalTree.Options));
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out generatedCompilation, out diagnostics);
@@ -122,7 +133,7 @@ namespace JSImportGenerator.Unit.Tests
             {
                 GeneratorRunResult generated = updatedResult.Results[i];
                 var outputs = generated.TrackedSteps["GenerateSingleStub"].SelectMany(static step => step.Outputs).ToArray();
-                Assert.Equal(useCallbacks ? 4 : 1, outputs.Length);
+                Assert.Equal(stubs[i], outputs.Length);
                 foreach (var output in outputs)
                 {
                     if (i == 0)
@@ -164,10 +175,22 @@ namespace JSImportGenerator.Unit.Tests
             }
         }
 
-        [Fact]
-        public void ChangingMarshallingTypeArgumentsRegeneratesAffectedSources()
+        [Theory]
+        // a type argument of a delegate's annotation: two of the four stubs of each generator
+        [InlineData(nameof(CodeSnippets.TaskAndDelegateSignatures), 4, 2, 4, 2)]
+        // only the innermost JSType of a nested annotation, with the managed type and the outer annotation unchanged:
+        // Promise<Function<Number, BigInt>> of ImportTaskOfAction and Function<Number, Promise<BigInt>> of ExportFuncOfTask
+        [InlineData(nameof(CodeSnippets.NestedTaskAndDelegateSignatures), 5, 1, 4, 1)]
+        public void ChangingMarshallingTypeArgumentsRegeneratesAffectedSources(string snippet, int importStubs, int importsModified, int exportStubs, int exportsModified)
         {
-            string source = CodeSnippets.TaskAndDelegateSignatures;
+            string source = snippet switch
+            {
+                nameof(CodeSnippets.TaskAndDelegateSignatures) => CodeSnippets.TaskAndDelegateSignatures,
+                nameof(CodeSnippets.NestedTaskAndDelegateSignatures) => CodeSnippets.NestedTaskAndDelegateSignatures,
+                _ => throw new ArgumentOutOfRangeException(nameof(snippet)),
+            };
+            int[] stubs = [importStubs, exportStubs];
+            int[] modified = [importsModified, exportsModified];
             Compilation compilation = TestUtils.CreateCompilation(source);
             GeneratorDriver driver = CreateTrackedDriver(compilation);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation generatedCompilation, out var diagnostics);
@@ -188,9 +211,9 @@ namespace JSImportGenerator.Unit.Tests
             {
                 GeneratorRunResult generated = updatedResult.Results[i];
                 var outputs = generated.TrackedSteps["GenerateSingleStub"].SelectMany(static step => step.Outputs).ToArray();
-                Assert.Equal(4, outputs.Length);
-                Assert.Equal(2, outputs.Count(static output => output.Reason == IncrementalStepRunReason.Modified));
-                Assert.Equal(2, outputs.Count(static output => output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
+                Assert.Equal(stubs[i], outputs.Length);
+                Assert.Equal(modified[i], outputs.Count(static output => output.Reason == IncrementalStepRunReason.Modified));
+                Assert.Equal(stubs[i] - modified[i], outputs.Count(static output => output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
                 Assert.NotEqual(
                     Assert.Single(originalResult.Results[i].GeneratedSources).SourceText.ToString(),
                     Assert.Single(generated.GeneratedSources).SourceText.ToString());
@@ -557,6 +580,321 @@ namespace JSImportGenerator.Unit.Tests
                                                 __invokeRetValUnmanaged.ToJS(__invokeRetVal, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, int __task_result) =>
                                                 {
                                                     __task_result_arg.ToJS(__task_result);
+                                                });
+                                            }
+                                            catch (global::System.Exception __arg_exception)
+                                            {
+                                                ____arg_exception_native.ToJS(__arg_exception);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            """.ReplaceLineEndings("\r\n"), Encoding.UTF8, SourceHashAlgorithm.Sha256)),
+                    }
+                },
+            };
+
+            await test.RunAsync();
+        }
+
+        [Fact]
+        public async Task ValidateGeneratedSourceOutput_NestedTypes()
+        {
+            var test = new Test()
+            {
+                TestState =
+                {
+                    Sources = { CodeSnippets.NestedTaskAndDelegateOutput },
+                    GeneratedSources =
+                    {
+                        (typeof(Microsoft.Interop.JavaScript.JSImportGenerator),
+                        "JSImports.g.cs",
+                        SourceText.From("""
+                            // <auto-generated/>
+                            partial class Basic
+                            {
+                                [global::System.Diagnostics.DebuggerNonUserCode]
+                                [global::System.Runtime.Versioning.SupportedOSPlatform("browser")]
+                                public static partial global::System.Threading.Tasks.Task<global::System.Action<int>> Import1(global::System.Func<global::System.Threading.Tasks.Task<int>> a1)
+                                {
+                                    unsafe
+                                    {
+                                        if (__signature_Import1_1856634243 == null)
+                                        {
+                                            __signature_Import1_1856634243 = global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindJSFunction("DoesNotExist", null, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Action(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32))]);
+                                        }
+
+                                        {
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_return_native;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native;
+                                            global::System.Threading.Tasks.Task<global::System.Action<int>> __retVal;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __retVal_native;
+                                            // Setup - Perform required setup.
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out ____arg_return_native);
+                                            ____arg_return_native.Initialize();
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out ____arg_exception_native);
+                                            ____arg_exception_native.Initialize();
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out __a1_native);
+                                            {
+                                                // PinnedMarshal - Convert managed data to native data that requires the managed data to be pinned.
+                                                __a1_native.ToJS(a1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1, global::System.Threading.Tasks.Task<int> __delegate_arg1) =>
+                                                {
+                                                    __delegate_arg_arg1.ToJS(__delegate_arg1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_1, int __task_result_1) =>
+                                                    {
+                                                        __task_result_arg_1.ToJS(__task_result_1);
+                                                    });
+                                                });
+                                                __retVal_native = __InvokeJSFunction(____arg_exception_native, ____arg_return_native, __a1_native);
+                                            }
+                                            // UnmarshalCapture - Capture the native data into marshaller instances in case conversion to managed data throws an exception.
+                                            __retVal_native.ToManaged(out __retVal, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, out global::System.Action<int> __task_result) =>
+                                            {
+                                                __task_result_arg.ToManaged(out __task_result, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1_1, int __delegate_arg1_1) =>
+                                                {
+                                                    __delegate_arg_arg1_1.ToJS(__delegate_arg1_1);
+                                                });
+                                            });
+                                            return __retVal;
+                                        }
+
+                                        [global::System.Diagnostics.DebuggerNonUserCode]
+                                        global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __InvokeJSFunction(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_return_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native)
+                                        {
+                                            global::System.Span<global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument> __arguments_buffer = [____arg_exception_native, ____arg_return_native, __a1_native];
+                                            global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.InvokeJS(__signature_Import1_1856634243, __arguments_buffer);
+                                            return __arguments_buffer[1];
+                                        }
+                                    }
+                                }
+
+                                static global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding __signature_Import1_1856634243;
+                            }
+
+                            """.ReplaceLineEndings("\r\n"), Encoding.UTF8, SourceHashAlgorithm.Sha256)),
+                        (typeof(Microsoft.Interop.JavaScript.JSExportGenerator),
+                        "JSExports.g.cs",
+                        SourceText.From("""
+                            // <auto-generated/>
+                            namespace System.Runtime.InteropServices.JavaScript
+                            {
+                                [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
+                                class __GeneratedInitializer
+                                {
+                                    [global::System.ThreadStaticAttribute]
+                                    static bool initialized;
+                                    [global::System.Runtime.CompilerServices.ModuleInitializerAttribute, global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicMethods, "System.Runtime.InteropServices.JavaScript.__GeneratedInitializer", "TestProject")]
+                                    static internal void __TrimmingPreserve_()
+                                    {
+                                    }
+
+                                    [global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute("__Wrapper_Export1_1529018147", "Basic", "TestProject")]
+                                    static void __Register_()
+                                    {
+                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is not (global::System.Runtime.InteropServices.Architecture.Wasm or global::System.Runtime.InteropServices.Architecture.Wasm64))
+                                            return;
+                                        initialized = true;
+                                        global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindManagedFunction("[TestProject]Basic:Export1", 1529018147, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Array(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Action(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.String))]);
+                                    }
+                                }
+                            }
+                            partial class Basic
+                            {
+                                [global::System.Diagnostics.DebuggerNonUserCode]
+                                internal static unsafe void __Wrapper_Export1_1529018147(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* __arguments_buffer)
+                                {
+                                    unsafe
+                                    {
+                                        __Stub(__arguments_buffer[2], __arguments_buffer, __arguments_buffer + 1);
+                                        [global::System.Diagnostics.DebuggerNonUserCode]
+                                        void __Stub(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* ____arg_exception_native__param, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* __invokeRetValUnmanaged__param)
+                                        {
+                                            global::System.Action<global::System.Threading.Tasks.Task<string>> a1 = default;
+                                            ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native = ref *____arg_exception_native__param;
+                                            ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __invokeRetValUnmanaged = ref *__invokeRetValUnmanaged__param;
+                                            global::System.Threading.Tasks.Task<int[]> __invokeRetVal = default;
+                                            try
+                                            {
+                                                // Unmarshal - Convert native data to managed data.
+                                                __a1_native.ToManaged(out a1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1, global::System.Threading.Tasks.Task<string> __delegate_arg1) =>
+                                                {
+                                                    __delegate_arg_arg1.ToJS(__delegate_arg1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_1, string __task_result_1) =>
+                                                    {
+                                                        __task_result_arg_1.ToJS(__task_result_1);
+                                                    });
+                                                });
+                                                __invokeRetVal = global::Basic.Export1(a1);
+                                                // Marshal - Convert managed data to native data.
+                                                __invokeRetValUnmanaged.ToJS(__invokeRetVal, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, int[] __task_result) =>
+                                                {
+                                                    __task_result_arg.ToJS(__task_result);
+                                                });
+                                            }
+                                            catch (global::System.Exception __arg_exception)
+                                            {
+                                                ____arg_exception_native.ToJS(__arg_exception);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            """.ReplaceLineEndings("\r\n"), Encoding.UTF8, SourceHashAlgorithm.Sha256)),
+                    }
+                },
+            };
+
+            await test.RunAsync();
+        }
+
+        [Fact]
+        public async Task ValidateGeneratedSourceOutput_ComposedNestedTypes()
+        {
+            var test = new Test()
+            {
+                TestState =
+                {
+                    Sources = { CodeSnippets.ComposedNestedTypesOutput },
+                    GeneratedSources =
+                    {
+                        (typeof(Microsoft.Interop.JavaScript.JSImportGenerator),
+                        "JSImports.g.cs",
+                        SourceText.From("""
+                            // <auto-generated/>
+                            partial class Basic
+                            {
+                                [global::System.Diagnostics.DebuggerNonUserCode]
+                                [global::System.Runtime.Versioning.SupportedOSPlatform("browser")]
+                                public static partial global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> Import1(global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> a1)
+                                {
+                                    unsafe
+                                    {
+                                        if (__signature_Import1_1420680187 == null)
+                                        {
+                                            __signature_Import1_1420680187 = global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindJSFunction("DoesNotExist", null, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32))), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)))]);
+                                        }
+
+                                        {
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_return_native;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native;
+                                            global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> __retVal;
+                                            global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __retVal_native;
+                                            // Setup - Perform required setup.
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out ____arg_return_native);
+                                            ____arg_return_native.Initialize();
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out ____arg_exception_native);
+                                            ____arg_exception_native.Initialize();
+                                            global::System.Runtime.CompilerServices.Unsafe.SkipInit(out __a1_native);
+                                            {
+                                                // PinnedMarshal - Convert managed data to native data that requires the managed data to be pinned.
+                                                __a1_native.ToJS(a1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, global::System.Func<global::System.Threading.Tasks.Task<int>> __task_result) =>
+                                                {
+                                                    __task_result_arg.ToJS(__task_result, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1_1, global::System.Threading.Tasks.Task<int> __delegate_arg1_1) =>
+                                                    {
+                                                        __delegate_arg_arg1_1.ToJS(__delegate_arg1_1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_2, int __task_result_2) =>
+                                                        {
+                                                            __task_result_arg_2.ToJS(__task_result_2);
+                                                        });
+                                                    });
+                                                });
+                                                __retVal_native = __InvokeJSFunction(____arg_exception_native, ____arg_return_native, __a1_native);
+                                            }
+                                            // UnmarshalCapture - Capture the native data into marshaller instances in case conversion to managed data throws an exception.
+                                            __retVal_native.ToManaged(out __retVal, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, out global::System.Func<global::System.Threading.Tasks.Task<int>> __task_result) =>
+                                            {
+                                                __task_result_arg.ToManaged(out __task_result, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1_1, out global::System.Threading.Tasks.Task<int> __delegate_arg1_1) =>
+                                                {
+                                                    __delegate_arg_arg1_1.ToManaged(out __delegate_arg1_1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_2, out int __task_result_2) =>
+                                                    {
+                                                        __task_result_arg_2.ToManaged(out __task_result_2);
+                                                    });
+                                                });
+                                            });
+                                            return __retVal;
+                                        }
+
+                                        [global::System.Diagnostics.DebuggerNonUserCode]
+                                        global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __InvokeJSFunction(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_return_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native)
+                                        {
+                                            global::System.Span<global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument> __arguments_buffer = [____arg_exception_native, ____arg_return_native, __a1_native];
+                                            global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.InvokeJS(__signature_Import1_1420680187, __arguments_buffer);
+                                            return __arguments_buffer[1];
+                                        }
+                                    }
+                                }
+
+                                static global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding __signature_Import1_1420680187;
+                            }
+
+                            """.ReplaceLineEndings("\r\n"), Encoding.UTF8, SourceHashAlgorithm.Sha256)),
+                        (typeof(Microsoft.Interop.JavaScript.JSExportGenerator),
+                        "JSExports.g.cs",
+                        SourceText.From("""
+                            // <auto-generated/>
+                            namespace System.Runtime.InteropServices.JavaScript
+                            {
+                                [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute]
+                                class __GeneratedInitializer
+                                {
+                                    [global::System.ThreadStaticAttribute]
+                                    static bool initialized;
+                                    [global::System.Runtime.CompilerServices.ModuleInitializerAttribute, global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicMethods, "System.Runtime.InteropServices.JavaScript.__GeneratedInitializer", "TestProject")]
+                                    static internal void __TrimmingPreserve_()
+                                    {
+                                    }
+
+                                    [global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute("__Wrapper_Export1_1420680187", "Basic", "TestProject")]
+                                    static void __Register_()
+                                    {
+                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is not (global::System.Runtime.InteropServices.Architecture.Wasm or global::System.Runtime.InteropServices.Architecture.Wasm64))
+                                            return;
+                                        initialized = true;
+                                        global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindManagedFunction("[TestProject]Basic:Export1", 1420680187, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32))), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)))]);
+                                    }
+                                }
+                            }
+                            partial class Basic
+                            {
+                                [global::System.Diagnostics.DebuggerNonUserCode]
+                                internal static unsafe void __Wrapper_Export1_1420680187(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* __arguments_buffer)
+                                {
+                                    unsafe
+                                    {
+                                        __Stub(__arguments_buffer[2], __arguments_buffer, __arguments_buffer + 1);
+                                        [global::System.Diagnostics.DebuggerNonUserCode]
+                                        void __Stub(global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __a1_native, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* ____arg_exception_native__param, global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument* __invokeRetValUnmanaged__param)
+                                        {
+                                            global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> a1 = default;
+                                            ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument ____arg_exception_native = ref *____arg_exception_native__param;
+                                            ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __invokeRetValUnmanaged = ref *__invokeRetValUnmanaged__param;
+                                            global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int>>> __invokeRetVal = default;
+                                            try
+                                            {
+                                                // Unmarshal - Convert native data to managed data.
+                                                __a1_native.ToManaged(out a1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, out global::System.Func<global::System.Threading.Tasks.Task<int>> __task_result) =>
+                                                {
+                                                    __task_result_arg.ToManaged(out __task_result, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1_1, out global::System.Threading.Tasks.Task<int> __delegate_arg1_1) =>
+                                                    {
+                                                        __delegate_arg_arg1_1.ToManaged(out __delegate_arg1_1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_2, out int __task_result_2) =>
+                                                        {
+                                                            __task_result_arg_2.ToManaged(out __task_result_2);
+                                                        });
+                                                    });
+                                                });
+                                                __invokeRetVal = global::Basic.Export1(a1);
+                                                // Marshal - Convert managed data to native data.
+                                                __invokeRetValUnmanaged.ToJS(__invokeRetVal, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg, global::System.Func<global::System.Threading.Tasks.Task<int>> __task_result) =>
+                                                {
+                                                    __task_result_arg.ToJS(__task_result, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __delegate_arg_arg1_1, global::System.Threading.Tasks.Task<int> __delegate_arg1_1) =>
+                                                    {
+                                                        __delegate_arg_arg1_1.ToJS(__delegate_arg1_1, static (ref global::System.Runtime.InteropServices.JavaScript.JSMarshalerArgument __task_result_arg_2, int __task_result_2) =>
+                                                        {
+                                                            __task_result_arg_2.ToJS(__task_result_2);
+                                                        });
+                                                    });
                                                 });
                                             }
                                             catch (global::System.Exception __arg_exception)

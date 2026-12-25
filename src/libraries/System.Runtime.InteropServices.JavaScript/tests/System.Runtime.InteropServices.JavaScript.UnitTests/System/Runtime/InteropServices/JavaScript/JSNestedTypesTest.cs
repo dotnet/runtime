@@ -7,10 +7,376 @@ using Xunit;
 
 namespace System.Runtime.InteropServices.JavaScript.Tests
 {
-    // Task and delegate types that nest arrays, delegates, Nullables and Tasks, bound by hand through JSFunctionBinding.
-    // The generator doesn't accept these shapes yet; the runtime does.
+    // A Task or a delegate that nests an array, a delegate or a Task, end to end.
+    // The first part goes through the generator; the hand-bound part reaches shapes the generator doesn't accept yet.
     public class JSNestedTypesTest : JSInteropTestBase, IAsyncLifetime
     {
+        #region Task of an array
+
+        // A completed Task goes to JS, which hands the promise to a JSExport that awaits it and returns a Task, which comes back to C#.
+        // Then the same with a Task that completes later.
+        private static async Task AssertTaskOfArrayRoundTrips<T>(T[] value, Func<Task<T[]>, string, Task<T[]>> invoke, string exportName)
+        {
+            Assert.Equal(value, await invoke(Task.FromResult(value), exportName));
+
+            var tcs = new TaskCompletionSource<T[]>();
+            Task<T[]> result = invoke(tcs.Task, exportName);
+            await Task.Yield();
+            tcs.SetResult(value);
+            Assert.Equal(value, await result);
+        }
+
+        [Fact]
+        public Task TaskOfInt32Array() => AssertTaskOfArrayRoundTrips<int>([1, -2, int.MaxValue, int.MinValue],
+            JavaScriptTestHelper.invoke1_TaskOfInt32Array, nameof(JavaScriptTestHelper.AwaitTaskOfInt32Array));
+
+        [Fact]
+        public Task TaskOfDoubleArray() => AssertTaskOfArrayRoundTrips<double>([1.5, -0.25, double.MaxValue],
+            JavaScriptTestHelper.invoke1_TaskOfDoubleArray, nameof(JavaScriptTestHelper.AwaitTaskOfDoubleArray));
+
+        [Fact]
+        public Task TaskOfSingleArray() => AssertTaskOfArrayRoundTrips<float>([1.5f, -0.25f, float.MaxValue],
+            JavaScriptTestHelper.invoke1_TaskOfSingleArray, nameof(JavaScriptTestHelper.AwaitTaskOfSingleArray));
+
+        [Fact]
+        public Task TaskOfByteArray() => AssertTaskOfArrayRoundTrips<byte>([0, 42, byte.MaxValue],
+            JavaScriptTestHelper.invoke1_TaskOfByteArray, nameof(JavaScriptTestHelper.AwaitTaskOfByteArray));
+
+        [Fact]
+        public Task TaskOfStringArray() => AssertTaskOfArrayRoundTrips<string>(["a", "", "nested"],
+            JavaScriptTestHelper.invoke1_TaskOfStringArray, nameof(JavaScriptTestHelper.AwaitTaskOfStringArray));
+
+        [Fact]
+        public Task TaskOfObjectArray() => AssertTaskOfArrayRoundTrips<object>(["a", 1.5, true, null],
+            JavaScriptTestHelper.invoke1_TaskOfObjectArray, nameof(JavaScriptTestHelper.AwaitTaskOfObjectArray));
+
+        [Fact]
+        public async Task TaskOfJSObjectArray()
+        {
+            JSObject[] value = [JavaScriptTestHelper.createData("first"), JavaScriptTestHelper.createData("second")];
+            JSObject[] result = await JavaScriptTestHelper.invoke1_TaskOfJSObjectArray(Task.FromResult(value), nameof(JavaScriptTestHelper.AwaitTaskOfJSObjectArray));
+            Assert.Equal(new[] { "first", "second" }, result.Select(static data => data.GetPropertyAsString("name")));
+        }
+
+        [Fact]
+        public async Task TaskOfNullArray()
+        {
+            Assert.Null(await JavaScriptTestHelper.invoke1_TaskOfInt32Array(Task.FromResult<int[]>(null), nameof(JavaScriptTestHelper.AwaitTaskOfInt32Array)));
+        }
+
+        // The JSExport returns a completed Task, which JS settles through the holder it created for the call.
+        [Fact]
+        public async Task TaskOfInt32ArrayFromCompletedJSExport()
+        {
+            int[] value = [1, 2, 3];
+            Assert.Equal(value, await JavaScriptTestHelper.invoke1_Int32ArrayToTaskOfInt32Array(value, nameof(JavaScriptTestHelper.CompletedTaskOfInt32Array)));
+        }
+
+        [Fact]
+        public async Task TaskOfStringArrayFromCompletedJSExport()
+        {
+            string[] value = ["a", "b"];
+            Assert.Equal(value, await JavaScriptTestHelper.invoke1_StringArrayToTaskOfStringArray(value, nameof(JavaScriptTestHelper.CompletedTaskOfStringArray)));
+        }
+
+        [Fact]
+        public async Task TaskOfObjectArrayFromCompletedJSExport()
+        {
+            object[] value = ["a", 2.5];
+            Assert.Equal(value, await JavaScriptTestHelper.invoke1_ObjectArrayToTaskOfObjectArray(value, nameof(JavaScriptTestHelper.CompletedTaskOfObjectArray)));
+        }
+
+        [Fact]
+        public async Task TaskOfInt32ArrayRejected()
+        {
+            var expected = new ArgumentException("nested");
+            Task<int[]> result = JavaScriptTestHelper.invoke1_TaskOfInt32Array(Task.FromException<int[]>(expected), nameof(JavaScriptTestHelper.AwaitTaskOfInt32Array));
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() => result));
+
+            var tcs = new TaskCompletionSource<int[]>();
+            result = JavaScriptTestHelper.invoke1_TaskOfInt32Array(tcs.Task, nameof(JavaScriptTestHelper.AwaitTaskOfInt32Array));
+            await Task.Yield();
+            tcs.SetException(expected);
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() => result));
+        }
+
+        [Fact]
+        public async Task TaskOfInt32ArrayEcho()
+        {
+            Assert.Null(JavaScriptTestHelper.echo1_TaskOfInt32Array(null));
+
+            Task<int[]>? result = JavaScriptTestHelper.echo1_TaskOfInt32Array(Task.FromResult<int[]>([4, 5]));
+            Assert.NotNull(result);
+            Assert.Equal(new[] { 4, 5 }, await result);
+        }
+
+        #endregion
+
+        #region Task of a delegate
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(10)]
+        public async Task TaskOfFuncFromJS(int delayMs)
+        {
+            Func<int, int> adder = await JavaScriptTestHelper.taskOfAdder(40, delayMs);
+            Assert.Equal(42, adder(2));
+        }
+
+        [Fact]
+        public async Task TaskOfNullFuncFromJS()
+        {
+            Assert.Null(await JavaScriptTestHelper.taskOfNull());
+        }
+
+        [Fact]
+        public async Task TaskOfActionToJS()
+        {
+            string? received = null;
+            await JavaScriptTestHelper.awaitAndCallAction(Task.FromResult<Action<string>>(value => received = value), "completed");
+            Assert.Equal("completed", received);
+
+            var tcs = new TaskCompletionSource<Action<string>>();
+            Task done = JavaScriptTestHelper.awaitAndCallAction(tcs.Task, "pending");
+            await Task.Yield();
+            tcs.SetResult(value => received = value);
+            await done;
+            Assert.Equal("pending", received);
+        }
+
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.CompletedTaskOfFunc), 5)]
+        [InlineData(nameof(JavaScriptTestHelper.PendingTaskOfFunc), 10)]
+        public async Task TaskOfFuncFromJSExport(string exportName, int expected)
+        {
+            Assert.Equal(expected, await JavaScriptTestHelper.invokeExportedTaskOfFunc(exportName, "hello"));
+        }
+
+        #endregion
+
+        #region Delegate with a Task (async callbacks)
+
+        [Fact]
+        public async Task FuncOfTaskToJS()
+        {
+            Assert.Equal(42, await JavaScriptTestHelper.awaitFuncOfTask(static () => Task.FromResult(42)));
+            Assert.Equal(43, await JavaScriptTestHelper.awaitFuncOfTask(static async () =>
+            {
+                await Task.Delay(1);
+                return 43;
+            }));
+            // JS sees null and returns -1
+            Assert.Equal(-1, await JavaScriptTestHelper.awaitFuncOfTask(static () => null));
+        }
+
+        [Fact]
+        public async Task FuncOfTaskToJSRejected()
+        {
+            var expected = new ArgumentException("nested");
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() => JavaScriptTestHelper.awaitFuncOfTask(() => Task.FromException<int>(expected))));
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() => JavaScriptTestHelper.awaitFuncOfTask(async () =>
+            {
+                await Task.Delay(1);
+                throw expected;
+            })));
+        }
+
+        [Theory]
+        [InlineData("resolved")]
+        [InlineData("delayed")]
+        public async Task ActionOfTaskFromJS(string mode)
+        {
+            Task<int>? received = null;
+            JavaScriptTestHelper.callActionOfTask(task => received = task, mode, 42);
+            Assert.NotNull(received);
+            Assert.Equal(42, await received);
+        }
+
+        [Fact]
+        public async Task ActionOfTaskFromJSRejected()
+        {
+            Task<int>? received = null;
+            JavaScriptTestHelper.callActionOfTask(task => received = task, "rejected", 0);
+            Assert.NotNull(received);
+            JSException ex = await Assert.ThrowsAsync<JSException>(() => received);
+            Assert.Contains("nested-rejected", ex.Message);
+        }
+
+        [Fact]
+        public void ActionOfTaskFromJSNull()
+        {
+            bool called = false;
+            Task<int>? received = Task.FromResult(0);
+            JavaScriptTestHelper.callActionOfTask(task => { called = true; received = task; }, "null", 0);
+            Assert.True(called);
+            Assert.Null(received);
+        }
+
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.CompletedFuncOfTask), 42L << 40)]
+        [InlineData(nameof(JavaScriptTestHelper.PendingFuncOfTask), (42L << 40) + 1)]
+        public async Task FuncOfTaskFromJSExport(string exportName, long expected)
+        {
+            Assert.Equal(expected, await JavaScriptTestHelper.invokeExportedFuncOfTask(exportName, 42));
+        }
+
+        // The JSExport's result and its callback's argument share one type entry, Task(Int32):
+        // the result is the position where JS pre-creates the Task, the callback argument is not.
+        [Theory]
+        [InlineData(nameof(JavaScriptTestHelper.CompletedTaskWithTaskCallback))]
+        [InlineData(nameof(JavaScriptTestHelper.PendingTaskWithTaskCallback))]
+        public async Task TaskResultAndTaskCallbackArgumentShareATypeEntry(string exportName)
+        {
+            Assert.Equal(42, await JavaScriptTestHelper.invokeExportWithTaskCallback(exportName));
+        }
+
+        #endregion
+
+        #region Composed: a Task of an async callback, and async callbacks of an array or a delegate
+
+        // JS resolves, now or later, to an async function whose promises resolve now or later; C# calls it twice
+        [Theory]
+        [InlineData("now")]
+        [InlineData("outer-later")]
+        [InlineData("inner-later")]
+        public async Task TaskOfAsyncCallbackFromJS(string mode)
+        {
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback(mode, 42);
+            Assert.NotNull(callback);
+            Assert.Equal(42, await callback());
+            Assert.Equal(42, await callback());
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackFromJSRejected()
+        {
+            JSException outer = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.getTaskOfAsyncCallback("outer-rejected", 0));
+            Assert.Contains("outer-rejected", outer.Message);
+
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback("inner-rejected", 0);
+            JSException inner = await Assert.ThrowsAsync<JSException>(() => callback());
+            Assert.Contains("inner-rejected", inner.Message);
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackFromJSNull()
+        {
+            Assert.Null(await JavaScriptTestHelper.getTaskOfAsyncCallback("outer-null", 0));
+
+            // the JS function returns null instead of a promise
+            Func<Task<int>> callback = await JavaScriptTestHelper.getTaskOfAsyncCallback("inner-null", 0);
+            Assert.Null(callback());
+        }
+
+        // JS awaits the Task, calls the C# callback twice and adds what its Tasks resolve to, 21 and 22
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TaskOfAsyncCallbackToJS(bool outerPending, bool innerPending)
+        {
+            Func<Task<int>> callback = JavaScriptTestHelper.CountingAsyncCallback(innerPending);
+            Task<Func<Task<int>>> task = outerPending ? JavaScriptTestHelper.Delayed(callback) : Task.FromResult(callback);
+            Assert.Equal(21 + 22, await JavaScriptTestHelper.sumTaskOfAsyncCallback(task));
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackToJSFaulted()
+        {
+            var expected = new ArgumentException("nested");
+            // the outer Task faults
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() =>
+                JavaScriptTestHelper.sumTaskOfAsyncCallback(Task.FromException<Func<Task<int>>>(expected))));
+            // the callback's Task faults
+            Assert.Same(expected, await Assert.ThrowsAsync<ArgumentException>(() =>
+                JavaScriptTestHelper.sumTaskOfAsyncCallback(Task.FromResult<Func<Task<int>>>(() => Task.FromException<int>(expected)))));
+        }
+
+        // JS sees null instead of a callback, whether the outer Task is completed or pending, and returns -1
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task TaskOfNullAsyncCallbackToJS(bool outerPending)
+        {
+            Task<Func<Task<int>>> task = outerPending ? JavaScriptTestHelper.Delayed<Func<Task<int>>>(null!) : Task.FromResult<Func<Task<int>>>(null!);
+            Assert.Equal(-1, await JavaScriptTestHelper.sumTaskOfAsyncCallback(task));
+        }
+
+        // The JSExport's Task is the position where JS pre-creates the promise; the callback's Tasks are not.
+        // A completed outer Task goes through the pre-created promise's holder.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TaskOfAsyncCallbackFromJSExport(bool outerPending, bool innerPending)
+        {
+            Assert.Equal(21 + 22, await JavaScriptTestHelper.sumExportedTaskOfAsyncCallback(outerPending, innerPending));
+        }
+
+        // JS hands a JSExport the same promises as getTaskOfAsyncCallback; the JSExport calls the callback twice and adds the results
+        [Theory]
+        [InlineData("now")]
+        [InlineData("outer-later")]
+        [InlineData("inner-later")]
+        public async Task TaskOfAsyncCallbackToJSExport(string mode)
+        {
+            Assert.Equal(42 + 42, await JavaScriptTestHelper.sumTaskOfAsyncCallbackInExport(mode, 42));
+        }
+
+        [Fact]
+        public async Task TaskOfAsyncCallbackToJSExportRejected()
+        {
+            JSException ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.sumTaskOfAsyncCallbackInExport("inner-rejected", 0));
+            Assert.Contains("inner-rejected", ex.Message);
+        }
+
+        // JS calls the C# callback and adds the numbers its Task resolves to
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AsyncCallbackOfArrayToJS(bool pending)
+        {
+            int[] values = [1, 2, 3];
+            Func<Task<int[]>> callback = pending ? () => JavaScriptTestHelper.Delayed(values) : () => Task.FromResult(values);
+            Assert.Equal(6, await JavaScriptTestHelper.sumArrayFromAsyncCallback(callback));
+        }
+
+        // JS calls the C# callback and calls the Action its Task resolves to
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AsyncCallbackOfActionToJS(bool pending)
+        {
+            int received = 0;
+            Action<int> action = value => received = value;
+            Func<Task<Action<int>>> callback = pending ? () => JavaScriptTestHelper.Delayed(action) : () => Task.FromResult(action);
+            await JavaScriptTestHelper.callActionFromAsyncCallback(callback, 42);
+            Assert.Equal(42, received);
+        }
+
+        #endregion
+
+        #region A Task without a result inside a delegate
+
+        // C# never reads the value that the promise of a Task without a result resolves to, so it must not be marshaled,
+        // also where the Task is the result of a delegate that came from JS
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task FuncOfTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            Func<Task> callback = JavaScriptTestHelper.getFunctionOfTaskResolvedWith(kind);
+            await callback();
+            await callback();
+        }
+
+        #endregion
+
         #region Hand-bound: shapes the generator doesn't accept yet
 
         private static JSFunctionBinding? s_promiseOfValue;
@@ -1189,10 +1555,236 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         }
 
+        #region Nested types: Task of an array
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<int[]> invoke1_TaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static async Task<int[]> AwaitTaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<double[]> invoke1_TaskOfDoubleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<double[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static async Task<double[]> AwaitTaskOfDoubleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<double[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<float[]> invoke1_TaskOfSingleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<float[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static async Task<float[]> AwaitTaskOfSingleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<float[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<byte[]> invoke1_TaskOfByteArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<byte[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static async Task<byte[]> AwaitTaskOfByteArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<byte[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
+        internal static partial Task<string[]> invoke1_TaskOfStringArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
+        internal static async Task<string[]> AwaitTaskOfStringArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
+        internal static partial Task<object[]> invoke1_TaskOfObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>] Task<object[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
+        internal static async Task<object[]> AwaitTaskOfObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>] Task<object[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>]
+        internal static partial Task<JSObject[]> invoke1_TaskOfJSObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>] Task<JSObject[]> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>]
+        internal static async Task<JSObject[]> AwaitTaskOfJSObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>] Task<JSObject[]> value) => await value;
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<int[]> invoke1_Int32ArrayToTaskOfInt32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[] value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static Task<int[]> CompletedTaskOfInt32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[] value) => Task.FromResult(value);
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
+        internal static partial Task<string[]> invoke1_StringArrayToTaskOfStringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[] value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
+        internal static Task<string[]> CompletedTaskOfStringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[] value) => Task.FromResult(value);
+
+        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
+        internal static partial Task<object[]> invoke1_ObjectArrayToTaskOfObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[] value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
+        internal static Task<object[]> CompletedTaskOfObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[] value) => Task.FromResult(value);
+
+        [JSImport("echo1", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
+        internal static partial Task<int[]>? echo1_TaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]>? value);
+
+        #endregion
+
+        #region Nested types: Task of a delegate
+
+        [JSImport("taskOfAdder", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>]
+        internal static partial Task<Func<int, int>> taskOfAdder([JSMarshalAs<JSType.Number>] int value, [JSMarshalAs<JSType.Number>] int delayMs);
+
+        [JSImport("taskOfNull", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>]
+        internal static partial Task<Func<int, int>> taskOfNull();
+
+        [JSImport("awaitAndCallAction", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
+        internal static partial Task awaitAndCallAction([JSMarshalAs<JSType.Promise<JSType.Function<JSType.String>>>] Task<Action<string>> action, [JSMarshalAs<JSType.String>] string value);
+
+        [JSImport("invokeExportedTaskOfFunc", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> invokeExportedTaskOfFunc([JSMarshalAs<JSType.String>] string name, [JSMarshalAs<JSType.String>] string value);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.String, JSType.Number>>>]
+        internal static Task<Func<string, int>> CompletedTaskOfFunc() => Task.FromResult<Func<string, int>>(static value => value.Length);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.String, JSType.Number>>>]
+        internal static async Task<Func<string, int>> PendingTaskOfFunc()
+        {
+            await Task.Delay(1);
+            return static value => value.Length * 2;
+        }
+
+        #endregion
+
+        #region Nested types: delegate with a Task
+
+        [JSImport("awaitFuncOfTask", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> awaitFuncOfTask([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Func<Task<int>> callback);
+
+        [JSImport("callActionOfTask", "JavaScriptTestHelper")]
+        internal static partial void callActionOfTask([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<int>> callback, [JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("invokeExportedFuncOfTask", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
+        internal static partial Task<long> invokeExportedFuncOfTask([JSMarshalAs<JSType.String>] string name, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Promise<JSType.BigInt>>>]
+        internal static Func<int, Task<long>> CompletedFuncOfTask() => static value => Task.FromResult((long)value << 40);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Promise<JSType.BigInt>>>]
+        internal static Func<int, Task<long>> PendingFuncOfTask() => static async value =>
+        {
+            await Task.Delay(1);
+            return ((long)value << 40) + 1;
+        };
+
+        [JSImport("invokeExportWithTaskCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> invokeExportWithTaskCallback([JSMarshalAs<JSType.String>] string name);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static Task<int> CompletedTaskWithTaskCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<int>> callback)
+        {
+            callback(Task.FromResult(7));
+            return Task.FromResult(35);
+        }
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static Task<int> PendingTaskWithTaskCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<int>> callback)
+        {
+            callback(DelayedInt32(7));
+            return DelayedInt32(35);
+        }
+
+        private static async Task<int> DelayedInt32(int value)
+        {
+            await Task.Delay(1);
+            return value;
+        }
+
+        #endregion
+
+        #region Nested types: composed
+
+        [JSImport("getTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+        internal static partial Task<Func<Task<int>>> getTaskOfAsyncCallback([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("getFunctionOfTaskResolvedWith", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>]
+        internal static partial Func<Task> getFunctionOfTaskResolvedWith(string kind);
+
+        [JSImport("sumTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumTaskOfAsyncCallback([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> task);
+
+        [JSImport("sumExportedTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumExportedTaskOfAsyncCallback([JSMarshalAs<JSType.Boolean>] bool outerPending, [JSMarshalAs<JSType.Boolean>] bool innerPending);
+
+        [JSImport("sumTaskOfAsyncCallbackInExport", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumTaskOfAsyncCallbackInExport([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("sumArrayFromAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> sumArrayFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> callback);
+
+        [JSImport("callActionFromAsyncCallback", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
+        internal static partial Task callActionFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>] Func<Task<Action<int>>> callback, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
+        internal static Task<Func<Task<int>>> ExportedTaskOfAsyncCallback([JSMarshalAs<JSType.Boolean>] bool outerPending, [JSMarshalAs<JSType.Boolean>] bool innerPending)
+        {
+            Func<Task<int>> callback = CountingAsyncCallback(innerPending);
+            return outerPending ? Delayed(callback) : Task.FromResult(callback);
+        }
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static async Task<int> SumTaskOfAsyncCallback([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> task)
+        {
+            Func<Task<int>> callback = await task;
+            return await callback() + await callback();
+        }
+
+        // a callback whose Tasks resolve to 21, 22 and so on, right away or after a delay
+        internal static Func<Task<int>> CountingAsyncCallback(bool pending)
+        {
+            int calls = 20;
+            if (pending)
+            {
+                return async () =>
+                {
+                    await Task.Delay(1);
+                    return ++calls;
+                };
+            }
+            return () => Task.FromResult(++calls);
+        }
+
         internal static async Task<T> Delayed<T>(T value)
         {
             await Task.Delay(1);
             return value;
         }
+
+        #endregion
     }
 }
