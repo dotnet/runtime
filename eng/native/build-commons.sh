@@ -300,7 +300,7 @@ usage()
     echo ""
     echo "Common Options:"
     echo ""
-    echo "BuildArch can be: -arm, -armv6, -armel, -arm64, -loongarch64, -riscv64, -s390x, -ppc64le, x64, x86, -wasm"
+    echo "BuildArch can be: -arm, -armel, -arm64, -loongarch64, -riscv64, -s390x, -ppc64le, x64, x86, -wasm"
     echo "BuildType can be: -debug, -checked, -release"
     echo "-arch: target architecture (defaults to running architecture); alternative to the BuildArch flags above."
     echo "-os: target OS (defaults to running OS)"
@@ -371,10 +371,6 @@ while :; do
 
         arm|-arm)
             __TargetArch=arm
-            ;;
-
-        armv6|-armv6)
-            __TargetArch=armv6
             ;;
 
         arm64|-arm64)
