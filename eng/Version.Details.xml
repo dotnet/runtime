@@ -1,9 +1,9 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="runtime" Sha="5ad88f00d1f1c114c526d96f83753a5df22d5dc9" BarId="345069" />
   <ProductDependencies>
-    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="12.0.0-alpha.1.26569.1">
+    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="12.0.0-alpha.1.26621.1">
       <Uri>https://github.com/dotnet/icu</Uri>
-      <Sha>0d85fcb46da6eca41b48c96fd8f6b7c927d383be</Sha>
+      <Sha>5b4ff9a27ca80043d99a07099a144a2a193d8c79</Sha>
     </Dependency>
     <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
@@ -123,53 +123,53 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>5ad88f00d1f1c114c526d96f83753a5df22d5dc9</Sha>
     </Dependency>
-    <Dependency Name="System.ComponentModel.TypeConverter.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.ComponentModel.TypeConverter.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Data.Common.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Data.Common.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Drawing.Common.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Drawing.Common.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Formats.Tar.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Formats.Tar.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.IO.Compression.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.IO.Compression.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.IO.Packaging.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.IO.Packaging.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Net.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Net.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Private.Runtime.UnicodeData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Private.Runtime.UnicodeData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Runtime.TimeZoneData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Runtime.TimeZoneData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Security.Cryptography.X509Certificates.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Security.Cryptography.X509Certificates.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Text.RegularExpressions.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Text.RegularExpressions.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="System.Windows.Extensions.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Windows.Extensions.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NETCore.App.Ref" Version="12.0.0-alpha.1.26610.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
@@ -235,9 +235,9 @@
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-optimization</Uri>
       <Sha>06b1cccfb6c69c37127d231ec8089f935f207c95</Sha>
     </Dependency>
-    <Dependency Name="System.Runtime.Numerics.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="System.Runtime.Numerics.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Net.Compilers.Toolset" Version="5.15.0-1.26610.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
@@ -333,13 +333,13 @@
       <Uri>https://github.com/dotnet/node</Uri>
       <Sha>b58884415cbefc9225a57ef4c3f436e3cce3b971</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.HostModel.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="Microsoft.NET.HostModel.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotnetFuzzing.TestData" Version="12.0.0-beta.26610.1">
+    <Dependency Name="Microsoft.DotnetFuzzing.TestData" Version="12.0.0-beta.26618.1">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
-      <Sha>1f15122902c03a02605b35759989ae36c89fcf1b</Sha>
+      <Sha>cd54f75a68232e98bcafedd9e093d12c858577a8</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.Build.Tasks.FileCatalog" Version="12.0.0-beta.26610.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
