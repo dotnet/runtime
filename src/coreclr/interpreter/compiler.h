@@ -411,6 +411,8 @@ struct InterpVar
     unsigned int ILGlobal : 1; // Args and IL locals
     unsigned int alive : 1; // Used internally by the var offset allocator
     unsigned int pinned : 1; // Indicates that the var had the 'pinned' modifier in IL
+    unsigned int addressExposed : 1; // Address taken via ldloca
+    unsigned int usedAsCallArg : 1; // Appears in the argument list of a call
 
     InterpVar(InterpType interpType, CORINFO_CLASS_HANDLE clsHnd, int size)
     {
@@ -426,6 +428,8 @@ struct InterpVar
         ILGlobal = false;
         alive = false;
         pinned = false;
+        addressExposed = false;
+        usedAsCallArg = false;
     }
 };
 
@@ -1057,6 +1061,7 @@ private:
     TArray<InterpInst*, MemPoolAllocator> *m_pActiveCalls;
     TArray<int32_t, MemPoolAllocator> *m_pActiveVars;
     TSList<InterpInst*> *m_pDeferredCalls;
+    bool m_globalVarsInitialized = false;
 
     int32_t AllocGlobalVarOffset(int var);
     void    SetVarLiveRange(int32_t var, InterpInst* ins);
@@ -1085,6 +1090,9 @@ private:
     int32_t* m_pDebugMethodEnterSeqPointSlot = nullptr; // fixup slot for first seq point offset in INTOP_DEBUG_METHOD_ENTER
 
     void FixLocallocRet();
+    void OptimizeCode();
+    void CopyProp();
+    void MarkVarLiveCB(int32_t *pVar, void *pData);
     void AllocOffsets();
     int32_t ComputeCodeSize();
     void EmitCode();
