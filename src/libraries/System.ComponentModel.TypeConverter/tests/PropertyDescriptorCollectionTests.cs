@@ -207,6 +207,73 @@ namespace System.ComponentModel.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Find_AfterInsertAndRemove_ReturnsFirstCurrentMatch(bool ignoreCase)
+        {
+            var original = new MockPropertyDescriptor("name");
+            var inserted = new MockPropertyDescriptor("name");
+            var collection = new PropertyDescriptorCollection(new PropertyDescriptor[] { original });
+            string name = ignoreCase ? "NAME" : "name";
+
+            Assert.Same(original, collection.Find(name, ignoreCase));
+            collection.Insert(0, inserted);
+            Assert.Same(inserted, collection.Find(name, ignoreCase));
+            collection.RemoveAt(0);
+            Assert.Same(original, collection.Find(name, ignoreCase));
+            collection.Remove(original);
+            Assert.Null(collection.Find(name, ignoreCase));
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void Find_AfterSettingDescriptorToNull_SkipsNullEntry(bool ignoreCase, bool useDictionary)
+        {
+            var major = new MockPropertyDescriptor("Major");
+            var minor = new MockPropertyDescriptor("Minor");
+            var collection = new PropertyDescriptorCollection(new PropertyDescriptor[] { major, minor });
+            string name = ignoreCase ? "MINOR" : "Minor";
+            Assert.Same(minor, collection.Find(name, ignoreCase));
+
+            if (useDictionary)
+            {
+                ((IDictionary)collection)[major.Name] = null;
+            }
+            else
+            {
+                ((IList)collection)[0] = null;
+            }
+
+            Assert.Same(minor, collection.Find(name, ignoreCase));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Find_AfterReplacingDescriptor_UsesCurrentNames(bool useDictionary)
+        {
+            var original = new MockPropertyDescriptor("original");
+            var replacement = new MockPropertyDescriptor("replacement");
+            var collection = new PropertyDescriptorCollection(new PropertyDescriptor[] { original });
+            Assert.Same(original, collection[original.Name]);
+
+            if (useDictionary)
+            {
+                ((IDictionary)collection)[original.Name] = replacement;
+            }
+            else
+            {
+                ((IList)collection)[0] = replacement;
+            }
+
+            Assert.Null(collection[original.Name]);
+            Assert.Same(replacement, collection[replacement.Name]);
+        }
+
         private class MockPropertyDescriptor : PropertyDescriptor
         {
             public MockPropertyDescriptor(string name)
