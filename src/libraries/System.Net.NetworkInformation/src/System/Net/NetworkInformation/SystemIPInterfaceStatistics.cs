@@ -45,7 +45,12 @@ namespace System.Net.NetworkInformation
             }
 
             ifRow.interfaceIndex = (uint)index;
-            uint result = Interop.IpHlpApi.GetIfEntry2(ref ifRow);
+            uint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.IpHlpApi.GetIfEntry2(ref ifRow);
+            }
             if (result != Interop.IpHlpApi.ERROR_SUCCESS)
             {
                 throw new NetworkInformationException((int)result);

@@ -30,12 +30,16 @@ namespace System.Net.NetworkInformation
         private readonly long _timestampRequestsReceived;
         private readonly long _timestampRequestsSent;
 
-        public unsafe BsdIcmpV4Statistics()
+        public BsdIcmpV4Statistics()
         {
             Interop.Sys.Icmpv4GlobalStatistics statistics;
-            if (Interop.Sys.GetIcmpv4GlobalStatistics(&statistics) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetIcmpv4GlobalStatistics(&statistics) != 0)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _addressMaskRepliesReceived = (long)statistics.AddressMaskRepliesReceived;

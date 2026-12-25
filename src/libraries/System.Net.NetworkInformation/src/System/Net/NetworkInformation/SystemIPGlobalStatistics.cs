@@ -12,11 +12,16 @@ namespace System.Net.NetworkInformation
 
         private SystemIPGlobalStatistics() { }
 
-        internal unsafe SystemIPGlobalStatistics(AddressFamily family)
+        internal SystemIPGlobalStatistics(AddressFamily family)
         {
             fixed (Interop.IpHlpApi.MibIpStats* pStats = &_stats)
             {
-                uint result = Interop.IpHlpApi.GetIpStatisticsEx(pStats, family);
+                uint result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetIpStatisticsEx(pStats, family);
+                }
                 if (result != Interop.IpHlpApi.ERROR_SUCCESS)
                 {
                     throw new NetworkInformationException((int)result);
