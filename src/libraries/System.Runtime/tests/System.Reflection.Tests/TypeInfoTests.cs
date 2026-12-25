@@ -955,6 +955,25 @@ namespace System.Reflection.Tests
             Assert.Equal(typeof(Type[]), typeof(int[]).GetTypeInfo().GetInterfaces().GetType());
         }
 
+        [Fact]
+        public void GetInterfaceMap_GenericTypeDefinition()
+        {
+            Type type = typeof(TI_GenericClassWithInterfaces<>);
+
+            Type[] interfaces = type.GetInterfaces();
+            Assert.Equal(2, interfaces.Length);
+            foreach (Type interfaceType in interfaces)
+            {
+                InterfaceMapping mapping = type.GetInterfaceMap(interfaceType);
+                Assert.Equal(type, mapping.TargetType);
+                Assert.Equal(interfaceType, mapping.InterfaceType);
+                Assert.Empty(mapping.InterfaceMethods);
+                Assert.Empty(mapping.TargetMethods);
+            }
+
+            Assert.Throws<ArgumentException>(() => type.GetInterfaceMap(typeof(TI_GenericInterface<>)));
+        }
+
         [Theory]
         [InlineData(typeof(List<>), new string[] { "T" })]
         [InlineData(typeof(Dictionary<,>), new string[] { "TKey", "TValue" })]
@@ -2077,6 +2096,7 @@ namespace System.Reflection.Tests
     public interface TI_DerivedGenericInterface<T> : TI_GenericInterface<T[]> { }
     public class TI_BaseClassWithGenericInterface : TI_GenericInterface<string> { }
     public class TI_ClassWithGenericInterfaces : TI_BaseClassWithGenericInterface, TI_GenericInterface<int>, TI_DerivedGenericInterface<long>, TI_NonGenericInterface1 { }
+    public class TI_GenericClassWithInterfaces<T> : TI_NonGenericInterface1, TI_GenericInterface<T> { }
 
     namespace InnerNamespace
     {
