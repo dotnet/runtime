@@ -5959,7 +5959,7 @@ bool Thread::InjectActivation(ActivationReason reason)
         // The target cannot exit between reading m_pthread and sending the signal:
         // suspension holds it in cooperative mode, and abort callers keep it alive.
         pthread_t thread = m_pthread;
-        if ((void*)thread != NULL)
+        if ((void*)(size_t)thread != NULL)
         {
             m_hasPendingActivation = true;
             ActivationSignalResult result = SendActivationSignal(thread);

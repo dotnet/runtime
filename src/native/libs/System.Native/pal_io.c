@@ -335,8 +335,10 @@ static int32_t ConvertOpenFlags(int32_t flags)
         ret |= O_SYNC;
     if (flags & PAL_O_NOFOLLOW)
         ret |= O_NOFOLLOW;
+#ifdef O_DIRECTORY
     if (flags & PAL_O_DIRECTORY)
         ret |= O_DIRECTORY;
+#endif
 
     assert(ret != -1);
     return ret;
