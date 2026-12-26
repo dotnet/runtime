@@ -114,7 +114,7 @@ namespace Microsoft.Interop.JavaScript
 
             TypePositionInfo nativeOnlyParameterTemplate = new TypePositionInfo(
                 SpecialTypeInfo.Void,
-                new JSMarshallingInfo(NoMarshallingInfo.Instance, new JSInvalidTypeInfo()))
+                JSMarshallingInfo.CreateMissing(new JSInvalidTypeInfo("")))
             {
                 ManagedIndex = TypePositionInfo.UnsetIndex,
             };
@@ -200,7 +200,7 @@ namespace Microsoft.Interop.JavaScript
         {
             string functionName = CodeWriterHelpers.StringLiteral(jsImportData.FunctionName);
             string moduleName = jsImportData.ModuleName is null ? "null" : CodeWriterHelpers.StringLiteral(jsImportData.ModuleName);
-            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signature.SignatureContext.ElementTypeInformation, StubCodeContext.DefaultManagedToNativeStub);
+            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signature.SignatureContext.ElementTypeInformation);
             writer.WriteLine($"if ({signature.BindingName} == null)");
             using (writer.WriteBlock())
             {

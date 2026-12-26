@@ -5,8 +5,7 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    // argumentBindings are the binding types of the arguments and the result, with their own children where one is a Task
-    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, JSBindingType[] argumentBindings) : BaseJSGenerator(info, context)
+    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, JSDelegateNode node) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -31,12 +30,11 @@ namespace Microsoft.Interop.JavaScript
 
         private void WriteMarshal(IndentedTextWriter writer, StubIdentifierContext context, bool toManaged)
         {
-            var functionType = (JSFunctionTypeInfo)((JSMarshallingInfo)TypeInfo.MarshallingAttributeInfo).TypeInfo;
             var (managed, js) = context.GetIdentifiers(TypeInfo);
-            MarshalerKind marshalerKind = isAction ? MarshalerKind.Action : MarshalerKind.Function;
+            MarshalerKind marshalerKind = node.IsAction ? MarshalerKind.Action : MarshalerKind.Function;
             string method = toManaged ? GetToManagedMethod(marshalerKind) : GetToJSMethod(marshalerKind);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            WriteMarshallingLambdas(writer, functionType, new JSBindingType(marshalerKind, argumentBindings), toManaged, depth: 0);
+            WriteMarshallingLambdas(writer, node, toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }

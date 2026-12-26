@@ -12,6 +12,7 @@
     <Compile Include="$(LibrariesProjectRoot)System.Runtime.InteropServices\tests\Common\TestUtils.cs" Link="Common\TestUtils.cs" />
     <Compile Include="CodeSnippets.cs" />
     <Compile Include="Fails.cs" />
+    <Compile Include="GeneratorShapes.cs" />
     <Compile Include="Compiles.cs" />
     <Compile Include="JSTestUtils.cs" />
     <Compile Include="UnsafeCodeGeneration.cs" />

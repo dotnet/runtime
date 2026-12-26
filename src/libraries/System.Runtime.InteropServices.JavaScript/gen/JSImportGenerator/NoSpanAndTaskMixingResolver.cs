@@ -15,13 +15,13 @@ namespace Microsoft.Interop.JavaScript
         public ResolvedGenerator Create(TypePositionInfo info, StubCodeContext context)
         {
             bool foundInteresting = false;
-            if (info.MarshallingAttributeInfo is JSMarshallingInfo(_, JSSpanTypeInfo))
+            if (info.MarshallingAttributeInfo is JSMarshallingInfo jsInfo && jsInfo.Shape is JSRootShape.Span)
             {
                 _hasSpan = true;
                 foundInteresting = true;
             }
 
-            if (info.MarshallingAttributeInfo is JSMarshallingInfo(_, JSTaskTypeInfo) && info.IsManagedReturnPosition)
+            if (info.MarshallingAttributeInfo is JSMarshallingInfo jsTaskInfo && jsTaskInfo.Shape is JSRootShape.Task && info.IsManagedReturnPosition)
             {
                 _hasTask = true;
                 foundInteresting = true;

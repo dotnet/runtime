@@ -8,8 +8,21 @@ using Microsoft.CodeAnalysis;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal abstract record JSTypeInfo(KnownManagedType KnownType, string FullTypeName)
+    // The C# type of a parameter or a return value, one record per shape, with the type infos of its element, result or arguments.
+    // A child can be any type info, so a type that the generator does not marshal can still be described: JSTypeResolver says which shapes are marshaled.
+    // KnownType is the type itself for a JSSimpleTypeInfo and the shape for the others.
+    internal abstract record JSTypeInfo
     {
+        private protected JSTypeInfo(KnownManagedType knownType, string fullTypeName)
+        {
+            KnownType = knownType;
+            FullTypeName = fullTypeName;
+        }
+
+        public KnownManagedType KnownType { get; }
+
+        public string FullTypeName { get; }
+        // Describes the type of a symbol. Only a type that cannot be described, such as a struct, a tuple or a dictionary, is a JSInvalidTypeInfo.
         public static JSTypeInfo CreateJSTypeInfoForTypeSymbol(ITypeSymbol type)
         {
             string fullTypeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -51,100 +64,59 @@ namespace Microsoft.Interop.JavaScript
 
                 //nullable
                 case INamedTypeSymbol { ConstructedFrom.SpecialType: SpecialType.System_Nullable_T } nullable:
-                    if (CreateJSTypeInfoForTypeSymbol(nullable.TypeArguments[0]) is JSSimpleTypeInfo uti)
-                    {
-                        return new JSNullableTypeInfo(uti, fullTypeName);
-                    }
-                    return new JSInvalidTypeInfo();
+                    return new JSNullableTypeInfo(CreateJSTypeInfoForTypeSymbol(nullable.TypeArguments[0]), fullTypeName);
 
                 // array
                 case IArrayTypeSymbol { IsSZArray: true, ElementType: ITypeSymbol elementType }:
-                    if (CreateJSTypeInfoForTypeSymbol(elementType) is JSSimpleTypeInfo eti)
-                    {
-                        return new JSArrayTypeInfo(eti, fullTypeName);
-                    }
-                    return new JSInvalidTypeInfo();
+                    return new JSArrayTypeInfo(CreateJSTypeInfoForTypeSymbol(elementType), fullTypeName);
 
                 // task
                 case ITypeSymbol when fullTypeName == Constants.TaskGlobal:
                     return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"), fullTypeName);
                 case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when fullTypeName.StartsWith(Constants.TaskGlobal, StringComparison.Ordinal):
-                    // a Task result can also be an array, an ArraySegment, a delegate or a nullable; JSGeneratorResolver decides which of those it supports
-                    JSTypeInfo rti = CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]);
-                    if (rti is JSSimpleTypeInfo or JSArrayTypeInfo or JSArraySegmentTypeInfo or JSFunctionTypeInfo or JSNullableTypeInfo)
-                    {
-                        return new JSTaskTypeInfo(rti, fullTypeName);
-                    }
-                    return new JSInvalidTypeInfo();
+                    return new JSTaskTypeInfo(CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]), fullTypeName);
 
                 // span
                 case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when fullTypeName.StartsWith(Constants.SpanGlobal, StringComparison.Ordinal):
-                    if (CreateJSTypeInfoForTypeSymbol(spanType.TypeArguments[0]) is JSSimpleTypeInfo sti)
-                    {
-                        return new JSSpanTypeInfo(sti, fullTypeName);
-                    }
-                    return new JSInvalidTypeInfo();
+                    return new JSSpanTypeInfo(CreateJSTypeInfoForTypeSymbol(spanType.TypeArguments[0]), fullTypeName);
 
                 // array segment
                 case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when fullTypeName.StartsWith(Constants.ArraySegmentGlobal, StringComparison.Ordinal):
-                    if (CreateJSTypeInfoForTypeSymbol(arraySegmentType.TypeArguments[0]) is JSSimpleTypeInfo gti)
-                    {
-                        return new JSArraySegmentTypeInfo(gti, fullTypeName);
-                    }
-                    return new JSInvalidTypeInfo();
+                    return new JSArraySegmentTypeInfo(CreateJSTypeInfoForTypeSymbol(arraySegmentType.TypeArguments[0]), fullTypeName);
 
                 // action
                 case ITypeSymbol when fullTypeName == Constants.ActionGlobal:
                     return new JSFunctionTypeInfo(true, ImmutableArray<JSTypeInfo>.Empty.ToSequenceEqual(), fullTypeName);
                 case INamedTypeSymbol actionType when fullTypeName.StartsWith(Constants.ActionGlobal, StringComparison.Ordinal):
-                    var argumentTypes = actionType.TypeArguments
-                        .Select(CreateJSTypeInfoForDelegateArgument)
-                        .ToArray();
-                    if (argumentTypes.Any(x => x is null))
-                    {
-                        return new JSInvalidTypeInfo();
-                    }
-                    return new JSFunctionTypeInfo(true, argumentTypes!.ToSequenceEqualImmutableArray<JSTypeInfo>(), fullTypeName);
+                    return new JSFunctionTypeInfo(true, actionType.TypeArguments.Select(CreateJSTypeInfoForTypeSymbol).ToSequenceEqualImmutableArray(), fullTypeName);
 
                 // function
                 case INamedTypeSymbol funcType when fullTypeName.StartsWith(Constants.FuncGlobal, StringComparison.Ordinal):
-                    var signatureTypes = funcType.TypeArguments
-                        .Select(CreateJSTypeInfoForDelegateArgument)
-                        .ToArray();
-                    if (signatureTypes.Any(x => x is null))
-                    {
-                        return new JSInvalidTypeInfo();
-                    }
-                    return new JSFunctionTypeInfo(false, signatureTypes!.ToSequenceEqualImmutableArray<JSTypeInfo>(), fullTypeName);
+                    return new JSFunctionTypeInfo(false, funcType.TypeArguments.Select(CreateJSTypeInfoForTypeSymbol).ToSequenceEqualImmutableArray(), fullTypeName);
                 default:
                     // JS Interop generator does not support the marshalling of structs
                     // In case structs were to be allowed for marshalling in the future,
                     // disallow marshalling of structs with the InlineArrayAttribute
-                    return new JSInvalidTypeInfo();
+                    return new JSInvalidTypeInfo(fullTypeName);
             }
-        }
-
-        // a delegate argument or result can also be a Task, a nullable, an array, an ArraySegment or a delegate; JSGeneratorResolver decides which of those it supports
-        private static JSTypeInfo? CreateJSTypeInfoForDelegateArgument(ITypeSymbol type)
-        {
-            JSTypeInfo typeInfo = CreateJSTypeInfoForTypeSymbol(type);
-            return typeInfo is JSSimpleTypeInfo or JSTaskTypeInfo or JSNullableTypeInfo or JSArrayTypeInfo or JSArraySegmentTypeInfo or JSFunctionTypeInfo ? typeInfo : null;
         }
     }
 
-    internal sealed record JSInvalidTypeInfo() : JSSimpleTypeInfo(KnownManagedType.None, "");
+    internal sealed record JSSimpleTypeInfo(KnownManagedType KnownType, string FullTypeName) : JSTypeInfo(KnownType, FullTypeName);
 
-    internal record JSSimpleTypeInfo(KnownManagedType KnownType, string FullTypeName) : JSTypeInfo(KnownType, FullTypeName);
+    // A type that cannot be described, such as a struct, a tuple or a dictionary; its name is for reporting it. It is not a JSSimpleTypeInfo: no known type is hidden behind it.
+    internal sealed record JSInvalidTypeInfo(string FullTypeName) : JSTypeInfo(KnownManagedType.None, FullTypeName);
 
-    internal sealed record JSArrayTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Array, FullTypeName);
+    internal sealed record JSNullableTypeInfo(JSTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Nullable, FullTypeName);
 
-    internal sealed record JSSpanTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Span, FullTypeName);
+    internal sealed record JSArrayTypeInfo(JSTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Array, FullTypeName);
 
-    internal sealed record JSArraySegmentTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.ArraySegment, FullTypeName);
+    internal sealed record JSSpanTypeInfo(JSTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Span, FullTypeName);
+
+    internal sealed record JSArraySegmentTypeInfo(JSTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.ArraySegment, FullTypeName);
 
     internal sealed record JSTaskTypeInfo(JSTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Task, FullTypeName);
 
-    internal sealed record JSNullableTypeInfo(JSSimpleTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Nullable, FullTypeName);
-
-    internal sealed record JSFunctionTypeInfo(bool IsAction, SequenceEqualImmutableArray<JSTypeInfo> ArgsTypeInfo, string FullTypeName) : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function, FullTypeName);
+    internal sealed record JSFunctionTypeInfo(bool IsAction, SequenceEqualImmutableArray<JSTypeInfo> ArgsTypeInfo, string FullTypeName)
+        : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function, FullTypeName);
 }

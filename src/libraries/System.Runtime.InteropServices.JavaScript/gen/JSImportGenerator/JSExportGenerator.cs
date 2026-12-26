@@ -157,10 +157,9 @@ namespace Microsoft.Interop.JavaScript
             ImmutableArray<TypePositionInfo> signatureElements = incrementalContext.SignatureContext.SignatureContext.ElementTypeInformation;
             ImmutableArray<TypePositionInfo> allElements = signatureElements.Add(new TypePositionInfo(
                 new ReferenceTypeInfo(Constants.ExceptionGlobal, Constants.ExceptionGlobal),
-                new JSMarshallingInfo(NoMarshallingInfo.Instance, new JSSimpleTypeInfo(KnownManagedType.Exception, Constants.ExceptionGlobal))
-                {
-                    JSType = System.Runtime.InteropServices.JavaScript.JSTypeFlags.Error,
-                })
+                JSMarshallingInfo.Create(
+                    new JSSimpleTypeInfo(KnownManagedType.Exception, Constants.ExceptionGlobal),
+                    new JSSimpleAnnotation(System.Runtime.InteropServices.JavaScript.JSTypeFlags.Error)))
             {
                 InstanceIdentifier = Constants.ArgumentException,
                 ManagedIndex = TypePositionInfo.ExceptionIndex,
@@ -197,7 +196,7 @@ namespace Microsoft.Interop.JavaScript
                 static (writer, state) => WriteWrapper(writer, state.Context, state.Generator));
 
             JSSignatureContext signature = incrementalContext.SignatureContext;
-            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signatureElements, StubCodeContext.DefaultNativeToManagedStub);
+            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signatureElements);
             string registration = $"{Constants.JSFunctionSignatureGlobal}.{Constants.BindCSFunctionMethod}({CodeWriterHelpers.StringLiteral(signature.QualifiedMethodName)}, {signature.TypesHash.ToString(CultureInfo.InvariantCulture)}, {signatures});";
             string attribute = $"{Constants.DynamicDependencyAttributeGlobal}({CodeWriterHelpers.StringLiteral(signature.WrapperName)}, {CodeWriterHelpers.StringLiteral(signature.StubTypeFullName)}, {CodeWriterHelpers.StringLiteral(signature.AssemblyName)})";
 

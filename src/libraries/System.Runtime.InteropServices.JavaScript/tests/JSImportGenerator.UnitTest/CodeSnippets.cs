@@ -644,6 +644,13 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[][]> b9,
                     [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<Span<int>> b10,
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.MemoryView>>>>] Action<Task<Action<Span<int>>>> b11);
+
+                // nothing in these can be marshaled, so annotating them cannot help and they are unsupported, not a request to annotate
+                [JSImport("DoesNotExist")]
+                internal static partial void Hopeless(
+                    Task<long[]> c1,
+                    Func<decimal> c2,
+                    Func<Task<Task<int>>> c3);
             }
             """;
 

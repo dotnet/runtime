@@ -5,8 +5,7 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    // resultBinding is the binding type of the result, with its own children where the result is an array, a delegate or a nullable
-    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, JSBindingType resultBinding) : BaseJSGenerator(info, context)
+    internal sealed class TaskJSGenerator(TypePositionInfo info, StubCodeContext context, JSTaskNode node) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -31,11 +30,10 @@ namespace Microsoft.Interop.JavaScript
 
         private void WriteMarshal(IndentedTextWriter writer, StubIdentifierContext context, bool toManaged)
         {
-            var taskType = (JSTaskTypeInfo)((JSMarshallingInfo)TypeInfo.MarshallingAttributeInfo).TypeInfo;
             var (managed, js) = context.GetIdentifiers(TypeInfo);
             string method = toManaged ? GetToManagedMethod(MarshalerKind.Task) : GetToJSMethod(MarshalerKind.Task);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            WriteMarshallingLambdas(writer, taskType, new JSBindingType(MarshalerKind.Task, [resultBinding]), toManaged, depth: 0);
+            WriteMarshallingLambdas(writer, node, toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }
