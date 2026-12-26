@@ -157,7 +157,7 @@ namespace System.Security.Cryptography
                 out bytesWritten);
         }
 
-        private static unsafe void GenerateV1DsaBlob(out byte[] blob, DSAParameters parameters, int cbKey, bool includePrivate)
+        private static void GenerateV1DsaBlob(out byte[] blob, DSAParameters parameters, int cbKey, bool includePrivate)
         {
             // We need to build a key blob structured as follows:
             //
@@ -185,8 +185,12 @@ namespace System.Security.Cryptography
                 // Build the header
                 BCRYPT_DSA_KEY_BLOB* pBcryptBlob = (BCRYPT_DSA_KEY_BLOB*)pDsaBlob;
 
-                pBcryptBlob->Magic = includePrivate ? KeyBlobMagicNumber.BCRYPT_DSA_PRIVATE_MAGIC : KeyBlobMagicNumber.BCRYPT_DSA_PUBLIC_MAGIC;
-                pBcryptBlob->cbKey = cbKey;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pBcryptBlob->Magic = includePrivate ? KeyBlobMagicNumber.BCRYPT_DSA_PRIVATE_MAGIC : KeyBlobMagicNumber.BCRYPT_DSA_PUBLIC_MAGIC;
+                    pBcryptBlob->cbKey = cbKey;
+                }
 
                 int offset = sizeof(KeyBlobMagicNumber) + sizeof(int); // skip Magic and cbKey
 
@@ -226,7 +230,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void GenerateV2DsaBlob(out byte[] blob, DSAParameters parameters, int cbKey, bool includePrivateParameters)
+        private static void GenerateV2DsaBlob(out byte[] blob, DSAParameters parameters, int cbKey, bool includePrivateParameters)
         {
             // We need to build a key blob structured as follows:
             //     BCRYPT_DSA_KEY_BLOB_V2  header
@@ -253,24 +257,28 @@ namespace System.Security.Cryptography
                 // Build the header
                 BCRYPT_DSA_KEY_BLOB_V2* pBcryptBlob = (BCRYPT_DSA_KEY_BLOB_V2*)pDsaBlob;
 
-                pBcryptBlob->Magic = includePrivateParameters ? KeyBlobMagicNumber.BCRYPT_DSA_PRIVATE_MAGIC_V2 : KeyBlobMagicNumber.BCRYPT_DSA_PUBLIC_MAGIC_V2;
-                pBcryptBlob->cbKey = cbKey;
-
-                // For some reason, Windows bakes the hash algorithm into the key itself. Furthermore, it demands that the Q length match the
-                // length of the named hash algorithm's output - otherwise, the Import fails. So we have to give it the hash algorithm that matches
-                // the Q length - and if there is no matching hash algorithm, we throw up our hands and throw a PlatformNotSupported.
-                //
-                // Note that this has no bearing on the hash algorithm you pass to SignData(). The class library (not Windows) hashes that according
-                // to the hash algorithm passed to SignData() and presents the hash result to NCryptSignHash(), truncating the hash to the Q length
-                // if necessary (and as demanded by the NIST spec.) Windows will be no wiser and we'll get the result we want.
-                pBcryptBlob->hashAlgorithm = parameters.Q.Length switch
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Sha1HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA1,
-                    Sha256HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA256,
-                    Sha512HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA512,
-                    _ => throw new PlatformNotSupportedException(SR.Cryptography_InvalidDsaParameters_QRestriction_LargeKey),
-                };
-                pBcryptBlob->standardVersion = DSAFIPSVERSION_ENUM.DSA_FIPS186_3;
+                    pBcryptBlob->Magic = includePrivateParameters ? KeyBlobMagicNumber.BCRYPT_DSA_PRIVATE_MAGIC_V2 : KeyBlobMagicNumber.BCRYPT_DSA_PUBLIC_MAGIC_V2;
+                    pBcryptBlob->cbKey = cbKey;
+
+                    // For some reason, Windows bakes the hash algorithm into the key itself. Furthermore, it demands that the Q length match the
+                    // length of the named hash algorithm's output - otherwise, the Import fails. So we have to give it the hash algorithm that matches
+                    // the Q length - and if there is no matching hash algorithm, we throw up our hands and throw a PlatformNotSupported.
+                    //
+                    // Note that this has no bearing on the hash algorithm you pass to SignData(). The class library (not Windows) hashes that according
+                    // to the hash algorithm passed to SignData() and presents the hash result to NCryptSignHash(), truncating the hash to the Q length
+                    // if necessary (and as demanded by the NIST spec.) Windows will be no wiser and we'll get the result we want.
+                    pBcryptBlob->hashAlgorithm = parameters.Q.Length switch
+                    {
+                        Sha1HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA1,
+                        Sha256HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA256,
+                        Sha512HashOutputSize => HASHALGORITHM_ENUM.DSA_HASH_ALGORITHM_SHA512,
+                        _ => throw new PlatformNotSupportedException(SR.Cryptography_InvalidDsaParameters_QRestriction_LargeKey),
+                    };
+                    pBcryptBlob->standardVersion = DSAFIPSVERSION_ENUM.DSA_FIPS186_3;
+                }
 
                 int offset = sizeof(BCRYPT_DSA_KEY_BLOB_V2) - 4; //skip to Count[4]
 
@@ -278,8 +286,12 @@ namespace System.Security.Cryptography
                 {
                     Interop.BCrypt.EmitBigEndian(blob, ref offset, parameters.Counter);
                     Debug.Assert(offset == sizeof(BCRYPT_DSA_KEY_BLOB_V2), $"Expected offset = sizeof(BCRYPT_DSA_KEY_BLOB_V2), got {offset} != {sizeof(BCRYPT_DSA_KEY_BLOB_V2)}");
-                    pBcryptBlob->cbSeedLength = parameters.Seed.Length;
-                    pBcryptBlob->cbGroupSize = parameters.Q.Length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pBcryptBlob->cbSeedLength = parameters.Seed.Length;
+                        pBcryptBlob->cbGroupSize = parameters.Q.Length;
+                    }
                     Interop.BCrypt.Emit(blob, ref offset, parameters.Seed);
                 }
                 else
@@ -289,8 +301,12 @@ namespace System.Security.Cryptography
                     Interop.BCrypt.EmitByte(blob, ref offset, 0xff, sizeof(int));
                     Debug.Assert(offset == sizeof(BCRYPT_DSA_KEY_BLOB_V2), $"Expected offset = sizeof(BCRYPT_DSA_KEY_BLOB_V2), got {offset} != {sizeof(BCRYPT_DSA_KEY_BLOB_V2)}");
                     int defaultSeedLength = parameters.Q.Length;
-                    pBcryptBlob->cbSeedLength = defaultSeedLength;
-                    pBcryptBlob->cbGroupSize = parameters.Q.Length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pBcryptBlob->cbSeedLength = defaultSeedLength;
+                        pBcryptBlob->cbGroupSize = parameters.Q.Length;
+                    }
                     Interop.BCrypt.EmitByte(blob, ref offset, 0xff, defaultSeedLength);
                 }
 
@@ -332,6 +348,7 @@ namespace System.Security.Cryptography
             // then throw a CryptographicException.
             CheckMagicValueOfKey(magic, includePrivateParameters);
 
+            // SAFETY: To be audited
             unsafe
             {
                 DSAParameters dsaParams = default;

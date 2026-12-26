@@ -103,10 +103,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("rejected", false)]
         // the value which the promise of a Task without a result resolves to is never read by C#, so it must not get a JSHandle
         [InlineData("resolvedToObject", true)]
+        // and the same where the Task is the result of a Func that came from JS
+        [InlineData("nestedResolvedToObject", true)]
         public Task JSImportReturningPromise_DoesNotLeakProxies(string kind, bool observed)
             => AssertNoLeak(async count =>
             {
                 var started = new List<Task>(count);
+                Func<Task>? nested = kind == "nestedResolvedToObject" ? JSNestedTypesTest.GetFunctionOfTaskResolvedWith("object") : null;
                 for (int i = 0; i < count; i++)
                 {
                     Task task = kind switch
@@ -114,6 +117,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                         "resolved" => JavaScriptTestHelper.ReturnResolvedPromise(),
                         "delayed" => JavaScriptTestHelper.sleep(1),
                         "resolvedToObject" => JavaScriptTestHelper.ResolveVoidTaskWith("object"),
+                        "nestedResolvedToObject" => nested!(),
                         _ => JavaScriptTestHelper.Reject("intentionally orphaned"),
                     };
 

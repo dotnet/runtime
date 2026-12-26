@@ -64,7 +64,12 @@ namespace System.Security.Cryptography.X509Certificates
             }
 
             // DER-encoded CRL seems to be the most common off of some random spot-checking, so try DER first.
-            SafeX509CrlHandle handle = Interop.Crypto.DecodeX509Crl(data, data.Length);
+            SafeX509CrlHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Crypto.DecodeX509Crl(data, data.Length);
+            }
 
             if (!handle.IsInvalid)
             {
@@ -73,24 +78,28 @@ namespace System.Security.Cryptography.X509Certificates
 
             handle.Dispose();
 
-            using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
-
-                Interop.Crypto.BioWrite(bio, data, data.Length);
-
-                handle = Interop.Crypto.PemReadBioX509Crl(bio);
-
-                // DecodeX509Crl failed, so we need to clear its error.
-                // If PemReadBioX509Crl failed, clear that too.
-                Interop.Crypto.ErrClearError();
-
-                if (!handle.IsInvalid)
+                using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
                 {
-                    return handle;
-                }
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                handle.Dispose();
+                    Interop.Crypto.BioWrite(bio, data, data.Length);
+
+                    handle = Interop.Crypto.PemReadBioX509Crl(bio);
+
+                    // DecodeX509Crl failed, so we need to clear its error.
+                    // If PemReadBioX509Crl failed, clear that too.
+                    Interop.Crypto.ErrClearError();
+
+                    if (!handle.IsInvalid)
+                    {
+                        return handle;
+                    }
+
+                    handle.Dispose();
+                }
             }
 
             if (OpenSslX509ChainEventSource.Log.IsEnabled())

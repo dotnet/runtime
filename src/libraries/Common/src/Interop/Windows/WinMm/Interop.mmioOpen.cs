@@ -13,6 +13,6 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.WinMM, EntryPoint = "mmioOpenW", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr mmioOpen(string fileName, IntPtr not_used, int flags);
+        internal static unsafe partial IntPtr mmioOpen(string fileName, IntPtr not_used, int flags);
     }
 }

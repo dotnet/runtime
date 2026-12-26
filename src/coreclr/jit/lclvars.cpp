@@ -3165,53 +3165,6 @@ var_types LclVarDsc::GetStackSlotHomeType() const
     return genActualType(GetRegisterType());
 }
 
-//----------------------------------------------------------------------------------------------
-// CanBeReplacedWithItsField: check if a whole struct reference could be replaced by a field.
-//
-// Arguments:
-//    comp - the compiler instance;
-//
-// Return Value:
-//    true if that can be replaced, false otherwise.
-//
-// Notes:
-//    The replacement can be made only for independently promoted structs
-//    with 1 field without holes.
-//
-bool LclVarDsc::CanBeReplacedWithItsField(Compiler* comp) const
-{
-    if (!lvPromoted)
-    {
-        return false;
-    }
-
-    if (comp->lvaGetPromotionType(this) != Compiler::PROMOTION_TYPE_INDEPENDENT)
-    {
-        return false;
-    }
-    if (lvFieldCnt != 1)
-    {
-        return false;
-    }
-    if (lvContainsHoles)
-    {
-        return false;
-    }
-
-#if defined(FEATURE_SIMD)
-    // If we return `struct A { SIMD16 a; }` we split the struct into several fields.
-    // In order to do that we have to have its field `a` in memory. Right now lowering cannot
-    // handle RETURN struct(multiple registers)->SIMD16(one register), but it can be improved.
-    LclVarDsc* fieldDsc = comp->lvaGetDesc(lvFieldLclStart);
-    if (varTypeIsSIMD(fieldDsc))
-    {
-        return false;
-    }
-#endif // FEATURE_SIMD
-
-    return true;
-}
-
 //------------------------------------------------------------------------
 // lvaMarkLclRefs: increment local var references counts and more
 //
@@ -6578,10 +6531,6 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
         {
             printf("R");
         }
-        if (varDsc->lvIsMultiRegDest)
-        {
-            printf("M");
-        }
 #ifdef JIT32_GCENCODER
         if (varDsc->lvPinned)
             printf("P");
@@ -6596,10 +6545,6 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
     if (varDsc->lvIsMultiRegRet)
     {
         printf(" multireg-ret");
-    }
-    if (varDsc->lvIsMultiRegDest)
-    {
-        printf(" multireg-dest");
     }
     if (varDsc->lvMustInit)
     {

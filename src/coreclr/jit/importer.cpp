@@ -1006,7 +1006,7 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
 
     if (store->OperIs(GT_STORE_LCL_VAR) && src->IsMultiRegNode())
     {
-        lvaGetDesc(store->AsLclVar())->SetIsMultiRegDest();
+        lvaGetDesc(store->AsLclVar())->lvIsMultiRegRet = true;
     }
 
     return store;
@@ -11705,7 +11705,7 @@ GenTree* Compiler::impStoreMultiRegValueToVar(GenTree*                    op,
 
     LclVarDsc* varDsc = lvaGetDesc(tmpNum);
 
-    varDsc->SetIsMultiRegDest();
+    varDsc->lvIsMultiRegRet = true;
 
     GenTreeLclVar* ret = gtNewLclvNode(tmpNum, varDsc->lvType);
 

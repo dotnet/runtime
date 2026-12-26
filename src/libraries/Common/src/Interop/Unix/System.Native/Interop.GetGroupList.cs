@@ -8,7 +8,7 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
-        internal static unsafe uint[]? GetGroupList(string userName, uint primaryGroupId)
+        internal static uint[]? GetGroupList(string userName, uint primaryGroupId)
         {
             const int InitialGroupsLength =
 #if DEBUG
@@ -23,7 +23,11 @@ internal static partial class Interop
                 int ngroups = groups.Length;
                 fixed (uint* pGroups = groups)
                 {
-                    rv = Interop.Sys.GetGroupList(userName, primaryGroupId, pGroups, &ngroups);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rv = Interop.Sys.GetGroupList(userName, primaryGroupId, pGroups, &ngroups);
+                    }
                 }
                 if (rv >= 0)
                 {

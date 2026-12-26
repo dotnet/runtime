@@ -48,10 +48,14 @@ namespace System.Diagnostics.Tests
                 _ => 178,
             };
 
-            return syscall(SYS_gettid);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return syscall(SYS_gettid);
+            }
         }
 
         [DllImport("libc")]
-        private static extern int syscall(int nr);
+        private static extern unsafe int syscall(int nr);
     }
 }
