@@ -8569,7 +8569,7 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
             GenTree*     index = scaled->gtGetOp1();
             unsigned int scale = scaled->GetScaledIndex();
 
-            if ((scale != 0) && (genTypeSize(scaled) == genTypeSize(node)) &&
+            if (isPow2(scale) && (scale <= 16) && (genTypeSize(scaled) == genTypeSize(node)) &&
                 (genTypeSize(index) == genTypeSize(node)) && (genTypeSize(base) == genTypeSize(node)) &&
                 base->IsValue() && index->IsValue() && !base->isContained() && !index->isContained() &&
                 varTypeIsIntegralOrI(base) && varTypeIsIntegralOrI(index) && !base->IsCnsIntOrI() &&
