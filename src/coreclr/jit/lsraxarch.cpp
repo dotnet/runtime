@@ -70,17 +70,7 @@ int LinearScan::BuildNode(GenTree* tree)
     // floating type generates AVX instruction (vmovss etc.), set the flag
     if (!varTypeUsesIntReg(tree->TypeGet()))
     {
-        unsigned simdSize = 0;
-#ifdef FEATURE_SIMD
-        // Track producers and possible register copies rather than memory stores. Intrinsics
-        // account for their actual instruction widths in BuildHWIntrinsic.
-        if (varTypeIsSIMD(tree) && !tree->OperIs(GT_STOREIND, GT_STORE_LCL_VAR, GT_STORE_LCL_FLD) &&
-            !tree->OperIsHWIntrinsic() && !tree->IsVectorZero())
-        {
-            simdSize = genTypeSize(tree->TypeGet());
-        }
-#endif // FEATURE_SIMD
-        SetContainsAVXFlags(simdSize);
+        SetContainsAVXFlags();
     }
 
     switch (tree->OperGet())
@@ -124,11 +114,11 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
         case GT_STORE_LCL_VAR:
+            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
+            {
+                dstCount = compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
+            }
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
-            break;
-
-        case GT_STORE_LCL_VARS:
-            srcCount = BuildStoreLclVars(tree->AsStoreLclVars());
             break;
 
         case GT_FIELD_LIST:
@@ -220,9 +210,16 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            assert(tree->TypeIs(TYP_INT));
-            srcCount = 1;
-            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
+            if (tree->TypeIs(TYP_VOID))
+            {
+                srcCount = 0;
+            }
+            else
+            {
+                assert(tree->TypeIs(TYP_INT));
+                srcCount = 1;
+                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
+            }
             break;
 
         case GT_NOP:
@@ -244,22 +241,6 @@ int LinearScan::BuildNode(GenTree* tree)
         case GT_JCC:
             srcCount = 0;
             assert(dstCount == 0);
-            break;
-
-        case GT_PATCHPOINT:
-            // Patchpoint takes two args: counter addr (RDI/RCX) and IL offset (RSI/RDX)
-            // Calls helper and jumps to returned address - no value produced
-            srcCount = BuildOperandUses(tree->gtGetOp1(), RBM_ARG_0.GetIntRegSet());
-            BuildOperandUses(tree->gtGetOp2(), RBM_ARG_1.GetIntRegSet());
-            srcCount++;
-            BuildKills(tree, m_compiler->compHelperCallKillSet(CORINFO_HELP_PATCHPOINT));
-            break;
-
-        case GT_PATCHPOINT_FORCED:
-            // Forced patchpoint takes one arg: IL offset (RDI/RCX)
-            // Calls helper and jumps to returned address - no value produced
-            srcCount = BuildOperandUses(tree->gtGetOp1(), RBM_ARG_0.GetIntRegSet());
-            BuildKills(tree, m_compiler->compHelperCallKillSet(CORINFO_HELP_PATCHPOINT_FORCED));
             break;
 
         case GT_SETCC:
@@ -318,9 +299,6 @@ int LinearScan::BuildNode(GenTree* tree)
         case GT_AND:
         case GT_OR:
         case GT_XOR:
-        case GT_BIT_SET:
-        case GT_BIT_CLEAR:
-        case GT_BIT_INVERT:
             srcCount = BuildBinaryUses(tree->AsOp());
             assert(dstCount == 1);
             BuildDef(tree);
@@ -332,7 +310,7 @@ int LinearScan::BuildNode(GenTree* tree)
             RefPosition* internalDef = buildInternalIntRegisterDefForNode(tree);
             srcCount                 = BuildOperandUses(tree->gtGetOp1());
             buildInternalRegisterUses();
-            killMask = m_compiler->compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC);
+            killMask = compiler->compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC);
             BuildKills(tree, killMask);
         }
         break;
@@ -512,8 +490,8 @@ int LinearScan::BuildNode(GenTree* tree)
                 buildInternalIntRegisterDefForNode(tree, availableIntRegs & ~SRBM_RAX);
                 BuildUse(addr, availableIntRegs & ~SRBM_RAX);
                 BuildUse(data, availableIntRegs & ~SRBM_RAX);
-                buildInternalRegisterUses();
                 BuildDef(tree, SRBM_RAX);
+                buildInternalRegisterUses();
                 srcCount = 2;
                 assert(dstCount == 1);
                 break;
@@ -583,6 +561,12 @@ int LinearScan::BuildNode(GenTree* tree)
             srcCount += BuildOperandUses(tree->AsBoundsChk()->GetArrayLength());
             break;
 
+        case GT_ARR_ELEM:
+            // These must have been lowered
+            noway_assert(!"We should never see a GT_ARR_ELEM after Lowering.");
+            srcCount = 0;
+            break;
+
         case GT_LEA:
             // The LEA usually passes its operands through to the GT_IND, in which case it will
             // be contained, but we may be instantiating an address, in which case we set them here.
@@ -602,7 +586,7 @@ int LinearScan::BuildNode(GenTree* tree)
             break;
 
         case GT_STOREIND:
-            if (m_compiler->codeGen->gcInfo.gcIsWriteBarrierStoreIndNode(tree->AsStoreInd()))
+            if (compiler->codeGen->gcInfo.gcIsWriteBarrierStoreIndNode(tree->AsStoreInd()))
             {
                 srcCount = BuildGCWriteBarrier(tree);
                 break;
@@ -645,6 +629,13 @@ int LinearScan::BuildNode(GenTree* tree)
             BuildDef(tree, RBM_ASYNC_CONTINUATION_RET.GetIntRegSet());
             break;
 
+#if defined(FEATURE_EH_WINDOWS_X86)
+        case GT_END_LFIN:
+            srcCount = 0;
+            assert(dstCount == 0);
+            break;
+#endif
+
         case GT_INDEX_ADDR:
         {
             assert(dstCount == 1);
@@ -658,7 +649,7 @@ int LinearScan::BuildNode(GenTree* tree)
             internalDef = buildInternalIntRegisterDefForNode(tree);
 #else  // !TARGET_64BIT
             assert(!varTypeIsLong(tree->AsIndexAddr()->Index()->TypeGet()));
-            switch (tree->AsIndexAddr()->GetElemSize())
+            switch (tree->AsIndexAddr()->gtElemSize)
             {
                 case 1:
                 case 2:
@@ -700,7 +691,7 @@ int LinearScan::BuildNode(GenTree* tree)
     assert((dstCount < 2) || tree->IsMultiRegNode());
     assert(isLocalDefUse == (tree->IsValue() && tree->IsUnusedValue()));
     assert(!tree->IsValue() || (dstCount != 0));
-    assert(dstCount == tree->GetRegisterDstCount());
+    assert(dstCount == tree->GetRegisterDstCount(compiler));
     return srcCount;
 }
 
@@ -788,20 +779,7 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
         case GT_SUB:
         case GT_DIV:
         {
-            if (varTypeIsFloating(tree->TypeGet()))
-            {
-                return !m_compiler->canUseVexEncoding();
-            }
-#ifdef TARGET_AMD64
-            // APX NDD can consume a contained memory operand without tying the destination
-            // to its address registers. Do not delay-free those registers.
-            if (tree->OperIs(GT_ADD) && JitConfig.EnableApxNDD() &&
-                (tree->gtGetOp1()->isContained() || tree->gtGetOp2()->isContained()))
-            {
-                return false;
-            }
-#endif // TARGET_AMD64
-            return true;
+            return !varTypeIsFloating(tree->TypeGet()) || !compiler->canUseVexEncoding();
         }
 
         // x86/x64 does support a three op multiply when op2|op1 is a contained immediate
@@ -813,7 +791,7 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
         {
             if (varTypeIsFloating(tree->TypeGet()))
             {
-                return !m_compiler->canUseVexEncoding();
+                return !compiler->canUseVexEncoding();
             }
             return (!tree->gtGetOp2()->isContainedIntOrIImmed() && !tree->gtGetOp1()->isContainedIntOrIImmed());
         }
@@ -823,12 +801,12 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
         case GT_MULHI:
         {
             // MUL, IMUL are RMW but mulx is not (which is used for unsigned operands when BMI2 is availible)
-            return !(tree->IsUnsigned() && m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2));
+            return !(tree->IsUnsigned() && compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2));
         }
 
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
-            return tree->isRMWHWIntrinsic(m_compiler);
+            return tree->isRMWHWIntrinsic(compiler);
 #endif // FEATURE_HW_INTRINSICS
 
         default:
@@ -1113,9 +1091,8 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
         int       shiftByValue = (int)shiftBy->AsIntConCommon()->IconValue();
         var_types targetType   = tree->TypeGet();
 
-        if ((genActualType(targetType) == TYP_LONG) &&
-            m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && tree->OperIs(GT_ROL, GT_ROR) &&
-            (shiftByValue > 0) && (shiftByValue < 64))
+        if ((genActualType(targetType) == TYP_LONG) && compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) &&
+            tree->OperIs(GT_ROL, GT_ROR) && (shiftByValue > 0) && (shiftByValue < 64))
         {
             srcCandidates = ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported());
             dstCandidates = ForceLowGprForApxIfNeeded(tree, dstCandidates, getEvexIsSupported());
@@ -1124,16 +1101,12 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
 #endif
     }
     else if (!tree->isContained() && (tree->OperIsShift() || source->isContained()) &&
-             m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && !tree->gtSetFlags())
+             compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && !tree->gtSetFlags())
     {
-        // BMI2 provides a three-operand form, so we do not need to reserve RCX.
-        // Prefer the result to reuse the shift-count register when that value is dying.
-        // This is a soft coalescing preference; a still-live shift count is not overwritten.
-        // Reusing the data source unconditionally can keep the shift-count register live
-        // and force a later copy when that register would otherwise hold the result.
+        // We don'thave any specific register requirements here, so skip the logic that
+        // reserves RCX or preferences the source reg.
         srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
-        tgtPrefUse = BuildUse(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
-        srcCount++;
+        srcCount += BuildOperandUses(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
         BuildDef(tree, ForceLowGprForApxIfNeeded(tree, dstCandidates, getEvexIsSupported()));
         return srcCount;
     }
@@ -1248,12 +1221,18 @@ int LinearScan::BuildCall(GenTreeCall* call)
         }
     }
 
+    GenTree* ctrlExpr = call->gtControlExpr;
+    if (call->gtCallType == CT_INDIRECT)
+    {
+        ctrlExpr = call->gtCallAddr;
+    }
+
     RegisterType registerType = regType(call);
 
     // Set destination candidates for return value of the call.
 
 #ifdef TARGET_X86
-    if (call->IsHelperCall(CORINFO_HELP_INIT_PINVOKE_FRAME))
+    if (call->IsHelperCall(compiler, CORINFO_HELP_INIT_PINVOKE_FRAME))
     {
         // The x86 CORINFO_HELP_INIT_PINVOKE_FRAME helper uses a custom calling convention that returns with
         // TCB in REG_PINVOKE_TCB. AMD64/ARM64 use the standard calling convention. fgMorphCall() sets the
@@ -1303,7 +1282,7 @@ int LinearScan::BuildCall(GenTreeCall* call)
                 if (seg.IsPassedInRegister() && genIsValidFloatReg(seg.GetRegister()))
                 {
                     regNumber argReg           = seg.GetRegister();
-                    regNumber correspondingReg = m_compiler->getCallArgIntRegister(argReg);
+                    regNumber correspondingReg = compiler->getCallArgIntRegister(argReg);
                     buildInternalIntRegisterDefForNode(call, genSingleTypeRegMask(correspondingReg));
                     callHasFloatRegArgs = true;
                 }
@@ -1315,7 +1294,6 @@ int LinearScan::BuildCall(GenTreeCall* call)
     srcCount += BuildCallArgUses(call);
 
     // set reg requirements on call target represented as control sequence.
-    GenTree* ctrlExpr = call->gtControlExpr;
     if (ctrlExpr != nullptr)
     {
         SingleTypeRegSet ctrlExprCandidates = RBM_NONE;
@@ -1327,15 +1305,14 @@ int LinearScan::BuildCall(GenTreeCall* call)
             // Fast tail call - make sure that call target is always computed in volatile registers
             // that will not be restored in the epilog sequence.
             ctrlExprCandidates = RBM_INT_CALLEE_TRASH.GetIntRegSet();
-            if (m_compiler->getNeedsGSSecurityCookie())
+            if (compiler->getNeedsGSSecurityCookie())
             {
-                ctrlExprCandidates &=
-                    ~m_compiler->codeGen->genGetGSCookieTempRegs(/* tailCall */ true, call).GetIntRegSet();
+                ctrlExprCandidates &= ~compiler->codeGen->genGetGSCookieTempRegs(/* tailCall */ true).GetIntRegSet();
             }
         }
 #ifdef TARGET_X86
         else if (call->IsVirtualStub() && (call->gtCallType == CT_INDIRECT) &&
-                 !m_compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI))
+                 !compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI))
         {
             // On x86, we need to generate a very specific pattern for indirect VSD calls:
             //
@@ -1361,20 +1338,20 @@ int LinearScan::BuildCall(GenTreeCall* call)
         srcCount += BuildOperandUses(ctrlExpr, ctrlExprCandidates);
     }
 
-    if (call->NeedsVzeroupper(m_compiler))
+    if (call->NeedsVzeroupper(compiler))
     {
         // Much like for Contains256bitOrMoreAVX, we want to track if any
         // call needs a vzeroupper inserted. This allows us to reduce
         // the total number of vzeroupper being inserted for cases where
         // no 256+ AVX is used directly by the method.
 
-        m_compiler->GetEmitter()->SetContainsCallNeedingVzeroupper(true);
+        compiler->GetEmitter()->SetContainsCallNeedingVzeroupper(true);
     }
 
     buildInternalRegisterUses();
 
     // Now generate defs and kills.
-    if (call->IsAsync() && m_compiler->compIsAsync() && !call->IsFastTailCall())
+    if (call->IsAsync() && compiler->compIsAsync() && !call->IsFastTailCall())
     {
         MarkAsyncContinuationBusyForCall(call);
     }
@@ -1430,7 +1407,9 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
 
     GenTree* srcAddrOrFill = nullptr;
 
-    SingleTypeRegSet srcRegMask = RBM_NONE;
+    SingleTypeRegSet dstAddrRegMask = RBM_NONE;
+    SingleTypeRegSet srcRegMask     = RBM_NONE;
+    SingleTypeRegSet sizeRegMask    = RBM_NONE;
 
     RefPosition* internalIntDef = nullptr;
 #ifdef TARGET_X86
@@ -1479,9 +1458,7 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
                 if (willUseSimdMov)
                 {
                     buildInternalFloatRegisterDefForNode(blkNode, internalFloatRegCandidates());
-                    // Zero initialization uses a 128-bit xor, which also clears the upper vector bits.
-                    SetContainsAVXFlags(src->IsIntegralConst(0) ? XMM_REGSIZE_BYTES
-                                                                : m_compiler->roundDownSIMDSize(size));
+                    SetContainsAVXFlags();
                 }
 
 #ifdef TARGET_X86
@@ -1493,6 +1470,12 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
 #endif
             }
             break;
+
+            case GenTreeBlk::BlkOpKindRepInstr:
+                dstAddrRegMask = SRBM_RDI;
+                srcRegMask     = SRBM_RAX;
+                sizeRegMask    = SRBM_RCX;
+                break;
 
             case GenTreeBlk::BlkOpKindLoop:
                 // Needed for offsetReg
@@ -1513,9 +1496,20 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
 
         switch (blkNode->gtBlkOpKind)
         {
+            case GenTreeBlk::BlkOpKindCpObjRepInstr:
+                // We need the size of the contiguous Non-GC-region to be in RCX to call rep movsq.
+                sizeRegMask = SRBM_RCX;
+                FALLTHROUGH;
+
+            case GenTreeBlk::BlkOpKindCpObjUnroll:
+                // The srcAddr must be in a register. If it was under a GT_IND, we need to subsume all of its sources.
+                dstAddrRegMask = SRBM_RDI;
+                srcRegMask     = SRBM_RSI;
+                break;
+
             case GenTreeBlk::BlkOpKindUnroll:
             {
-                unsigned regSize   = m_compiler->roundDownSIMDSize(size);
+                unsigned regSize   = compiler->roundDownSIMDSize(size);
                 unsigned remainder = size;
 
                 if ((size >= regSize) && (regSize > 0))
@@ -1570,7 +1564,7 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
                 // Lowering was expected to get rid of memmove in case of zero
                 assert(size > 0);
 
-                const unsigned simdSize = m_compiler->roundDownSIMDSize(size);
+                const unsigned simdSize = compiler->roundDownSIMDSize(size);
                 if ((size >= simdSize) && (simdSize > 0))
                 {
                     unsigned simdRegs = size / simdSize;
@@ -1586,7 +1580,7 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
                         // no more than MaxInternalCount. Currently, it's controlled by getUnrollThreshold(memmove)
                         buildInternalFloatRegisterDefForNode(blkNode, internalFloatRegCandidates());
                     }
-                    SetContainsAVXFlags(simdSize);
+                    SetContainsAVXFlags();
                 }
                 else if (isPow2(size))
                 {
@@ -1602,9 +1596,28 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
             }
             break;
 
+            case GenTreeBlk::BlkOpKindRepInstr:
+                dstAddrRegMask = SRBM_RDI;
+                srcRegMask     = SRBM_RSI;
+                sizeRegMask    = SRBM_RCX;
+                break;
+
             default:
                 unreached();
         }
+
+        if ((srcAddrOrFill == nullptr) && (srcRegMask != RBM_NONE))
+        {
+            // This is a local source; we'll use a temp register for its address.
+            assert(src->isContained() && src->OperIs(GT_LCL_VAR, GT_LCL_FLD));
+            buildInternalIntRegisterDefForNode(blkNode, srcRegMask);
+        }
+    }
+
+    if (sizeRegMask != RBM_NONE)
+    {
+        // Reserve a temp register for the block size argument.
+        buildInternalIntRegisterDefForNode(blkNode, sizeRegMask);
     }
 
     int useCount = 0;
@@ -1612,7 +1625,7 @@ int LinearScan::BuildBlockStore(GenTreeBlk* blkNode)
     if (!dstAddr->isContained())
     {
         useCount++;
-        BuildUse(dstAddr, ForceLowGprForApxIfNeeded(dstAddr, RBM_NONE, getEvexIsSupported()));
+        BuildUse(dstAddr, ForceLowGprForApxIfNeeded(dstAddr, dstAddrRegMask, getEvexIsSupported()));
     }
     else if (dstAddr->OperIsAddrMode())
     {
@@ -1844,17 +1857,17 @@ int LinearScan::BuildLclHeap(GenTree* tree)
     if (size->IsCnsIntOrI() && size->isContained())
     {
         srcCount       = 0;
-        size_t sizeVal = AlignUp((size_t)size->AsIntCon()->IconValue(), STACK_ALIGN);
+        size_t sizeVal = AlignUp((size_t)size->AsIntCon()->gtIconVal, STACK_ALIGN);
 
         // Explicitly zeroed LCLHEAP also needs a regCnt in case of x86 or large page
-        if ((TARGET_POINTER_SIZE == 4) || (sizeVal >= m_compiler->eeGetPageSize()))
+        if ((TARGET_POINTER_SIZE == 4) || (sizeVal >= compiler->eeGetPageSize()))
         {
             buildInternalIntRegisterDefForNode(tree);
         }
     }
     else
     {
-        if (!m_compiler->info.compInitMem)
+        if (!compiler->info.compInitMem)
         {
             // For regCnt
             buildInternalIntRegisterDefForNode(tree);
@@ -2026,18 +2039,62 @@ int LinearScan::BuildIntrinsic(GenTree* tree)
     }
     else
     {
-        tgtPrefUse = BuildUse(op1);
+        tgtPrefUse = BuildUse(op1, BuildEvexIncompatibleMask(op1));
         srcCount   = 1;
     }
     if (internalFloatDef != nullptr)
     {
         buildInternalRegisterUses();
     }
-    BuildDef(tree);
+    BuildDef(tree, BuildEvexIncompatibleMask(tree));
     return srcCount;
 }
 
 #ifdef FEATURE_HW_INTRINSICS
+//------------------------------------------------------------------------
+// SkipContainedUnaryOp: Skips a contained non-memory or const node
+// and gets the underlying op1 instead
+//
+// Arguments:
+//    node - The node to handle
+//
+// Return Value:
+//    If node is a contained non-memory or const unary op, its op1 is returned;
+//    otherwise node is returned unchanged.
+static GenTree* SkipContainedUnaryOp(GenTree* node)
+{
+    if (!node->isContained())
+    {
+        return node;
+    }
+
+    if (node->OperIsHWIntrinsic())
+    {
+        GenTreeHWIntrinsic* hwintrinsic = node->AsHWIntrinsic();
+        NamedIntrinsic      intrinsicId = hwintrinsic->GetHWIntrinsicId();
+
+        switch (intrinsicId)
+        {
+            case NI_Vector128_CreateScalar:
+            case NI_Vector256_CreateScalar:
+            case NI_Vector512_CreateScalar:
+            case NI_Vector128_CreateScalarUnsafe:
+            case NI_Vector256_CreateScalarUnsafe:
+            case NI_Vector512_CreateScalarUnsafe:
+            {
+                return hwintrinsic->Op(1);
+            }
+
+            default:
+            {
+                break;
+            }
+        }
+    }
+
+    return node;
+}
+
 //------------------------------------------------------------------------
 // BuildHWIntrinsic: Set the NodeInfo for a GT_HWINTRINSIC tree.
 //
@@ -2062,18 +2119,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
     // or non-AVX intrinsics that will use VEX encoding if it is available on the target).
     if (intrinsicTree->isSIMD())
     {
-        unsigned simdSize = intrinsicTree->GetSimdSize();
-        if ((category == HW_Category_MemoryStore) || (intrinsicId == NI_Vector_CreateScalar) ||
-            (intrinsicId == NI_Vector_CreateScalarUnsafe))
-        {
-            // Stores do not dirty upper lanes; scalar creation writes at most an XMM register.
-            simdSize = XMM_REGSIZE_BYTES;
-        }
-        else if ((intrinsicId == NI_Vector_GetLower) || (intrinsicId == NI_Vector_GetLower128))
-        {
-            simdSize = genTypeSize(intrinsicTree->TypeGet());
-        }
-        SetContainsAVXFlags(simdSize);
+        SetContainsAVXFlags(intrinsicTree->GetSimdSize());
     }
 
     int srcCount = 0;
@@ -2103,42 +2149,47 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
     }
     else
     {
+        // In a few cases, we contain an operand that isn't a load from memory or a constant. Instead,
+        // it is essentially a "transparent" node we're ignoring or handling specially in codegen
+        // to simplify the overall IR handling. As such, we need to "skip" such nodes when present and
+        // get the underlying op1 so that delayFreeUse and other preferencing remains correct.
+
         GenTree* op1    = nullptr;
         GenTree* op2    = nullptr;
         GenTree* op3    = nullptr;
         GenTree* op4    = nullptr;
         GenTree* op5    = nullptr;
-        GenTree* lastOp = intrinsicTree->Op(numArgs);
+        GenTree* lastOp = SkipContainedUnaryOp(intrinsicTree->Op(numArgs));
 
         switch (numArgs)
         {
             case 5:
             {
-                op5 = intrinsicTree->Op(5);
+                op5 = SkipContainedUnaryOp(intrinsicTree->Op(5));
                 FALLTHROUGH;
             }
 
             case 4:
             {
-                op4 = intrinsicTree->Op(4);
+                op4 = SkipContainedUnaryOp(intrinsicTree->Op(4));
                 FALLTHROUGH;
             }
 
             case 3:
             {
-                op3 = intrinsicTree->Op(3);
+                op3 = SkipContainedUnaryOp(intrinsicTree->Op(3));
                 FALLTHROUGH;
             }
 
             case 2:
             {
-                op2 = intrinsicTree->Op(2);
+                op2 = SkipContainedUnaryOp(intrinsicTree->Op(2));
                 FALLTHROUGH;
             }
 
             case 1:
             {
-                op1 = intrinsicTree->Op(1);
+                op1 = SkipContainedUnaryOp(intrinsicTree->Op(1));
                 break;
             }
 
@@ -2152,9 +2203,9 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
 
         // Determine whether this is an RMW operation where op2+ must be marked delayFree so that it
         // is not allocated the same register as the target.
-        bool isRMW = intrinsicTree->isRMWHWIntrinsic(m_compiler);
+        bool isRMW = intrinsicTree->isRMWHWIntrinsic(compiler);
 
-        const bool isEvexCompatible = intrinsicTree->isEvexCompatibleHWIntrinsic(m_compiler);
+        const bool isEvexCompatible = intrinsicTree->isEvexCompatibleHWIntrinsic(compiler);
 #ifdef TARGET_AMD64
         const bool canHWIntrinsicUseApxRegs = isEvexCompatible && getEvexIsSupported();
 #else
@@ -2188,9 +2239,15 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
         // must be handled within the case.
         switch (intrinsicId)
         {
-            case NI_Vector_CreateScalar:
-            case NI_Vector_CreateScalarUnsafe:
-            case NI_Vector_ToScalar:
+            case NI_Vector128_CreateScalar:
+            case NI_Vector256_CreateScalar:
+            case NI_Vector512_CreateScalar:
+            case NI_Vector128_CreateScalarUnsafe:
+            case NI_Vector256_CreateScalarUnsafe:
+            case NI_Vector512_CreateScalarUnsafe:
+            case NI_Vector128_ToScalar:
+            case NI_Vector256_ToScalar:
+            case NI_Vector512_ToScalar:
             {
                 assert(numArgs == 1);
 
@@ -2224,7 +2281,9 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_Vector_GetElement:
+            case NI_Vector128_GetElement:
+            case NI_Vector256_GetElement:
+            case NI_Vector512_GetElement:
             {
                 assert(numArgs == 2);
 
@@ -2234,7 +2293,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                     // we will use the SIMD temp location to store the vector.
 
                     var_types requiredSimdTempType = Compiler::getSIMDTypeForSize(intrinsicTree->GetSimdSize());
-                    m_compiler->getSIMDInitTempVarNum(requiredSimdTempType);
+                    compiler->getSIMDInitTempVarNum(requiredSimdTempType);
                 }
                 else if (op1->IsCnsVec())
                 {
@@ -2244,7 +2303,9 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_Vector_WithElement:
+            case NI_Vector128_WithElement:
+            case NI_Vector256_WithElement:
+            case NI_Vector512_WithElement:
             {
                 assert(numArgs == 3);
 
@@ -2255,7 +2316,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 // we will use the SIMD temp location to store the vector.
 
                 var_types requiredSimdTempType = intrinsicTree->TypeGet();
-                m_compiler->getSIMDInitTempVarNum(requiredSimdTempType);
+                compiler->getSIMDInitTempVarNum(requiredSimdTempType);
 
                 // We then customize the uses as we will effectively be spilling
                 // op1, storing op3 to that spill location based on op2. Then
@@ -2269,15 +2330,17 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_Vector_AsVector128Unsafe:
-            case NI_Vector_AsVector2:
-            case NI_Vector_AsVector3:
-            case NI_Vector_ToVector256:
-            case NI_Vector_ToVector256Unsafe:
-            case NI_Vector_ToVector512:
-            case NI_Vector_ToVector512Unsafe:
-            case NI_Vector_GetLower:
-            case NI_Vector_GetLower128:
+            case NI_Vector128_AsVector128Unsafe:
+            case NI_Vector128_AsVector2:
+            case NI_Vector128_AsVector3:
+            case NI_Vector128_ToVector256:
+            case NI_Vector128_ToVector512:
+            case NI_Vector256_ToVector512:
+            case NI_Vector128_ToVector256Unsafe:
+            case NI_Vector256_ToVector512Unsafe:
+            case NI_Vector256_GetLower:
+            case NI_Vector512_GetLower:
+            case NI_Vector512_GetLower128:
             {
                 assert(numArgs == 1);
                 SingleTypeRegSet apxAwareRegCandidates =
@@ -2319,7 +2382,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
             {
                 assert(numArgs == 3);
 
-                if (!m_compiler->canUseVexEncoding())
+                if (!compiler->canUseVexEncoding())
                 {
                     assert(isRMW);
 
@@ -2416,37 +2479,13 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_X86Base_X64_BigMul:
-            {
-                assert(numArgs == 2);
-                assert(dstCount == 2);
-                assert(isRMW);
-                assert(!op1->isContained());
-
-                SingleTypeRegSet apxAwareRegCandidates =
-                    ForceLowGprForApxIfNeeded(op1, RBM_NONE, canHWIntrinsicUseApxRegs);
-
-                // mulEAX always uses EAX; if one operand is contained, force the other op into EAX.
-                // Otherwise don't force any register: the second parameter may already happen to be in EAX,
-                // in which case codegen will use it as the implicit operand.
-                srcCount = BuildOperandUses(op1, op2->isContained() ? SRBM_EAX : apxAwareRegCandidates);
-                srcCount += BuildOperandUses(op2, apxAwareRegCandidates);
-
-                // result put in EAX and EDX
-                BuildDef(intrinsicTree, SRBM_EAX, 0);
-                BuildDef(intrinsicTree, SRBM_EDX, 1);
-
-                buildUses = false;
-                break;
-            }
-
             case NI_AVX2_MultiplyNoFlags:
             case NI_AVX2_X64_MultiplyNoFlags:
             {
                 assert(numArgs == 2 || numArgs == 3);
                 srcCount += BuildOperandUses(op1, SRBM_EDX);
                 SingleTypeRegSet apxAwareRegCandidates =
-                    ForceLowGprForApxIfNeeded(op2, availableIntRegs & ~SRBM_EDX, canHWIntrinsicUseApxRegs);
+                    ForceLowGprForApxIfNeeded(op2, RBM_NONE, canHWIntrinsicUseApxRegs);
                 srcCount += BuildOperandUses(op2, apxAwareRegCandidates);
                 if (numArgs == 3)
                 {
@@ -2481,37 +2520,99 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
             case NI_AVX512_FusedMultiplySubtractAdd:
             case NI_AVX512_FusedMultiplySubtractNegated:
             case NI_AVX512_FusedMultiplySubtractNegatedScalar:
-            case NI_AVX10v1_FusedMultiplyAddScalar:
             {
-                // While this operation is RMW, it is also almost freely reorderable
-                // and so we do not need to set the operands as delay free unless
-                // we are copying the upper bits and therefore op1 must be the target
-
                 assert((numArgs == 3) || (intrinsicTree->OperIsEmbRoundingEnabled()));
                 assert(isRMW);
                 assert(HWIntrinsicInfo::IsFmaIntrinsic(intrinsicId));
 
                 const bool copiesUpperBits = HWIntrinsicInfo::CopiesUpperBits(intrinsicId);
 
+                LIR::Use use;
+                GenTree* user = nullptr;
+
+                if (LIR::AsRange(blockSequence[curBBSeqNum]).TryGetUse(intrinsicTree, &use))
+                {
+                    user = use.User();
+                }
+                unsigned resultOpNum = intrinsicTree->GetResultOpNumForRmwIntrinsic(user, op1, op2, op3);
+
+                unsigned containedOpNum = 0;
+
+                // containedOpNum remains 0 when no operand is contained or regOptional
+                if (op1->isContained() || op1->IsRegOptional())
+                {
+                    containedOpNum = 1;
+                }
+                else if (op2->isContained() || op2->IsRegOptional())
+                {
+                    containedOpNum = 2;
+                }
+                else if (op3->isContained() || op3->IsRegOptional())
+                {
+                    containedOpNum = 3;
+                }
+
                 GenTree* emitOp1 = op1;
                 GenTree* emitOp2 = op2;
                 GenTree* emitOp3 = op3;
 
-                if (op1->isContained() || op1->IsRegOptional())
-                {
-                    assert(!copiesUpperBits);
-                    std::swap(emitOp1, emitOp3);
-                }
-                else if (op2->isContained() || op2->IsRegOptional())
-                {
-                    std::swap(emitOp2, emitOp3);
-                }
+                // Intrinsics with CopyUpperBits semantics must have op1 as target
+                assert(containedOpNum != 1 || !copiesUpperBits);
 
-                // We don't have different intrinsic IDs for the 3 instruction forms and so,
-                // unlike other intrinsics, the operand order and the emit order are not
-                // consistent and have not been adjusted by lowering. Because of this, we
-                // need to track what the expected emit order is to know how to build the use
-                // but still need build the users in the order they exist in LIR.
+                // We need to keep this in sync with hwintrinsiccodegenxarch.cpp
+                // Ideally we'd actually swap the operands here and simplify codegen
+                // but its a bit more complicated to do so for many operands as well
+                // as being complicated to tell codegen how to pick the right instruction
+
+                if (containedOpNum == 1)
+                {
+                    // https://github.com/dotnet/runtime/issues/62215
+                    // resultOpNum might change between lowering and lsra, comment out assertion for now.
+                    // assert(containedOpNum != resultOpNum);
+                    // resultOpNum is 3 or 0: op3/? = ([op1] * op2) + op3
+                    std::swap(emitOp1, emitOp3);
+
+                    if (resultOpNum == 2)
+                    {
+                        // op2 = ([op1] * op2) + op3
+                        std::swap(emitOp1, emitOp2);
+                    }
+                }
+                else if (containedOpNum == 3)
+                {
+                    // assert(containedOpNum != resultOpNum);
+                    if (resultOpNum == 2 && !copiesUpperBits)
+                    {
+                        // op2 = (op1 * op2) + [op3]
+                        std::swap(emitOp1, emitOp2);
+                    }
+                    // else: op1/? = (op1 * op2) + [op3]
+                }
+                else if (containedOpNum == 2)
+                {
+                    // assert(containedOpNum != resultOpNum);
+
+                    // op1/? = (op1 * [op2]) + op3
+                    std::swap(emitOp2, emitOp3);
+                    if (resultOpNum == 3 && !copiesUpperBits)
+                    {
+                        // op3 = (op1 * [op2]) + op3
+                        std::swap(emitOp1, emitOp2);
+                    }
+                }
+                else
+                {
+                    // containedOpNum == 0
+                    // no extra work when resultOpNum is 0 or 1
+                    if (resultOpNum == 2)
+                    {
+                        std::swap(emitOp1, emitOp2);
+                    }
+                    else if (resultOpNum == 3)
+                    {
+                        std::swap(emitOp1, emitOp3);
+                    }
+                }
 
                 GenTree* ops[] = {op1, op2, op3};
                 for (GenTree* op : ops)
@@ -2523,33 +2624,14 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                     }
                     else if (op == emitOp2)
                     {
-                        if (copiesUpperBits)
-                        {
-                            srcCount += BuildDelayFreeUses(op, emitOp1);
-                        }
-                        else
-                        {
-                            tgtPrefUse2 = BuildUse(op);
-                            srcCount++;
-                        }
+                        srcCount += BuildDelayFreeUses(op, emitOp1);
                     }
                     else if (op == emitOp3)
                     {
-                        if (op->isContained())
-                        {
-                            SingleTypeRegSet apxAwareRegCandidates =
-                                ForceLowGprForApxIfNeeded(op, RBM_NONE, canHWIntrinsicUseApxRegs);
-                            srcCount += BuildOperandUses(op, apxAwareRegCandidates);
-                        }
-                        else if (copiesUpperBits)
-                        {
-                            srcCount += BuildDelayFreeUses(op, emitOp1);
-                        }
-                        else
-                        {
-                            tgtPrefUse3 = BuildUse(op);
-                            srcCount++;
-                        }
+                        SingleTypeRegSet apxAwareRegCandidates =
+                            ForceLowGprForApxIfNeeded(op, RBM_NONE, canHWIntrinsicUseApxRegs);
+                        srcCount += op->isContained() ? BuildOperandUses(op, apxAwareRegCandidates)
+                                                      : BuildDelayFreeUses(op, emitOp1);
                     }
                 }
 
@@ -2569,7 +2651,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 if (op2->IsEmbMaskOp())
                 {
                     // TODO-AVX512-CQ: Ensure we can support embedded operations on RMW intrinsics
-                    assert(!op2->isRMWHWIntrinsic(m_compiler));
+                    assert(!op2->isRMWHWIntrinsic(compiler));
 
                     if (isRMW)
                     {
@@ -2667,66 +2749,8 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_AVX512_TernaryLogic:
-            {
-                // While this operation can be RMW when all operands are used, it
-                // is also almost freely reorderable and so we do not need to set
-                // the operands as delay free unless the control byte is unknown.
-
-                assert(numArgs == 4);
-
-                if (!op4->isContainedIntOrIImmed())
-                {
-                    break;
-                }
-
-                // We have a bit of a special consideration where not all operands may be "used"
-                // and where the leading operands can be contained vector constants that will be
-                // ignored in codegen. Only op3 can be the "true" contained operand from memory.
-
-                if (op1->isContained())
-                {
-                    srcCount += BuildOperandUses(op1);
-                }
-                else
-                {
-                    tgtPrefUse = BuildUse(op1);
-                    srcCount++;
-                }
-
-                if (op2->isContained())
-                {
-                    srcCount += BuildOperandUses(op2);
-                }
-                else
-                {
-                    tgtPrefUse2 = BuildUse(op2);
-                    srcCount++;
-                }
-
-                if (op3->isContained())
-                {
-                    SingleTypeRegSet apxAwareRegCandidates =
-                        ForceLowGprForApxIfNeeded(op3, RBM_NONE, canHWIntrinsicUseApxRegs);
-                    srcCount += BuildOperandUses(op3, apxAwareRegCandidates);
-                }
-                else
-                {
-                    tgtPrefUse3 = BuildUse(op3);
-                    srcCount++;
-                }
-
-                assert(op4->isContained());
-                srcCount += BuildOperandUses(op4);
-
-                buildUses = false;
-                break;
-            }
-
             case NI_AVXVNNI_MultiplyWideningAndAdd:
             case NI_AVXVNNI_MultiplyWideningAndAddSaturate:
-            case NI_AVX512v3_MultiplyWideningAndAdd:
-            case NI_AVX512v3_MultiplyWideningAndAddSaturate:
             case NI_AVXVNNIINT_MultiplyWideningAndAdd:
             case NI_AVXVNNIINT_MultiplyWideningAndAddSaturate:
             case NI_AVXVNNIINT_V512_MultiplyWideningAndAdd:
@@ -2807,14 +2831,9 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 break;
             }
 
-            case NI_Vector_op_Division:
+            case NI_Vector128_op_Division:
+            case NI_Vector256_op_Division:
             {
-                if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX))
-                {
-                    // Integer division converts to doubles in registers twice the input width.
-                    SetContainsAVXFlags(2 * intrinsicTree->GetSimdSize());
-                }
-
                 srcCount = BuildOperandUses(op1, lowSIMDRegs());
                 srcCount += BuildOperandUses(op2, lowSIMDRegs());
 
@@ -2824,12 +2843,12 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 // get a tmp register for overflow check
                 buildInternalFloatRegisterDefForNode(intrinsicTree, lowSIMDRegs());
 
-                if (!m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX512))
+                if (!compiler->compOpportunisticallyDependsOn(InstructionSet_AVX512))
                 {
                     // If AVX is not supported, we need to specifically allocate XMM0 because we will eventually
-                    // generate blendvp*, which requires XMM0 specifically for the mask register.
+                    // generate a pblendvpd, which requires XMM0 specifically for the mask register.
                     buildInternalFloatRegisterDefForNode(intrinsicTree,
-                                                         m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX)
+                                                         compiler->compOpportunisticallyDependsOn(InstructionSet_AVX)
                                                              ? lowSIMDRegs()
                                                              : SRBM_XMM0);
                 }
@@ -2974,7 +2993,7 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
     {
 #if defined(TARGET_AMD64)
         // TODO-xarch-apx: there might be some problem if we allow EGPR as the dst of some instructions.
-        bool isEvexCompatible = intrinsicTree->isEvexCompatibleHWIntrinsic(m_compiler);
+        bool isEvexCompatible = intrinsicTree->isEvexCompatibleHWIntrinsic(compiler);
 
         if (!isEvexCompatible)
         {
@@ -2992,11 +3011,9 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
     }
     else
     {
-        // Currently dstCount = 2 is only used for DivRem and BigMul, which have special constraints and are handled
-        // above
+        // Currently dstCount = 2 is only used for DivRem, which has special constraints and is handled above
         assert((dstCount == 0) ||
-               ((dstCount == 2) && ((intrinsicId == NI_X86Base_DivRem) || (intrinsicId == NI_X86Base_X64_DivRem) ||
-                                    (intrinsicId == NI_X86Base_X64_BigMul))));
+               ((dstCount == 2) && ((intrinsicId == NI_X86Base_DivRem) || (intrinsicId == NI_X86Base_X64_DivRem))));
     }
 
     *pDstCount = dstCount;
@@ -3164,6 +3181,10 @@ int LinearScan::BuildIndir(GenTreeIndir* indirTree)
     }
 
 #ifdef FEATURE_SIMD
+    if (varTypeIsSIMD(indirTree))
+    {
+        SetContainsAVXFlags(genTypeSize(indirTree->TypeGet()));
+    }
     buildInternalRegisterUses();
 #endif // FEATURE_SIMD
 
@@ -3208,7 +3229,7 @@ int LinearScan::BuildMul(GenTree* tree)
     bool isUnsignedMultiply    = tree->IsUnsigned();
     bool requiresOverflowCheck = tree->gtOverflowEx();
     bool useMulx =
-        !tree->OperIs(GT_MUL) && isUnsignedMultiply && m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2);
+        !tree->OperIs(GT_MUL) && isUnsignedMultiply && compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2);
 
     // ToDo-APX : imul currently doesn't have rex2 support. So, cannot use R16-R31.
     int              srcCount      = 0;
@@ -3221,6 +3242,14 @@ int LinearScan::BuildMul(GenTree* tree)
     // three-op form:   reg = r/m * imm
     // If the BMI2 instruction set is supported there is an additional unsigned multiply
     // mulx             reg1:reg2 = RDX * reg3/m
+
+    // This special widening 32x32->64 MUL is not used on x64
+#if defined(TARGET_X86)
+    if (!tree->OperIs(GT_MUL_LONG))
+#endif
+    {
+        assert((tree->gtFlags & GTF_MUL_64RSLT) == 0);
+    }
 
     if (useMulx)
     {
@@ -3294,17 +3323,17 @@ int LinearScan::BuildMul(GenTree* tree)
 //
 void LinearScan::SetContainsAVXFlags(unsigned sizeOfSIMDVector /* = 0*/)
 {
-    if (!m_compiler->canUseVexEncoding())
+    if (!compiler->canUseVexEncoding())
     {
         return;
     }
 
-    m_compiler->GetEmitter()->SetContainsAVX(true);
+    compiler->GetEmitter()->SetContainsAVX(true);
 
     if (sizeOfSIMDVector >= 32)
     {
-        assert((sizeOfSIMDVector == 32) || ((sizeOfSIMDVector == 64) && m_compiler->canUseEvexEncodingDebugOnly()));
-        m_compiler->GetEmitter()->SetContains256bitOrMoreAVX(true);
+        assert((sizeOfSIMDVector == 32) || ((sizeOfSIMDVector == 64) && compiler->canUseEvexEncodingDebugOnly()));
+        compiler->GetEmitter()->SetContains256bitOrMoreAVX(true);
     }
 }
 
