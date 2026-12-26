@@ -138,8 +138,7 @@ public class ScevAddRecCombine
 
     private static int ExpectedNonZeroStart(int n)
     {
-        // i visits 7 + 2*k for n iterations. j visits 7 + 4*k
-        // for ceil(n/2) iterations because its loop condition follows i.
+        // Both IVs advance once per iteration; the loop runs n times.
         int sum = 0;
         for (int k = 0; k < n; k++)
         {
