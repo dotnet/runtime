@@ -969,11 +969,14 @@ Scev* ScalarEvolutionContext::MakeAddRecFromRecursiveScev(Scev* startScev, Scev*
         }
 
         // Do not accept a nested occurrence or another loop-variant value as
-        // a step: neither is representable by a first-order AddRec.
-        ScevVisit containsRecursive = node->Visit([=](Scev* child) {
-            return child == recursiveScev ? ScevVisit::Abort : ScevVisit::Continue;
+        // a step: neither is representable by a first-order AddRec. Check both
+        // properties in one traversal instead of walking the same subtree
+        // separately for recursive-use detection and invariance.
+        const ScevVisit isValidStep = node->Visit([=](Scev* child) {
+            return (child == recursiveScev) || child->OperIs(ScevOper::AddRec) ? ScevVisit::Abort
+                                                                               : ScevVisit::Continue;
         });
-        if ((containsRecursive == ScevVisit::Abort) || !node->IsInvariant())
+        if (isValidStep == ScevVisit::Abort)
         {
             invalid = true;
             return;
