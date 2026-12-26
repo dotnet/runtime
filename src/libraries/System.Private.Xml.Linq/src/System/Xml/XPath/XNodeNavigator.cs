@@ -723,17 +723,17 @@ namespace System.Xml.XPath
 
         private static string CollectText(XText n)
         {
-            string s = n.Value;
+            int length = n.Value.Length;
             if (n.GetParent() != null)
             {
                 foreach (XNode node in n.NodesAfterSelf())
                 {
                     XText? t = node as XText;
                     if (t == null) break;
-                    s += t.Value;
+                    length = checked(length + t.Value.Length);
                 }
             }
-            return s;
+            return XContainer.ConcatText(n, length);
         }
 
         private static NameTable CreateNameTable()

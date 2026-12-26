@@ -661,26 +661,49 @@ namespace System.Xml.Linq
             string? s = content as string;
             if (s == null)
             {
+                int length = 0;
                 XNode n = (XNode)content;
                 do
                 {
                     n = n.next!;
                     if (n.NodeType != XmlNodeType.Text) return null;
-                    s += ((XText)n).Value;
+                    length = checked(length + ((XText)n).Value.Length);
                 } while (n != content);
+                s = ConcatText((XText)n.next!, length);
             }
             return s;
         }
 
         private string CollectText(ref XNode? n)
         {
-            string s = "";
+            XNode? first = n;
+            int length = 0;
             while (n != null && n.NodeType == XmlNodeType.Text)
             {
-                s += ((XText)n).Value;
+                length = checked(length + ((XText)n).Value.Length);
                 n = n != content ? n.next : null;
             }
-            return s;
+            return length != 0 ? ConcatText((XText)first!, length) : "";
+        }
+
+        /// <summary>
+        /// Concatenates the values of consecutive text nodes, starting with <paramref name="first"/>,
+        /// whose combined length is <paramref name="length"/>.
+        /// </summary>
+        internal static string ConcatText(XText first, int length)
+        {
+            if (first.Value.Length == length) return first.Value;
+            return string.Create(length, first, static (destination, text) =>
+            {
+                while (true)
+                {
+                    string value = text.Value;
+                    value.CopyTo(destination);
+                    destination = destination.Slice(value.Length);
+                    if (destination.IsEmpty) break;
+                    text = (XText)text.next!;
+                }
+            });
         }
 
         internal bool ContentsEqual(XContainer e)
