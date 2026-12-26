@@ -1850,7 +1850,50 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
 
             ValueNum direction = m_compiler->vnStore->VNForFunc(
                 TYP_INT, directionFunc, startVNP.GetLiberal(), rhsVNP.GetLiberal());
-            return EvaluateRelop(direction) != RelopEvaluationResult::True;
+            if (EvaluateRelop(direction) != RelopEvaluationResult::True)
+            {
+                return true;
+            }
+
+            // The trip count itself is represented in the induction
+            // variable's type. Prove that the distance fits before building
+            // rhs - start (or start - rhs), otherwise the SCEV subtraction
+            // could wrap even though the recurrence reaches the equality.
+            if (isUnsigned)
+            {
+                return true;
+            }
+
+            int64_t startValue;
+            int64_t rhsValue;
+            bool    hasStartConstant = lhs->Start->GetConstantValue(m_compiler, &startValue);
+            bool    hasRhsConstant   = rhs->GetConstantValue(m_compiler, &rhsValue);
+            if (hasStartConstant && hasRhsConstant)
+            {
+                uint64_t distance = (stepCns > 0) ? (static_cast<uint64_t>(rhsValue) -
+                                                    static_cast<uint64_t>(startValue))
+                                                  : (static_cast<uint64_t>(startValue) -
+                                                     static_cast<uint64_t>(rhsValue));
+                uint64_t maxCount = (genTypeSize(lhs->Type) == 4) ? static_cast<uint64_t>(INT32_MAX)
+                                                                  : static_cast<uint64_t>(INT64_MAX);
+                return distance > maxCount;
+            }
+
+            // Common counted loops use a zero initial value for increasing
+            // loops or a zero exit bound for decreasing loops. These shapes
+            // make the symbolic distance representable once direction is
+            // established above.
+            if ((stepCns > 0) && hasStartConstant && (startValue == 0))
+            {
+                return false;
+            }
+
+            if ((stepCns < 0) && hasRhsConstant && (rhsValue == 0))
+            {
+                return false;
+            }
+
+            return true;
         }
 
         case VNF_GE:
