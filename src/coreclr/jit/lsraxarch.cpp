@@ -788,7 +788,20 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
         case GT_SUB:
         case GT_DIV:
         {
-            return !varTypeIsFloating(tree->TypeGet()) || !m_compiler->canUseVexEncoding();
+            if (varTypeIsFloating(tree->TypeGet()))
+            {
+                return !m_compiler->canUseVexEncoding();
+            }
+#ifdef TARGET_AMD64
+            // APX NDD gives ADD/SUB an independent destination. Do not model
+            // these operations as read-modify-write: that would unnecessarily
+            // delay-free the second source and constrain destination allocation.
+            if (tree->OperIs(GT_ADD, GT_SUB) && JitConfig.EnableApxNDD())
+            {
+                return false;
+            }
+#endif // TARGET_AMD64
+            return true;
         }
 
         // x86/x64 does support a three op multiply when op2|op1 is a contained immediate
