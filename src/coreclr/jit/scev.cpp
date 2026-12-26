@@ -653,6 +653,68 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         assert(op1->Type == op2->Type);
     }
 
+    // Canonicalize wrapping integral arithmetic before interning. Checked
+    // arithmetic is rejected by AnalyzeNew, so these folds preserve the
+    // fixed-width bit-pattern semantics of the supported SCEV operations.
+    const bool canFoldArithmetic = ((oper == ScevOper::Add) || (oper == ScevOper::Mul)) &&
+                                   !varTypeIsGC(resultType) && !varTypeIsGC(op1->Type) &&
+                                   !varTypeIsGC(op2->Type) && (op1->Type == op2->Type);
+
+    if (canFoldArithmetic)
+    {
+        const bool op1IsConstant = op1->OperIs(ScevOper::Constant);
+        const bool op2IsConstant = op2->OperIs(ScevOper::Constant);
+
+        if (op1IsConstant && op2IsConstant)
+        {
+            const unsigned size = genTypeSize(resultType);
+            assert((size == 4) || (size == 8));
+
+            const uint64_t mask = (size == 4) ? 0xFFFFFFFFULL : UINT64_MAX;
+            const uint64_t lhs  = static_cast<uint64_t>(static_cast<ScevConstant*>(op1)->Value) & mask;
+            const uint64_t rhs  = static_cast<uint64_t>(static_cast<ScevConstant*>(op2)->Value) & mask;
+            const uint64_t bits = (oper == ScevOper::Add) ? ((lhs + rhs) & mask) : ((lhs * rhs) & mask);
+
+            if (size == 4)
+            {
+                return NewConstant(resultType, static_cast<int32_t>(bits));
+            }
+
+            return NewConstant(resultType, static_cast<int64_t>(bits));
+        }
+
+        if (oper == ScevOper::Add)
+        {
+            if (op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 0))
+            {
+                return reinterpret_cast<ScevBinop*>(op2);
+            }
+
+            if (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 0))
+            {
+                return reinterpret_cast<ScevBinop*>(op1);
+            }
+        }
+        else if (oper == ScevOper::Mul)
+        {
+            if ((op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 0)) ||
+                (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 0)))
+            {
+                return reinterpret_cast<ScevBinop*>(NewConstant(resultType, 0));
+            }
+
+            if (op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 1))
+            {
+                return reinterpret_cast<ScevBinop*>(op2);
+            }
+
+            if (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 1))
+            {
+                return reinterpret_cast<ScevBinop*>(op1);
+            }
+        }
+    }
+
     // Addition and multiplication are commutative for non-GC integral
     // SCEVs. Give equivalent operand pairs one stable structural form before
     // interning; subtraction and shifts remain ordered operations.
