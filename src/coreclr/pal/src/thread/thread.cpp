@@ -49,7 +49,7 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #endif  // HAVE_POLL
 #include <limits.h>
 
-#if HAVE_SYS_LWP_H
+#if HAVE_SYS_LWP_H || defined(__sun)
 #include <sys/lwp.h>
 #endif
 #if HAVE_LWP_H

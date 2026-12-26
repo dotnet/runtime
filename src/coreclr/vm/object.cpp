@@ -1227,6 +1227,11 @@ uint32_t StackTraceArray::CopyDataFrom(StackTraceArray const & src)
     }
     CONTRACTL_END;
 
+    if (src.Get() == NULL)
+    {
+        return 0;
+    }
+
     uint32_t size = src.Size();
     memcpyNoGCRefs(GetRaw(), src.GetRaw(), size * sizeof(StackTraceElement) + sizeof(ArrayHeader));
     // Affinitize the copy with the current thread
