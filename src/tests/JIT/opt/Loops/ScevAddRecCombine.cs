@@ -15,22 +15,27 @@ public class ScevAddRecCombine
             Assert.Equal(Expected(n), SumTwoInductionVariables(n));
             Assert.Equal(ExpectedDifference(n), SumDifferenceOfInductionVariables(n));
             Assert.Equal(ExpectedDecreasing(n), SumDecreasingInductionVariable(n));
+            Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
         }
+
+        int[] values = new int[512];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = i * 3;
+        }
+
+        Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int SumTwoInductionVariables(int n)
     {
         int sum = 0;
-
         for (int i = 0, j = 10; i < n; i++, j += 2)
         {
-            // Both operands are affine recurrences in the same loop:
-            // i = {0,+,1} and j = {10,+,2}.
-            // Their sum is another affine recurrence: {10,+,3}.
+            // {0,+,1} + {10,+,2} = {10,+,3}.
             sum += i + j;
         }
-
         return sum;
     }
 
@@ -38,14 +43,11 @@ public class ScevAddRecCombine
     private static int SumDifferenceOfInductionVariables(int n)
     {
         int sum = 0;
-
         for (int i = 0, j = 10; i < n; i++, j += 2)
         {
-            // The difference of two affine recurrences is affine as well:
             // {0,+,1} - {10,+,2} = {-10,+,-1}.
             sum += i - j;
         }
-
         return sum;
     }
 
@@ -53,29 +55,47 @@ public class ScevAddRecCombine
     private static int SumDecreasingInductionVariable(int n)
     {
         int sum = 0;
-
         for (int i = n; i > 0; i--)
         {
             sum += i;
         }
-
         return sum;
     }
 
-    private static int ExpectedDecreasing(int n)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumSubtractingInductionVariable(int n)
     {
-        return (int)((long)n * (n + 1) / 2);
+        int sum = 0;
+        for (int i = n * 2; i > 0; i -= 2)
+        {
+            sum += i;
+        }
+        return sum;
     }
 
-    private static int ExpectedDifference(int n)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumStridedArray(int[] values, int start, int count)
     {
-        // Sum(-10 - i), for i in [0, n).
-        return (int)(-10L * n - (long)n * (n - 1) / 2);
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            sum += values[start + (i * 3) - 2];
+        }
+        return sum;
     }
 
-    private static int Expected(int n)
+    private static int ExpectedStridedArray(int start, int count)
     {
-        // Sum(3*i + 10), for i in [0, n).
-        return (int)(3L * n * (n - 1) / 2 + 10L * n);
+        // values[index] = index * 3, so this is the closed form of
+        // Sum((start + 3*i) * 3), for i in [0, count).
+        return (3 * start - 6) * count + 9 * count * (count - 1) / 2;
     }
+
+    private static int ExpectedSubtracting(int n) => n * (n + 1);
+
+    private static int ExpectedDecreasing(int n) => (int)((long)n * (n + 1) / 2);
+
+    private static int ExpectedDifference(int n) => (int)(-10L * n - (long)n * (n - 1) / 2);
+
+    private static int Expected(int n) => (int)(3L * n * (n - 1) / 2 + 10L * n);
 }
