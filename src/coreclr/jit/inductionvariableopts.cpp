@@ -2157,10 +2157,10 @@ ScevAddRec* StrengthReductionContext::ComputeRephrasableIVByScaling(ScevAddRec* 
                                                                     ScevAddRec* iv2,
                                                                     bool        allowRephrasingByScalingIV2)
 {
-    // Rephrasing around a common non-zero start is valid as long as the
-    // start is invariant and identical for both recurrences. RephraseIV
-    // scales the delta from that start, not the absolute IV value.
-    if (!iv1->Start->IsInvariant() || !iv2->Start->IsInvariant())
+    // Rephrasing around a non-zero start is currently limited to constants.
+    // This guarantees that materializing the shared start cannot fail or
+    // duplicate an invariant computation with additional runtime cost.
+    if (!iv1->Start->OperIs(ScevOper::Constant) || !iv2->Start->OperIs(ScevOper::Constant))
     {
         return nullptr;
     }
