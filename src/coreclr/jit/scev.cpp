@@ -431,6 +431,12 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
             assert(op1->Type == op2->Type);
         }
     }
+    else if (oper == ScevOper::Sub)
+    {
+        // SCEV subtraction is currently only used for non-GC integral values.
+        assert(!varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type));
+        assert(op1->Type == op2->Type);
+    }
 
     ScevBinop* binop = new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2);
     return binop;
@@ -1116,7 +1122,7 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             if (binop->OperIs(ScevOper::Add, ScevOper::Sub) && op1->OperIs(ScevOper::AddRec) &&
                 op2->OperIs(ScevOper::AddRec))
             {
-                // <L, a, da> + <L, b, db> => <L, a + b, da + db>.
+                // <L, a, da> +/- <L, b, db> => <L, a +/- b, da +/- db>.
                 //
                 // All recurrences analyzed by this context belong to m_loop.
                 // Combining both the initial values and the steps preserves the
