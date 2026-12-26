@@ -203,6 +203,46 @@ enum class RelopEvaluationResult
 
 typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Scev*> ScalarEvolutionMap;
 
+// A structural key for hash-consing SCEV nodes. Child pointers are canonical
+// within a ScalarEvolutionContext, so comparing their identities avoids
+// recursively walking expression trees on every construction.
+struct ScevExpressionKey
+{
+    ScevOper  Oper;
+    var_types Type;
+    Scev*     Op1;
+    Scev*     Op2;
+    int64_t   Value;
+    unsigned  LclNum;
+    unsigned  SsaNum;
+};
+
+struct ScevExpressionKeyFuncs
+{
+    static bool Equals(const ScevExpressionKey& left, const ScevExpressionKey& right)
+    {
+        return (left.Oper == right.Oper) && (left.Type == right.Type) && (left.Op1 == right.Op1) &&
+               (left.Op2 == right.Op2) && (left.Value == right.Value) && (left.LclNum == right.LclNum) &&
+               (left.SsaNum == right.SsaNum);
+    }
+
+    static unsigned GetHashCode(const ScevExpressionKey& key)
+    {
+        unsigned hash = static_cast<unsigned>(key.Oper);
+        hash ^= static_cast<unsigned>(key.Type) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= static_cast<unsigned>(reinterpret_cast<size_t>(key.Op1)) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= static_cast<unsigned>(reinterpret_cast<size_t>(key.Op2)) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= static_cast<unsigned>(key.Value) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= static_cast<unsigned>(static_cast<uint64_t>(key.Value) >> 32) + 0x9e3779b9 + (hash << 6) +
+                (hash >> 2);
+        hash ^= key.LclNum + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= key.SsaNum + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        return hash;
+    }
+};
+
+typedef JitHashTable<ScevExpressionKey, ScevExpressionKeyFuncs, Scev*> ScevExpressionMap;
+
 struct SimplificationAssumptions
 {
     // A bound on the number of times a backedge will be taken; the backedge
@@ -219,6 +259,7 @@ class ScalarEvolutionContext
     Compiler*             m_compiler;
     FlowGraphNaturalLoop* m_loop = nullptr;
     ScalarEvolutionMap    m_cache;
+    ScevExpressionMap     m_expressionCache;
 
     // During analysis of PHIs we insert a symbolic node representing the
     // "recurrence"; we use this cache to be able to invalidate things that end
