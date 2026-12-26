@@ -4,7 +4,7 @@
 #   /azp run runtime-maccatalyst
 
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   isExtraPlatformsBuild: false
   isMacCatalystOnlyBuild: false
   isRollingBuild: false

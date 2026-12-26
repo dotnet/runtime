@@ -4,7 +4,7 @@
 #   /azp run runtime-android
 
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   isExtraPlatformsBuild: false
   isAndroidOnlyBuild: false
   isRollingBuild: false

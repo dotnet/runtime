@@ -1,5 +1,5 @@
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   displayName: ''
   condition: true
   archType: ''
@@ -39,10 +39,12 @@ parameters:
 
 
 steps:
+# SuperPMI collection submits monitored and still waits in-build (without the Azure Pipelines
+# reporter) so the collected .mch files are downloaded from the Helix results.
 - template: send-to-helix-inner-step.yml
   parameters:
     osGroup: ${{ parameters.osGroup }}
-    sendParams: ${{ parameters.helixProjectArguments }} ${{ parameters.msbuildParallelism }} /bl:$(Build.SourcesDirectory)/artifacts/log/SendToHelix.binlog /p:TargetArchitecture=${{ parameters.archType }} /p:TargetOS=${{ parameters.osGroup }} /p:TargetOSSubgroup=${{ parameters.osSubgroup }} /p:Configuration=${{ parameters.buildConfig }} /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }} ${{ parameters.extraHelixArguments }}
+    sendParams: ${{ parameters.helixProjectArguments }} ${{ parameters.msbuildParallelism }} /bl:$(Build.SourcesDirectory)/artifacts/log/SendToHelix.binlog /p:TargetArchitecture=${{ parameters.archType }} /p:TargetOS=${{ parameters.osGroup }} /p:TargetOSSubgroup=${{ parameters.osSubgroup }} /p:Configuration=${{ parameters.buildConfig }} /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }} ${{ iif(eq(parameters.useHelixMonitor, true), '', '/p:EnableAzurePipelinesReporter=false') }} ${{ iif(and(eq(parameters.useHelixMonitor, true), eq(parameters.SuperPmiCollect, 'true')), '/p:WaitForWorkItemCompletion=true', '') }} ${{ parameters.extraHelixArguments }}
     condition: and(succeeded(), ${{ parameters.condition }})
     shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
     displayName: ${{ parameters.displayName }}
@@ -73,7 +75,5 @@ steps:
       _SuperPmiDiffType: ${{ parameters.SuperPmiDiffType }}
       _SuperPmiBaseJitOptions: ${{ parameters.SuperPmiBaseJitOptions }}
       _SuperPmiDiffJitOptions: ${{ parameters.SuperPmiDiffJitOptions }}
-      ${{ if and(eq(parameters.publishTestResults, 'true'), ne(parameters.useHelixMonitor, true)) }}:
-        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       # TODO: remove NUGET_PACKAGES once https://github.com/dotnet/arcade/issues/1578 is fixed
       NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages

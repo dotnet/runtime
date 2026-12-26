@@ -3,7 +3,7 @@
 # These are run as part of runtime-extra-platforms by default.
 
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   isExtraPlatformsBuild: ''
 
 jobs:

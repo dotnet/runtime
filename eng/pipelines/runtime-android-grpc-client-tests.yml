@@ -17,6 +17,8 @@ schedules:
 
 variables:
   - template: /eng/pipelines/common/variables.yml
+  - name: enableHelixJobMonitor
+    value: true
 
 extends:
   template:  /eng/pipelines/common/templates/pipeline-with-resources.yml
@@ -24,6 +26,12 @@ extends:
     stages:
     - stage: Build
       jobs:
+      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
+        - template: /eng/common/core-templates/job/helix-job-monitor.yml
+          parameters:
+            helixAccessToken: $(HelixApiAccessToken)
+            timeoutInMinutes: 360
+            allowNoHelixJobs: true
 
       #
       # Android emulators
@@ -47,5 +55,6 @@ extends:
               - template: /eng/pipelines/libraries/helix.yml
                 parameters:
                   creator: dotnet-bot
+                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   extraHelixArguments: /p:RunGrpcTestsOnly=true /p:BuildGrpcServerDockerImage=true
                   testRunNamePrefixSuffix: Mono_$(_BuildConfig)

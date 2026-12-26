@@ -1,5 +1,5 @@
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   buildConfig: ''
   osGroup: ''
   osSubgroup: ''

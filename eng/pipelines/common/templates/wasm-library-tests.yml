@@ -1,5 +1,5 @@
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   alwaysRun: false
   extraBuildArgs: ''
   extraHelixArguments: ''

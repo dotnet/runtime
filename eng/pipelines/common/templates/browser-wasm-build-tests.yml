@@ -1,7 +1,7 @@
 # Depends on other builds to get runtime packs, and nugets
 # And then runs Wasm.Build.Tests
 parameters:
-  useHelixMonitor: false
+  useHelixMonitor: true
   alwaysRun: false
   isExtraPlatformsBuild: false
   isWasmOnlyBuild: false

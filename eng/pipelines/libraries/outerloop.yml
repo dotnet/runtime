@@ -12,8 +12,7 @@ schedules:
 variables:
   - template: variables.yml
   - name: enableHelixJobMonitor
-    # Scheduled runs use the legacy reporter to keep test failures warning-only.
-    value: ${{ ne(variables['Build.Reason'], 'Schedule') }}
+    value: true
 
 extends:
   template:  /eng/pipelines/common/templates/pipeline-with-resources.yml
@@ -27,6 +26,8 @@ extends:
               helixAccessToken: $(HelixApiAccessToken)
               timeoutInMinutes: 720
               allowNoHelixJobs: true
+              # Keep test failures on scheduled runs from failing the build.
+              continueOnError: ${{ eq(variables['Build.Reason'], 'Schedule') }}
 
 
         - template: /eng/pipelines/common/platform-matrix.yml
