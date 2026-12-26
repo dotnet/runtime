@@ -202,6 +202,7 @@ enum class RelopEvaluationResult
 };
 
 typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Scev*> ScalarEvolutionMap;
+typedef JitHashTable<Scev*, JitPtrKeyFuncs<Scev>, Scev*> ScalarEvolutionSimplificationMap;
 
 struct SimplificationAssumptions
 {
@@ -219,6 +220,9 @@ class ScalarEvolutionContext
     Compiler*             m_compiler;
     FlowGraphNaturalLoop* m_loop = nullptr;
     ScalarEvolutionMap    m_cache;
+    // Cache context-independent simplifications for the lifetime of one loop.
+    // Assumption-dependent and ephemeral-symbolic expressions are never cached.
+    ScalarEvolutionSimplificationMap m_simplifyCache;
 
     // During analysis of PHIs we insert a symbolic node representing the
     // "recurrence"; we use this cache to be able to invalidate things that end
@@ -228,6 +232,7 @@ class ScalarEvolutionContext
 
     Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
     Scev* AnalyzeNew(BasicBlock* block, GenTree* tree, int depth);
+    Scev* SimplifyNew(Scev* scev, const SimplificationAssumptions& assumptions);
     Scev* CreateSimpleAddRec(GenTreePhi* headerPhi, ScevLocal* start, BasicBlock* stepDefBlock, GenTree* stepDefData);
     Scev* MakeAddRecFromRecursiveScev(Scev* start, Scev* scev, Scev* recursiveScev);
     Scev* CreateSimpleInvariantScev(GenTree* tree);
