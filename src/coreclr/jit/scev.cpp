@@ -1161,6 +1161,24 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                 }
             }
 
+            if (binop->OperIs(ScevOper::Add) && op1->OperIs(ScevOper::AddRec) &&
+                op2->OperIs(ScevOper::AddRec))
+            {
+                // <L, a, da> + <L, b, db> => <L, a + b, da + db>.
+                //
+                // All recurrences analyzed by this context belong to m_loop.
+                // Combining both the initial values and the steps preserves the
+                // per-iteration value while avoiding a nested AddRec in Start.
+                ScevAddRec* addRec1 = (ScevAddRec*)op1;
+                ScevAddRec* addRec2 = (ScevAddRec*)op2;
+#ifdef DEBUG
+                assert(addRec1->Loop == addRec2->Loop);
+#endif
+                Scev* newStart = Simplify(NewBinop(ScevOper::Add, addRec1->Start, addRec2->Start), assumptions);
+                Scev* newStep  = Simplify(NewBinop(ScevOper::Add, addRec1->Step, addRec2->Step), assumptions);
+                return NewAddRec(newStart, newStep);
+            }
+
             if (op1->OperIs(ScevOper::AddRec))
             {
                 // <L, start, step> + x => <L, start + x, step>
@@ -1264,6 +1282,13 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             ScevAddRec* addRec = (ScevAddRec*)scev;
             Scev*       start  = Simplify(addRec->Start, assumptions);
             Scev*       step   = Simplify(addRec->Step, assumptions);
+
+            // A zero-step recurrence is invariant: <L, start, 0> == start.
+            if (step->OperIs(ScevOper::Constant) && (((ScevConstant*)step)->Value == 0))
+            {
+                return start;
+            }
+
             return (start == addRec->Start) && (step == addRec->Step) ? addRec : NewAddRec(start, step);
         }
         default:
