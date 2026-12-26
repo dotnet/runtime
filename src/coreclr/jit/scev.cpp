@@ -1772,7 +1772,8 @@ RelopEvaluationResult ScalarEvolutionContext::EvaluateRelop(ValueNum vn)
 // Parameters:
 //   lhs    - The LHS of an expression causing the loop to exit. An add recurrence.
 //   rhs    - The RHS of the expression causing the loop to exit.
-//   exitOp - The relop such that when [lhs] [exitOp] [rhs] evaluates to true, the loop exits.
+//   exitOp    - The relop such that when [lhs] [exitOp] [rhs] evaluates to true, the loop exits.
+//   isUnsigned - Whether the comparison uses unsigned integer ordering.
 //
 // Returns:
 //   True if it is possible for the LHS to overflow its computation type without the loop exiting.
