@@ -69,9 +69,9 @@ namespace Microsoft.Interop.JavaScript
                 case ITypeSymbol when fullTypeName == Constants.TaskGlobal:
                     return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"), fullTypeName);
                 case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when fullTypeName.StartsWith(Constants.TaskGlobal, StringComparison.Ordinal):
-                    // a Task result can also be an array, a delegate or a nullable; JSGeneratorResolver decides which of those it supports
+                    // a Task result can also be an array, an ArraySegment, a delegate or a nullable; JSGeneratorResolver decides which of those it supports
                     JSTypeInfo rti = CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]);
-                    if (rti is JSSimpleTypeInfo or JSArrayTypeInfo or JSFunctionTypeInfo or JSNullableTypeInfo)
+                    if (rti is JSSimpleTypeInfo or JSArrayTypeInfo or JSArraySegmentTypeInfo or JSFunctionTypeInfo or JSNullableTypeInfo)
                     {
                         return new JSTaskTypeInfo(rti, fullTypeName);
                     }
@@ -124,11 +124,11 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        // a delegate argument or result can also be a Task or a nullable; JSGeneratorResolver decides which of those it supports
+        // a delegate argument or result can also be a Task, a nullable, an array, an ArraySegment or a delegate; JSGeneratorResolver decides which of those it supports
         private static JSTypeInfo? CreateJSTypeInfoForDelegateArgument(ITypeSymbol type)
         {
             JSTypeInfo typeInfo = CreateJSTypeInfoForTypeSymbol(type);
-            return typeInfo is JSSimpleTypeInfo or JSTaskTypeInfo or JSNullableTypeInfo ? typeInfo : null;
+            return typeInfo is JSSimpleTypeInfo or JSTaskTypeInfo or JSNullableTypeInfo or JSArrayTypeInfo or JSArraySegmentTypeInfo or JSFunctionTypeInfo ? typeInfo : null;
         }
     }
 
