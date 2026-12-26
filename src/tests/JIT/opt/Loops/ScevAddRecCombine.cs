@@ -27,6 +27,7 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedConstantStride(n), SumConstantStrideInductionVariable(n));
             Assert.Equal(ExpectedNonZeroStart(n), SumNonZeroStartInductionVariables(n));
             Assert.Equal(ExpectedNotEqualExit(n), SumNotEqualExit(n));
+            Assert.Equal(ExpectedNotEqualExit(n), SumNotEqualExitNonNegative(n));
             Assert.Equal(ExpectedEqualExit(n), SumEqualExit(n));
             Assert.Equal((long)n * (n - 1) / 2, SumLongNotEqualExit(n));
         }
@@ -98,6 +99,22 @@ public class ScevAddRecCombine
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int SumNotEqualExit(int n)
     {
+        int sum = 0;
+        for (int i = 0; i != n; i++)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNotEqualExitNonNegative(int n)
+    {
+        if (n < 0)
+        {
+            return 0;
+        }
+
         int sum = 0;
         for (int i = 0; i != n; i++)
         {
