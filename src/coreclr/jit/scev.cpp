@@ -1809,11 +1809,26 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
 
         case VNF_EQ:
         {
-            // Equality is reached without wrapping only for a unit step that
-            // moves monotonically from the start toward the invariant bound.
+            // Equality is reached without wrapping only if the recurrence
+            // moves monotonically toward the invariant bound and the bound is
+            // exactly reachable. For unit steps, VN can prove this for a
+            // symbolic bound. For larger steps, initially support the
+            // constant signed-int case where exact divisibility is explicit.
             if ((stepCns != 1) && (stepCns != -1))
             {
-                return true;
+                int64_t startValue;
+                int64_t rhsValue;
+                if (isUnsigned || !lhs->TypeIs(TYP_INT) ||
+                    !lhs->Start->GetConstantValue(m_compiler, &startValue) ||
+                    !rhs->GetConstantValue(m_compiler, &rhsValue) ||
+                    (stepCns < INT32_MIN) || (stepCns > INT32_MAX) || (stepCns == 0))
+                {
+                    return true;
+                }
+
+                int64_t delta = (stepCns > 0) ? (rhsValue - startValue) : (startValue - rhsValue);
+                int64_t stride = (stepCns > 0) ? stepCns : -stepCns;
+                return (delta < 0) || ((delta % stride) != 0);
             }
 
             ValueNumPair startVNP = MaterializeVN(lhs->Start);
@@ -2228,16 +2243,43 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
         }
 
         int64_t stepValue;
-        if (!lhsAddRec->Step->GetConstantValue(m_compiler, &stepValue) ||
-            ((stepValue != 1) && (stepValue != -1)))
+        if (!lhsAddRec->Step->GetConstantValue(m_compiler, &stepValue) || (stepValue == 0))
         {
             return nullptr;
         }
 
-        Scev* count = (stepValue > 0)
-                          ? NewBinop(ScevOper::Sub, rhs, lhsAddRec->Start)
-                          : NewBinop(ScevOper::Sub, lhsAddRec->Start, rhs);
-        return Simplify(count);
+        if ((stepValue == 1) || (stepValue == -1))
+        {
+            Scev* count = (stepValue > 0)
+                              ? NewBinop(ScevOper::Sub, rhs, lhsAddRec->Start)
+                              : NewBinop(ScevOper::Sub, lhsAddRec->Start, rhs);
+            return Simplify(count);
+        }
+
+        int64_t startValue;
+        int64_t rhsValue;
+        if (cond->IsUnsigned() || !lhsAddRec->TypeIs(TYP_INT) ||
+            !lhsAddRec->Start->GetConstantValue(m_compiler, &startValue) ||
+            !rhs->GetConstantValue(m_compiler, &rhsValue) ||
+            (stepValue < INT32_MIN) || (stepValue > INT32_MAX))
+        {
+            return nullptr;
+        }
+
+        int64_t delta  = (stepValue > 0) ? (rhsValue - startValue) : (startValue - rhsValue);
+        int64_t stride = (stepValue > 0) ? stepValue : -stepValue;
+        if ((delta < 0) || ((delta % stride) != 0))
+        {
+            return nullptr;
+        }
+
+        int64_t count = delta / stride;
+        if (count > INT32_MAX)
+        {
+            return nullptr;
+        }
+
+        return NewConstant(TYP_INT, count);
     }
 
     // We have lhs [exitOp] rhs, where lhs is an add rec
