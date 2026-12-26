@@ -26,6 +26,7 @@ public class ScevAddRecCombine
 
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
         Assert.Equal(ExpectedShiftedArray(5, 100), SumShiftedArray(values, 5, 100));
+        Assert.Equal(ExpectedShiftedLong(100), SumShiftedLong(100));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -97,6 +98,20 @@ public class ScevAddRecCombine
         }
         return sum;
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumShiftedLong(int count)
+    {
+        long sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // 64 is masked to zero for a 64-bit left operand.
+            sum += ((long)i << 64) << 1;
+        }
+        return sum;
+    }
+
+    private static long ExpectedShiftedLong(int count) => (long)count * (count - 1);
 
     private static int ExpectedShiftedArray(int start, int count)
     {
