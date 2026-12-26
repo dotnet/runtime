@@ -241,19 +241,56 @@ Scev* Scev::PeelAdditions(int64_t* offset)
 {
     *offset = 0;
 
-    Scev* scev = this;
-    while (scev->OperIs(ScevOper::Add))
-    {
-        Scev* op1 = ((ScevBinop*)scev)->Op1;
-        Scev* op2 = ((ScevBinop*)scev)->Op2;
-        if (op1->OperIs(ScevOper::Constant))
+    auto tryAccumulateOffset = [offset](int64_t delta) {
+        // Keep the offset representable as int64_t. If it cannot be represented,
+        // leave the remaining expression intact rather than invoking signed
+        // overflow while peeling constants.
+        if (((delta > 0) && (*offset > (INT64_MAX - delta))) ||
+            ((delta < 0) && (*offset < (INT64_MIN - delta))))
         {
-            *offset += ((ScevConstant*)op1)->Value;
+            return false;
+        }
+
+        *offset += delta;
+        return true;
+    };
+
+    Scev* scev = this;
+    while (scev->OperIs(ScevOper::Add, ScevOper::Sub))
+    {
+        ScevBinop* binop = static_cast<ScevBinop*>(scev);
+        Scev*      op1   = binop->Op1;
+        Scev*      op2   = binop->Op2;
+
+        if (binop->OperIs(ScevOper::Add) && op1->OperIs(ScevOper::Constant))
+        {
+            if (!tryAccumulateOffset(static_cast<ScevConstant*>(op1)->Value))
+            {
+                break;
+            }
+
             scev = op2;
         }
         else if (op2->OperIs(ScevOper::Constant))
         {
-            *offset += ((ScevConstant*)op2)->Value;
+            int64_t value = static_cast<ScevConstant*>(op2)->Value;
+            if (binop->OperIs(ScevOper::Sub))
+            {
+                // Negating INT64_MIN is not representable. Stop peeling and
+                // preserve the subtraction in the base expression.
+                if (value == INT64_MIN)
+                {
+                    break;
+                }
+
+                value = -value;
+            }
+
+            if (!tryAccumulateOffset(value))
+            {
+                break;
+            }
+
             scev = op1;
         }
         else
@@ -699,6 +736,14 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
         case GT_CAST:
         {
             GenTreeCast* cast = tree->AsCast();
+            // SCEV models fixed-width wrapping arithmetic. A checked cast can
+            // throw on overflow, so it must not be folded into a non-throwing
+            // symbolic expression.
+            if (cast->gtOverflow())
+            {
+                return nullptr;
+            }
+
             if ((cast->gtCastType != TYP_LONG) && (cast->gtCastType != TYP_ULONG))
             {
                 return nullptr;
@@ -717,6 +762,13 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
         case GT_MUL:
         case GT_LSH:
         {
+            // Do not erase checked arithmetic exceptions. SCEV expressions
+            // describe wrapping integral values, not operations that can throw.
+            if (tree->OperIs(GT_ADD, GT_SUB, GT_MUL) && tree->gtOverflow())
+            {
+                return nullptr;
+            }
+
             Scev* op1 = Analyze(block, tree->gtGetOp1(), depth + 1);
             if (op1 == nullptr)
                 return nullptr;
@@ -785,7 +837,7 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
                                                  BasicBlock* stepDefBlock,
                                                  GenTree*    stepDefData)
 {
-    if (!stepDefData->OperIs(GT_ADD))
+    if (!stepDefData->OperIs(GT_ADD, GT_SUB) || stepDefData->gtOverflow())
     {
         return nullptr;
     }
@@ -816,24 +868,44 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
         return ssaDsc->GetDefNode()->Data();
     };
 
-    if (getUseValue(op1) == headerPhi)
+    if (stepDefData->OperIs(GT_ADD))
     {
-        stepTree = op2;
-    }
-    else if (getUseValue(op2) == headerPhi)
-    {
-        stepTree = op1;
+        if (getUseValue(op1) == headerPhi)
+        {
+            stepTree = op2;
+        }
+        else if (getUseValue(op2) == headerPhi)
+        {
+            stepTree = op1;
+        }
+        else
+        {
+            // Not a simple IV shape (i.e. more complex than "i = i + k").
+            return nullptr;
+        }
     }
     else
     {
-        // Not a simple IV shape (i.e. more complex than "i = i + k")
-        return nullptr;
+        // For subtraction, only "i = i - k" is a primary IV update.
+        // "i = k - i" reverses the recurrence and is not represented by
+        // a simple add recurrence with an invariant step.
+        if (getUseValue(op1) != headerPhi)
+        {
+            return nullptr;
+        }
+
+        stepTree = op2;
     }
 
     Scev* stepScev = CreateSimpleInvariantScev(stepTree);
     if (stepScev == nullptr)
     {
         return nullptr;
+    }
+
+    if (stepDefData->OperIs(GT_SUB))
+    {
+        stepScev = Simplify(NewBinop(ScevOper::Sub, NewConstant(stepScev->Type, 0), stepScev));
     }
 
     return NewAddRec(enterScev, stepScev);
@@ -1119,6 +1191,24 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                 }
             }
 
+            // Reuse identical operands before building a larger expression. SCEV
+            // nodes describe pure integral values, so x - x is exactly zero
+            // under the JIT's fixed-width integer semantics.
+            if (binop->OperIs(ScevOper::Sub) && Scev::Equals(op1, op2))
+            {
+                return NewConstant(binop->Type, 0);
+            }
+
+            // Canonicalize 0 - x as multiplication by -1. Materialization
+            // recognizes this form and emits a negation instead of a general
+            // subtraction from zero.
+            if (binop->OperIs(ScevOper::Sub) && op1->OperIs(ScevOper::Constant) &&
+                (((ScevConstant*)op1)->Value == 0))
+            {
+                Scev* negOne = NewConstant(op2->Type, -1);
+                return Simplify(NewBinop(ScevOper::Mul, op2, negOne), assumptions);
+            }
+
             if (binop->OperIs(ScevOper::Add, ScevOper::Sub) && op1->OperIs(ScevOper::AddRec) &&
                 op2->OperIs(ScevOper::AddRec))
             {
@@ -1197,6 +1287,18 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                         ScevBinop* newOp2 = NewBinop(binop->Oper, ((ScevBinop*)op1)->Op2, cns2);
                         ScevBinop* newAdd = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, newOp2);
                         return Simplify(newAdd, assumptions);
+                    }
+
+                    // (a - c1) + c2 => a + (c2 - c1)
+                    // (a - c1) - c2 => a - (c1 + c2)
+                    if (op1->OperIs(ScevOper::Sub) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
+                    {
+                        ScevBinop* newOp2 = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Sub : ScevOper::Add,
+                                                     binop->OperIs(ScevOper::Add) ? cns2 : ((ScevBinop*)op1)->Op2,
+                                                     binop->OperIs(ScevOper::Add) ? ((ScevBinop*)op1)->Op2 : cns2);
+                        Scev* newExpr = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Add : ScevOper::Sub,
+                                                 ((ScevBinop*)op1)->Op1, newOp2);
+                        return Simplify(newExpr, assumptions);
                     }
                 }
 
@@ -1723,12 +1825,57 @@ bool ScalarEvolutionContext::AddRecMayOverflow(ScevAddRec*                      
     // For signed bounds   (sext): sext(a + b) != sext(a) + sext(b) if a + b crosses -2^31 or 2^31 - 1.
     // For unsigned bounds (zext): zext(a + b) != zext(a) + zext(b) if a + b crosses 0 or 2^32 - 1.
     //
-    // We need to verify this condition for all i < bound where a = start, b =
-    // step + i.
-    //
-    // For now, we only handle the super duper simple case of unsigned bounds
-    // with addRec = <L, 0, 1> and a TYP_INT bound.
-    //
+    // For a constant start, step, and backedge bound, the recurrence is
+    // monotonic. Checking its first and last values is therefore sufficient
+    // to prove that every value in the recurrence remains representable.
+    int64_t startValue;
+    int64_t stepValue;
+    if (addRec->Start->GetConstantValue(m_compiler, &startValue) &&
+        addRec->Step->GetConstantValue(m_compiler, &stepValue))
+    {
+        for (unsigned i = 0; i < assumptions.NumBackEdgeTakenBound; i++)
+        {
+            Scev* bound = assumptions.BackEdgeTakenBound[i];
+            int64_t backEdgeCount;
+            if (!bound->TypeIs(TYP_INT) || !bound->GetConstantValue(m_compiler, &backEdgeCount) ||
+                (backEdgeCount < 0))
+            {
+                continue;
+            }
+
+            if (backEdgeCount == 0)
+            {
+                return false;
+            }
+
+            if (signedBound)
+            {
+                // The operands and bound are 32-bit values, so this product
+                // fits in int64_t. The recurrence is monotonic and the start
+                // is already representable by its SCEV type.
+                int64_t lastValue = startValue + stepValue * (backEdgeCount - 1);
+                if ((lastValue >= INT32_MIN) && (lastValue <= INT32_MAX))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                // Interpret the recurrence as unsigned 32-bit arithmetic.
+                // The largest possible product here fits in uint64_t.
+                uint64_t lastValue = static_cast<uint32_t>(startValue) +
+                                     static_cast<uint64_t>(static_cast<uint32_t>(stepValue)) *
+                                         static_cast<uint64_t>(backEdgeCount - 1);
+                if (lastValue <= UINT32_MAX)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    // Retain the existing symbolic-bound proof for the common unsigned
+    // {0,+,1} induction variable.
     if (signedBound)
     {
         return true;
