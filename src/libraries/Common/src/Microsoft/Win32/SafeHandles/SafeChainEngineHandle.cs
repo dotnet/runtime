@@ -26,7 +26,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            Interop.Crypt32.CertFreeCertificateChainEngine(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypt32.CertFreeCertificateChainEngine(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

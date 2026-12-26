@@ -19,6 +19,11 @@ EnregisteredValueHome::EnregisteredValueHome(const CordbNativeFrame * pFrame):
     _ASSERTE(pFrame != NULL);
 }
 
+ULONG32 EnregisteredValueHome::GetRegisterSize() const
+{
+    return m_pFrame->GetProcess()->GetTargetInfo().pointerSize;
+}
+
 // ----------------------------------------------------------------------------
 // RegValueHome member function implementations
 // ----------------------------------------------------------------------------
@@ -35,179 +40,57 @@ void RegValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 } // RegValueHome::CopyToIPCEType
 
 // RegValueHome::SetContextRegister
-// This will update a register in a given context, and in the regdisplay of a given frame.
+// Updates a register in a given context buffer using the DAC.
 // Arguments:
-//     input:  pContext - context from which the register comes
-//             regnum   - enumeration constant indicating which register is to be updated
-//             newVal   - the new value for the register contents
-//     output: no out parameters, but the new value will be written to the context and the frame
-// Notes:  We don't take a data target here because we are directly writing process memory and passing
-//         in a context, which has the location to update.
-//         Throws
-void RegValueHome::SetContextRegister(DT_CONTEXT *     pContext,
+//     input:  contextBuffer - context buffer in which the register is to be updated
+//             regNum        - enumeration constant indicating which register is to be updated
+//             newVal        - the new register value in fixed-width transport
+//     output: no out parameters, but the new value will be written to the context buffer
+void RegValueHome::SetContextRegister(ContextBuffer    contextBuffer,
                                       CorDebugRegister regNum,
-                                      SIZE_T           newVal)
+                                      CORDB_REGISTER   newVal)
 {
-    LPVOID rdRegAddr;
-
-#define _UpdateFrame() \
-    if (m_pFrame != NULL) \
-    { \
-        rdRegAddr = m_pFrame->GetAddressOfRegister(regNum); \
-        *(SIZE_T *)rdRegAddr = newVal; \
-    }
-
-    switch(regNum)
-    {
-    case REGISTER_INSTRUCTION_POINTER:  CORDbgSetIP(pContext, (LPVOID)newVal); break;
-    case REGISTER_STACK_POINTER:        CORDbgSetSP(pContext, (LPVOID)newVal); break;
-
-#if defined(TARGET_X86)
-    case REGISTER_FRAME_POINTER:        CORDbgSetFP(pContext, (LPVOID)newVal);
-                                          _UpdateFrame();                         break;
-
-    case REGISTER_X86_EAX:              pContext->Eax = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_X86_ECX:              pContext->Ecx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_X86_EDX:              pContext->Edx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_X86_EBX:              pContext->Ebx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_X86_ESI:              pContext->Esi = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_X86_EDI:              pContext->Edi = newVal;
-                                        _UpdateFrame();                        break;
-
-#elif defined(TARGET_AMD64)
-    case REGISTER_AMD64_RBP:            pContext->Rbp = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RAX:            pContext->Rax = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RCX:            pContext->Rcx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RDX:            pContext->Rdx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RBX:            pContext->Rbx = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RSI:            pContext->Rsi = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_RDI:            pContext->Rdi = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R8:             pContext->R8 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R9:             pContext->R9 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R10:            pContext->R10 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R11:            pContext->R11 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R12:            pContext->R12 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R13:            pContext->R13 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R14:            pContext->R14 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_AMD64_R15:            pContext->R15 = newVal;
-                                        _UpdateFrame();                        break;
-#elif defined(TARGET_ARM)
-    case REGISTER_ARM_R0:               pContext->R0 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R1:               pContext->R1 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R2:               pContext->R2 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R3:               pContext->R3 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R4:               pContext->R4 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R5:               pContext->R5 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R6:               pContext->R6 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R7:               pContext->R7 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R8:               pContext->R8 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R9:               pContext->R9 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R10:               pContext->R10 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R11:               pContext->R11 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_R12:               pContext->R12 = newVal;
-                                        _UpdateFrame();                        break;
-    case REGISTER_ARM_LR:               pContext->Lr = newVal;
-                                        _UpdateFrame();                        break;
-#elif defined(TARGET_ARM64)
-    case REGISTER_ARM64_X0:
-    case REGISTER_ARM64_X1:
-    case REGISTER_ARM64_X2:
-    case REGISTER_ARM64_X3:
-    case REGISTER_ARM64_X4:
-    case REGISTER_ARM64_X5:
-    case REGISTER_ARM64_X6:
-    case REGISTER_ARM64_X7:
-    case REGISTER_ARM64_X8:
-    case REGISTER_ARM64_X9:
-    case REGISTER_ARM64_X10:
-    case REGISTER_ARM64_X11:
-    case REGISTER_ARM64_X12:
-    case REGISTER_ARM64_X13:
-    case REGISTER_ARM64_X14:
-    case REGISTER_ARM64_X15:
-    case REGISTER_ARM64_X16:
-    case REGISTER_ARM64_X17:
-    case REGISTER_ARM64_X18:
-    case REGISTER_ARM64_X19:
-    case REGISTER_ARM64_X20:
-    case REGISTER_ARM64_X21:
-    case REGISTER_ARM64_X22:
-    case REGISTER_ARM64_X23:
-    case REGISTER_ARM64_X24:
-    case REGISTER_ARM64_X25:
-    case REGISTER_ARM64_X26:
-    case REGISTER_ARM64_X27:
-    case REGISTER_ARM64_X28:            pContext->X[regNum - REGISTER_ARM64_X0] = newVal;
-                                        _UpdateFrame();                        break;
-
-    case REGISTER_ARM64_LR:             pContext->Lr = newVal;
-                                        _UpdateFrame();                        break;
-#endif
-    default:
-        _ASSERTE(!"Invalid register number!");
-        ThrowHR(E_FAIL);
-    }
+    IDacDbiInterface * pDAC = m_pFrame->GetProcess()->GetDAC();
+    HRESULT hr = pDAC->WriteRegistersToContext(
+        contextBuffer,
+        &regNum,
+        1,
+        &newVal);
+    IfFailThrow(hr);
 } // RegValueHome::SetContextRegister
 
 // RegValueHome::SetEnregisteredValue
 // set a remote enregistered location to a new value (see code:EnregisteredValueHome::SetEnregisteredValue
 // for full header comment)
-void RegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned)
+void RegValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned)
 {
-    SIZE_T extendedVal = 0;
+    CORDB_REGISTER extendedVal = 0;
 
     // If the value is in a reg, then it's going to be a register's width (regardless of
     // the actual width of the data).
     // For signed types, like i2, i1, make sure we sign extend.
+    if (newValue.Size() > GetRegisterSize())
+        ThrowHR(E_INVALIDARG);
 
     if (fIsSigned)
     {
-        // Sign extend. SSIZE_T is a register size signed value.
-        // Casting
+        // Extend in the fixed-width transport, not the debugger host's native integer.
         switch(newValue.Size())
         {
             case 1:  _ASSERTE(sizeof( BYTE) == 1);
-                     extendedVal = (SSIZE_T) *(char*)newValue.StartAddress();           break;
+                     extendedVal = static_cast<INT64>(*(char*)newValue.StartAddress());  break;
             case 2:  _ASSERTE(sizeof( WORD) == 2);
-                     extendedVal = (SSIZE_T) *(short*)newValue.StartAddress();          break;
+                     extendedVal = static_cast<INT64>(*(short*)newValue.StartAddress()); break;
             case 4:  _ASSERTE(sizeof(DWORD) == 4);
-                     extendedVal = (SSIZE_T) *(int*)newValue.StartAddress();            break;
-#if defined(TARGET_64BIT)
-            case 8:  _ASSERTE(sizeof(ULONGLONG) == 8);
-                     extendedVal = (SSIZE_T) *(ULONGLONG*)newValue.StartAddress();      break;
-#endif // TARGET_64BIT
-            default: _ASSERTE(!"bad size");
+                     extendedVal = static_cast<INT64>(*(int*)newValue.StartAddress());   break;
+            case 8:
+            {
+                extendedVal = *(INT64*)newValue.StartAddress();
+                break;
+            }
+            default:
+                _ASSERTE(!"bad size");
+                ThrowHR(E_FAIL);
         }
     }
     else
@@ -221,15 +104,18 @@ void RegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pCont
                      extendedVal = *( WORD*)newValue.StartAddress();     break;
             case 4:  _ASSERTE(sizeof(DWORD) == 4);
                      extendedVal = *(DWORD*)newValue.StartAddress();     break;
-#if defined(TARGET_64BIT)
-            case 8:  _ASSERTE(sizeof(ULONGLONG) == 8);
-                     extendedVal = *(ULONGLONG*)newValue.StartAddress(); break;
-#endif // TARGET_64BIT
-            default: _ASSERTE(!"bad size");
+            case 8:
+            {
+                extendedVal = *(UINT64*)newValue.StartAddress();
+                break;
+            }
+            default:
+                _ASSERTE(!"bad size");
+                ThrowHR(E_FAIL);
         }
     }
 
-    SetContextRegister(pContext, m_reg1Info.m_kRegNumber, extendedVal); // throws
+    SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, extendedVal); // throws
 } // RegValueHome::SetEnregisteredValue
 
 // RegValueHome::GetEnregisteredValue
@@ -237,11 +123,13 @@ void RegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pCont
 // for full header comment)
 void RegValueHome::GetEnregisteredValue(MemoryRange valueOutBuffer)
 {
-    UINT_PTR* reg = m_pFrame->GetAddressOfRegister(m_reg1Info.m_kRegNumber);
-    _ASSERTE(reg != NULL);
-    _ASSERTE(sizeof(*reg) == valueOutBuffer.Size());
+    CORDB_REGISTER value = 0;
+    if (valueOutBuffer.Size() > GetRegisterSize())
+        ThrowHR(E_INVALIDARG);
+    HRESULT hr = m_pFrame->ReadContextRegister(m_reg1Info.m_kRegNumber, &value);
+    IfFailThrow(hr);
 
-    memcpy(valueOutBuffer.StartAddress(), reg, sizeof(*reg));
+    memcpy(valueOutBuffer.StartAddress(), &value, valueOutBuffer.Size());
 } // RegValueHome::GetEnregisteredValue
 
 
@@ -266,47 +154,30 @@ void RegRegValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 // RegRegValueHome::SetEnregisteredValue
 // set a remote enregistered location to a new value (see EnregisteredValueHome::SetEnregisteredValue
 // for full header comment)
-void RegRegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned)
+void RegRegValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned)
 {
     // A two-register value occupies more than one register's worth of space
     // and at most two registers' worth. On x86 this is 8 bytes (2*4), on
     // x64 this is up to 16 bytes (2*8). Guard at runtime (not just via assert)
     // so that an unexpected buffer size cannot cause the memcpy below to read
     // past the end of newValue in retail builds.
-    _ASSERTE(REG_SIZE == sizeof(void*));
-    if ((newValue.Size() <= sizeof(void*)) || (newValue.Size() > 2 * sizeof(void*)))
+    const ULONG32 registerSize = GetRegisterSize();
+    if ((newValue.Size() <= registerSize) || (newValue.Size() > 2 * registerSize))
     {
         ThrowHR(E_INVALIDARG);
     }
 
     // Split the new value into high and low parts.
-    SIZE_T highPart = 0;
-    SIZE_T lowPart = 0;
+    CORDB_REGISTER highPart = 0;
+    CORDB_REGISTER lowPart = 0;
 
-    memcpy(&lowPart, newValue.StartAddress(), REG_SIZE);
-    // Only read the high part if the value is large enough to span two registers.
-    if (newValue.Size() > REG_SIZE)
-    {
-        memcpy(&highPart, (BYTE *)newValue.StartAddress() + REG_SIZE, newValue.Size() - REG_SIZE);
-    }
+    memcpy(&lowPart, newValue.StartAddress(), registerSize);
+    memcpy(&highPart, (BYTE *)newValue.StartAddress() + registerSize, newValue.Size() - registerSize);
 
-    // Update the proper registers.
-    SetContextRegister(pContext, m_reg1Info.m_kRegNumber, highPart); // throws
-    SetContextRegister(pContext, m_reg2Info.m_kRegNumber, lowPart); // throws
-
-    // Update the frame's register display for each register individually.
-    // We must not do a single memcpy of the full value into reg1's address
-    // because the two registers may not be contiguous in the CONTEXT layout.
-    UINT_PTR * pReg1 = m_pFrame->GetAddressOfRegister(m_reg1Info.m_kRegNumber);
-    UINT_PTR * pReg2 = m_pFrame->GetAddressOfRegister(m_reg2Info.m_kRegNumber);
-    if (pReg1 != NULL)
-    {
-        *pReg1 = highPart;
-    }
-    if (pReg2 != NULL)
-    {
-        *pReg2 = lowPart;
-    }
+    // Update the proper registers. SetContextRegister writes through to the
+    // active CONTEXT - which is the only source of truth now that REGDISPLAY is gone.
+    SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, highPart); // throws
+    SetContextRegister(contextBuffer, m_reg2Info.m_kRegNumber, lowPart); // throws
 } // RegRegValueHome::SetEnregisteredValue
 
 // RegRegValueHome::GetEnregisteredValue
@@ -314,26 +185,28 @@ void RegRegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pC
 // for full header comment)
 void RegRegValueHome::GetEnregisteredValue(MemoryRange valueOutBuffer)
 {
-    UINT_PTR* highWordAddr = m_pFrame->GetAddressOfRegister(m_reg1Info.m_kRegNumber);
-    _ASSERTE(highWordAddr != NULL);
-
-    UINT_PTR* lowWordAddr = m_pFrame->GetAddressOfRegister(m_reg2Info.m_kRegNumber);
-    _ASSERTE(lowWordAddr != NULL);
+    CORDB_REGISTER highWord = 0;
+    CORDB_REGISTER lowWord = 0;
+    IfFailThrow(m_pFrame->ReadContextRegister(m_reg1Info.m_kRegNumber, &highWord));
+    IfFailThrow(m_pFrame->ReadContextRegister(m_reg2Info.m_kRegNumber, &lowWord));
 
     // The low half occupies the first register-sized chunk; the high half the second.
     // The out buffer may be smaller than two registers (e.g. a 12-byte struct returned
     // in two 8-byte registers), so clamp each copy to the bytes that actually remain.
-    const SIZE_T cbReg = sizeof(*lowWordAddr);
+    const SIZE_T cbReg = GetRegisterSize();
     const SIZE_T cbTotal = valueOutBuffer.Size();
-    _ASSERTE(cbTotal <= 2 * cbReg);
+    if (cbTotal > 2 * cbReg)
+    {
+        ThrowHR(E_INVALIDARG);
+    }
 
     const SIZE_T cbLow = (cbTotal < cbReg) ? cbTotal : cbReg;
-    memcpy(valueOutBuffer.StartAddress(), lowWordAddr, cbLow);
+    memcpy(valueOutBuffer.StartAddress(), &lowWord, cbLow);
 
     if (cbTotal > cbReg)
     {
         const SIZE_T cbHigh = cbTotal - cbReg;
-        memcpy((BYTE *)valueOutBuffer.StartAddress() + cbReg, highWordAddr, cbHigh);
+        memcpy((BYTE *)valueOutBuffer.StartAddress() + cbReg, &highWord, cbHigh);
     }
 
 } // RegRegValueHome::GetEnregisteredValue
@@ -375,45 +248,48 @@ void RegMemValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 // RegMemValueHome::SetEnregisteredValue
 // set a remote enregistered location to a new value (see EnregisteredValueHome::SetEnregisteredValue
 // for full header comment)
-void RegMemValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned)
+void RegMemValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned)
 {
-    _ASSERTE(newValue.Size() == REG_SIZE >> 1); // make sure we have bytes for two registers
-    _ASSERTE(REG_SIZE == sizeof(void*));
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
 
-    // Split the new value into high and low parts.
-    SIZE_T highPart;
-    SIZE_T lowPart;
+    CORDB_REGISTER highPart = 0;
+    memcpy(&highPart, (BYTE *)newValue.StartAddress() + registerSize, registerSize);
 
-    memcpy(&lowPart, newValue.StartAddress(), REG_SIZE);
-    memcpy(&highPart, (BYTE *)newValue.StartAddress() + REG_SIZE, REG_SIZE);
-
-    // Update the proper registers.
-    SetContextRegister(pContext, m_reg1Info.m_kRegNumber, highPart); // throws
-
-    _ASSERTE(REG_SIZE == sizeof(lowPart));
-    HRESULT hr = m_pFrame->GetProcess()->SafeReadStruct(m_memAddr, &lowPart);
-    IfFailThrow(hr);
-
+    SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, highPart); // throws
 } // RegMemValueHome::SetEnregisteredValue
+
+void RegMemValueHome::SetMemoryValue(MemoryRange newValue)
+{
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
+
+    m_pFrame->GetProcess()->SafeWriteBuffer(
+        TargetBuffer(m_memAddr, registerSize), static_cast<const BYTE *>(newValue.StartAddress()));
+}
 
 // RegMemValueHome::GetEnregisteredValue
 // Gets an enregistered value and returns it to the caller (see EnregisteredValueHome::GetEnregisteredValue
 // for full header comment)
 void RegMemValueHome::GetEnregisteredValue(MemoryRange valueOutBuffer)
 {
+    const ULONG32 registerSize = GetRegisterSize();
+    if (valueOutBuffer.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
+
     // Read the high bits from the register...
-    UINT_PTR* highBitsAddr = m_pFrame->GetAddressOfRegister(m_reg1Info.m_kRegNumber);
-    _ASSERTE(highBitsAddr != NULL);
+    CORDB_REGISTER highBits = 0;
+    IfFailThrow(m_pFrame->ReadContextRegister(m_reg1Info.m_kRegNumber, &highBits));
 
     // ... and the low bits from the remote process
-    DWORD lowBits;
-    HRESULT hr = m_pFrame->GetProcess()->SafeReadStruct(m_memAddr, &lowBits);
-    IfFailThrow(hr);
+    CORDB_REGISTER lowBits = 0;
+    m_pFrame->GetProcess()->SafeReadBuffer(
+        TargetBuffer(m_memAddr, registerSize), reinterpret_cast<BYTE *>(&lowBits));
 
-    _ASSERTE(sizeof(lowBits)+sizeof(*highBitsAddr) == valueOutBuffer.Size());
-
-    memcpy(valueOutBuffer.StartAddress(), &lowBits, sizeof(lowBits));
-    memcpy((BYTE *)valueOutBuffer.StartAddress() + sizeof(lowBits), highBitsAddr, sizeof(*highBitsAddr));
+    memcpy(valueOutBuffer.StartAddress(), &lowBits, registerSize);
+    memcpy((BYTE *)valueOutBuffer.StartAddress() + registerSize, &highBits, registerSize);
 
 } // RegMemValueHome::GetEnregisteredValue
 
@@ -437,45 +313,48 @@ void MemRegValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 // MemRegValueHome::SetEnregisteredValue
 // set a remote enregistered location to a new value (see EnregisteredValueHome::SetEnregisteredValue
 // for full header comment)
-void MemRegValueHome::SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned)
+void MemRegValueHome::SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned)
 {
-    _ASSERTE(newValue.Size() == REG_SIZE << 1); // make sure we have bytes for two registers
-    _ASSERTE(REG_SIZE == sizeof(void *));
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
 
-    // Split the new value into high and low parts.
-    SIZE_T highPart;
-    SIZE_T lowPart;
+    CORDB_REGISTER lowPart = 0;
+    memcpy(&lowPart, newValue.StartAddress(), registerSize);
 
-    memcpy(&lowPart, newValue.StartAddress(), REG_SIZE);
-    memcpy(&highPart, (BYTE *)newValue.StartAddress() + REG_SIZE, REG_SIZE);
-
-    // Update the proper registers.
-    SetContextRegister(pContext, m_reg1Info.m_kRegNumber, lowPart); // throws
-
-    _ASSERTE(REG_SIZE == sizeof(highPart));
-    HRESULT hr = m_pFrame->GetProcess()->SafeWriteStruct(m_memAddr, &highPart);
-    IfFailThrow(hr);
+    SetContextRegister(contextBuffer, m_reg1Info.m_kRegNumber, lowPart); // throws
 } // MemRegValueHome::SetEnregisteredValue
+
+void MemRegValueHome::SetMemoryValue(MemoryRange newValue)
+{
+    const ULONG32 registerSize = GetRegisterSize();
+    if (newValue.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
+
+    m_pFrame->GetProcess()->SafeWriteBuffer(
+        TargetBuffer(m_memAddr, registerSize), static_cast<const BYTE *>(newValue.StartAddress()) + registerSize);
+}
 
 // MemRegValueHome::GetEnregisteredValue
 // Gets an enregistered value and returns it to the caller (see EnregisteredValueHome::GetEnregisteredValue
 // for full header comment)
 void MemRegValueHome::GetEnregisteredValue(MemoryRange valueOutBuffer)
 {
-    // Read the high bits from the remote process' memory
-    DWORD highBits;
-    HRESULT hr = m_pFrame->GetProcess()->SafeReadStruct(m_memAddr, &highBits);
-    IfFailThrow(hr);
+    const ULONG32 registerSize = GetRegisterSize();
+    if (valueOutBuffer.Size() != 2 * registerSize)
+        ThrowHR(E_INVALIDARG);
 
+    // Read the high bits from the remote process' memory
+    CORDB_REGISTER highBits = 0;
+    m_pFrame->GetProcess()->SafeReadBuffer(
+        TargetBuffer(m_memAddr, registerSize), reinterpret_cast<BYTE *>(&highBits));
 
     // and the low bits from a register
-    UINT_PTR* lowBitsAddr = m_pFrame->GetAddressOfRegister(m_reg1Info.m_kRegNumber);
-    _ASSERTE(lowBitsAddr != NULL);
+    CORDB_REGISTER lowBits = 0;
+    IfFailThrow(m_pFrame->ReadContextRegister(m_reg1Info.m_kRegNumber, &lowBits));
 
-    _ASSERTE(sizeof(*lowBitsAddr)+sizeof(highBits) == valueOutBuffer.Size());
-
-    memcpy(valueOutBuffer.StartAddress(), lowBitsAddr, sizeof(*lowBitsAddr));
-    memcpy((BYTE *)valueOutBuffer.StartAddress() + sizeof(*lowBitsAddr), &highBits, sizeof(highBits));
+    memcpy(valueOutBuffer.StartAddress(), &lowBits, registerSize);
+    memcpy((BYTE *)valueOutBuffer.StartAddress() + registerSize, &highBits, registerSize);
 
 } // MemRegValueHome::GetEnregisteredValue
 
@@ -495,130 +374,24 @@ void FloatRegValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 } // FloatRegValueHome::CopyToIPCEType
 
 // FloatValueHome::SetEnregisteredValue
-// set a remote enregistered location to a new value (see EnregisteredValueHome::SetEnregisteredValue
-// for full header comment)
+// set a remote enregistered location to a new value.
 void FloatRegValueHome::SetEnregisteredValue(MemoryRange newValue,
-                                             DT_CONTEXT * pContext,
+                                             ContextBuffer contextBuffer,
                                              bool        fIsSigned)
 {
     _ASSERTE((newValue.Size() == 4) || (newValue.Size() == 8));
 
-    // Convert the input to a double.
-    double newVal = 0.0;
-
-    memcpy(&newVal, newValue.StartAddress(), newValue.Size());
-
-#if defined(TARGET_X86)
-
-    // What a pain, on X86 take the floating
-    // point state in the context and make it our current FP
-    // state, set the value into the current FP state, then
-    // save out the FP state into the context again and
-    // restore our original state.
-    DT_FLOATING_SAVE_AREA currentFPUState;
-
-    #ifdef _MSC_VER
-    __asm fnsave currentFPUState // save the current FPU state.
-    #else
-    __asm__ __volatile__
-    (
-        "  fnsave %0\n" \
-        : "=m"(currentFPUState)
-    );
-    #endif
-
-    // Copy the state out of the context.
-    DT_FLOATING_SAVE_AREA floatarea = pContext->FloatSave;
-    floatarea.StatusWord &= 0xFF00; // remove any error codes.
-    floatarea.ControlWord |= 0x3F; // mask all exceptions.
-
-    #ifdef _MSC_VER
-    __asm
+    IDacDbiInterface * pDAC = m_pFrame->GetProcess()->GetDAC();
+    HRESULT hr = pDAC->WriteFloatRegisterToContext(
+        contextBuffer,
+        m_regNum,
+        (const BYTE *)newValue.StartAddress(),
+        (ULONG32)newValue.Size());
+    if (FAILED(hr))
     {
-        fninit
-        frstor floatarea          ;; reload the threads FPU state.
+        _ASSERTE(!"Failed to write floating point register to context");
+        ThrowHR(E_FAIL);
     }
-    #else
-    __asm__
-    (
-        "  fninit\n" \
-        "  frstor %0\n" \
-        : /* no outputs */
-        : "m"(floatarea)
-    );
-    #endif
-
-    double td; // temp double
-    double popArea[DebuggerIPCE_FloatCount];
-
-    // Pop off until we reach the value we want to change.
-    DWORD i = 0;
-
-    while (i <= m_floatIndex)
-    {
-        #ifdef _MSC_VER
-        __asm fstp td
-        #else
-        __asm("fstpl %0" : "=m" (td));
-        #endif
-        popArea[i++] = td;
-    }
-
-    #ifdef _MSC_VER
-    __asm fld newVal; // push on the new value.
-    #else
-    __asm("fldl %0" : "=m" (newVal));
-    #endif
-
-    // Push any values that we popled off back onto the stack,
-    // _except_ the last one, which was the one we changed.
-    i--;
-
-    while (i > 0)
-    {
-        td = popArea[--i];
-        #ifdef _MSC_VER
-        __asm fld td
-        #else
-        __asm("fldl %0" : "=m" (td));
-        #endif
-    }
-
-    // Save out the modified float area.
-    #ifdef _MSC_VER
-    __asm fnsave floatarea
-    #else
-    __asm__ __volatile__
-    (
-        "  fnsave %0\n" \
-        : "=m"(floatarea)
-    );
-    #endif
-
-    // Put it into the context.
-    pContext->FloatSave= floatarea;
-
-    // Restore our FPU state
-    #ifdef _MSC_VER
-    __asm
-    {
-        fninit
-        frstor currentFPUState    ;; restore our saved FPU state.
-    }
-    #else
-    __asm__
-    (
-        "  fninit\n" \
-        "  frstor %0\n" \
-        : /* no outputs */
-        : "m"(currentFPUState)
-    );
-    #endif
-#endif // TARGET_X86
-
-    // update the thread's floating point stack
-    void * valueAddress = (void *) &(m_pFrame->m_pThread->m_floatValues[m_floatIndex]);
-    memcpy(valueAddress, newValue.StartAddress(), newValue.Size());
 } // FloatValueHome::SetEnregisteredValue
 
 // FloatRegValueHome::GetEnregisteredValue
@@ -673,7 +446,8 @@ void RemoteValueHome::CreateInternalValue(CordbType *       pType,
                                           CORDB_ADDRESS     offset,
                                           void *            localAddress,
                                           ULONG32           size,
-                                          ICorDebugValue ** ppValue)
+                                          ICorDebugValue ** ppValue,
+                                          CordbValue *      pExternalMemoryParent)
 {
     // If we're creating an ICDValue for a field added with EnC, the local address will be null, since the field
     // will not be included with the local cached copy of the ICDObjectValue to which the field belongs.
@@ -691,7 +465,8 @@ void RemoteValueHome::CreateInternalValue(CordbType *       pType,
                                   MemoryRange(localAddress, localSize),
                                   NULL, // remote reg
                                   VMPTR_DebuggerExternalMemoryOwner::NullPtr(),
-                                  ppValue);  // throws
+                                  ppValue,
+                                  pExternalMemoryParent);  // throws
 } // RemoteValueHome::CreateInternalValue
 
 // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
@@ -724,20 +499,10 @@ RegisterValueHome::RegisterValueHome(CordbProcess *                pProcess,
                                      EnregisteredValueHomeHolder * ppRemoteRegAddr):
     ValueHome(pProcess)
 {
-    EnregisteredValueHome * pRemoteRegAddr = ppRemoteRegAddr == NULL ? NULL : ppRemoteRegAddr->GetValue();
     // in the general case, we should have either a remote address or a register address, but FuncEval makes
     // empty GenericValues for literals, so it's possible that we have neither address
 
-    if (pRemoteRegAddr != NULL)
-    {
-        m_pRemoteRegAddr = pRemoteRegAddr;
-        // be sure not to delete the remote register information on exit
-        ppRemoteRegAddr->SuppressRelease();
-    }
-    else
-    {
-        m_pRemoteRegAddr = NULL;
-    }
+    m_pRemoteRegAddr = ppRemoteRegAddr == NULL ? NULL : ppRemoteRegAddr->Detach();
  } // RegisterValueHome::RegisterValueHome
 
 // clean up resources as necessary
@@ -773,7 +538,8 @@ void RegisterValueHome::CreateInternalValue(CordbType *       pType,
                                             CORDB_ADDRESS     offset,
                                             void *            localAddress,
                                             ULONG32           size,
-                                            ICorDebugValue ** ppValue)
+                                            ICorDebugValue ** ppValue,
+                                            CordbValue *      pExternalMemoryParent)
 {
     TargetBuffer remoteValue(PTR_TO_CORDB_ADDRESS((void *)NULL),0);
     EnregisteredValueHomeHolder pRemoteReg(NULL);
@@ -804,9 +570,9 @@ void RegisterValueHome::CreateInternalValue(CordbType *       pType,
      * is a separate, pre-existing limitation and is not handled.)
      * </TODO>
      */
-    pRemoteReg.Assign(m_pRemoteRegAddr->Clone());
+    pRemoteReg = m_pRemoteRegAddr->Clone();
 
-    EnregisteredValueHomeHolder * pRegHolder = pRemoteReg.GetAddr();
+    EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
     // create a value for the member field.
     CordbValue::CreateValueByType(pType->GetAppDomain(),
@@ -816,7 +582,8 @@ void RegisterValueHome::CreateInternalValue(CordbType *       pType,
                                   MemoryRange(localAddress, size),
                                   pRegHolder,
                                   VMPTR_DebuggerExternalMemoryOwner::NullPtr(),
-                                  ppValue);  // throws
+                                  ppValue,
+                                  pExternalMemoryParent);  // throws
 } // RegisterValueHome::CreateInternalValue
 
 // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
@@ -854,8 +621,6 @@ void RegisterValueHome::CopyToIPCEType(RemoteAddress * pRegAddr)
 void RegisterValueHome::SetEnregisteredValue(MemoryRange src, bool fIsSigned)
 {
     _ASSERTE(m_pRemoteRegAddr != NULL);
-    // Get the thread's context so we can update it.
-    DT_CONTEXT * cTemp = NULL;
     const CordbNativeFrame * frame = m_pRemoteRegAddr->GetFrame();
 
     // Can't set an enregistered value unless the frame the value was
@@ -867,11 +632,15 @@ void RegisterValueHome::SetEnregisteredValue(MemoryRange src, bool fIsSigned)
         ThrowHR(CORDBG_E_SET_VALUE_NOT_ALLOWED_ON_NONLEAF_FRAME);
     }
 
+    ULONG32 cbCtx = frame->GetProcess()->GetTargetContextSize();
+
+    // Get the thread's context so we can update it.
+    ContextBuffer contextBuffer = {};
     HRESULT hr = S_OK;
     EX_TRY
     {
         // This may throw, in which case we want to return our own HRESULT.
-        hr = frame->m_pThread->GetManagedContext(&cTemp);
+        hr = frame->m_pThread->GetManagedContext(&contextBuffer);
     }
     EX_CATCH_HRESULT(hr);
     if (FAILED(hr))
@@ -879,33 +648,42 @@ void RegisterValueHome::SetEnregisteredValue(MemoryRange src, bool fIsSigned)
         // If we failed to get the context, then we must not be in a leaf frame.
         ThrowHR(CORDBG_E_SET_VALUE_NOT_ALLOWED_ON_NONLEAF_FRAME);
     }
+    if (contextBuffer.contextSize < cbCtx)
+    {
+        ThrowHR(E_INVALIDARG);
+    }
 
-    // Its important to copy this context that we're given a ptr to.
-    DT_CONTEXT c;
-    c = *cTemp;
+    // Work on a local copy so failures in the chain below don't corrupt the
+    // thread's cached context. The subclass mutates this buffer to apply the
+    // new register value, and SetManagedContext then ships it to the LS and
+    // updates the cache.
+    NewArrayHolder<BYTE> ctxBuf(new BYTE[cbCtx]);
+    memcpy(ctxBuf, contextBuffer.pContextBytes, cbCtx);
+    ContextBuffer updatedContext = { ctxBuf, cbCtx };
 
-    m_pRemoteRegAddr->SetEnregisteredValue(src, &c, fIsSigned);
+    m_pRemoteRegAddr->SetEnregisteredValue(src, updatedContext, fIsSigned);
 
     // Set the thread's modified context.
-    IfFailThrow(frame->m_pThread->SetManagedContext(&c));
+    IfFailThrow(frame->m_pThread->SetManagedContext(updatedContext));
+    memcpy(frame->GetContext().pContextBytes, updatedContext.pContextBytes, cbCtx);
+
+    // A failed context commit must not modify the stack half of a split value.
+    // The data target does not provide an atomic transaction across these writes.
+    m_pRemoteRegAddr->SetMemoryValue(src);
 } // RegisterValueHome::SetEnregisteredValue
 
 
-// Get an enregistered value from the register display of the native frame
-// Arguments:
-//     output: dest - buffer will hold the register value
-// Note: Throws E_NOTIMPL for attempts to get an enregistered value for a float register
-//       or for 64-bit platforms
 void RegisterValueHome::GetEnregisteredValue(MemoryRange dest)
 {
-#if !defined(TARGET_X86)
-    _ASSERTE(!"@TODO IA64/AMD64 -- Not Yet Implemented");
-    ThrowHR(E_NOTIMPL);
-#else // TARGET_X86
+    const IDacDbiInterface::TargetInfo & targetInfo = m_pProcess->GetTargetInfo();
+    if (targetInfo.arch != IDacDbiInterface::kArchX86)
+    {
+        _ASSERTE(!"@TODO IA64/AMD64 -- Not Yet Implemented");
+        ThrowHR(E_NOTIMPL);
+    }
     _ASSERTE(m_pRemoteRegAddr != NULL);
 
     m_pRemoteRegAddr->GetEnregisteredValue(dest); // throws
-#endif // !TARGET_X86
 } // RegisterValueHome::GetEnregisteredValue
 
 // Is this a signed type or unsigned type?
@@ -951,13 +729,14 @@ CORDB_ADDRESS HandleValueHome::GetAddress()
 void HandleValueHome::GetValue(MemoryRange dest)
 {
     _ASSERTE((m_pProcess != NULL) && !m_vmObjectHandle.IsNull());
-    CORDB_ADDRESS objPtr = PTR_TO_CORDB_ADDRESS((void *)NULL);
+    CORDB_ADDRESS objPtr = 0;
+    const IDacDbiInterface::TargetInfo & targetInfo = m_pProcess->GetTargetInfo();
     IfFailThrow(m_pProcess->GetDAC()->GetHandleAddressFromVmHandle(m_vmObjectHandle, &objPtr));
 
-    _ASSERTE(dest.Size() <= sizeof(void *));
+    _ASSERTE(dest.Size() == targetInfo.pointerSize);
     _ASSERTE(dest.StartAddress() != NULL);
     _ASSERTE(objPtr != (CORDB_ADDRESS)NULL);
-    m_pProcess->SafeReadBuffer(TargetBuffer(objPtr, sizeof(void *)), (BYTE *)dest.StartAddress());
+    m_pProcess->SafeReadBuffer(TargetBuffer(objPtr, targetInfo.pointerSize), (BYTE *)dest.StartAddress());
 } // HandleValueHome::GetValue
 
 // Sets a location to the value provided in src
@@ -966,13 +745,18 @@ void HandleValueHome::SetValue(MemoryRange src, CordbType * pType)
 {
     _ASSERTE(!m_vmObjectHandle.IsNull());
 
+    _ASSERTE(src.Size() == m_pProcess->GetTargetInfo().pointerSize);
+
+    CORDB_ADDRESS newReference = 0;
+    memcpy(&newReference, src.StartAddress(), src.Size());
+
     DebuggerIPCEvent event;
 
     m_pProcess->InitIPCEvent(&event, DB_IPCE_SET_REFERENCE, true, VMPTR_AppDomain::NullPtr());
 
     event.SetReference.objectRefAddress = (CORDB_ADDRESS)0;
     event.SetReference.vmObjectHandle = m_vmObjectHandle;
-    event.SetReference.newReference = PTR_TO_CORDB_ADDRESS(*((void **)src.StartAddress()));
+    event.SetReference.newReference = newReference;
 
     // Note: two-way event here...
     IfFailThrow(m_pProcess->SendIPCEvent(&event, sizeof(DebuggerIPCEvent)));
@@ -988,7 +772,8 @@ void HandleValueHome::CreateInternalValue(CordbType *       pType,
                                           CORDB_ADDRESS     offset,
                                           void *            localAddress,
                                           ULONG32           size,
-                                          ICorDebugValue ** ppValue)
+                                          ICorDebugValue ** ppValue,
+                                          CordbValue *      pExternalMemoryParent)
 {
     _ASSERTE(!"References don't have sub-objects--we shouldn't be here");
     ThrowHR(E_INVALIDARG);
@@ -1067,7 +852,7 @@ RefRemoteValueHome ::RefRemoteValueHome (CordbProcess *                 pProcess
    RemoteValueHome(pProcess, remoteValue)
 {
     // caller supplies remoteValue, to work w/ Func-eval.
-    _ASSERTE((!remoteValue.IsEmpty()) && (remoteValue.cbSize == sizeof (void *)));
+    _ASSERTE((!remoteValue.IsEmpty()) && (remoteValue.cbSize == pProcess->GetTargetInfo().pointerSize));
 
 } // RefRemoteValueHome::RefRemoteValueHome
 
@@ -1082,6 +867,11 @@ void RefRemoteValueHome::SetValue(MemoryRange src, CordbType * pType)
 {
     // We had better have a remote address.
     _ASSERTE(!m_remoteValue.IsEmpty());
+
+    _ASSERTE(src.Size() == m_pProcess->GetTargetInfo().pointerSize);
+
+    CORDB_ADDRESS newReference = 0;
+    memcpy(&newReference, src.StartAddress(), src.Size());
 
     // send a Set Reference message to the right side with the address of this reference and whether or not
     // the reference points to a handle.
@@ -1101,7 +891,7 @@ void RefRemoteValueHome::SetValue(MemoryRange src, CordbType * pType)
 
         event.SetReference.objectRefAddress = m_remoteValue.pAddress;
         event.SetReference.vmObjectHandle = VMPTR_OBJECTHANDLE::NullPtr();
-        event.SetReference.newReference = PTR_TO_CORDB_ADDRESS(*((void **)src.StartAddress()));
+        event.SetReference.newReference = newReference;
 
         // Note: two-way event here...
         IfFailThrow(m_pProcess->SendIPCEvent(&event, sizeof(DebuggerIPCEvent)));

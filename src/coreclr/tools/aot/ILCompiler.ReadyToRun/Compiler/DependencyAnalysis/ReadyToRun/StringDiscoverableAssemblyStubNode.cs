@@ -68,12 +68,12 @@ namespace ILCompiler.DependencyAnalysis
             });
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            DependencyList dependencies = new DependencyList();
-            dependencies.Add(factory.InjectStringThunksImport, "StringDiscoverableAssemblyStubNode requires InjectStringThunks fixup");
-
-            return dependencies;
+            // A factory that isn't building an R2R image (such as the one that writes the call helper
+            // object) has no import sections; those stubs are found through their own tables.
+            if (factory.InjectStringThunksImport is not null)
+                sink.Add(factory.InjectStringThunksImport, "StringDiscoverableAssemblyStubNode requires InjectStringThunks fixup");
         }
 
         protected override void OnMarked(NodeFactory factory)

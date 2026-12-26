@@ -509,7 +509,7 @@ namespace System.Security.Cryptography
             if (ciphertext.Length < 16 || ciphertext.Length % 8 != 0)
                 throw new ArgumentException(SR.Cryptography_KeyWrap_InvalidLength, nameof(ciphertext));
 
-            using (CryptoPoolLease lease = CryptoPoolLease.Rent(ciphertext.Length - 8, skipClear: true))
+            using (CryptoPoolLease lease = CryptoPoolLease.Rent(ciphertext.Length - 8))
             {
                 int written = DecryptKeyWrapPadded(ciphertext, lease.Span);
                 return lease.Span.Slice(0, written).ToArray();
@@ -680,7 +680,7 @@ namespace System.Security.Cryptography
         ///     so any valid value will always fit.
         ///   </para>
         /// </remarks>
-        protected virtual unsafe int DecryptKeyWrapPaddedCore(ReadOnlySpan<byte> source, Span<byte> destination)
+        protected virtual int DecryptKeyWrapPaddedCore(ReadOnlySpan<byte> source, Span<byte> destination)
         {
             return DecryptKeyWrapPaddedCore(
                 source,
@@ -749,7 +749,7 @@ namespace System.Security.Cryptography
         ///     <see cref="GetKeyWrapPaddedLength"/> for the given input.
         ///   </para>
         /// </remarks>
-        protected virtual unsafe void EncryptKeyWrapPaddedCore(ReadOnlySpan<byte> source, Span<byte> destination)
+        protected virtual void EncryptKeyWrapPaddedCore(ReadOnlySpan<byte> source, Span<byte> destination)
         {
             EncryptKeyWrapPaddedCore(
                 source,

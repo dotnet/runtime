@@ -21,6 +21,17 @@ namespace System.Diagnostics
             return Interop.libproc.proc_pidpath(processId);
         }
 
+        /// <summary>Gets process infos for each process on the local machine.</summary>
+        /// <param name="builder">The builder to add found process infos to.</param>
+        /// <param name="processNameFilter">Optional process name to use as an inclusion filter.</param>
+        public static void GetProcessInfos(ref ArrayBuilder<ProcessInfo> builder, string? processNameFilter) =>
+            GetProcessInfosBsd(ref builder, processNameFilter);
+
+        /// <summary>Gets an array of module infos for the specified process.</summary>
+        /// <param name="processId">The ID of the process whose modules should be enumerated.</param>
+        /// <returns>The array of modules.</returns>
+        internal static ProcessModuleCollection GetModules(int processId) => GetModulesBsd(processId);
+
         internal static string? GetProcessName(int processId, string _ /* machineName */, bool __ /* isRemoteMachine */, ref ProcessInfo? processInfo)
         {
             if (processInfo is not null)
@@ -76,7 +87,7 @@ namespace System.Diagnostics
             return processName;
         }
 
-        internal static unsafe ProcessInfo? CreateProcessInfo(int pid, string? processNameFilter = null)
+        internal static ProcessInfo? CreateProcessInfo(int pid, string? processNameFilter = null)
         {
             Interop.libproc.proc_taskallinfo? info;
             string processName = GetProcessName(pid, out info, getInfo: true) ?? "";
@@ -102,7 +113,12 @@ namespace System.Diagnostics
             }
 
             // Get the sessionId for the given pid, getsid returns -1 on error
-            int sessionId = Interop.Sys.GetSid(pid);
+            int sessionId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sessionId = Interop.Sys.GetSid(pid);
+            }
             if (sessionId != -1)
             {
                 procInfo.SessionId = sessionId;
@@ -122,13 +138,18 @@ namespace System.Diagnostics
             List<KeyValuePair<ulong, Interop.libproc.proc_threadinfo?>> lstThreads = Interop.libproc.GetAllThreadsInProcess(pid);
             foreach (KeyValuePair<ulong, Interop.libproc.proc_threadinfo?> t in lstThreads)
             {
-                var ti = new ThreadInfo()
+                ThreadInfo? ti;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _processId = pid,
-                    _threadId = t.Key,
-                    _basePriority = procInfo.BasePriority,
-                    _startAddress = null
-                };
+                    ti = new ThreadInfo()
+                    {
+                        _processId = pid,
+                        _threadId = t.Key,
+                        _basePriority = procInfo.BasePriority,
+                        _startAddress = null
+                    };
+                }
 
                 // Fill in additional info if we were able to retrieve such data about the thread
                 if (t.Value.HasValue)

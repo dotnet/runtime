@@ -24,8 +24,6 @@ export type CSFnHandle = {
 export type MemOffset = number | VoidPtr | NativePointer | ManagedPointer;
 export type NumberOrPointer = number | VoidPtr | NativePointer | ManagedPointer;
 
-// how we extended emscripten Module
-export type DotnetModule = EmscriptenModule & DotnetModuleConfig;
 export type DotnetModuleInternal = EmscriptenModule & DotnetModuleConfig & EmscriptenModuleInternal;
 
 // these are values from the last re-link with emcc/workload
@@ -43,7 +41,7 @@ export type EmscriptenInternals = {
     updateMemoryViews: () => void,
 };
 
-export type EmscriptenModuleInternal = EmscriptenModule & DotnetModuleConfig & {
+export type EmscriptenModuleInternal = EmscriptenModule & {
     runtimeKeepalivePush(): void;
     runtimeKeepalivePop(): void;
     print(message: string): void;
@@ -65,6 +63,8 @@ export interface AssetEntryInternal extends AssetEntry {
     inprogress?: boolean
     tableSize?: number
     payloadSize?: number
+    isCompositeImage?: boolean
+    isBundle?: boolean
 }
 
 export type LoaderConfigInternal = LoaderConfig & {
@@ -76,6 +76,7 @@ export type LoaderConfigInternal = LoaderConfig & {
     forwardConsole?: boolean,
     asyncFlushOnExit?: boolean
     interopCleanupOnExit?: boolean
+    devToolsInstrumentation?: boolean
 };
 
 

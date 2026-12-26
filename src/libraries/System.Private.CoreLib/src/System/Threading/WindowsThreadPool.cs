@@ -230,7 +230,7 @@ namespace System.Threading
             if (NativeRuntimeEventSource.Log.IsEnabled())
                 NativeRuntimeEventSource.Log.ThreadPoolIODequeue((NativeOverlapped*)overlappedPtr);
 
-            IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+            IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(0, 0, (NativeOverlapped*)overlappedPtr);
         }
 
         [SupportedOSPlatform("windows")]

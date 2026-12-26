@@ -232,7 +232,7 @@ namespace Internal.TypeSystem.Ecma
                 private bool _disposed;
 
                 /// <remarks>
-                /// <paramref="punk" /> is simply a boxed IntPtr, because we don't need an RCW.
+                /// <paramref name="pUnk"/> is simply a boxed IntPtr, because we don't need an RCW.
                 /// </remarks>
                 public int OpenScope(string szScope, int dwOpenFlags, ref Guid riid, out MetadataImportRcw? pUnk)
                 {
@@ -1155,7 +1155,7 @@ namespace Internal.TypeSystem.Ecma
         static UnmanagedPdbSymbolReader()
 #pragma warning restore CA1810 // Initialize reference type static fields inline
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 try
                 {

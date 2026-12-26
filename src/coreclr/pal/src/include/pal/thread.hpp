@@ -2,18 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 /*++
-
-
-
 Module Name:
-
     include/pal/thread.hpp
 
 Abstract:
     Header file for thread structures
-
-
-
 --*/
 
 #ifndef _PAL_THREAD_HPP_
@@ -83,14 +76,6 @@ namespace CorUnix
         );
 
     PAL_ERROR
-    InternalCreateDummyThread(
-        CPalThread *pThread,
-        LPSECURITY_ATTRIBUTES lpThreadAttributes,
-        CPalThread **ppDummyThread,
-        HANDLE *phThread
-        );
-
-    PAL_ERROR
     CreateThreadData(
         CPalThread **ppThread
         );
@@ -101,12 +86,6 @@ namespace CorUnix
         CPalThread *pNewThread,
         HANDLE *phThread
         );
-
-    BOOL
-    GetThreadTimesInternal(
-        IN HANDLE hThread,
-        OUT LPFILETIME lpKernelTime,
-        OUT LPFILETIME lpUserTime);
 
 #if HAVE_MACH_EXCEPTIONS
 
@@ -164,15 +143,6 @@ namespace CorUnix
                 DWORD,
                 SIZE_T*,
                 HANDLE*
-                );
-
-        friend
-            PAL_ERROR
-            InternalCreateDummyThread(
-                CPalThread *pThread,
-                LPSECURITY_ATTRIBUTES lpThreadAttributes,
-                CPalThread **ppDummyThread,
-                HANDLE *phThread
                 );
 
         friend
@@ -267,12 +237,9 @@ namespace CorUnix
         bool m_fStartStatus;
         bool m_fStartStatusSet;
 
-        // Base address of the stack of this thread
-        void* m_stackBase;
-        // Limit address of the stack of this thread
-        void* m_stackLimit;
         // Signal handler's alternate stack to help with stack overflow
         void* m_alternateStack;
+        size_t m_alternateStackSize;
 
         //
         // The thread entry routine (called from InternalCreateThread)
@@ -323,9 +290,8 @@ namespace CorUnix
             m_fStartItemsInitialized(FALSE),
             m_fStartStatus(FALSE),
             m_fStartStatusSet(FALSE),
-            m_stackBase(NULL),
-            m_stackLimit(NULL),
-            m_alternateStack(NULL)
+            m_alternateStack(NULL),
+            m_alternateStackSize(0)
         {
         };
 
@@ -561,34 +527,6 @@ namespace CorUnix
 
         void
         ReleaseThreadReference(
-            void
-            );
-
-        // Get base address of the current thread's stack
-        static
-        void *
-        GetStackBase(
-            void
-            );
-
-        // Get cached base address of this thread's stack
-        // Can be called only for the current thread.
-        void *
-        GetCachedStackBase(
-            void
-            );
-
-        // Get limit address of the current thread's stack
-        static
-        void *
-        GetStackLimit(
-            void
-            );
-
-        // Get cached limit address of this thread's stack
-        // Can be called only for the current thread.
-        void *
-        GetCachedStackLimit(
             void
             );
 

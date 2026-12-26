@@ -14,7 +14,11 @@ namespace System.Media
 
         public void Play()
         {
-            Interop.User32.MessageBeep(_soundType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.User32.MessageBeep(_soundType);
+            }
         }
     }
 }

@@ -10,6 +10,7 @@
     <NoWarn>$(NoWarn);436</NoWarn>
     <!-- Disable: CLSCompliant attribute is not needed -->
     <NoWarn>$(NoWarn);3021</NoWarn>
+    <IncludeRemoteExecutor>true</IncludeRemoteExecutor>
     <TargetFrameworks>$(NetCoreAppCurrent)-windows;$(NetCoreAppCurrent)-unix;$(NetCoreAppCurrent)-browser;$(NetCoreAppCurrent)-osx;$(NetCoreAppCurrent)-ios;$(NetCoreAppCurrent)-android</TargetFrameworks>
     <IgnoreForCI Condition="'$(TargetOS)' == 'browser'">true</IgnoreForCI>
   </PropertyGroup>
@@ -55,6 +56,7 @@
   <!-- Linux specific files -->
   <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'unix'">
     <!-- Linux specific tests -->
+    <Compile Include="OpenSslErrorTests.cs" />
     <Compile Include="SslStreamCertificateContextOcspLinuxTests.cs" />
 
     <Compile Include="..\..\src\System\Net\Security\SslStreamCertificateContext.Linux.cs" />

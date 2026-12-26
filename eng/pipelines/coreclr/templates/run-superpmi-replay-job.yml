@@ -39,11 +39,8 @@ jobs:
       displayName: '${{ parameters.jobName }}'
 
     variables:
-    - template: /eng/pipelines/common/templates/runtimes/native-test-assets-variables.yml
-      parameters:
-        runtimeFlavor: coreclr
-        testGroup: ${{ parameters.testGroup }}
-        liveLibrariesBuildConfig: ${{ parameters.liveLibrariesBuildConfig }}
+    - name: buildProductRootFolderPath
+      value: $(Build.SourcesDirectory)/artifacts/bin/coreclr/${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)
 
     - ${{ each variable in parameters.variables }}:
       - ${{insert}}: ${{ variable }}
@@ -115,6 +112,11 @@ jobs:
         artifactName: 'SuperPMI_Logs_$(archType)_$(buildConfig)_Attempt$(System.JobAttempt)'
       condition: always()
       continueOnError: true
+
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: $(Build.SourcesDirectory)/artifacts/log
+        runCondition: always()
 
     - task: PublishPipelineArtifact@1
       displayName: Publish SuperPMI build logs

@@ -126,15 +126,19 @@ namespace System.Security.Cryptography
             mask |= mask >> 16;
 
             uint oneUint = 0;
-            Span<byte> oneUintBytes = MemoryMarshal.AsBytes(new Span<uint>(ref oneUint));
             uint result;
-
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                RandomNumberGeneratorImplementation.FillSpan(oneUintBytes);
-                result = mask & oneUint;
+                Span<byte> oneUintBytes = MemoryMarshal.AsBytes(new Span<uint>(ref oneUint));
+
+                do
+                {
+                    RandomNumberGeneratorImplementation.FillSpan(oneUintBytes);
+                    result = mask & oneUint;
+                }
+                while (result > range);
             }
-            while (result > range);
 
             return (int)result + fromInclusive;
         }
@@ -303,7 +307,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void GetHexStringCore(Span<char> destination, bool lowercase)
+        private static void GetHexStringCore(Span<char> destination, bool lowercase)
         {
             Debug.Assert(!destination.IsEmpty);
 
@@ -346,7 +350,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void GetItemsCore<T>(ReadOnlySpan<T> choices, Span<T> destination)
+        private static void GetItemsCore<T>(ReadOnlySpan<T> choices, Span<T> destination)
         {
             Debug.Assert(choices.Length > 0);
 

@@ -1,5 +1,7 @@
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
+if (NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
+
 include_directories("./jitstd")
 include_directories("../inc")
 include_directories("../jitshared")
@@ -42,9 +44,6 @@ function(create_standalone_jit)
   elseif((TARGETDETAILS_ARCH STREQUAL "arm") OR (TARGETDETAILS_ARCH STREQUAL "armel"))
     set(JIT_ARCH_SOURCES ${JIT_ARM_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_ARM_HEADERS})
-  elseif((TARGETDETAILS_ARCH STREQUAL "armv6") OR (TARGETDETAILS_ARCH STREQUAL "armv6l"))
-    set(JIT_ARCH_SOURCES ${JIT_ARMV6_SOURCES})
-    set(JIT_ARCH_HEADERS ${JIT_ARMV6_HEADERS})
   elseif(TARGETDETAILS_ARCH STREQUAL "x86")
     set(JIT_ARCH_SOURCES ${JIT_I386_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_I386_HEADERS})
@@ -63,7 +62,7 @@ function(create_standalone_jit)
   elseif(TARGETDETAILS_ARCH STREQUAL "riscv64")
     set(JIT_ARCH_SOURCES ${JIT_RISCV64_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_RISCV64_HEADERS})
-  elseif(TARGETDETAILS_ARCH STREQUAL "wasm")
+  elseif(TARGETDETAILS_ARCH STREQUAL "wasm" OR TARGETDETAILS_ARCH STREQUAL "wasm64")
     set(JIT_ARCH_SOURCES ${JIT_WASM_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_WASM_HEADERS})
   else()
@@ -84,9 +83,11 @@ function(create_standalone_jit)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_MASKED_HW_INTRINSICS)
   endif ()
 
-  if (TARGETDETAILS_ARCH STREQUAL "wasm")
+  if (TARGETDETAILS_ARCH STREQUAL "wasm" OR TARGETDETAILS_ARCH STREQUAL "wasm64")
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_SIMD)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_HW_INTRINSICS)
+    # Standalone Wasm JITs must support Browser profiling regardless of the configured host OS.
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_R2R_PGO)
   endif ()
 endfunction()
 
@@ -157,6 +158,7 @@ set( JIT_SOURCES
   jiteh.cpp
   jithashtable.cpp
   jitmetadata.cpp
+  knownbitsanalysis.cpp
   layout.cpp
   lclmorph.cpp
   lclvars.cpp
@@ -274,10 +276,6 @@ set( JIT_ARM64_SOURCES
   hwintrinsiccodegenarm64.cpp
 )
 
-set( JIT_ARMV6_SOURCES
-  # Not supported as JIT target
-)
-
 set( JIT_S390X_SOURCES
   # Not supported as JIT target
 )
@@ -387,6 +385,8 @@ set( JIT_HEADERS
   jitmetadatalist.h
   jitpch.h
   jitstd.h
+  knownbits.h
+  knownbitsanalysis.h
   lir.h
   loopcloning.h
   loopcloningopts.h
@@ -476,10 +476,6 @@ set( JIT_ARM_HEADERS
   targetarm.h
 )
 
-set ( JIT_ARMV6_HEADERS
-  # Not supported as JIT target
-)
-
 set ( JIT_S390X_HEADERS
   # Not supported as JIT target
 )
@@ -533,8 +529,6 @@ convert_to_absolute_path(JIT_I386_SOURCES ${JIT_I386_SOURCES})
 convert_to_absolute_path(JIT_I386_HEADERS ${JIT_I386_HEADERS})
 convert_to_absolute_path(JIT_ARM64_SOURCES ${JIT_ARM64_SOURCES})
 convert_to_absolute_path(JIT_ARM64_HEADERS ${JIT_ARM64_HEADERS})
-convert_to_absolute_path(JIT_ARMV6_SOURCES ${JIT_ARMV6_SOURCES})
-convert_to_absolute_path(JIT_ARMV6_HEADERS ${JIT_ARMV6_HEADERS})
 convert_to_absolute_path(JIT_S390X_SOURCES ${JIT_S390X_SOURCES})
 convert_to_absolute_path(JIT_S390X_HEADERS ${JIT_S390X_HEADERS})
 convert_to_absolute_path(JIT_LOONGARCH64_SOURCES ${JIT_LOONGARCH64_SOURCES})
@@ -550,9 +544,6 @@ if(CLR_CMAKE_TARGET_ARCH_AMD64)
 elseif(CLR_CMAKE_TARGET_ARCH_ARM)
   set(JIT_ARCH_SOURCES ${JIT_ARM_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_ARM_HEADERS})
-elseif(CLR_CMAKE_TARGET_ARCH_ARMV6)
-  set(JIT_ARCH_SOURCES ${JIT_ARMV6_SOURCES})
-  set(JIT_ARCH_HEADERS ${JIT_ARMV6_HEADERS})
 elseif(CLR_CMAKE_TARGET_ARCH_I386)
   set(JIT_ARCH_SOURCES ${JIT_I386_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_I386_HEADERS})
@@ -571,7 +562,7 @@ elseif(CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
 elseif(CLR_CMAKE_TARGET_ARCH_RISCV64)
   set(JIT_ARCH_SOURCES ${JIT_RISCV64_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_RISCV64_HEADERS})
-elseif(CLR_CMAKE_TARGET_ARCH_WASM)
+elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(JIT_ARCH_SOURCES ${JIT_WASM_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_WASM_HEADERS})
 else()
@@ -604,7 +595,6 @@ endif()
 add_custom_target(jit_exports DEPENDS ${JIT_EXPORTS_FILE})
 
 set(JIT_LINK_LIBRARIES
-   utilcodestaticnohost
    minipal
 )
 
@@ -615,7 +605,6 @@ set(JIT_ARCH_LINK_LIBRARIES
 if(CLR_CMAKE_HOST_UNIX)
     list(APPEND JIT_LINK_LIBRARIES
        mscorrc
-       coreclrpal
        coreclrminipal
     )
 else()
@@ -693,8 +682,6 @@ function(add_jit jitName)
         link_natvis_sources_for_target(${jitName} PRIVATE clrjit.natvis)
     endif()
 
-    target_compile_definitions(${jitName} PRIVATE JIT_STANDALONE_BUILD)
-
     # add the install targets
     if (${jitName} MATCHES "clrjit_universal_wasm")
         install_clr(TARGETS ${jitName} DESTINATIONS . COMPONENT alljits)
@@ -718,7 +705,6 @@ else()
 endif()
 
 create_standalone_jit(TARGET clrjit OS ${TARGET_OS_NAME} ARCH ${ARCH_TARGET_NAME})
-install_clr(TARGETS clrjit DESTINATIONS . COMPONENT jit)
 
 if (NOT CLR_CROSS_COMPONENTS_BUILD)
     # Install the clrjit into the sharedframework dir only when we're not doing a cross-components build.
@@ -729,6 +715,8 @@ endif()
 
 # Enable profile guided optimization
 add_pgo(clrjit)
+
+if (CLR_CMAKE_HOST_WITH_DOTNET_SDK)
 
 if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   create_standalone_jit(TARGET clrjit_universal_arm64_${ARCH_HOST_NAME} OS universal ARCH arm64)
@@ -741,9 +729,9 @@ if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
   endif(CLR_CMAKE_BUILD_COMMUNITY_ALTJITS EQUAL 1)
 endif (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 
-if (CLR_CMAKE_TARGET_ARCH_WASM)
-  create_standalone_jit(TARGET clrjit_universal_wasm_${ARCH_HOST_NAME} OS universal ARCH wasm)
-endif (CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
+  create_standalone_jit(TARGET clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} OS universal ARCH ${ARCH_TARGET_NAME})
+endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 if (CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
   create_standalone_jit(TARGET clrjit_unix_loongarch64_${ARCH_HOST_NAME} OS unix ARCH loongarch64)
@@ -757,29 +745,37 @@ else()
   create_standalone_jit(TARGET clrjit_win_x86_${ARCH_HOST_NAME} OS win ARCH x86)
 endif (CLR_CMAKE_TARGET_ARCH_RISCV64)
 
-if (CLR_CMAKE_TARGET_ARCH_I386 AND CLR_CMAKE_TARGET_UNIX)
-  create_standalone_jit(TARGET clrjit_unix_x86_${ARCH_HOST_NAME} OS unix ARCH x86)
-endif (CLR_CMAKE_TARGET_ARCH_I386 AND CLR_CMAKE_TARGET_UNIX)
-
 if (CLR_CMAKE_TARGET_UNIX)
-    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL armv6 AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT ARCH_TARGET_NAME STREQUAL riscv64 AND NOT ARCH_TARGET_NAME STREQUAL wasm)
+    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
       if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARM64)
-        install_clr(TARGETS clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} DESTINATIONS . COMPONENT jit)
+        set(AOT_COMPILER_JIT clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
       else()
-        install_clr(TARGETS clrjit_unix_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} DESTINATIONS . COMPONENT jit)
+        set(AOT_COMPILER_JIT clrjit_unix_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
       endif()
     endif()
 endif()
 
 # crossgen2 and ILC load the target-specific JIT (e.g. clrjit_win_x64_x64) rather than clrjit,
 # so it has to be part of the jit component for a build that only requests that component to be
-# able to run them. This mirrors what the block above already does for Unix targets.
+# able to run them.
 if (CLR_CMAKE_TARGET_WIN32)
-    if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARM64)
-      install_clr(TARGETS clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} DESTINATIONS . COMPONENT jit)
+    if(CLR_CMAKE_TARGET_ARCH_ARM64)
+      set(AOT_COMPILER_JIT clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
     else()
-      install_clr(TARGETS clrjit_win_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} DESTINATIONS . COMPONENT jit)
+      set(AOT_COMPILER_JIT clrjit_win_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
     endif()
+endif()
+
+if (DEFINED AOT_COMPILER_JIT)
+    install_clr(TARGETS ${AOT_COMPILER_JIT} DESTINATIONS . COMPONENT jit)
+endif()
+
+endif()
+
+# In a cross-components build, the JIT component is only used to run crossgen2 and ILC on the build
+# machine, so it only needs the target-specific JIT.
+if (NOT CLR_CROSS_COMPONENTS_BUILD)
+    install_clr(TARGETS clrjit DESTINATIONS . COMPONENT jit)
 endif()
 
 if (CLR_CMAKE_TARGET_WIN32 AND CLR_CMAKE_PGO_INSTRUMENT)
@@ -795,3 +791,5 @@ if (CLR_CMAKE_TARGET_WIN32 AND CLR_CMAKE_PGO_INSTRUMENT)
   install(FILES "${PGORT_DIR}/${PGORT_DLL}" DESTINATION ${CMAKE_INSTALL_PREFIX})
   install(FILES "${PGORT_DIR}/${PGORT_DLL}" DESTINATION ${CMAKE_INSTALL_PREFIX}/sharedFramework)
 endif ()
+
+endif()

@@ -63,6 +63,7 @@ namespace System.Security.Cryptography
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Span<byte> publicKeyBytes = stackalloc byte[PublicKeySizeInBytes];
@@ -211,13 +212,14 @@ namespace System.Security.Cryptography
         {
             scoped Span<byte> reducedPublicKey;
 
+            // SAFETY: To be audited
             unsafe
             {
                 reducedPublicKey = stackalloc byte[PublicKeySizeInBytes];
             }
 
             requiredReduction = X25519WindowsHelpers.ReducePublicKey(source, reducedPublicKey);
-            reducedZeroPublicKey = reducedPublicKey.IndexOfAnyExcept((byte)0) < 0;
+            reducedZeroPublicKey = !reducedPublicKey.ContainsAnyExcept((byte)0);
 
             if (reducedZeroPublicKey)
             {
@@ -282,11 +284,17 @@ namespace System.Security.Cryptography
 
         private static SafeBCryptAlgorithmHandle? OpenAlgorithmHandle()
         {
-            NTSTATUS status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
-                out SafeBCryptAlgorithmHandle hAlgorithm,
-                BCryptNative.AlgorithmName.ECDH,
-                pszImplementation: null,
-                Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+            SafeBCryptAlgorithmHandle hAlgorithm;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                    out hAlgorithm,
+                    BCryptNative.AlgorithmName.ECDH,
+                    pszImplementation: null,
+                    Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {
@@ -294,6 +302,7 @@ namespace System.Security.Cryptography
                 return null;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pbInput = X25519WindowsHelpers.BCRYPT_ECC_CURVE_25519)

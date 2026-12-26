@@ -1035,7 +1035,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure these types are blittable directly into GPU buffer memory layouts
         [Fact]
-        public unsafe void Matrix3x2SizeofTest()
+        public void Matrix3x2SizeofTest()
         {
             Assert.Equal(24, sizeof(Matrix3x2));
             Assert.Equal(48, sizeof(Matrix3x2_2x));
@@ -1066,7 +1066,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure the fields are laid out how we expect
         [Fact]
-        public unsafe void Matrix3x2FieldOffsetTest()
+        public void Matrix3x2FieldOffsetTest()
         {
             Matrix3x2 mat = new Matrix3x2();
             float* basePtr = &mat.M11; // Take address of first element

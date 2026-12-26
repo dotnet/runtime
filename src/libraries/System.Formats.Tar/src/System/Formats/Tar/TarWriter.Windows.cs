@@ -36,9 +36,14 @@ namespace System.Formats.Tar
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
             }
 
-            if (!Interop.Kernel32.GetFileInformationByHandle(handle, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
+                if (!Interop.Kernel32.GetFileInformationByHandle(handle, out fileInfo))
+                {
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
+                }
             }
 
             FileAttributes attributes = (FileAttributes)fileInfo.dwFileAttributes;
@@ -134,7 +139,8 @@ namespace System.Formats.Tar
                 Debug.Assert(entry._header._dataStream == null);
                 try
                 {
-                    entry._header._dataStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, fileOptions);
+                    entry._header._dataStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 0,
+                        fileOptions | FileOptions.SequentialScan);
                 }
                 catch (Exception e) when ((attributes & FileAttributes.ReparsePoint) != 0 && (e is IOException or UnauthorizedAccessException))
                 {

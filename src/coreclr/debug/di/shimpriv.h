@@ -21,6 +21,7 @@
 // Forward declarations
 class CordbWin32EventThread;
 class Cordb;
+struct IDacDbiInterface;
 
 class ShimStackWalk;
 class ShimChain;
@@ -639,6 +640,10 @@ public:
     ShimChain *       GetChain(UINT32 index);
     ICorDebugFrame *  GetFrame(UINT32 index);
 
+    // The target's CONTEXT size in bytes (forwards to CordbProcess::GetTargetContextSize,
+    // which memoizes it). ShimStackWalk owns no context buffer, so it caches nothing itself.
+    ULONG32           GetContextSize();
+
     // Get the number of frames and chains.
     ULONG             GetChainCount();
     ULONG             GetFrameCount();
@@ -675,7 +680,7 @@ private:
     //---------------------------------------------------------------------------------------
     //
     // This is a helper class used to store the information of a chain during a stackwalk.  A chain is marked
-    // by the CONTEXT on the leaf boundary and a FramePointer on the root boundary.  Also, notice that we
+    // by the CONTEXT on the leaf boundary and a target frame address on the root boundary.  Also, notice that we
     // are keeping two CONTEXTs.  This is because some chain types may cancel a previous unmanaged chain.
     // For example, a CHAIN_FUNC_EVAL chain cancels any CHAIN_ENTER_UNMANAGED chain immediately preceding
     // it.  In this case, the leaf boundary of the CHAIN_FUNC_EVAL chain is marked by the CONTEXT of the
@@ -685,14 +690,26 @@ private:
     struct ChainInfo
     {
     public:
-        ChainInfo() : m_rootFP(LEAF_MOST_FRAME), m_reason(CHAIN_NONE), m_fNeedEnterManagedChain(FALSE), m_fLeafNativeContextIsValid(FALSE) {}
+        ChainInfo(ULONG32 contextSize)
+          : m_leafNativeContext(new BYTE[contextSize]),
+            m_leafManagedContext(new BYTE[contextSize]),
+            m_contextSize(contextSize),
+            m_rootFP(0),
+            m_reason(CHAIN_NONE),
+            m_fNeedEnterManagedChain(FALSE),
+            m_fLeafNativeContextIsValid(FALSE) {}
 
         void CancelUMChain() { m_reason = CHAIN_NONE; }
         BOOL IsTrackingUMChain() { return (m_reason == CHAIN_ENTER_UNMANAGED); }
 
-        DT_CONTEXT          m_leafNativeContext;
-        DT_CONTEXT          m_leafManagedContext;
-        FramePointer        m_rootFP;
+        ContextBuffer GetLeafNativeContext()  { return { m_leafNativeContext, m_contextSize }; }
+        ContextBuffer GetLeafManagedContext() { return { m_leafManagedContext, m_contextSize }; }
+
+        // Leaf CONTEXT buffers, sized at construction to the target's CONTEXT size.
+        NewArrayHolder<BYTE> m_leafNativeContext;
+        NewArrayHolder<BYTE> m_leafManagedContext;
+        ULONG32             m_contextSize;
+        CORDB_ADDRESS       m_rootFP;
         CorDebugChainReason m_reason;
         bool                m_fNeedEnterManagedChain;
         bool                m_fLeafNativeContextIsValid;
@@ -776,9 +793,9 @@ private:
     void Populate();
     void Clear();
 
-    // Get a FramePointer to mark the root boundary of a chain.
-    FramePointer GetFramePointerForChain(DT_CONTEXT * pContext);
-    FramePointer GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2);
+    // Get a target frame address to mark the root boundary of a chain.
+    CORDB_ADDRESS GetFramePointerForChain(ContextBuffer contextBuffer);
+    CORDB_ADDRESS GetFramePointerForChain(ICorDebugInternalFrame2 * pInternalFrame2);
 
     CorDebugInternalFrameType GetInternalFrameType(ICorDebugInternalFrame2 * pFrame2);
 
@@ -788,14 +805,14 @@ private:
 
     // Append a chain to the array.
     void AppendChainWorker(StackWalkInfo *     pStackWalkInfo,
-                           DT_CONTEXT *        pLeafContext,
-                           FramePointer        fpRoot,
+                           ContextBuffer       contextBuffer,
+                           CORDB_ADDRESS       fpRoot,
                            CorDebugChainReason chainReason,
                            BOOL                fIsManagedChain);
     void AppendChain(ChainInfo * pChainInfo, StackWalkInfo * pStackWalkInfo);
 
     // Save information on the ChainInfo regarding the current chain.
-    void SaveChainContext(ICorDebugStackWalk * pSW, ChainInfo * pChainInfo, DT_CONTEXT * pContext);
+    void SaveChainContext(ICorDebugStackWalk * pSW, ChainInfo * pChainInfo, ContextBuffer contextBuffer);
 
     // Check what we are process next, a internal frame or a stack frame.
     BOOL CheckInternalFrame(ICorDebugFrame *     pNextStackFrame,
@@ -843,8 +860,8 @@ class ShimChain : public ICorDebugChain
 {
 public:
     ShimChain(ShimStackWalk *     pSW,
-              DT_CONTEXT *        pContext,
-              FramePointer        fpRoot,
+              ContextBuffer       contextBuffer,
+              CORDB_ADDRESS       fpRoot,
               UINT32              chainIndex,
               UINT32              frameStartIndex,
               UINT32              frameEndIndex,
@@ -899,8 +916,11 @@ private:
     // end of the chain, and a frame pointer where the chain ends (rootmost).  This stack range is exposed
     // publicly via ICDChain::GetStackRange(), and can be used to stitch managed and native stack frames
     // together into a unified stack.
-    DT_CONTEXT          m_context;          // the leaf end of the chain
-    FramePointer        m_fpRoot;           // the root end of the chain
+    // The CONTEXT is held as an opaque byte buffer sized to the target's CONTEXT (GetTargetContextSize),
+    // so ShimChain keeps no per-arch knowledge of the CONTEXT layout.
+    NewArrayHolder<BYTE> m_pContext;         // the leaf end of the chain
+    ULONG32             m_contextSize;
+    CORDB_ADDRESS       m_fpRoot;           // the root end of the chain
 
     ShimStackWalk *     m_pStackWalk;       // the owning ShimStackWalk
     Volatile<ULONG>     m_refCount;

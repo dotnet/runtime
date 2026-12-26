@@ -88,17 +88,16 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return result != 0 ? result : _hasReturnBuffer.CompareTo(otherNode._hasReturnBuffer);
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            DependencyList dependencies = base.ComputeNonRelocationBasedDependencies(factory);
-            dependencies.Add(_targetType, "Wasm unboxing stub requires target type node");
-            dependencies.Add(factory.WasmTypeNode(_signature), "Wasm unboxing stub requires entry type node");
-            return dependencies;
+            base.ComputeNonRelocationBasedDependencies(sink, factory);
+            sink.Add(_targetType, "Wasm unboxing stub requires target type node");
+            sink.Add(factory.WasmTypeNode(_signature), "Wasm unboxing stub requires entry type node");
         }
 
         protected override void EmitCode(NodeFactory factory, ref WasmEmitter instructionEncoder, bool relocsOnly)
         {
-            Debug.Assert(!instructionEncoder.Is64Bit);
+            WasmTargetPtr ptr = instructionEncoder.Ptr;
 
             ReadOnlySpan<WasmValueType> parameters = _signature.FuncType.Params.Types;
             int portableEntryPointIndex = parameters.Length - 1;
@@ -108,9 +107,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // The target PEP is stored immediately before this stub's PEP.
             expressions.Add(Local.Get(portableEntryPointIndex));
-            expressions.Add(I32.Const(factory.Target.PointerSize));
-            expressions.Add(I32.Sub);
-            expressions.Add(I32.Load(0));
+            ptr.SubConst(expressions, ptr.Size);
+            expressions.Add(ptr.Load(0));
             expressions.Add(Local.Set(targetEntryPointLocalIndex));
 
             AppendTargetCall(
@@ -119,11 +117,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 targetEntryPointLocalIndex,
                 genericContext: _kind != UnboxingStubKind.Normal,
                 hasReturnBuffer: _hasReturnBuffer,
-                pointerSize: factory.Target.PointerSize);
+                ptr);
 
             instructionEncoder.FunctionBody = new WasmFunctionBody(
                 _signature.FuncType,
-                new[] { WasmValueType.I32 },
+                new[] { ptr.Type },
                 expressions.ToArray());
         }
 
@@ -133,14 +131,13 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             int targetEntryPointLocalIndex,
             bool genericContext,
             bool hasReturnBuffer,
-            int pointerSize)
+            WasmTargetPtr ptr)
         {
             expressions.Add(Local.Get(0));
 
             // Skip the MethodTable pointer at the start of the boxed object.
             expressions.Add(Local.Get(1));
-            expressions.Add(I32.Const(pointerSize));
-            expressions.Add(I32.Add);
+            ptr.AddConst(expressions, ptr.Size);
 
             int firstExplicitArgumentIndex = 2;
             if (hasReturnBuffer)
@@ -152,15 +149,14 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             if (genericContext && _kind == UnboxingStubKind.MethodTable)
             {
                 expressions.Add(Local.Get(1));
-                expressions.Add(I32.Load(0));
+                expressions.Add(ptr.Load(0));
             }
             else if (genericContext && _kind == UnboxingStubKind.MethodDesc)
             {
                 // The target MethodDesc is stored two pointer-sized fields before this stub's PEP.
                 expressions.Add(Local.Get(portableEntryPointIndex));
-                expressions.Add(I32.Const(2 * pointerSize));
-                expressions.Add(I32.Sub);
-                expressions.Add(I32.Load(0));
+                ptr.SubConst(expressions, 2 * ptr.Size);
+                expressions.Add(ptr.Load(0));
             }
 
             for (int argumentIndex = firstExplicitArgumentIndex; argumentIndex < portableEntryPointIndex; argumentIndex++)
@@ -170,7 +166,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             expressions.Add(Local.Get(targetEntryPointLocalIndex));
             expressions.Add(Local.Get(targetEntryPointLocalIndex));
-            expressions.Add(I32.Load(0));
+            expressions.Add(ptr.Load(0));
             expressions.Add(ControlFlow.CallIndirect(_targetType, 0));
         }
 
@@ -203,22 +199,21 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override bool StaticDependenciesAreComputed => true;
 
-        public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory context) => null;
+        public override void AddConditionalDependencies(DependencySink sink, NodeFactory context) { }
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context)
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory context)
         {
-            DependencyList dependencies = new DependencyList();
-            dependencies.Add(_stub, "Wasm unboxing stub for target method");
-            dependencies.Add(context.CompiledMethodNode(_targetMethod), "Target method for Wasm unboxing stub");
-            dependencies.Add(context.WasmR2RToInterpreterThunk(WasmLowering.GetSignature(_targetMethod)), "Interpreter fallback for Wasm unboxing target");
-            dependencies.Add(context.WasmInterpreterToR2RThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
-            return dependencies;
+            sink.Add(_stub, "Wasm unboxing stub for target method");
+            sink.Add(context.CompiledMethodNode(_targetMethod), "Target method for Wasm unboxing stub");
+            sink.Add(context.WasmR2RToInterpreterThunk(WasmLowering.GetSignature(_targetMethod)), "Interpreter fallback for Wasm unboxing target");
+            sink.Add(context.WasmInterpreterToCompiledCodeThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
         }
 
-        public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependencies(
+        public override void SearchDynamicDependencies(
             List<DependencyNodeCore<NodeFactory>> markedNodes,
             int firstNode,
-            NodeFactory context) => null;
+            DependencySink sink,
+            NodeFactory context) { }
 
         protected override string GetName(NodeFactory factory) => $"Wasm unboxing stub target for {_targetMethod}";
     }

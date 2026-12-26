@@ -28,7 +28,7 @@ Apple runs retain the standard XHarness logs, but app-owned crash-report files a
 
 ## Layout
 
-The projects under this directory run on desktop Unix CoreCLR. Matching projects under `src/tests/FunctionalTests/Android/Device_Emulator/InProcCrashReport` package the same test sources for Android. The Android projects are excluded from Mono discovery because the reporter is a CoreCLR component.
+The projects under this directory run on desktop Unix CoreCLR. Matching projects under `src/tests/FunctionalTests/Android/Device_Emulator/InProcCrashReport` package the same test sources for Android.
 
 `Shared/Program.cs` runs the scenario and validates its outputs. `Shared/inproccrashreport_test_driver.cpp` initializes PAL, checks its process ID, and supplies deterministic callback data and register state. `Shared/InProcCrashReport.Unix.props` connects the non-mobile Unix projects to `CMakeLists.txt`; the Android projects use `InProcCrashReport.Common.props`. Both adapters link the driver to the built PAL archive and minipal. PAL symbols stay private to the test library, separate from the PAL inside the hosting CoreCLR.
 
@@ -36,7 +36,7 @@ The driver uses `PAL_InitializeDLL`, which does not install fatal-signal handler
 
 The Android `Shared` directory contains `android_log_interpose.c/.h` to capture compact reports from Android logging using `--wrap=__android_log_write`, forwarding calls to liblog through `__real___android_log_write`. Its `config.h` supplies CoreCLR platform/architecture definitions missing from AndroidAppBuilder. Desktop tests redirect stderr and get those definitions from the native test build, without a test-specific configuration header.
 
-The Apple projects live under `src/tests/FunctionalTests/iOS/InProcCrashReport`. Each scenario is a separate app and process, including OnDemand's final signal-report-first case. Their `Shared/CMakeLists.txt` imports the repository's native platform/compiler configuration and the shared fixture target. It links the matching product PAL and minipal archives into `libInProcCrashReportNative.dylib`, exporting only `InProcCrashReportTest_*`. The hosting CoreCLR is a different dylib with a different PAL instance. Do not link the fixture PAL into the app executable or substitute a macOS archive for an iOS, simulator, or Catalyst archive.
+The Apple projects live under `src/tests/FunctionalTests/AppleMobile/InProcCrashReport`. Each scenario is a separate app and process, including OnDemand's final signal-report-first case. Their `Shared/CMakeLists.txt` imports the repository's native platform/compiler configuration and the shared fixture target. It links the matching product PAL and minipal archives into `libInProcCrashReportNative.dylib`, exporting only `InProcCrashReportTest_*`. The hosting CoreCLR is a different dylib with a different PAL instance. Do not link the fixture PAL into the app executable or substitute an archive for a different Apple target.
 
 AppleAppBuilder's existing dylib resource packaging and signing handle the fixture. No Android native-source injection, ELF linker flags, copied reporter implementation, or builder extension is used. Native P/Invoke resolves the packaged dylib; OnDemand also exercises reverse P/Invoke on real managed threads. Apple uses the same stderr capture and Darwin `ucontext_t`/machine-context register initialization as desktop macOS.
 
@@ -46,7 +46,7 @@ Real fatal-signal and real-runtime callback coverage requires an external proces
 
 ## CI coverage
 
-Desktop tests use normal CoreCLR test discovery. Android tests are included in full-suite CoreCLR archive builds, not the default PR smoke selection, to keep APK packaging and device execution off that path. They run in the daily `runtime-extra-platforms` lanes and explicitly requested `/azp run runtime-android` or `/azp run runtime-androidemulator` PR builds. Selection uses `RunSmokeTestsOnly=false` and `ArchiveTests=true`, not an outerloop category; Mono and NativeAOT remain excluded.
+Desktop tests use normal CoreCLR test discovery. Android tests are included in full-suite CoreCLR archive builds, not the default PR smoke selection, to keep APK packaging and device execution off that path. They run in the daily `runtime-extra-platforms` lanes and explicitly requested `/azp run runtime-android` or `/azp run runtime-androidemulator` PR builds. Selection uses `RunSmokeTestsOnly=false` and `ArchiveTests=true`, not an outerloop category; NativeAOT remains excluded.
 
 Apple projects have the same full-suite/archive restriction and are limited to CoreCLR arm64 on `ios`, `iossimulator`, and `maccatalyst`. They are outside the existing CoreCLR smoke-project glob. The run-only Helix registration explicitly expects **100**, rather than the sample apps' default of 42. The current simulator and Catalyst extra-platforms CoreCLR lanes build apps on Helix; the archive contains the already-linked fixture dylib, managed inputs, and the standard Apple proxy project. PAL archives, native source paths, and native build intermediates are not required on the runner. Discovery and archive inspection alone do not establish hosted Helix coverage.
 
@@ -75,21 +75,21 @@ The direct `corerun` command returns 100 on success, not shell exit code zero.
 
 ### Apple app bundles
 
-Build each target separately. `iossimulator` is not interchangeable with `ios` or `maccatalyst`.
+Build each Apple target separately; their product archives are not interchangeable.
 
 ```bash
-target=iossimulator # or maccatalyst or ios
+target=iossimulator # or ios, tvos, tvossimulator or maccatalyst
 ./build.sh clr+clr.runtime+libs+packs -os "$target" -arch arm64 -cross -c Release
 scenario=RichSigsegv
-project="src/tests/FunctionalTests/iOS/InProcCrashReport/$scenario/iOS.InProcCrashReport.$scenario.Test.csproj"
+project="src/tests/FunctionalTests/AppleMobile/InProcCrashReport/$scenario/InProcCrashReport.$scenario.Test.csproj"
 ./dotnet.sh build "$project" -c Release -t:Test \
   -p:TargetOS="$target" -p:TargetArchitecture=arm64 \
-  -p:UseMonoRuntime=false -p:UseNativeAOTRuntime=false
+  -p:UseNativeAOTRuntime=false
 ```
 
 Start with RichSigsegv to check both JSON and compact output, then run `Abort`, `StackOverflow`, `ConsoleOnly`, and `OnDemand` through their own projects. Repeat OnDemand by relaunching its app, not by calling its entry point again in the same process. The test runner returns zero only when XHarness observes the app's expected exit code 100.
 
-CoreCLR Apple builds use composite Mach-O ReadyToRun with interpreter fallback by default. `-p:PublishReadyToRun=false` selects interpreted managed code instead; neither mode uses Mono, NativeAOT, or assumes desktop JIT support. Simulator builds use unsigned bundles, MacCatalyst defaults to ad-hoc signing, and physical iOS execution requires a connected device and a valid development team/provisioning profile (`-p:DevTeamProvisioning=<team>`). The in-tree `DevTeamProvisioning=-` default permits unsigned device build inspection, not device execution.
+CoreCLR Apple builds use composite Mach-O ReadyToRun with interpreter fallback by default. `-p:PublishReadyToRun=false` selects interpreted managed code instead; neither mode uses NativeAOT or assumes desktop JIT support. Simulator builds use unsigned bundles, MacCatalyst defaults to ad-hoc signing, and physical iOS execution requires a connected device and a valid development team/provisioning profile (`-p:DevTeamProvisioning=<team>`). The in-tree `DevTeamProvisioning=-` default permits unsigned device build inspection, not device execution.
 
 Without a provisioned physical device, build with `-p:TargetOS=ios -p:DevTeamProvisioning=-` and **omit `-t:Test`**. This produces an unsigned `Release-iphoneos` bundle; it does not validate installation, device execution, or provisioning.
 
@@ -100,7 +100,7 @@ signing=-
 if [ "$target" = maccatalyst ]; then signing=adhoc; fi
 ./dotnet.sh build "$project" -c Release \
   -p:TargetOS="$target" -p:TargetArchitecture=arm64 \
-  -p:UseMonoRuntime=false -p:UseNativeAOTRuntime=false \
+  -p:UseNativeAOTRuntime=false \
   -p:ArchiveTests=true -p:BuildTestsOnHelix=true \
   -p:ContinuousIntegrationBuild=true -p:DevTeamProvisioning="$signing"
 ```
@@ -112,7 +112,7 @@ Generate the actual Helix work-item commands **without submitting a job** using 
 ```bash
 ./dotnet.sh msbuild src/libraries/sendtohelixhelp.proj \
   -t:CreateAppleWorkItems -p:TargetOS="$target" -p:TargetArchitecture=arm64 \
-  -p:Configuration=Release -p:RuntimeFlavor=CoreCLR \
+  -p:Configuration=Release \
   -p:Scenario=BuildiOSApps -p:NeedsToBuildAppsOnHelix=true \
   -p:HelixTargetQueue=local-inspection-only -getItem:HelixWorkItem
 ```

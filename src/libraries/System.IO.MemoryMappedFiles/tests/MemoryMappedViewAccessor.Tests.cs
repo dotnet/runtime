@@ -100,7 +100,7 @@ namespace System.IO.MemoryMappedFiles.Tests
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    if ((OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || PlatformDetection.IsInContainer) &&
+                    if ((OperatingSystem.IsApplePlatform() || PlatformDetection.IsInContainer) &&
                        (viewAccess == MemoryMappedFileAccess.ReadExecute || viewAccess == MemoryMappedFileAccess.ReadWriteExecute))
                     {
                         // Containers and OSXlike platforms with SIP enabled do not have execute permissions by default.
@@ -200,6 +200,7 @@ namespace System.IO.MemoryMappedFiles.Tests
                     // correctness is based entirely on the address selected by the OS to start
                     // the view and the distance from there to the user-supplied offset.
                     PopulateWithRandomData(mmf);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         byte* ptr = null;

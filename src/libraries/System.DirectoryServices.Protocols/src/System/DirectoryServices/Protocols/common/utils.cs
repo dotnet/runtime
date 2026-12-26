@@ -45,7 +45,11 @@ namespace System.DirectoryServices.Protocols
                 for (int i = 0; i < size; i++)
                 {
                     IntPtr tempPtr = (IntPtr)((long)intPtrArray + IntPtr.Size * i);
-                    Marshal.WriteIntPtr(tempPtr, IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteIntPtr(tempPtr, IntPtr.Zero);
+                    }
                 }
                 return intPtrArray;
             }

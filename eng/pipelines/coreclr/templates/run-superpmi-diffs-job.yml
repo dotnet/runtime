@@ -51,11 +51,8 @@ jobs:
       parameters:
         osGroup: ${{ parameters.osGroup }}
 
-    - template: /eng/pipelines/common/templates/runtimes/native-test-assets-variables.yml
-      parameters:
-        runtimeFlavor: coreclr
-        testGroup: ${{ parameters.testGroup }}
-        liveLibrariesBuildConfig: ${{ parameters.liveLibrariesBuildConfig }}
+    - name: buildProductRootFolderPath
+      value: $(Build.SourcesDirectory)/artifacts/bin/coreclr/${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)
 
     - ${{ if eq(parameters.osGroup, 'windows') }}:
       - name: SpmiCollectionLocation
@@ -184,6 +181,11 @@ jobs:
         artifactName: 'SuperPMI_Diffs_$(diffType)_$(osGroup)$(osSubgroup)_$(archType)_$(buildConfig)_Attempt$(System.JobAttempt)'
       condition: always()
       continueOnError: true
+
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: $(Build.SourcesDirectory)/artifacts/log
+        runCondition: always()
 
     - task: PublishPipelineArtifact@1
       displayName: Publish SuperPMI build logs

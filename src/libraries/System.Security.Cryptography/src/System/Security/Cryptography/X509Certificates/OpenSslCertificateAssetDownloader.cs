@@ -56,7 +56,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static SafeX509CrlHandle? DownloadCrl(string uri, TimeSpan downloadTimeout)
         {
-            byte[]? data = DownloadAsset(uri, downloadTimeout);
+            byte[]? data = RequestCache.LargeAssetInstance.Get(uri, downloadTimeout);
 
             if (data == null)
             {
@@ -64,7 +64,12 @@ namespace System.Security.Cryptography.X509Certificates
             }
 
             // DER-encoded CRL seems to be the most common off of some random spot-checking, so try DER first.
-            SafeX509CrlHandle handle = Interop.Crypto.DecodeX509Crl(data, data.Length);
+            SafeX509CrlHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Crypto.DecodeX509Crl(data, data.Length);
+            }
 
             if (!handle.IsInvalid)
             {
@@ -73,24 +78,28 @@ namespace System.Security.Cryptography.X509Certificates
 
             handle.Dispose();
 
-            using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
-
-                Interop.Crypto.BioWrite(bio, data, data.Length);
-
-                handle = Interop.Crypto.PemReadBioX509Crl(bio);
-
-                // DecodeX509Crl failed, so we need to clear its error.
-                // If PemReadBioX509Crl failed, clear that too.
-                Interop.Crypto.ErrClearError();
-
-                if (!handle.IsInvalid)
+                using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
                 {
-                    return handle;
-                }
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                handle.Dispose();
+                    Interop.Crypto.BioWrite(bio, data, data.Length);
+
+                    handle = Interop.Crypto.PemReadBioX509Crl(bio);
+
+                    // DecodeX509Crl failed, so we need to clear its error.
+                    // If PemReadBioX509Crl failed, clear that too.
+                    Interop.Crypto.ErrClearError();
+
+                    if (!handle.IsInvalid)
+                    {
+                        return handle;
+                    }
+
+                    handle.Dispose();
+                }
             }
 
             if (OpenSslX509ChainEventSource.Log.IsEnabled())
@@ -103,7 +112,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static void ReportCrlCached(string uri)
         {
-            RequestCache.Instance.Remove(uri);
+            RequestCache.LargeAssetInstance.Remove(uri);
         }
 
         internal static SafeOcspResponseHandle? DownloadOcspGet(string uri, TimeSpan downloadTimeout)
@@ -147,13 +156,16 @@ namespace System.Security.Cryptography.X509Certificates
         private sealed class RequestCache : X509MruCache<CachedRequest>
         {
             private static readonly TimeSpan s_refreshInterval = TimeSpan.FromMinutes(6);
+            private readonly Func<string, TimeSpan, Task<byte[]?>> _downloadAsset;
 
-            internal static RequestCache Instance { get; } = new();
+            internal static RequestCache Instance { get; } = new(System.Net.Http.X509ResourceClient.DownloadAssetAsync);
+            internal static RequestCache LargeAssetInstance { get; } = new(System.Net.Http.X509ResourceClient.DownloadLargeAssetAsync);
 
-            // Each request can be caching a 100MB response, so limit the cache to 10 requests (1GB).
+            // Each CRL request can be caching a 100MB response, so limit each cache to 10 requests.
             // The expected size of each entry is more likely in the 10s of kB.
-            private RequestCache() : base(10)
+            private RequestCache(Func<string, TimeSpan, Task<byte[]?>> downloadAsset) : base(10)
             {
+                _downloadAsset = downloadAsset;
             }
 
             internal byte[]? Get(string uri, TimeSpan downloadTimeout)
@@ -220,7 +232,7 @@ namespace System.Security.Cryptography.X509Certificates
                             hashCode,
                             uri,
                             new CachedRequest(
-                                System.Net.Http.X509ResourceClient.DownloadAssetAsync(uri, timeout)),
+                                _downloadAsset(uri, timeout)),
                             out evicted,
                             replaced: out _);
                     }
@@ -308,7 +320,7 @@ namespace System.Security.Cryptography.X509Certificates
 
                 try
                 {
-                    Task<byte[]?> downloadTask = System.Net.Http.X509ResourceClient.DownloadAssetAsync(
+                    Task<byte[]?> downloadTask = _downloadAsset(
                         uri,
                         ChainPal.DefaultRetrievalTimeout);
 

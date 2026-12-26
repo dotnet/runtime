@@ -55,18 +55,16 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return comparer.Compare(_import, otherNode._import);
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
+            base.ComputeNonRelocationBasedDependencies(sink, factory);
+
             if (!UseVirtualCall)
             {
-                return null;
+                return;
             }
 
-            return new DependencyList(
-                new DependencyListEntry[]
-                {
-                    new DependencyListEntry(factory.WasmVirtualDispatchThunk(GetWasmSignature(factory)), "Wasm virtual dispatch thunk for call site")
-                });
+            sink.Add(factory.WasmVirtualDispatchThunk(GetWasmSignature(factory)), "Wasm virtual dispatch thunk for call site");
         }
 
         private static readonly WasmSignature _genericLookupSignature32Bit = new WasmSignature(
@@ -80,7 +78,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 new WasmResultType(new[] { WasmValueType.I64 })),
             "llp");
 
-        public override ObjectData GetData(NodeFactory factory, System.Boolean relocsOnly = false)
+        public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             // The layout of this matches READYTORUN_IMPORT_THUNK_PORTABLE_ENTRYPOINT
 

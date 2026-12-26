@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// This task is replicated in dotnet/sdk at src/Tasks/Microsoft.NET.Build.Tasks/PrepareForReadyToRunCompilation.cs.
+// Keep both copies synchronized.
+
 #nullable disable
 
 using System.Reflection;
@@ -80,7 +83,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "windows";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+                    return OperatingSystem.IsWindows();
             }
         }
 
@@ -92,7 +95,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "linux";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+                    return OperatingSystem.IsLinux();
             }
         }
 
@@ -142,6 +145,7 @@ namespace Microsoft.NET.Build.Tasks
             var exclusionSet = ExcludeList == null || Crossgen2Composite ? null : new HashSet<string>(ExcludeList, StringComparer.OrdinalIgnoreCase);
             var compositeExclusionSet = PublishReadyToRunCompositeExclusions == null || !Crossgen2Composite ? null : new HashSet<string>(PublishReadyToRunCompositeExclusions, StringComparer.OrdinalIgnoreCase);
             var compositeRootSet = PublishReadyToRunCompositeRoots == null || !Crossgen2Composite ? null : new HashSet<string>(PublishReadyToRunCompositeRoots, StringComparer.OrdinalIgnoreCase);
+            List<string> compositeComponentOutputs = new();
 
             foreach (var file in inputFiles)
             {
@@ -226,10 +230,22 @@ namespace Microsoft.NET.Build.Tasks
                 else if (eligibility.CompileUnrootedIntoCompositeImage)
                 {
                     r2rCompositeUnrootedInput.Add(file);
+
+                    // crossgen2 emits component assemblies flat into the composite output directory using only their
+                    // file names, so the publish source path must use just the file name. The RelativePath metadata
+                    // continues to drive the final publish destination.
+                    r2rFileToPublish.ItemSpec = Path.Combine(OutputPath, Path.GetFileName(outputR2RImageRelativePath));
+                    compositeComponentOutputs.Add(r2rFileToPublish.ItemSpec);
                 }
                 else if (eligibility.CompileIntoCompositeImage)
                 {
                     r2rCompositeInputList.Add(file);
+
+                    // crossgen2 emits component assemblies flat into the composite output directory using only their
+                    // file names, so the publish source path must use just the file name. The RelativePath metadata
+                    // continues to drive the final publish destination.
+                    r2rFileToPublish.ItemSpec = Path.Combine(OutputPath, Path.GetFileName(outputR2RImageRelativePath));
+                    compositeComponentOutputs.Add(r2rFileToPublish.ItemSpec);
                 }
 
                 r2rFilesPublishList.Add(r2rFileToPublish);
@@ -291,6 +307,7 @@ namespace Microsoft.NET.Build.Tasks
                 };
                 r2rCompilationEntry.SetMetadata(MetadataKeys.OutputR2RImage, compositeR2RImage);
                 r2rCompilationEntry.SetMetadata(MetadataKeys.CreateCompositeImage, "true");
+                r2rCompilationEntry.SetMetadata(MetadataKeys.AdditionalOutputs, string.Join(";", compositeComponentOutputs));
                 r2rCompilationEntry.RemoveMetadata(MetadataKeys.OriginalItemSpec);
 
                 if (EmitSymbols)
@@ -346,13 +363,6 @@ namespace Microsoft.NET.Build.Tasks
             out string compilerOutputRelativePath,
             out string compilerOutputPath)
         {
-            if (isCompositeImage && Crossgen2ContainerFormat == "wasm" &&
-                Crossgen2Tool?.GetMetadata(MetadataKeys.TargetOS) == "wasi")
-            {
-                // The WASI composition pipeline consumes this fixed composite image name.
-                relativePath = "composite-r2r.wasm";
-            }
-
             // Crossgen2 emits WebAssembly directly, while Mach-O composite output is an object file
             // that must be linked into the dylib published by the SDK.
             (string compilerExtension, string publishExtension) = Crossgen2ContainerFormat switch

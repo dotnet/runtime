@@ -27,7 +27,11 @@ namespace System.Security.Cryptography.X509Certificates
             if (handle == IntPtr.Zero)
                 throw new ArgumentException(SR.Arg_InvalidHandle, nameof(handle));
 
-            return new OpenSslX509CertificateReader(Interop.Crypto.X509UpRef(handle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new OpenSslX509CertificateReader(Interop.Crypto.X509UpRef(handle));
+            }
         }
 
         public static ICertificatePal FromOtherCert(X509Certificate cert)
@@ -75,11 +79,15 @@ namespace System.Security.Cryptography.X509Certificates
             ICertificatePal? pal;
 
             // If we can't open the file, fail right away.
-            using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(fileName, "rb"))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(fileBio);
+                using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(fileName, "rb"))
+                {
+                    Interop.Crypto.CheckValidOpenSslHandle(fileBio);
 
-                pal = FromBio(fileBio);
+                    pal = FromBio(fileBio);
+                }
             }
 
             if (pal == null)
@@ -144,7 +152,12 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static void RewindBio(SafeBioHandle bio, int bioPosition)
         {
-            int ret = Interop.Crypto.BioSeek(bio, bioPosition);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Crypto.BioSeek(bio, bioPosition);
+            }
 
             if (ret < 0)
             {
@@ -154,9 +167,14 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static bool TryReadX509Der(ReadOnlySpan<byte> rawData, [NotNullWhen(true)] out ICertificatePal? certPal)
         {
-            SafeX509Handle certHandle = Interop.Crypto.DecodeX509(
-                ref MemoryMarshal.GetReference(rawData),
-                rawData.Length);
+            SafeX509Handle certHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                certHandle = Interop.Crypto.DecodeX509(
+                    ref MemoryMarshal.GetReference(rawData),
+                    rawData.Length);
+            }
 
             if (certHandle.IsInvalid)
             {
@@ -172,7 +190,12 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static bool TryReadX509Pem(SafeBioHandle bio, [NotNullWhen(true)] out ICertificatePal? certPal)
         {
-            SafeX509Handle cert = Interop.Crypto.PemReadX509FromBioAux(bio);
+            SafeX509Handle cert;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cert = Interop.Crypto.PemReadX509FromBioAux(bio);
+            }
 
             if (cert.IsInvalid)
             {
@@ -188,7 +211,12 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static bool TryReadX509PemNoAux(SafeBioHandle bio, [NotNullWhen(true)] out ICertificatePal? certPal)
         {
-            SafeX509Handle cert = Interop.Crypto.PemReadX509FromBio(bio);
+            SafeX509Handle cert;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cert = Interop.Crypto.PemReadX509FromBio(bio);
+            }
 
             if (cert.IsInvalid)
             {
@@ -204,22 +232,31 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal static bool TryReadX509Pem(ReadOnlySpan<byte> rawData, [NotNullWhen(true)] out ICertificatePal? certPal)
         {
-            using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
-
-                if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
                 {
-                    Interop.Crypto.ErrClearError();
-                }
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                return TryReadX509Pem(bio, out certPal);
+                    if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                    {
+                        Interop.Crypto.ErrClearError();
+                    }
+
+                    return TryReadX509Pem(bio, out certPal);
+                }
             }
         }
 
         internal static bool TryReadX509Der(SafeBioHandle bio, [NotNullWhen(true)] out ICertificatePal? fromBio)
         {
-            SafeX509Handle cert = Interop.Crypto.ReadX509AsDerFromBio(bio);
+            SafeX509Handle cert;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cert = Interop.Crypto.ReadX509AsDerFromBio(bio);
+            }
 
             if (cert.IsInvalid)
             {
@@ -237,7 +274,12 @@ namespace System.Security.Cryptography.X509Certificates
         {
             // X509_check_purpose has the effect of populating the sha1_hash value,
             // and other "initialize" type things.
-            bool init = Interop.Crypto.X509CheckPurpose(handle, -1, 0);
+            bool init;
+            // SAFETY: To be audited
+            unsafe
+            {
+                init = Interop.Crypto.X509CheckPurpose(handle, -1, 0);
+            }
 
             if (!init)
             {
@@ -270,7 +312,11 @@ namespace System.Security.Cryptography.X509Certificates
                 // able to get the issuer even if IssuerName has been mutated, so we
                 // don't use it here.
                 return _issuer ??= UseCertInteriorData(static cert => {
-                    return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetIssuerName(cert)).Name;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetIssuerName(cert)).Name;
+                    }
                 });
             }
         }
@@ -283,7 +329,11 @@ namespace System.Security.Cryptography.X509Certificates
                 // able to get the subject even if SubjectName has been mutated, so we
                 // don't use it here.
                 return _subject ??= UseCertInteriorData(static cert => {
-                    return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(cert)).Name;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(cert)).Name;
+                    }
                 });
             }
         }
@@ -305,7 +355,12 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return UseCertInteriorData(static cert => {
-                    IntPtr oidPtr = Interop.Crypto.GetX509PublicKeyAlgorithm(cert);
+                    IntPtr oidPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        oidPtr = Interop.Crypto.GetX509PublicKeyAlgorithm(cert);
+                    }
                     return Interop.Crypto.GetOidValue(oidPtr);
                 });
             }
@@ -324,7 +379,12 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return UseCertInteriorData(static cert => {
-                    IntPtr keyBytesPtr = Interop.Crypto.GetX509PublicKeyBytes(cert);
+                    IntPtr keyBytesPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        keyBytesPtr = Interop.Crypto.GetX509PublicKeyBytes(cert);
+                    }
                     return Interop.Crypto.GetAsn1StringBytes(keyBytesPtr);
                 });
             }
@@ -346,7 +406,12 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return UseCertInteriorData(static cert => {
-                    IntPtr oidPtr = Interop.Crypto.GetX509SignatureAlgorithm(cert);
+                    IntPtr oidPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        oidPtr = Interop.Crypto.GetX509SignatureAlgorithm(cert);
+                    }
                     return Interop.Crypto.GetOidValue(oidPtr);
                 });
             }
@@ -358,7 +423,11 @@ namespace System.Security.Cryptography.X509Certificates
             {
 
                 return UseCertInteriorData(static cert => {
-                    return ExtractValidityDateTime(Interop.Crypto.GetX509NotAfter(cert));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ExtractValidityDateTime(Interop.Crypto.GetX509NotAfter(cert));
+                    }
                 });
             }
         }
@@ -368,7 +437,11 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return UseCertInteriorData(static cert => {
-                    return ExtractValidityDateTime(Interop.Crypto.GetX509NotBefore(cert));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ExtractValidityDateTime(Interop.Crypto.GetX509NotBefore(cert));
+                    }
                 });
             }
         }
@@ -377,10 +450,14 @@ namespace System.Security.Cryptography.X509Certificates
         {
             get
             {
-                return Interop.Crypto.OpenSslEncode(
-                    Interop.Crypto.GetX509DerSize,
-                    Interop.Crypto.EncodeX509,
-                    _cert);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Crypto.OpenSslEncode(
+                        Interop.Crypto.GetX509DerSize,
+                        Interop.Crypto.EncodeX509,
+                        _cert);
+                }
             }
         }
 
@@ -388,7 +465,12 @@ namespace System.Security.Cryptography.X509Certificates
         {
             get
             {
-                int version = Interop.Crypto.GetX509Version(_cert);
+                int version;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    version = Interop.Crypto.GetX509Version(_cert);
+                }
 
                 if (version < 0)
                 {
@@ -426,7 +508,11 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return _subjectName ??= UseCertInteriorData(static cert => {
-                    return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(cert));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(cert));
+                    }
                 });
             }
         }
@@ -436,7 +522,11 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return _issuerName ??= UseCertInteriorData(static cert => {
-                    return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetIssuerName(cert));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetIssuerName(cert));
+                    }
                 });
             }
         }
@@ -446,18 +536,34 @@ namespace System.Security.Cryptography.X509Certificates
             return UseCertInteriorData(static cert => {
                 PolicyData policyData = default;
 
-                int extensionCount = Interop.Crypto.X509GetExtCount(cert);
+                int extensionCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    extensionCount = Interop.Crypto.X509GetExtCount(cert);
+                }
 
                 for (int i = 0; i < extensionCount; i++)
                 {
-                    IntPtr ext = Interop.Crypto.X509GetExt(cert, i);
-                    Interop.Crypto.CheckValidOpenSslHandle(ext);
+                    IntPtr ext;
 
-                    IntPtr oidPtr = Interop.Crypto.X509ExtensionGetOid(ext);
+                    IntPtr oidPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ext = Interop.Crypto.X509GetExt(cert, i);
+                        Interop.Crypto.CheckValidOpenSslHandle(ext);
+                        oidPtr = Interop.Crypto.X509ExtensionGetOid(ext);
+                    }
                     Interop.Crypto.CheckValidOpenSslHandle(oidPtr);
                     string oidValue = Interop.Crypto.GetOidValue(oidPtr);
 
-                    IntPtr dataPtr = Interop.Crypto.X509ExtensionGetData(ext);
+                    IntPtr dataPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dataPtr = Interop.Crypto.X509ExtensionGetData(ext);
+                    }
                     Interop.Crypto.CheckValidOpenSslHandle(dataPtr);
 
                     switch (oidValue)
@@ -492,28 +598,49 @@ namespace System.Security.Cryptography.X509Certificates
             get
             {
                 return UseCertInteriorData(static cert => {
-                    int extensionCount = Interop.Crypto.X509GetExtCount(cert);
+                    int extensionCount;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        extensionCount = Interop.Crypto.X509GetExtCount(cert);
+                    }
                     X509Extension[] extensions = new X509Extension[extensionCount];
 
                     for (int i = 0; i < extensionCount; i++)
                     {
-                        IntPtr ext = Interop.Crypto.X509GetExt(cert, i);
+                        IntPtr ext;
 
-                        Interop.Crypto.CheckValidOpenSslHandle(ext);
+                        IntPtr oidPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ext = Interop.Crypto.X509GetExt(cert, i);
 
-                        IntPtr oidPtr = Interop.Crypto.X509ExtensionGetOid(ext);
+                            Interop.Crypto.CheckValidOpenSslHandle(ext);
+                            oidPtr = Interop.Crypto.X509ExtensionGetOid(ext);
+                        }
 
                         Interop.Crypto.CheckValidOpenSslHandle(oidPtr);
 
                         string oidValue = Interop.Crypto.GetOidValue(oidPtr);
                         Oid oid = new Oid(oidValue);
 
-                        IntPtr dataPtr = Interop.Crypto.X509ExtensionGetData(ext);
+                        IntPtr dataPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            dataPtr = Interop.Crypto.X509ExtensionGetData(ext);
+                        }
 
                         Interop.Crypto.CheckValidOpenSslHandle(dataPtr);
 
                         byte[] extData = Interop.Crypto.GetAsn1StringBytes(dataPtr);
-                        bool critical = Interop.Crypto.X509ExtensionGetCritical(ext);
+                        bool critical;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            critical = Interop.Crypto.X509ExtensionGetCritical(ext);
+                        }
 
                         extensions[i] = new X509Extension(oid, extData, critical);
                     }
@@ -570,21 +697,29 @@ namespace System.Security.Cryptography.X509Certificates
 
         public ECDsa GetECDsaPublicKey()
         {
-            using (SafeEvpPKeyHandle publicKeyHandle = Interop.Crypto.GetX509EvpPublicKey(_cert))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(publicKeyHandle);
+                using (SafeEvpPKeyHandle publicKeyHandle = Interop.Crypto.GetX509EvpPublicKey(_cert))
+                {
+                    Interop.Crypto.CheckValidOpenSslHandle(publicKeyHandle);
 
-                return new ECDsaOpenSsl(publicKeyHandle);
+                    return new ECDsaOpenSsl(publicKeyHandle);
+                }
             }
         }
 
         public ECDiffieHellman GetECDiffieHellmanPublicKey()
         {
-            using (SafeEvpPKeyHandle publicKeyHandle = Interop.Crypto.GetX509EvpPublicKey(_cert))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(publicKeyHandle);
+                using (SafeEvpPKeyHandle publicKeyHandle = Interop.Crypto.GetX509EvpPublicKey(_cert))
+                {
+                    Interop.Crypto.CheckValidOpenSslHandle(publicKeyHandle);
 
-                return new ECDiffieHellmanOpenSsl(publicKeyHandle);
+                    return new ECDiffieHellmanOpenSsl(publicKeyHandle);
+                }
             }
         }
 
@@ -642,7 +777,12 @@ namespace System.Security.Cryptography.X509Certificates
         {
             // This could be X509Duplicate for a full clone, but since OpenSSL certificates
             // are functionally immutable (unlike Windows ones) an UpRef is sufficient.
-            SafeX509Handle certHandle = Interop.Crypto.X509UpRef(_cert);
+            SafeX509Handle certHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                certHandle = Interop.Crypto.X509UpRef(_cert);
+            }
             OpenSslX509CertificateReader duplicate = new OpenSslX509CertificateReader(certHandle);
 
             duplicate.SetPrivateKey(privateKey);
@@ -784,35 +924,39 @@ namespace System.Security.Cryptography.X509Certificates
 
         public string GetNameInfo(X509NameType nameType, bool forIssuer)
         {
-            using (SafeBioHandle bioHandle = Interop.Crypto.GetX509NameInfo(_cert, (int)nameType, forIssuer))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (bioHandle.IsInvalid)
+                using (SafeBioHandle bioHandle = Interop.Crypto.GetX509NameInfo(_cert, (int)nameType, forIssuer))
                 {
-                    return "";
-                }
-
-                int bioSize = Interop.Crypto.GetMemoryBioSize(bioHandle);
-                // Ensure space for the trailing \0
-                Span<byte> buffer = new byte[bioSize + 1];
-                Span<byte> current = buffer;
-                int total = 0;
-                int read;
-
-                do
-                {
-                    read = Interop.Crypto.BioGets(bioHandle, current);
-
-                    if (read < 0)
+                    if (bioHandle.IsInvalid)
                     {
-                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                        return "";
                     }
 
-                    current = current.Slice(read);
-                    total += read;
-                }
-                while (read > 0);
+                    int bioSize = Interop.Crypto.GetMemoryBioSize(bioHandle);
+                    // Ensure space for the trailing \0
+                    Span<byte> buffer = new byte[bioSize + 1];
+                    Span<byte> current = buffer;
+                    int total = 0;
+                    int read;
 
-                return Encoding.UTF8.GetString(buffer.Slice(0, total));
+                    do
+                    {
+                        read = Interop.Crypto.BioGets(bioHandle, current);
+
+                        if (read < 0)
+                        {
+                            throw Interop.Crypto.CreateOpenSslCryptographicException();
+                        }
+
+                        current = current.Slice(read);
+                        total += read;
+                    }
+                    while (read > 0);
+
+                    return Encoding.UTF8.GetString(buffer.Slice(0, total));
+                }
             }
         }
 
@@ -846,7 +990,12 @@ namespace System.Security.Cryptography.X509Certificates
 
         internal OpenSslX509CertificateReader DuplicateHandles()
         {
-            SafeX509Handle certHandle = Interop.Crypto.X509UpRef(_cert);
+            SafeX509Handle certHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                certHandle = Interop.Crypto.X509UpRef(_cert);
+            }
             OpenSslX509CertificateReader duplicate = new OpenSslX509CertificateReader(certHandle);
 
             if (_privateKey != null)
@@ -858,7 +1007,7 @@ namespace System.Security.Cryptography.X509Certificates
             return duplicate;
         }
 
-        internal static unsafe DateTime ExtractValidityDateTime(IntPtr validityDatePtr)
+        internal static DateTime ExtractValidityDateTime(IntPtr validityDatePtr)
         {
             byte[] bytes = Interop.Crypto.GetAsn1StringBytes(validityDatePtr);
 

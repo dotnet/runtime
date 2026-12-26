@@ -438,7 +438,7 @@ Compiler::Compiler(ArenaAllocator*       arena,
 
     compMaxUncheckedOffsetForNullObject = eeInfo->maxUncheckedOffsetForNullObject;
 
-#if defined(DEBUG) && defined(TARGET_WASM)
+#if defined(DEBUG) && defined(TARGET_WASMARCH)
     // TODO-WASM: remove once we no longer need to use x86/arm collections for wasm replay
     // if we are cross-replaying wasm, override compMaxUncheckedOffsetForNullObject
     if (!info.compMatchedVM)
@@ -756,7 +756,7 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     }
     assert(structSize > 0);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     CorInfoWasmType abiType = info.compCompHnd->getWasmLowering(clsHnd);
 
     // A struct wider than the wasm value it lowers to is split across several of them when
@@ -770,6 +770,11 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     {
         howToReturnStruct = SPK_PrimitiveType;
         useType           = WasmClassifier::ToJitType(abiType);
+        if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
+        {
+            // This pointer-sized return may be a GC reference or byref, so refine the type.
+            useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+        }
     }
 
     if (wbReturnStruct != nullptr)
@@ -790,7 +795,7 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
         });
     }
 #endif // DEBUG
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 #ifdef SWIFT_SUPPORT
     if (callConv == CorInfoCallConvExtension::Swift)
@@ -858,13 +863,6 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
             howToReturnStruct = SPK_ByReference;
             useType           = TYP_UNKNOWN;
         }
-    }
-#elif UNIX_X86_ABI
-    if (callConv != CorInfoCallConvExtension::Managed && !isNativePrimitiveStructType(clsHnd))
-    {
-        canReturnInRegister = false;
-        howToReturnStruct   = SPK_ByReference;
-        useType             = TYP_UNKNOWN;
     }
 #elif defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
     if (structSize <= (TARGET_POINTER_SIZE * 2))
@@ -1206,12 +1204,19 @@ void DisplayNowayAssertMap()
         }
 
         // Iterate noway assert map, create sorted table by occurrence, dump it.
-        unsigned             count = NowayAssertMap->GetCount();
-        NowayAssertCountMap* nacp  = new NowayAssertCountMap[count];
-        unsigned             i     = 0;
+        unsigned             count         = NowayAssertMap->GetCount();
+        HostAllocator        hostAllocator = HostAllocator::getHostAllocator();
+        NowayAssertCountMap* nacp          = hostAllocator.allocate<NowayAssertCountMap>(count);
+        if (nacp == nullptr)
+        {
+            throw std::bad_alloc{};
+        }
+
+        unsigned i = 0;
 
         for (FileLineToCountMap::Node* const iter : FileLineToCountMap::KeyValueIteration(NowayAssertMap))
         {
+            new (&nacp[i], jitstd::placement_t()) NowayAssertCountMap();
             nacp[i].count = iter->GetValue();
             nacp[i].fl    = iter->GetKey();
             ++i;
@@ -1237,6 +1242,8 @@ void DisplayNowayAssertMap()
             fclose(fout);
             fout = nullptr;
         }
+
+        hostAllocator.deallocate(nacp);
     }
 }
 
@@ -1934,7 +1941,7 @@ void Compiler::compSetProcessor()
     // Add virtual vector ISAs. These are both supported as part of the required baseline.
     instructionSetFlags.AddInstructionSet(InstructionSet_Vector64);
     instructionSetFlags.AddInstructionSet(InstructionSet_Vector128);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Ensure required baseline ISAs are supported in JIT code, even if not passed in by the VM.
     instructionSetFlags.AddInstructionSet(InstructionSet_WasmBase);
     instructionSetFlags.AddInstructionSet(InstructionSet_PackedSimd);
@@ -2388,7 +2395,7 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     fgPgoConsistent  = false;
     fgPgoDynamic     = false;
 
-    if (jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT))
+    if (jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
     {
         fgPgoQueryResult =
             info.compCompHnd->getPgoInstrumentationResults(info.compMethodHnd, &fgPgoSchema, &fgPgoSchemaCount,
@@ -2488,8 +2495,27 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 
     if (compIsForInlining())
     {
+        opts.compCollect64BitCounts = impInlineRoot()->opts.compCollect64BitCounts;
         return;
     }
+
+#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+    opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts() != 0;
+#else
+    opts.compCollect64BitCounts = false;
+#endif // TARGET_64BIT || TARGET_WASM
+
+#if defined(TARGET_64BIT) && defined(DEBUG)
+    if (JitConfig.JitRandomlyCollect64BitCounts() != 0)
+    {
+        CLRRandom rng;
+        rng.Init(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts() ^ 0x3485e20e);
+        opts.compCollect64BitCounts = rng.Next(2) == 0;
+    }
+#endif // TARGET_64BIT && DEBUG
+
+    // The current R2R schema table and exporter require 64-bit counts.
+    opts.compCollect64BitCounts |= compR2RPgoInstrumentation();
 
     // The rest of the opts fields that we initialize here
     // should only be used when we generate code for the method
@@ -2901,13 +2927,6 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 
     opts.compScopeInfo = opts.compDbgInfo;
 
-#ifdef TARGET_WASM
-    // Wasm uses virtual registers that cannot be encoded in the
-    // ICorDebugInfo register scheme, and there is no native debugger
-    // to consume scope info, so disable it entirely.
-    opts.compScopeInfo = false;
-#endif
-
 #ifdef LATE_DISASM
     codeGen->getDisAssembler().disOpenForLateDisAsm(info.compMethodName, info.compClassName,
                                                     info.compMethodInfo->args.pSig);
@@ -2977,21 +2996,6 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 #endif
     }
 
-#ifdef TARGET_64BIT
-    opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts() != 0;
-
-#ifdef DEBUG
-    if (JitConfig.JitRandomlyCollect64BitCounts() != 0)
-    {
-        CLRRandom rng;
-        rng.Init(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts() ^ 0x3485e20e);
-        opts.compCollect64BitCounts = rng.Next(2) == 0;
-    }
-#endif
-#else
-    opts.compCollect64BitCounts = false;
-#endif
-
 #ifdef DEBUG
 
     // Now, set compMaxUncheckedOffsetForNullObject for STRESS_NULL_OBJECT_CHECK
@@ -3051,7 +3055,7 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
         }
 #endif
 
-        if (jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT))
+        if (jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
         {
             printf("OPTIONS: optimizer should use profile data\n");
         }
@@ -3752,7 +3756,7 @@ _SetMinOpts:
     {
         info.compCompHnd->setMethodAttribs(info.compMethodHnd, CORINFO_FLG_SWITCHED_TO_MIN_OPT);
         opts.jitFlags->Clear(JitFlags::JIT_FLAG_TIER1);
-        opts.jitFlags->Clear(JitFlags::JIT_FLAG_BBOPT);
+        opts.jitFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
         compSwitchedToMinOpts = true;
     }
 
@@ -4063,7 +4067,7 @@ const char* Compiler::compGetTieringName(bool wantShortName) const
 {
     const bool tier0         = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0);
     const bool tier1         = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER1);
-    const bool instrumenting = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR);
+    const bool instrumenting = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR);
 
     if (!opts.compMinOptsIsSet)
     {
@@ -4318,7 +4322,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // If we're going to instrument code, we may need to prepare before
     // we import. Also do this before we read in any profile data.
     //
-    if (compileFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+    if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
         DoPhase(this, PHASE_IBCPREP, &Compiler::fgPrepareToInstrumentMethod);
     }
@@ -4374,7 +4378,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 
     // If instrumenting, add block and class probes.
     //
-    if (compileFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+    if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
         DoPhase(this, PHASE_IBCINSTR, &Compiler::fgInstrumentMethod);
     }
@@ -4783,13 +4787,23 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Optimize redundant branches
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
+
+                // Jump threading invalidates SSA and value numbers, so rebuild them.
+                //
+                if (optRboNeedsSsaRebuild)
+                {
+                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
+                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
+                }
             }
             else
             {
-                // DFS tree is always invalid after this point.
-                //
                 fgInvalidateDfsTree();
             }
+
+            // Later phases do not maintain SSA.
+            //
+            fgSsaValid = false;
 
             if (doCse)
             {
@@ -5002,7 +5016,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_GS_COOKIE, &Compiler::gsPhase);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Make EH continuation flow explicit
     //
     DoPhase(this, PHASE_WASM_EH_FLOW, &Compiler::fgWasmEhFlow);
@@ -5018,6 +5032,10 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // Transform any strongly connected components into reducible flow.
     //
     DoPhase(this, PHASE_WASM_TRANSFORM_SCCS, &Compiler::fgWasmTransformSccs);
+
+    // Insert EventPipe CPU-sampling samplepoints before lowering.
+    //
+    DoPhase(this, PHASE_WASM_PROF_INSTRUMENT, &Compiler::fgWasmProfInstrument);
 #endif
 
     // Assign registers to variables, etc.
@@ -5043,19 +5061,37 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_LCLVARLIVENESS, &Compiler::fgLateLiveness);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
+    // Forward single-use local copies and rematerialize single-use invariant
+    // locals recorded by lowering, using the ref counts and last-use flags
+    // computed by late liveness.
+    //
+    DoPhase(this, PHASE_WASM_FORWARD_LOCAL_COPIES, &Compiler::fgWasmForwardLocalCopies);
+
     // Determine if a Virtual IP is needed and add code as needed to
     // keep the Virtual IP updated.
     //
     DoPhase(this, PHASE_WASM_VIRTUAL_IP, &Compiler::fgWasmVirtualIP);
 
+    // Identify GC ref local candidates for wasm.
+    //
+    DoPhase(this, PHASE_WASM_IDENTIFY_GCSAFE_LOCALS, &Compiler::fgWasmFindGCRefCandidates);
+
     // Ensure that any refs or byrefs live at call sites are spilled
     // to pinned stack slots so the objects aren't moved.
     //
     DoPhase(this, PHASE_WASM_SPILL_REFS, &Compiler::fgWasmSpillRefs);
+
 #endif
 
     FinalizeEH();
+
+#ifdef TARGET_WASMARCH
+    // Reorder blocks for wasm and figure out wasm control flow nesting.
+    // Note: This phase is ordered after FinalizeEH since the
+    // pass shouldn't alter EH structure.
+    DoPhase(this, PHASE_WASM_CONTROL_FLOW, &Compiler::fgWasmControlFlow);
+#endif
 
     // We can not add any new tracked variables after this point.
     lvaTrackedFixed = true;
@@ -5074,11 +5110,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // Copied from rpPredictRegUse()
     SetFullPtrRegMapRequired(codeGen->GetInterruptible() || !codeGen->isFramePointerUsed());
 
-#ifdef TARGET_WASM
-    // Reorder blocks for wasm and figure out wasm control flow nesting
-    //
-    DoPhase(this, PHASE_WASM_CONTROL_FLOW, &Compiler::fgWasmControlFlow);
-#else
+#ifndef TARGET_WASMARCH
     if (opts.OptimizationEnabled())
     {
         // We won't introduce new blocks from here on out,
@@ -5094,7 +5126,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
         //
         DoPhase(this, PHASE_DETERMINE_FIRST_COLD_BLOCK, &Compiler::fgDetermineFirstColdBlock);
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #if FEATURE_LOOP_ALIGN
     // Place loop alignment instructions
@@ -5839,13 +5871,8 @@ void Compiler::ResetOptAnnotations()
     assert(opts.optRepeat);
     assert(JitConfig.JitOptRepeatCount() > 0);
     fgResetForSsa(/* deepClean */ true);
-    vnStore                    = nullptr;
-    m_blockToEHPreds           = nullptr;
-    m_dominancePreds           = nullptr;
-    fgSsaPassesCompleted       = 0;
-    fgVNPassesCompleted        = 0;
-    fgSsaValid                 = false;
-    m_nodeToLoopMemoryBlockMap = nullptr;
+    fgSsaPassesCompleted = 0;
+    fgSsaValid           = false;
 
     for (BasicBlock* const block : Blocks())
     {
@@ -5853,7 +5880,6 @@ void Compiler::ResetOptAnnotations()
         {
             for (GenTree* const tree : stmt->TreeList())
             {
-                tree->ClearVN();
                 tree->ClearAssertion();
                 tree->gtCSEnum = NO_CSE;
             }
@@ -6140,6 +6166,11 @@ int Compiler::compCompileAfterInit(CORINFO_MODULE_HANDLE classPtr,
             instructionSetFlags.AddInstructionSet(InstructionSet_SveAes);
         }
 
+        if (JitConfig.EnableArm64SvePmull128() != 0)
+        {
+            instructionSetFlags.AddInstructionSet(InstructionSet_SvePmull128);
+        }
+
         if (JitConfig.EnableArm64SveSha3() != 0)
         {
             instructionSetFlags.AddInstructionSet(InstructionSet_SveSha3);
@@ -6354,55 +6385,25 @@ int Compiler::compCompileAfterInit(CORINFO_MODULE_HANDLE classPtr,
 
 #endif // DEBUG
 
-    /* Setup an error trap */
-
-    struct Param
+    // Clean up even if the compilation throws.
+    struct CleanUp
     {
-        Compiler* pThis;
+        Compiler* compiler;
 
-        CORINFO_MODULE_HANDLE classPtr;
-        COMP_HANDLE           compHnd;
-        CORINFO_METHOD_INFO*  methodInfo;
-        void**                methodCodePtr;
-        uint32_t*             methodCodeSize;
-        JitFlags*             compileFlags;
-
-        int result;
-    } param;
-    param.pThis          = this;
-    param.classPtr       = classPtr;
-    param.compHnd        = info.compCompHnd;
-    param.methodInfo     = info.compMethodInfo;
-    param.methodCodePtr  = methodCodePtr;
-    param.methodCodeSize = methodCodeSize;
-    param.compileFlags   = compileFlags;
-    param.result         = CORJIT_INTERNALERROR;
-
-    setErrorTrap(info.compCompHnd, Param*, pParam, &param) // ERROR TRAP: Start normal block
-    {
-        pParam->result =
-            pParam->pThis->compCompileHelper(pParam->classPtr, pParam->compHnd, pParam->methodInfo,
-                                             pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-    }
-    finallyErrorTrap() // ERROR TRAP: The following block handles errors
-    {
-        /* Cleanup  */
-
-        if (compIsForInlining())
+        ~CleanUp()
         {
-            goto DoneCleanUp;
+            if (!compiler->compIsForInlining())
+            {
+                // Tell the emitter that we're done with this function
+                compiler->GetEmitter()->emitEndCG();
+            }
+
+            compiler->compDone();
         }
+    } cleanUp{this};
 
-        /* Tell the emitter that we're done with this function */
-
-        GetEmitter()->emitEndCG();
-
-    DoneCleanUp:
-        compDone();
-    }
-    endErrorTrap() // ERROR TRAP: End
-
-        return param.result;
+    return compCompileHelper(classPtr, info.compCompHnd, info.compMethodInfo, methodCodePtr, methodCodeSize,
+                             compileFlags);
 }
 
 #if defined(DEBUG)
@@ -7005,9 +7006,9 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         //
         const char* reason = nullptr;
 
-        if (compTailPrefixSeen && !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+        if (compTailPrefixSeen && !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
         {
-            reason = "tail.call and not BBINSTR";
+            reason = "tail.call and not PGO_INSTR";
         }
         else if (compHasBackwardJump && ((info.compFlags & CORINFO_FLG_DISABLE_TIER0_FOR_LOOPS) != 0))
         {
@@ -7039,10 +7040,10 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
             {
                 JITDUMP("\nOSR enabled for this method\n");
                 if (compHasBackwardJump && !compTailPrefixSeen &&
-                    opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR_IF_LOOPS) && opts.IsTier0())
+                    opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR_IF_LOOPS) && opts.IsTier0())
                 {
                     assert((info.compFlags & CORINFO_FLG_DISABLE_TIER0_FOR_LOOPS) == 0);
-                    opts.jitFlags->Set(JitFlags::JIT_FLAG_BBINSTR);
+                    opts.jitFlags->Set(JitFlags::JIT_FLAG_PGO_INSTR);
                     JITDUMP("\nEnabling instrumentation for this method so OSR'd version will have a profile.\n");
                 }
             }
@@ -7072,7 +7073,7 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         if (JitInstrumentIfOptimizingRange.Contains(hash))
         {
             JITDUMP("\nEnabling instrumentation\n");
-            opts.jitFlags->Set(JitFlags::JIT_FLAG_BBINSTR);
+            opts.jitFlags->Set(JitFlags::JIT_FLAG_PGO_INSTR);
         }
     }
 #endif
@@ -7440,94 +7441,6 @@ VarScopeDsc* Compiler::compGetNextExitScope(unsigned offs, bool scan)
     return nullptr;
 }
 
-// The function will call the callback functions for scopes with boundaries
-// at instrs from the current status of the scope lists to 'offset',
-// ordered by instrs.
-
-void Compiler::compProcessScopesUntil(unsigned   offset,
-                                      VARSET_TP* inScope,
-                                      void (Compiler::*enterScopeFn)(VARSET_TP* inScope, VarScopeDsc*),
-                                      void (Compiler::*exitScopeFn)(VARSET_TP* inScope, VarScopeDsc*))
-{
-    assert(offset != BAD_IL_OFFSET);
-    assert(inScope != nullptr);
-
-    bool         foundExit = false, foundEnter = true;
-    VarScopeDsc* scope;
-    VarScopeDsc* nextExitScope  = nullptr;
-    VarScopeDsc* nextEnterScope = nullptr;
-    unsigned     offs = offset, curEnterOffs = 0;
-
-    goto START_FINDING_SCOPES;
-
-    // We need to determine the scopes which are open for the current block.
-    // This loop walks over the missing blocks between the current and the
-    // previous block, keeping the enter and exit offsets in lockstep.
-
-    do
-    {
-        foundExit = foundEnter = false;
-
-        if (nextExitScope)
-        {
-            (this->*exitScopeFn)(inScope, nextExitScope);
-            nextExitScope = nullptr;
-            foundExit     = true;
-        }
-
-        offs = nextEnterScope ? nextEnterScope->vsdLifeBeg : offset;
-
-        while ((scope = compGetNextExitScope(offs, true)) != nullptr)
-        {
-            foundExit = true;
-
-            if (!nextEnterScope || scope->vsdLifeEnd > nextEnterScope->vsdLifeBeg)
-            {
-                // We overshot the last found Enter scope. Save the scope for later
-                // and find an entering scope
-
-                nextExitScope = scope;
-                break;
-            }
-
-            (this->*exitScopeFn)(inScope, scope);
-        }
-
-        if (nextEnterScope)
-        {
-            (this->*enterScopeFn)(inScope, nextEnterScope);
-            curEnterOffs   = nextEnterScope->vsdLifeBeg;
-            nextEnterScope = nullptr;
-            foundEnter     = true;
-        }
-
-        offs = nextExitScope ? nextExitScope->vsdLifeEnd : offset;
-
-    START_FINDING_SCOPES:
-
-        while ((scope = compGetNextEnterScope(offs, true)) != nullptr)
-        {
-            foundEnter = true;
-
-            if ((nextExitScope && scope->vsdLifeBeg >= nextExitScope->vsdLifeEnd) || (scope->vsdLifeBeg > curEnterOffs))
-            {
-                // We overshot the last found exit scope. Save the scope for later
-                // and find an exiting scope
-
-                nextEnterScope = scope;
-                break;
-            }
-
-            (this->*enterScopeFn)(inScope, scope);
-
-            if (!nextExitScope)
-            {
-                curEnterOffs = scope->vsdLifeBeg;
-            }
-        }
-    } while (foundExit || foundEnter);
-}
-
 #if defined(DEBUG)
 
 void Compiler::compDispScopeLists()
@@ -7736,10 +7649,39 @@ START:
     param.result = result;
 
     // clang-format off
-    setErrorTrap(compHnd, Param*, pParamOuter, &param)
+    setErrorTrap(compHnd, Param*, pParam, &param)
     {
-        setErrorTrap(nullptr, Param*, pParam, pParamOuter)
-        {
+        // A separate function, because MSVC doesn't allow objects with destructors in a function that uses __try.
+        [](Param* pParam) {
+            // Clean up even if the compilation throws.
+            struct CleanUp
+            {
+                Param* pParam;
+
+                ~CleanUp()
+                {
+                    Compiler* pCompiler = pParam->pComp;
+
+                    // If OOM is thrown when allocating memory for a pComp, we will end up here.
+                    // For this case, pComp and also pCompiler will be a nullptr
+                    //
+                    if (pCompiler != nullptr)
+                    {
+                        pCompiler->info.compCode = nullptr;
+
+                        // pop the compiler off the TLS stack only if it was linked above
+                        assert(JitTls::GetCompiler() == pCompiler);
+                        JitTls::SetCompiler(pParam->pPrevComp);
+                    }
+
+                    if (pParam->inlineInfo == nullptr)
+                    {
+                        // Free up the allocator we were using
+                        pParam->pAlloc->destroy();
+                    }
+                }
+            } cleanUp{pParam};
+
             void* compilerMem;
             if (pParam->inlineInfo)
             {
@@ -7778,30 +7720,7 @@ START:
             // Now generate the code
             pParam->result =
                 pParam->pComp->compCompileAfterInit(pParam->classPtr, pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-        }
-        finallyErrorTrap()
-        {
-            Compiler* pCompiler = pParamOuter->pComp;
-
-            // If OOM is thrown when allocating memory for a pComp, we will end up here.
-            // For this case, pComp and also pCompiler will be a nullptr
-            //
-            if (pCompiler != nullptr)
-            {
-                pCompiler->info.compCode = nullptr;
-
-                // pop the compiler off the TLS stack only if it was linked above
-                assert(JitTls::GetCompiler() == pCompiler);
-                JitTls::SetCompiler(pParamOuter->pPrevComp);
-            }
-
-            if (pParamOuter->inlineInfo == nullptr)
-            {
-                // Free up the allocator we were using
-                pParamOuter->pAlloc->destroy();
-            }
-        }
-        endErrorTrap()
+        }(pParam);
     }
     impJitErrorTrap()
     {
@@ -7815,28 +7734,28 @@ START:
         param.result = __errc;
     }
     endErrorTrap()
-    // clang-format on
+        // clang-format on
 
-    result = param.result;
+        result = param.result;
 
-if (!inlineInfo &&
-    (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
-     result == CORJIT_R2R_UNSUPPORTED) &&
-    !jitFallbackCompile)
-{
-    // If we failed the JIT, reattempt with debuggable code.
-    jitFallbackCompile = true;
+    if (!inlineInfo &&
+        (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
+         result == CORJIT_R2R_UNSUPPORTED) &&
+        !jitFallbackCompile)
+    {
+        // If we failed the JIT, reattempt with debuggable code.
+        jitFallbackCompile = true;
 
-    // Update the flags for 'safer' code generation.
-    compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_BBOPT);
+        // Update the flags for 'safer' code generation.
+        compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
 
-    goto START;
-}
+        goto START;
+    }
 
-return result;
+    return result;
 }
 
 #if defined(UNIX_AMD64_ABI)
@@ -9686,12 +9605,6 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                 {
                     chars += printf("[VAR_EXPLICIT_INIT]");
                 }
-#if defined(DEBUG)
-                if (tree->gtDebugFlags & GTF_DEBUG_VAR_CSE_REF)
-                {
-                    chars += printf("[VAR_CSE_REF]");
-                }
-#endif
                 break;
 
             case GT_NO_OP:
@@ -9746,10 +9659,6 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
             case GT_MUL_LONG:
 #endif
 
-                if (tree->gtFlags & GTF_MUL_64RSLT)
-                {
-                    chars += printf("[64RSLT]");
-                }
                 if (tree->gtFlags & GTF_ADDRMODE_NO_CSE)
                 {
                     chars += printf("[ADDRMODE_NO_CSE]");
@@ -9794,11 +9703,6 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                 break;
 
             case GT_BOX:
-
-                if (tree->gtFlags & GTF_BOX_VALUE)
-                {
-                    chars += printf("[BOX_VALUE]");
-                }
 
                 if (tree->gtFlags & GTF_BOX_CLONED)
                 {
@@ -9960,9 +9864,9 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                         chars += printf("[CALL_MD_GUARDED]");
                     }
 
-                    if (call->gtCallDebugFlags & GTF_CALL_MD_UNBOXED)
+                    if (call->IsUnboxed())
                     {
-                        chars += printf("[CALL_MD_UNBOXED]");
+                        chars += printf("[CALL_UNBOXED]");
                     }
                 }
                 break;

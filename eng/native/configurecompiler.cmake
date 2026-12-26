@@ -37,7 +37,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/configureoptimization.cmake)
 
 # Validate tryrun cache version matches current Emscripten version (browser-wasm only)
 if(CLR_CMAKE_TARGET_BROWSER AND DEFINED TRYRUN_BROWSER_EMSCRIPTEN_VERSION)
-    file(READ "${CMAKE_CURRENT_LIST_DIR}/../../src/mono/browser/emscripten-version.txt" CURRENT_EMSCRIPTEN_VERSION)
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/../../src/wasm/browser/emscripten-version.txt" CURRENT_EMSCRIPTEN_VERSION)
     string(STRIP "${CURRENT_EMSCRIPTEN_VERSION}" CURRENT_EMSCRIPTEN_VERSION)
     
     if(NOT TRYRUN_BROWSER_EMSCRIPTEN_VERSION STREQUAL CURRENT_EMSCRIPTEN_VERSION)
@@ -75,7 +75,13 @@ endif()
 
 if (CMAKE_CONFIGURATION_TYPES) # multi-configuration generator?
     set(CMAKE_CONFIGURATION_TYPES "Debug;Checked;Release;RelWithDebInfo" CACHE STRING "" FORCE)
-endif (CMAKE_CONFIGURATION_TYPES)
+else ()
+    # Set the values to display when interactively configuring CMAKE_BUILD_TYPE.
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug;Checked;Release;RelWithDebInfo")
+endif ()
+
+# Use uppercase CMAKE_BUILD_TYPE for the string comparisons below
+string(TOUPPER "${CMAKE_BUILD_TYPE}" UPPERCASE_CMAKE_BUILD_TYPE)
 
 set(CMAKE_C_FLAGS_CHECKED "")
 set(CMAKE_CXX_FLAGS_CHECKED "")
@@ -185,12 +191,6 @@ if (MSVC)
   add_linker_flag(/OPT:ICF RELWITHDEBINFO)
 
 elseif (CLR_CMAKE_HOST_UNIX)
-  # Set the values to display when interactively configuring CMAKE_BUILD_TYPE
-  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "DEBUG;CHECKED;RELEASE;RELWITHDEBINFO")
-
-  # Use uppercase CMAKE_BUILD_TYPE for the string comparisons below
-  string(TOUPPER ${CMAKE_BUILD_TYPE} UPPERCASE_CMAKE_BUILD_TYPE)
-
   if(CLR_CMAKE_HOST_BROWSER OR CLR_CMAKE_HOST_WASI)
     # The emscripten build has additional warnings so -Werror breaks
     add_compile_options(-Wno-unused-parameter)
@@ -423,10 +423,6 @@ elseif (CLR_CMAKE_HOST_ARCH_I386)
 elseif (CLR_CMAKE_HOST_ARCH_ARM)
   set(ARCH_HOST_NAME arm)
   add_definitions(-DHOST_ARM)
-elseif (CLR_CMAKE_HOST_ARCH_ARMV6)
-  set(ARCH_HOST_NAME armv6)
-  add_definitions(-DHOST_ARM)
-  add_definitions(-DHOST_ARMV6)
 elseif (CLR_CMAKE_HOST_ARCH_ARM64)
   set(ARCH_HOST_NAME arm64)
   add_definitions(-DHOST_ARM64 -DHOST_64BIT)
@@ -439,9 +435,14 @@ elseif (CLR_CMAKE_HOST_ARCH_RISCV64)
 elseif (CLR_CMAKE_HOST_ARCH_S390X)
   set(ARCH_HOST_NAME s390x)
   add_definitions(-DHOST_S390X -DHOST_64BIT -DBIGENDIAN)
-elseif (CLR_CMAKE_HOST_ARCH_WASM)
+elseif (CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(ARCH_HOST_NAME wasm)
-  add_definitions(-DHOST_WASM -DHOST_32BIT=1)
+  add_definitions(-DHOST_WASMARCH)
+  if(CLR_CMAKE_HOST_ARCH_WASM64)
+    add_definitions(-DHOST_WASM64 -DHOST_64BIT=1)
+  else()
+    add_definitions(-DHOST_WASM -DHOST_32BIT=1)
+  endif()
 elseif (CLR_CMAKE_HOST_ARCH_MIPS64)
   set(ARCH_HOST_NAME mips64)
   add_definitions(-DHOST_MIPS64 -DHOST_64BIT=1)
@@ -458,8 +459,6 @@ if (CLR_CMAKE_HOST_UNIX)
       message("Detected Linux x86_64")
     elseif(CLR_CMAKE_HOST_UNIX_ARM)
       message("Detected Linux arm")
-    elseif(CLR_CMAKE_HOST_UNIX_ARMV6)
-      message("Detected Linux armv6")
     elseif(CLR_CMAKE_HOST_UNIX_ARM64)
       message("Detected Linux arm64")
     elseif(CLR_CMAKE_HOST_UNIX_LOONGARCH64)
@@ -578,12 +577,6 @@ elseif (CLR_CMAKE_TARGET_ARCH_ARM)
     set(ARCH_TARGET_NAME arm)
     add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_ARM>)
     add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_32BIT>)
-elseif (CLR_CMAKE_TARGET_ARCH_ARMV6)
-    set(ARCH_SOURCES_DIR arm)
-    set(ARCH_TARGET_NAME armv6)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_ARM>)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_ARMV6>)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_32BIT>)
 elseif (CLR_CMAKE_TARGET_ARCH_I386)
     set(ARCH_TARGET_NAME x86)
     set(ARCH_SOURCES_DIR i386)
@@ -609,12 +602,17 @@ elseif (CLR_CMAKE_TARGET_ARCH_POWERPC64)
     set(ARCH_SOURCES_DIR ppc64le)
     add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_POWERPC64>)
     add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_64BIT>)
-elseif (CLR_CMAKE_TARGET_ARCH_WASM)
-    set(ARCH_TARGET_NAME wasm)
+elseif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
+    set(ARCH_TARGET_NAME ${CLR_CMAKE_TARGET_ARCH})
     set(ARCH_SOURCES_DIR wasm)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_WASM>)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_WASM32>)
-    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_32BIT>)
+    add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_WASMARCH>)
+    if(CLR_CMAKE_TARGET_ARCH_WASM64)
+        add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_WASM64>)
+        add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_64BIT>)
+    else()
+        add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_WASM>)
+        add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_ARCH>>>:TARGET_32BIT>)
+    endif()
 elseif (CLR_CMAKE_TARGET_ARCH_MIPS64)
     set(ARCH_TARGET_NAME mips64)
     set(ARCH_SOURCES_DIR mips64)
@@ -661,6 +659,20 @@ if (CLR_CMAKE_HOST_UNIX OR CLR_CMAKE_HOST_WASI)
 
   if(NOT CLR_CMAKE_HOST_BROWSER AND NOT CLR_CMAKE_HOST_WASI)
     add_compile_options(-fstack-protector-strong)
+  endif()
+
+  if(CLR_CMAKE_HOST_OPENHARMONY)
+    # The OHOS NDK toolchain injects --gcc-toolchain (via CMAKE_C_COMPILER_EXTERNAL_TOOLCHAIN)
+    # which clang reports as unused; silence it (in CMAKE_C_FLAGS so try_compile checks
+    # inherit it) so -Werror doesn't fail the build. Applies to assembly too.
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Qunused-arguments")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Qunused-arguments")
+    set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -Qunused-arguments")
+    # The arm64 asm helpers access t_ThreadStatics/t_runtime_thread_locals via TLS
+    # descriptors; the C++ definitions must use native (non-emulated) TLS to match.
+    # (-fno-emulated-tls already makes the OHOS NDK clang use the global-dynamic
+    # model, so an explicit -ftls-model flag is redundant.)
+    add_compile_options(-fno-emulated-tls)
   endif()
 
   # Suppress warnings-as-errors in release branches to reduce servicing churn
@@ -774,7 +786,7 @@ if (CLR_CMAKE_HOST_UNIX OR CLR_CMAKE_HOST_WASI)
     add_linker_flag(-Wl,-dead_strip CHECKED RELEASE RELWITHDEBINFO)
   elseif(NOT LD_SOLARIS)
     add_linker_flag(-Wl,--gc-sections CHECKED RELEASE RELWITHDEBINFO)
-    if (NOT LD_GNU AND NOT CLR_CMAKE_TARGET_ARCH_WASM)
+    if (NOT LD_GNU AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
       add_linker_flag(-Wl,--icf=all RELEASE RELWITHDEBINFO)
     endif()
   endif()
@@ -855,6 +867,9 @@ if(CLR_CMAKE_TARGET_UNIX)
     if(CLR_CMAKE_TARGET_LINUX_MUSL)
         add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_OS>>>:TARGET_LINUX_MUSL>)
     endif()
+    if(CLR_CMAKE_TARGET_OPENHARMONY)
+      add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_OS>>>:TARGET_OPENHARMONY>)
+    endif()
     if(CLR_CMAKE_TARGET_ANDROID)
       add_compile_definitions($<$<NOT:$<BOOL:$<TARGET_PROPERTY:IGNORE_DEFAULT_TARGET_OS>>>:TARGET_ANDROID>)
     endif()
@@ -916,14 +931,6 @@ if(CLR_CMAKE_HOST_UNIX_ARM)
   endif(ARM_SOFTFP)
 endif(CLR_CMAKE_HOST_UNIX_ARM)
 
-if(CLR_CMAKE_HOST_UNIX_ARMV6)
-  add_compile_options(-mfpu=vfp)
-  add_definitions(-DCLR_ARM_FPU_CAPABILITY=0x0)
-  add_compile_options(-march=armv6zk)
-  add_compile_options(-mcpu=arm1176jzf-s)
-  add_compile_options(-mfloat-abi=hard)
-endif(CLR_CMAKE_HOST_UNIX_ARMV6)
-
 if(CLR_CMAKE_HOST_UNIX_RISCV64)
   add_compile_options(-march=rv64gc)
   add_compile_options(-mabi=lp64d)
@@ -954,7 +961,10 @@ if (MSVC)
   # set default warning level to 4 but allow targets to override it.
   set_property(GLOBAL PROPERTY MSVC_WARNING_LEVEL 4)
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/W$<TARGET_PROPERTY:MSVC_WARNING_LEVEL>>)
-  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/WX>) # treat warnings as errors
+  # Suppress warnings-as-errors in release branches to reduce servicing churn
+  if (PRERELEASE)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/WX>)
+  endif(PRERELEASE)
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/sdl>) # enable additional security checks (such as /GS)
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/Oi>) # enable intrinsics
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/Oy->) # disable suppressing of the creation of frame pointers on the call stack for quicker function calls
@@ -1067,15 +1077,15 @@ if (MSVC)
   # Added using variables instead of add_compile_options to let individual projects override it
   add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<BOOL:$<TARGET_PROPERTY:CLR_CONTROL_FLOW_GUARD>>>:/guard:cf>)
 
-  # Enable EH-continuation table and CET-compatibility for native components for amd64 builds except for components of the Mono
-  # runtime. Added some switches using variables instead of add_compile_options to let individual projects override it.
-  if (CLR_CMAKE_HOST_ARCH_AMD64 AND NOT CLR_CMAKE_RUNTIME_MONO)
+  # Enable EH-continuation table and CET-compatibility for native components for amd64 builds.
+  # Added some switches using variables instead of add_compile_options to let individual projects override it.
+  if (CLR_CMAKE_HOST_ARCH_AMD64)
     set_property(GLOBAL PROPERTY CLR_EH_CONTINUATION ON)
 
     add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX,ASM_MASM>,$<BOOL:$<TARGET_PROPERTY:CLR_EH_CONTINUATION>>>:/guard:ehcont>)
     add_link_options($<$<BOOL:$<TARGET_PROPERTY:CLR_EH_CONTINUATION>>:/guard:ehcont>)
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /CETCOMPAT")
-  endif (CLR_CMAKE_HOST_ARCH_AMD64 AND NOT CLR_CMAKE_RUNTIME_MONO)
+  endif (CLR_CMAKE_HOST_ARCH_AMD64)
 
   # Statically linked CRT (libcmt[d].lib, libvcruntime[d].lib and libucrt[d].lib) by default. This is done to avoid
   # linking in VCRUNTIME140.DLL for a simplified xcopy experience by reducing the dependency on VC REDIST.
@@ -1119,7 +1129,6 @@ endif()
 if(CLR_CMAKE_ENABLE_CODE_COVERAGE)
 
   if(CLR_CMAKE_HOST_UNIX)
-    string(TOUPPER ${CMAKE_BUILD_TYPE} UPPERCASE_CMAKE_BUILD_TYPE)
     if(NOT UPPERCASE_CMAKE_BUILD_TYPE STREQUAL DEBUG)
       message( WARNING "Code coverage results with an optimised (non-Debug) build may be misleading" )
     endif(NOT UPPERCASE_CMAKE_BUILD_TYPE STREQUAL DEBUG)

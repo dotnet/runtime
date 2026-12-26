@@ -219,7 +219,7 @@ namespace System.Security.Cryptography
         /// <exception cref="CryptographicException">
         ///   An error occurred in the hashing or signing operation.
         /// </exception>
-        protected virtual unsafe byte[] SignDataCore(
+        protected virtual byte[] SignDataCore(
             ReadOnlySpan<byte> data,
             HashAlgorithmName hashAlgorithm,
             DSASignatureFormat signatureFormat)
@@ -429,7 +429,7 @@ namespace System.Security.Cryptography
         /// <exception cref="CryptographicException">
         ///   An error occurred in the signing operation.
         /// </exception>
-        protected virtual unsafe byte[] CreateSignatureCore(ReadOnlySpan<byte> hash, DSASignatureFormat signatureFormat)
+        protected virtual byte[] CreateSignatureCore(ReadOnlySpan<byte> hash, DSASignatureFormat signatureFormat)
         {
             Span<byte> signature = stackalloc byte[SignatureStackSize];
 
@@ -610,7 +610,7 @@ namespace System.Security.Cryptography
         /// <exception cref="CryptographicException">
         ///   An error occurred in the signing operation.
         /// </exception>
-        protected virtual unsafe bool TrySignDataCore(
+        protected virtual bool TrySignDataCore(
             ReadOnlySpan<byte> data,
             Span<byte> destination,
             HashAlgorithmName hashAlgorithm,
@@ -772,7 +772,7 @@ namespace System.Security.Cryptography
         /// <exception cref="CryptographicException">
         ///   An error occurred in the hashing or verification operation.
         /// </exception>
-        protected virtual unsafe bool VerifyDataCore(
+        protected virtual bool VerifyDataCore(
             ReadOnlySpan<byte> data,
             ReadOnlySpan<byte> signature,
             HashAlgorithmName hashAlgorithm,
@@ -979,7 +979,7 @@ namespace System.Security.Cryptography
             return writer.TryEncode(destination, out bytesWritten);
         }
 
-        private unsafe AsnWriter WritePkcs8()
+        private AsnWriter WritePkcs8()
         {
             DSAParameters dsaParameters = ExportParameters(true);
 
@@ -1002,7 +1002,7 @@ namespace System.Security.Cryptography
             return DSAKeyFormatHelper.WriteSubjectPublicKeyInfo(dsaParameters);
         }
 
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<byte> passwordBytes,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -1028,7 +1028,7 @@ namespace System.Security.Cryptography
             bytesRead = localRead;
         }
 
-        public override unsafe void ImportEncryptedPkcs8PrivateKey(
+        public override void ImportEncryptedPkcs8PrivateKey(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> source,
             out int bytesRead)
@@ -1054,7 +1054,7 @@ namespace System.Security.Cryptography
             bytesRead = localRead;
         }
 
-        public override unsafe void ImportPkcs8PrivateKey(
+        public override void ImportPkcs8PrivateKey(
             ReadOnlySpan<byte> source,
             out int bytesRead)
         {

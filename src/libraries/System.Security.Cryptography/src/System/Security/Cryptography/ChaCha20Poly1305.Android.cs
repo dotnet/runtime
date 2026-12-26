@@ -11,14 +11,18 @@ namespace System.Security.Cryptography
     {
         private SafeEvpCipherCtxHandle _ctxHandle;
 
-        public static bool IsSupported { get; } = Interop.Crypto.CipherIsSupported(Interop.Crypto.EvpChaCha20Poly1305());
+        public static bool IsSupported { get; } = /* SAFETY: To be audited */ unsafe(Interop.Crypto.CipherIsSupported(Interop.Crypto.EvpChaCha20Poly1305()));
 
         [MemberNotNull(nameof(_ctxHandle))]
         private void ImportKey(ReadOnlySpan<byte> key)
         {
             // Constructors should check key size before calling ImportKey.
             Debug.Assert(key.Length == KeySizeInBytes);
-            _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(Interop.Crypto.EvpChaCha20Poly1305());
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(Interop.Crypto.EvpChaCha20Poly1305());
+            }
 
             Interop.Crypto.CheckValidOpenSslHandle(_ctxHandle);
             Interop.Crypto.EvpCipherSetKeyAndIV(
@@ -30,7 +34,7 @@ namespace System.Security.Cryptography
             Interop.Crypto.CipherSetNonceLength(_ctxHandle, NonceSizeInBytes);
         }
 
-        private unsafe void EncryptCore(
+        private void EncryptCore(
             ReadOnlySpan<byte> nonce,
             ReadOnlySpan<byte> plaintext,
             Span<byte> ciphertext,

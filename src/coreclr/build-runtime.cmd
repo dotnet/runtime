@@ -300,6 +300,9 @@ REM ============================================================================
 set __IntermediatesIncDir=%__IntermediatesDir%\src\inc
 set __IntermediatesEventingDir=%__ArtifactsIntermediatesDir%\Eventing\%__TargetArch%\%__BuildType%
 
+REM Python is only needed for pgocheck.py
+if %__EnforcePgo% NEQ 1 goto SkipLocatePython
+
 REM Find python and set it to the variable PYTHON
 set _C=-c "import sys; sys.stdout.write(sys.executable)"
 set __PythonLocation=
@@ -316,6 +319,8 @@ if NOT DEFINED PYTHON (
     echo %__ErrMsgPrefix%%__MsgPrefix%Error: Could not find a Python installation.
     goto ExitWithError
 )
+
+:SkipLocatePython
 
 set __CMakeTarget=
 set __BuildAllJitsCommunity=0
@@ -354,6 +359,9 @@ for /f "delims=" %%a in ("-%__RequestedBuildComponents%-") do (
     )
     if not "!string:-debug-=!"=="!string!" (
         set __CMakeTarget=!__CMakeTarget! debug
+    )
+    if not "!string:-cdac-=!"=="!string!" (
+        set __CMakeTarget=!__CMakeTarget! cdac
     )
 )
 if "!__CMakeTarget!" == "" (
@@ -408,6 +416,20 @@ if %__BuildNative% EQU 1 (
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_CMAKE_TARGET_ARCH=%__TargetArch%" "-DCLR_CMAKE_TARGET_OS=%__TargetOS%"
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLI_CMAKE_FALLBACK_OS=%__HostFallbackOS%" "-DCLR_CMAKE_PGO_INSTRUMENT=%__PgoInstrument%" "-DCLR_CMAKE_OPTDATA_PATH=%__PgoOptDataPath%" "-DCLR_CMAKE_PGO_OPTIMIZE=%__PgoOptimize%"
 
+    REM Some components, such as eventing, generate sources with .NET while building. build.cmd passes its .NET host;
+    REM when this script is run directly, restore (or update) the repo's .NET SDK with dotnet.cmd and use it.
+    REM dotnet.cmd runs in a child cmd because it changes environment variables (e.g. Platform).
+    echo !__CMakeArgs! | findstr /i /c:"-DCLR_DOTNET_HOST_PATH=" >nul
+    if errorlevel 1 (
+        cmd /c ""%__RepoRootDir%\dotnet.cmd" --version" >nul
+        if errorlevel 1 (
+            echo %__ErrMsgPrefix%%__MsgPrefix%Error: Failed to restore the repo's .NET SDK.
+            exit /b 1
+        )
+        set /p __DotNetDir=<"%__RepoRootDir%\artifacts\toolset\sdk.txt"
+        set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_DOTNET_HOST_PATH=!__DotNetDir!\dotnet.exe"
+    )
+
     if "%__HostOS%" == "" (
         set "__HostOS=!__TargetOS!"
     )
@@ -445,13 +467,16 @@ if %__BuildNative% EQU 1 (
     set __CmakeBuildToolArgs=
     if %__Ninja% EQU 1 (
         set __CmakeBuildToolArgs=
+        REM Work around cl.exe's MAX_PATH limit using existing Windows 8.3 directory aliases.
+        REM Pass -C to Ninja because CMake --build expands aliases back to long paths.
+        for %%i in ("%__IntermediatesDir%") do set __CmakeBuildToolArgs=-C "%%~fsi"
     ) else (
         REM We pass the /m flag directly to MSBuild so that we can get both MSBuild and CL parallelism, which is fastest for our builds.
         set __CmakeBuildToolArgs=/nologo /m !__Logging!
     )
 
-    echo running "%CMakePath%" --build %__IntermediatesDir% --target %__CMakeTarget% --config %__BuildType% -- !__CmakeBuildToolArgs!
-    "%CMakePath%" --build %__IntermediatesDir% --target %__CMakeTarget% --config %__BuildType% -- !__CmakeBuildToolArgs!
+    echo running "%CMakePath%" --build "%__IntermediatesDir%" --target %__CMakeTarget% --config %__BuildType% -- !__CmakeBuildToolArgs!
+    "%CMakePath%" --build "%__IntermediatesDir%" --target %__CMakeTarget% --config %__BuildType% -- !__CmakeBuildToolArgs!
 
     if not !errorlevel! == 0 (
         set __exitCode=!errorlevel!
@@ -463,12 +488,12 @@ if %__BuildNative% EQU 1 (
     )
 
     if %__EnforcePgo% EQU 1 (
-        set PgoCheckCmd="!PYTHON!" "!__ProjectDir!\scripts\pgocheck.py" "!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll"
+        set PgoCheckCmd=powershell -NoProfile -ExecutionPolicy ByPass -File "!__ProjectDir!\scripts\pgocheck.ps1" "!__BinDir!\coreclr.dll" "!__BinDir!\clrjit.dll"
         echo !PgoCheckCmd!
         !PgoCheckCmd!
         if not !errorlevel! == 0 (
             set __exitCode=!errorlevel!
-            echo !__ErrMsgPrefix!!__MsgPrefix!Error: Error running pgocheck.py on coreclr and clrjit.
+            echo !__ErrMsgPrefix!!__MsgPrefix!Error: Error running pgocheck.ps1 on coreclr and clrjit.
             goto ExitWithCode
         )
     )
@@ -604,7 +629,7 @@ echo Build architecture: one of -x64, -x86, -arm, -arm64, -loongarch64, -riscv64
 echo                     Can also be set with "-arch ^<value^>" ^(e.g. -arch arm64^).
 echo Build type: one of -Debug, -Checked, -Release ^(default: -Debug^).
 echo -component ^<name^> : specify this option one or more times to limit components built to those specified.
-echo                     Allowed ^<name^>: hosts jit alljits runtime paltests iltools nativeaot spmi
+echo                     Allowed ^<name^>: hosts jit alljits runtime paltests iltools nativeaot spmi cdac
 echo -enforcepgo: verify after the build that PGO was used for key DLLs, and fail the build if not
 echo -pgoinstrument: generate instrumented code for profile guided optimization enabled binaries.
 echo -cmakeargs: user-settable additional arguments passed to CMake.

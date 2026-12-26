@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Netapi32, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DsEnumerateDomainTrustsW(string serverName, DS_DOMAINTRUST_FLAG flags, out IntPtr domains, out int count);
+        internal static unsafe partial int DsEnumerateDomainTrustsW(string serverName, DS_DOMAINTRUST_FLAG flags, out IntPtr domains, out int count);
     }
 }

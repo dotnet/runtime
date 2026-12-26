@@ -5,9 +5,6 @@
  * Generational GC handle manager.  Entrypoint Header.
  *
  * Implements generic support for external handles into a GC heap.
- *
-
- *
  */
 
 #ifndef _HANDLETABLE_H
@@ -75,6 +72,7 @@ void            HndDestroyHandleOfUnknownType(HHANDLETABLE hTable, OBJECTHANDLE 
  * owner data associated with handles
  */
 void            HndSetHandleExtraInfo(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtraInfo);
+void            HndSetHandleExtraInfoRelease(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtraInfo);
 uintptr_t          HndCompareExchangeHandleExtraInfo(OBJECTHANDLE handle, uint32_t uType, uintptr_t lOldExtraInfo, uintptr_t lNewExtraInfo);
 #endif // !DACCESS_COMPILE
 
@@ -119,8 +117,6 @@ void            HndScanHandlesForGC(HHANDLETABLE hTable,
 
 void            HndResetAgeMap(HHANDLETABLE hTable, const uint32_t *types, uint32_t typeCount, uint32_t condemned, uint32_t maxgen, uint32_t flags);
 void            HndVerifyTable(HHANDLETABLE hTable, const uint32_t *types, uint32_t typeCount, uint32_t condemned, uint32_t maxgen, uint32_t flags);
-
-void            HndNotifyGcCycleComplete(HHANDLETABLE hTable, uint32_t condemned, uint32_t maxgen);
 
 /*
  * Handle counting

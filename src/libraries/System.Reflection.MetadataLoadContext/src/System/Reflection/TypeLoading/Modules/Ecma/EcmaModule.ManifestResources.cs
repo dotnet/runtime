@@ -11,7 +11,7 @@ namespace System.Reflection.TypeLoading.Ecma
     /// </summary>
     internal sealed partial class EcmaModule
     {
-        internal unsafe InternalManifestResourceInfo GetInternalManifestResourceInfo(string resourceName)
+        internal InternalManifestResourceInfo GetInternalManifestResourceInfo(string resourceName)
         {
             MetadataReader reader = Reader;
 
@@ -34,7 +34,11 @@ namespace System.Reflection.TypeLoading.Ecma
                             PEMemoryBlock resourceDirectory = pe.GetSectionData(pe.PEHeaders.CorHeader!.ResourcesDirectory.RelativeVirtualAddress);
                             BlobReader blobReader = resourceDirectory.GetReader((int)resource.Offset, resourceDirectory.Length - (int)resource.Offset);
                             uint length = blobReader.ReadUInt32();
-                            result.PointerToResource = blobReader.CurrentPointer;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                result.PointerToResource = blobReader.CurrentPointer;
+                            }
 
                             // Length check the size of the resource to ensure it fits in the PE file section, note, this is only safe as its in a checked region
                             if (length + sizeof(int) > blobReader.Length)

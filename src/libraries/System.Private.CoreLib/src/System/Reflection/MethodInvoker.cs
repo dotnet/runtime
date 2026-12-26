@@ -68,8 +68,6 @@ namespace System.Reflection
                 // such as created from RuntimeHelpers.GetUninitializedObject(Type).
                 MethodInvoker invoker = new MethodInvoker(rci);
 
-                // Use the interpreted version to avoid having to generate a new method that doesn't allocate.
-                invoker._strategy = GetStrategyForUsingInterpreted();
 
                 return invoker;
             }
@@ -186,7 +184,8 @@ namespace System.Reflection
 
         private object? InvokeImpl(object? obj, object? arg1, object? arg2, object? arg3, object? arg4)
         {
-            if ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers | InvocationFlags.NoConstructorInvoke)) != 0)
+            if ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers | InvocationFlags.NoConstructorInvoke)) != 0 &&
+                ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers)) != 0 || _isStatic || obj is null))
             {
                 ThrowForBadInvocationFlags();
             }
@@ -264,7 +263,8 @@ namespace System.Reflection
                 }
             }
 
-            if ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers)) != 0)
+            if ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers | InvocationFlags.NoConstructorInvoke)) != 0 &&
+                ((_invocationFlags & (InvocationFlags.NoInvoke | InvocationFlags.ContainsStackPointers)) != 0 || _isStatic || obj is null))
             {
                 ThrowForBadInvocationFlags();
             }

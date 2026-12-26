@@ -26,7 +26,6 @@ namespace System.Runtime.InteropServices.JavaScript
         #region intentionally opaque internal structure
 
         internal unsafe JSBindingHeader* Header;
-        internal unsafe JSBindingType* Sigs;// points to first arg, not exception, not result
         internal static volatile uint nextImportHandle = 1;
         internal int ImportHandle;
         internal bool IsAsync;
@@ -35,11 +34,16 @@ namespace System.Runtime.InteropServices.JavaScript
         internal string? FunctionName;
 #endif
 
-        // keep in sync with JSBindingHeaderOffsets in marshal.ts
+        // The signature buffer, version 3:
+        //   | header (32 bytes) | type references: ushort[2 + ArgumentCount], padded to 4 | type table: TypeCount entries | names (UTF-16) |
+        // There is one type reference per argument slot: 0 is the exception, 1 the result, 2 and up the arguments.
+        // A reference is an index into the type table. Entry 0 is None and means "no child".
+
+        // keep in sync with JSBindingHeaderOffsets in types.ts
         [StructLayout(LayoutKind.Explicit, Pack = 4)]
         internal struct JSBindingHeader
         {
-            internal const int JSMarshalerSignatureHeaderSize = 4 * 8; // without Exception and Result
+            internal const int JSMarshalerSignatureHeaderSize = 4 * 8;
 
             [FieldOffset(0)]
             public int Version;
@@ -47,6 +51,10 @@ namespace System.Runtime.InteropServices.JavaScript
             public int ArgumentCount;
             [FieldOffset(8)]
             public int ImportHandle;
+            [FieldOffset(12)]
+            public ushort TypeTableOffset;
+            [FieldOffset(14)]
+            public ushort TypeCount;
             [FieldOffset(16)]
             public int FunctionNameOffset;
             [FieldOffset(20)]
@@ -55,26 +63,31 @@ namespace System.Runtime.InteropServices.JavaScript
             public int ModuleNameOffset;
             [FieldOffset(28)]
             public int ModuleNameLength;
-            [FieldOffset(32)]
-            public JSBindingType Exception;
-            [FieldOffset(64)]
-            public JSBindingType Result;
         }
 
-        // keep in sync with JSBindingTypeOffsets in marshal.ts
-        [StructLayout(LayoutKind.Explicit, Pack = 4, Size = 32)]
-        internal struct JSBindingType
+        // One node of the type tree. The children are references into the same table, and always point backwards.
+        // No field is wider than 16 bits, so the entries need only 2-byte alignment, which also keeps the UTF-16 names after the table aligned.
+        // keep in sync with JSTypeEntryOffsets and JSTypeEntrySize in types.ts
+        [StructLayout(LayoutKind.Explicit, Pack = 2, Size = 10)]
+        internal struct JSTypeEntry
         {
             [FieldOffset(0)]
-            internal MarshalerType Type;
-            [FieldOffset(16)]
-            internal MarshalerType ResultMarshalerType;
-            [FieldOffset(20)]
-            internal MarshalerType Arg1MarshalerType;
-            [FieldOffset(24)]
-            internal MarshalerType Arg2MarshalerType;
-            [FieldOffset(28)]
-            internal MarshalerType Arg3MarshalerType;
+            internal MarshalerKind Kind;
+            // Task result, Func result, or Nullable underlying type
+            [FieldOffset(2)]
+            internal ushort Result;
+            // array, span or segment element, or delegate argument 1
+            [FieldOffset(4)]
+            internal ushort Arg1;
+            [FieldOffset(6)]
+            internal ushort Arg2;
+            [FieldOffset(8)]
+            internal ushort Arg3;
+
+            internal readonly bool IsSameAs(in JSTypeEntry other)
+            {
+                return Kind == other.Kind && Result == other.Result && Arg1 == other.Arg1 && Arg2 == other.Arg2 && Arg3 == other.Arg3;
+            }
         }
 
         internal unsafe int ArgumentCount
@@ -102,44 +115,6 @@ namespace System.Runtime.InteropServices.JavaScript
             set
             {
                 Header[0].Version = value;
-            }
-        }
-
-        internal unsafe JSBindingType Result
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                return Header[0].Result;
-            }
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set
-            {
-                Header[0].Result = value;
-            }
-        }
-
-        internal unsafe JSBindingType Exception
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                return Header[0].Exception;
-            }
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set
-            {
-                Header[0].Exception = value;
-            }
-        }
-
-        // one based position of args, not exception, not result
-        internal unsafe JSBindingType this[int position]
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                return Sigs[position - 1];
             }
         }
 
@@ -174,7 +149,7 @@ namespace System.Runtime.InteropServices.JavaScript
         [DynamicDependency("get_PromiseHolderCount", typeof(JSFunctionBinding))]
         public static JSFunctionBinding BindJSFunction(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
-            if (RuntimeInformation.OSArchitecture != Architecture.Wasm)
+            if (RuntimeInformation.OSArchitecture is not (Architecture.Wasm or Architecture.Wasm64))
                 throw new PlatformNotSupportedException();
 
             return BindJSImportImpl(functionName, moduleName, signatures);
@@ -191,7 +166,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <exception cref="PlatformNotSupportedException">The method is executed on architecture other than WebAssembly.</exception>
         public static JSFunctionBinding BindManagedFunction(string fullyQualifiedName, int signatureHash, ReadOnlySpan<JSMarshalerType> signatures)
         {
-            if (RuntimeInformation.OSArchitecture != Architecture.Wasm)
+            if (RuntimeInformation.OSArchitecture is not (Architecture.Wasm or Architecture.Wasm64))
                 throw new PlatformNotSupportedException();
 
             // this could be called by assembly module initializer from Net7 code-gen
@@ -243,7 +218,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 Interop.Runtime.InvokeJSFunction(functionHandle, (nint)ptr);
                 ref JSMarshalerArgument exceptionArg = ref arguments[0];
-                if (exceptionArg.slot.Type != MarshalerType.None)
+                if (exceptionArg.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exceptionArg);
                 }
@@ -275,7 +250,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 Interop.Runtime.InvokeJSFunctionSend(jsFunction.ProxyContext.JSNativeTID, functionHandle, args);
 
                 ref JSMarshalerArgument exceptionArg = ref arguments[0];
-                if (exceptionArg.slot.Type != MarshalerType.None)
+                if (exceptionArg.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exceptionArg);
                 }
@@ -309,10 +284,10 @@ namespace System.Runtime.InteropServices.JavaScript
                 // pre-allocate the result handle and Task
                 var holder = targetContext.CreatePromiseHolder();
                 preCreatedHolder = holder;
-                res.slot.Type = MarshalerType.TaskPreCreated;
-                res.slot.GCHandle = holder.GCHandle;
+                res.slot.Kind = MarshalerKind.TaskPreCreated;
+                res.slot.Value.GCHandle.Value = holder.GCHandle;
 #if FEATURE_WASM_MANAGED_THREADS
-                res.slot.IntPtrValue = (IntPtr)holder.State;
+                res.slot.Value.IntPtrValue = (IntPtr)holder.State;
 #endif
             }
 #if FEATURE_WASM_MANAGED_THREADS
@@ -327,7 +302,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
             if (signature.IsDiscardNoWait)
             {
-                arguments[1].slot.Type = MarshalerType.DiscardNoWait;
+                arguments[1].slot.Kind = MarshalerKind.DiscardNoWait;
             }
 
 #if FEATURE_WASM_MANAGED_THREADS
@@ -339,7 +314,7 @@ namespace System.Runtime.InteropServices.JavaScript
                     InvokeJSImportCurrent(signature, arguments);
 
                     // if js synchronously returned null
-                    if (signature.IsAsync && arguments[1].slot.Type == MarshalerType.None)
+                    if (signature.IsAsync && arguments[1].slot.Kind == MarshalerKind.None)
                     {
                         targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
                         // cleared so the catch below does not release it a second time
@@ -387,7 +362,7 @@ namespace System.Runtime.InteropServices.JavaScript
             if (signature.IsAsync)
             {
                 // if js synchronously returned null
-                if (arguments[1].slot.Type == MarshalerType.None)
+                if (arguments[1].slot.Kind == MarshalerKind.None)
                 {
                     targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
                 }
@@ -410,7 +385,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             ref JSMarshalerArgument exceptionArg = ref arguments[0];
-            if (exceptionArg.slot.Type != MarshalerType.None)
+            if (exceptionArg.slot.Kind != MarshalerKind.None)
             {
                 JSHostImplementation.ThrowException(ref exceptionArg);
             }
@@ -434,7 +409,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 // this will be blocking until resolved by that thread
                 Interop.Runtime.InvokeJSImportSyncSend(targetContext.JSNativeTID, sig, args);
 
-                if (exc.slot.Type != MarshalerType.None)
+                if (exc.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exc);
                 }
@@ -500,7 +475,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 fixed (JSMarshalerArgument* ptr = arguments)
                 {
                     Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
-                    if (exc.slot.Type != MarshalerType.None)
+                    if (exc.slot.Kind != MarshalerKind.None)
                     {
                         JSHostImplementation.ThrowException(ref exc);
                     }

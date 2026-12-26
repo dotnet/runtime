@@ -25,6 +25,7 @@ namespace System.Security.Cryptography
                 Interop.BCrypt.KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_GENERIC_MAGIC :
                 Interop.BCrypt.KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_GENERIC_MAGIC;
 
+            // SAFETY: To be audited
             unsafe
             {
                 int blobHeaderSize = sizeof(Interop.BCrypt.BCRYPT_ECCKEY_BLOB);
@@ -51,7 +52,7 @@ namespace System.Security.Cryptography
                     ReadOnlySpan<byte> y = new(pExportedSpan + blobHeaderSize + ElementSize, ElementSize);
 
                     // y shouldn't have a value.
-                    if (y.IndexOfAnyExcept((byte)0) >= 0)
+                    if (y.ContainsAnyExcept((byte)0))
                     {
                         throw new CryptographicException(SR.Cryptography_NotValidPublicOrPrivateKey);
                     }
@@ -76,6 +77,7 @@ namespace System.Security.Cryptography
                 Interop.BCrypt.KeyBlobMagicNumber.BCRYPT_ECDH_PRIVATE_GENERIC_MAGIC :
                 Interop.BCrypt.KeyBlobMagicNumber.BCRYPT_ECDH_PUBLIC_GENERIC_MAGIC;
 
+            // SAFETY: To be audited
             unsafe
             {
                 int blobHeaderSize = sizeof(Interop.BCrypt.BCRYPT_ECCKEY_BLOB);

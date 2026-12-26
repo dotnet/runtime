@@ -43,7 +43,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_CryptorFree")]
-        internal static partial void CryptorFree(IntPtr handle);
+        internal static unsafe partial void CryptorFree(IntPtr handle);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_CryptorCreate")]
         internal static unsafe partial int CryptorCreate(
@@ -84,7 +84,11 @@ namespace System.Security.Cryptography
 
         protected override bool ReleaseHandle()
         {
-            Interop.AppleCrypto.CryptorFree(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AppleCrypto.CryptorFree(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

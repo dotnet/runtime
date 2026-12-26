@@ -71,7 +71,8 @@ namespace System.Diagnostics.Metrics
 
         private void Initialize(string name, string? version, IEnumerable<KeyValuePair<string, object?>>? tags, object? scope = null, string? telemetrySchemaUrl = null)
         {
-            Name = name ?? throw new ArgumentNullException(nameof(name));
+            ArgumentNullException.ThrowIfNull(name);
+            Name = name;
             Version = version;
             if (tags is not null)
             {
@@ -92,8 +93,11 @@ namespace System.Diagnostics.Metrics
                 s_allMeters.Add(this);
             }
 
-            // Ensure the metrics EventSource has been created in case we need to log this meter
-            GC.KeepAlive(MetricsEventSource.Log);
+            if (EventSourceBridge.IsSupported)
+            {
+                // Register the bridge so EventSource listeners can enable it.
+                GC.KeepAlive(MetricsEventSource.Log);
+            }
         }
 
         /// <summary>

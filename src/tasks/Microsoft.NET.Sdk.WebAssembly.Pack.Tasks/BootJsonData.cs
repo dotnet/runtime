@@ -49,6 +49,11 @@ public class BootJsonData
     public bool? cacheBootResources { get; set; }
 
     /// <summary>
+    /// Gets or sets whether to disable integrity checks when fetching resources.
+    /// </summary>
+    public bool? disableIntegrityCheck { get; set; }
+
+    /// <summary>
     /// Gets a value that determines if this is a debug build.
     /// </summary>
     public bool? debugBuild { get; set; }
@@ -141,6 +146,12 @@ public class BootJsonData
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public bool? asyncFlushOnExit { get; set; }
+
+    /// <summary>
+    /// Gets a value that determines whether the JS interop records a performance.measure entry per call.
+    /// </summary>
+    [DataMember(EmitDefaultValue = false)]
+    public bool? devToolsInstrumentation { get; set; }
 }
 
 /// <summary>
@@ -361,6 +372,9 @@ public class AssetsData
 
     [DataMember(EmitDefaultValue = false)]
     public List<VfsAsset> vfs { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public List<AppSettings> appsettings { get; set; }
 }
 
 [DataContract]
@@ -415,6 +429,17 @@ public class WebcilAsset : GeneralAsset
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public int? payloadSize { get; set; }
+
+    /// <summary>
+    /// Set on the composite ReadyToRun owner image. It holds native code for its component assemblies
+    /// but is not itself a managed assembly: the loader keeps its <c>.wasm</c> virtual path (component
+    /// stubs probe for it by that name) and excludes it from the trusted platform assemblies.
+    /// </summary>
+    [DataMember(EmitDefaultValue = false)]
+    public bool? isCompositeImage { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public bool? isBundle { get; set; }
 }
 
 [DataContract]
@@ -425,6 +450,12 @@ public class VfsAsset
     public string hash { get; set; }
     public string resolvedUrl { get; set; }
     public string cache { get; set; }
+}
+
+[DataContract]
+public class AppSettings : VfsAsset
+{
+    public bool loadIntoVfs { get; set; }
 }
 
 public enum GlobalizationMode : int

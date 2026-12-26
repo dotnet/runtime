@@ -59,7 +59,7 @@ namespace System.DirectoryServices
             /// Moves the pointer to the next value In the contained IEnumVariant, and
             /// stores the current value In currentValue.
             /// </devdoc>
-            private unsafe void Advance()
+            private void Advance()
             {
                 _currentValue = s_noMoreValues;
                 ComVariant variant = default;
@@ -71,7 +71,11 @@ namespace System.DirectoryServices
                     if (numRead[0] > 0)
                     {
 #pragma warning disable 612, 618
-                        _currentValue = Marshal.GetObjectForNativeVariant((IntPtr)(&variant))!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _currentValue = Marshal.GetObjectForNativeVariant((IntPtr)(&variant))!;
+                        }
 #pragma warning restore 612, 618
                     }
                 }

@@ -28,7 +28,6 @@ public partial class CancelKeyPressTests
 
     [ActiveIssue("https://github.com/dotnet/runtime/issues/38998", TestPlatforms.OSX)]
     [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-    [SkipOnMono("Mono doesn't call CancelKeyPress for SIGQUIT.")]
     [InlineData(false)]
     [InlineData(true)]
     public void HandlerInvokedForSigQuit(bool redirectStandardInput)
@@ -67,7 +66,11 @@ public partial class CancelKeyPressTests
             };
 
             // Generate CancelKeyPress
-            Assert.Equal(0, kill(Environment.ProcessId, SIGINT));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, kill(Environment.ProcessId, SIGINT));
+            }
             // Wait till we block CancelKeyPress
             Assert.True(tcs.Task.Wait(WaitFailTestTimeoutSeconds * 1000));
 
@@ -113,7 +116,11 @@ public partial class CancelKeyPressTests
             try
             {
                 int signalInner = int.Parse(signalStr);
-                Assert.Equal(0, kill(Environment.ProcessId, signalInner));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, kill(Environment.ProcessId, signalInner));
+                }
                 Assert.True(tcs.Task.Wait(WaitFailTestTimeoutSeconds * 1000));
                 Assert.Equal(
                     signalInner == SIGINT ? ConsoleSpecialKey.ControlC : ConsoleSpecialKey.ControlBreak,
@@ -126,21 +133,25 @@ public partial class CancelKeyPressTests
         }, signalOuter.ToString(), options).Dispose();
     }
 
-    private unsafe static bool IsSignalIgnored(int signal)
+    private static bool IsSignalIgnored(int signal)
     {
         struct_sigaction current;
-        if (sigaction(signal, null, &current) == 0)
+        // SAFETY: To be audited
+        unsafe
         {
-            return current.handler == SIG_IGN;
-        }
-        else
-        {
-            throw new Win32Exception();
+            if (sigaction(signal, null, &current) == 0)
+            {
+                return current.handler == SIG_IGN;
+            }
+            else
+            {
+                throw new Win32Exception();
+            }
         }
     }
 
     [LibraryImport("libc", SetLastError = true)]
-    private static partial int kill(int pid, int sig);
+    private static unsafe partial int kill(int pid, int sig);
 
     [LibraryImport("libc", SetLastError = true)]
     private static unsafe partial int sigaction(int signum, struct_sigaction* act, struct_sigaction* oldact);
@@ -149,9 +160,9 @@ public partial class CancelKeyPressTests
     private const int SIGQUIT = 3;
     private unsafe static void* SIG_IGN => (void*)1;
 
-    private unsafe struct struct_sigaction
+    private struct struct_sigaction
     {
-        public void* handler;
+        public unsafe void* handler;
         private fixed long __pad[128]; // ensure this struct is larger than native 'struct sigaction'
     }
 }

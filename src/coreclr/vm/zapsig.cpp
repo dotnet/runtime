@@ -1,16 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
 // ===========================================================================
 // File: zapsig.cpp
-//
 //
 // This module contains helper functions used to encode and manipulate
 // signatures for scenarios where runtime-specific signatures
 // including specific generic instantiations are persisted,
 // like Ready-To-Run decoding, and Multi-core JIT recording/playback
-//
 // ===========================================================================
-
 
 #include "common.h"
 #include "zapsig.h"
@@ -538,25 +536,6 @@ BOOL ZapSig::GetSignatureForTypeHandle(TypeHandle      handle,
     return TRUE;
 }
 
-/*static*/
-BOOL ZapSig::CompareTypeHandleFieldToTypeHandle(TypeHandle *pTypeHnd, TypeHandle typeHnd2)
-{
-    CONTRACTL
-    {
-        NOTHROW;
-        GC_NOTRIGGER;
-        MODE_ANY;
-        PRECONDITION(CheckPointer(pTypeHnd));
-        PRECONDITION(CheckPointer(typeHnd2));
-    }
-    CONTRACTL_END
-
-    // Ensure that the compiler won't fetch the value twice
-    SIZE_T fixup = VolatileLoadWithoutBarrier((SIZE_T *)pTypeHnd);
-
-    return TypeHandle::FromTAddr(fixup) == typeHnd2;
-}
-
 #ifndef DACCESS_COMPILE
 ModuleBase *ZapSig::DecodeModuleFromIndex(Module *fromModule,
                                       DWORD index)
@@ -571,7 +550,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndex(Module *fromModule,
 
     Assembly *pAssembly = NULL;
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
@@ -632,7 +611,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndexIfLoaded(Module *fromModule,
     mdAssemblyRef tkAssemblyRef;
 
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
@@ -866,11 +845,6 @@ MethodDesc *ZapSig::DecodeMethod(ModuleBase *pInfoModule,
 
     if (ppTH != NULL)
         *ppTH = thOwner;
-
-    // Ensure that the methoddescs dependencies have been walked sufficiently for type forwarders to be resolved.
-    // This method is actually basically a nop for dependencies which are ngen'd, but is real work for jitted
-    // dependencies. (However, this shouldn't be meaningful work that wouldn't happen in any case very soon.)
-    pMethod->PrepareForUseAsADependencyOfANativeImage();
 
     Instantiation inst;
 

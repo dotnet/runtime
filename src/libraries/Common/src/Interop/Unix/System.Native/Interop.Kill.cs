@@ -8,6 +8,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Kill", SetLastError = true)]
-        internal static partial int Kill(int pid, int signal);
+        internal static unsafe partial int Kill(int pid, int signal);
     }
 }

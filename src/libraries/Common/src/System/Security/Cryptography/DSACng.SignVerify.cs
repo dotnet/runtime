@@ -17,7 +17,7 @@ namespace System.Security.Cryptography
         // https://learn.microsoft.com/windows/desktop/api/bcrypt/ns-bcrypt-_bcrypt_dsa_key_blob_v2
         private const int WindowsMaxQSize = 32;
 
-        public override unsafe byte[] CreateSignature(byte[] rgbHash)
+        public override byte[] CreateSignature(byte[] rgbHash)
         {
             ArgumentNullException.ThrowIfNull(rgbHash);
 
@@ -26,6 +26,7 @@ namespace System.Security.Cryptography
 
             using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return CngHelpers.SignHash(keyHandle, source, AsymmetricPaddingMode.None, null, source.Length * 2);
@@ -33,7 +34,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        protected override unsafe bool TryCreateSignatureCore(
+        protected override bool TryCreateSignatureCore(
             ReadOnlySpan<byte> hash,
             Span<byte> destination,
             DSASignatureFormat signatureFormat,
@@ -44,10 +45,14 @@ namespace System.Security.Cryptography
 
             using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
             {
-                if (!CngHelpers.TrySignHash(keyHandle, source, destination, AsymmetricPaddingMode.None, null, out bytesWritten))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    bytesWritten = 0;
-                    return false;
+                    if (!CngHelpers.TrySignHash(keyHandle, source, destination, AsymmetricPaddingMode.None, null, out bytesWritten))
+                    {
+                        bytesWritten = 0;
+                        return false;
+                    }
                 }
             }
 
@@ -78,7 +83,7 @@ namespace System.Security.Cryptography
             return VerifySignatureCore(rgbHash, rgbSignature, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
 
-        protected override unsafe bool VerifySignatureCore(
+        protected override bool VerifySignatureCore(
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> signature,
             DSASignatureFormat signatureFormat)
@@ -102,6 +107,7 @@ namespace System.Security.Cryptography
 
             using (SafeNCryptKeyHandle keyHandle = GetDuplicatedKeyHandle())
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return CngHelpers.VerifyHash(keyHandle, source, signature, AsymmetricPaddingMode.None, null);
@@ -149,6 +155,7 @@ namespace System.Security.Cryptography
                 blob = this.ExportKeyBlob(false);
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 if (blob.Length < sizeof(BCRYPT_DSA_KEY_BLOB_V2))

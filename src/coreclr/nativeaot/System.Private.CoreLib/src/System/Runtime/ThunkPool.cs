@@ -27,13 +27,14 @@
 
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace System.Runtime
 {
     internal static class Constants
     {
-        public static readonly int ThunkDataSize = 2 * IntPtr.Size;
+        public static int ThunkDataSize => 2 * IntPtr.Size;
         public static readonly int ThunkCodeSize = RuntimeImports.RhpGetThunkSize();
         public static readonly int NumThunksPerBlock = RuntimeImports.RhpGetNumThunksPerBlock();
         public static readonly int NumThunkBlocksPerMapping = RuntimeImports.RhpGetNumThunkBlocksPerMapping();
@@ -270,8 +271,11 @@ namespace System.Runtime
         }
     }
 
-    internal static class ThunkBlocks
+    internal static partial class ThunkBlocks
     {
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "ThunkBlocks_AllocateThunksMapping")]
+        private static unsafe partial int AllocateThunksMapping(IntPtr* ppMapping);
+
         private static IntPtr[] s_currentlyMappedThunkBlocks = new IntPtr[Constants.NumThunkBlocksPerMapping];
         private static int s_currentlyMappedThunkBlocksIndex = Constants.NumThunkBlocksPerMapping;
         private static Lock s_lock = new Lock(useTrivialWaits: true);
@@ -295,7 +299,7 @@ namespace System.Runtime
             else
             {
                 nextThunksBlock = IntPtr.Zero;
-                int result = RuntimeImports.RhAllocateThunksMapping(&nextThunksBlock);
+                int result = AllocateThunksMapping(&nextThunksBlock);
                 if (result == HResults.E_OUTOFMEMORY)
                     throw new OutOfMemoryException();
                 else if (result != HResults.S_OK)

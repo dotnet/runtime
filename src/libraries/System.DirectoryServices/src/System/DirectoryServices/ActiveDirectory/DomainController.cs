@@ -1038,7 +1038,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return new DomainControllerCollection(dcList);
         }
 
-        private unsafe void GetDomainControllerInfo()
+        private void GetDomainControllerInfo()
         {
             int result = 0;
             int dcCount = 0;
@@ -1057,7 +1057,12 @@ namespace System.DirectoryServices.ActiveDirectory
                 DWORD* pcOut,
                 VOID** ppInfo
                 );*/
-            var dsGetDomainControllerInfo = (delegate* unmanaged<IntPtr, char*, int, int*, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsGetDomainControllerInfoW");
+            delegate* unmanaged<nint, char*, int, int*, nint*, int> dsGetDomainControllerInfo;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dsGetDomainControllerInfo = (delegate* unmanaged<IntPtr, char*, int, int*, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsGetDomainControllerInfoW");
+            }
             if (dsGetDomainControllerInfo == null)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -1067,13 +1072,21 @@ namespace System.DirectoryServices.ActiveDirectory
             {
                 // try DsDomainControllerInfoLevel3 first which supports Read only DC (RODC)
                 dcInfoLevel = NativeMethods.DsDomainControllerInfoLevel3;
-                result = dsGetDomainControllerInfo(_dsHandle, domainName, dcInfoLevel, &dcCount, &dcInfoPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = dsGetDomainControllerInfo(_dsHandle, domainName, dcInfoLevel, &dcCount, &dcInfoPtr);
+                }
 
                 if (result != 0)
                 {
                     // fallback to DsDomainControllerInfoLevel2
                     dcInfoLevel = NativeMethods.DsDomainControllerInfoLevel2;
-                    result = dsGetDomainControllerInfo(_dsHandle, domainName, dcInfoLevel, &dcCount, &dcInfoPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = dsGetDomainControllerInfo(_dsHandle, domainName, dcInfoLevel, &dcCount, &dcInfoPtr);
+                    }
                 }
             }
 
@@ -1087,7 +1100,11 @@ namespace System.DirectoryServices.ActiveDirectory
                         if (dcInfoLevel == NativeMethods.DsDomainControllerInfoLevel3)
                         {
                             DsDomainControllerInfo3 domainControllerInfo3 = new DsDomainControllerInfo3();
-                            Marshal.PtrToStructure(currentDc, domainControllerInfo3);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(currentDc, domainControllerInfo3);
+                            }
                             // check if this is the same as "this" DC
                             if (domainControllerInfo3 != null)
                             {
@@ -1109,7 +1126,11 @@ namespace System.DirectoryServices.ActiveDirectory
                         else
                         { //NativeMethods.DsDomainControllerInfoLevel2
                             DsDomainControllerInfo2 domainControllerInfo2 = new DsDomainControllerInfo2();
-                            Marshal.PtrToStructure(currentDc, domainControllerInfo2);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(currentDc, domainControllerInfo2);
+                            }
                             // check if this is the same as "this" DC
                             if (domainControllerInfo2 != null)
                             {
@@ -1141,12 +1162,16 @@ namespace System.DirectoryServices.ActiveDirectory
                             DWORD cInfo,
                             VOID* pInfo
                             );*/
-                        var dsFreeDomainControllerInfo = (delegate* unmanaged<int, int, IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeDomainControllerInfoW");
-                        if (dsFreeDomainControllerInfo == null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            var dsFreeDomainControllerInfo = (delegate* unmanaged<int, int, IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeDomainControllerInfoW");
+                            if (dsFreeDomainControllerInfo == null)
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            }
+                            dsFreeDomainControllerInfo(dcInfoLevel, dcCount, dcInfoPtr);
                         }
-                        dsFreeDomainControllerInfo(dcInfoLevel, dcCount, dcInfoPtr);
                     }
                 }
 
@@ -1216,7 +1241,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return ConstructFailures(info, this, DirectoryContext.ADHandle);
         }
 
-        private unsafe ArrayList GetRoles()
+        private ArrayList GetRoles()
         {
             ArrayList roleList = new ArrayList();
             int result = 0;
@@ -1229,24 +1254,36 @@ namespace System.DirectoryServices.ActiveDirectory
                 HANDLE hDs,
                 PDS_NAME_RESULTW* ppRoles
                 );*/
-            var dsListRoles = (delegate* unmanaged<IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListRolesW");
-            if (dsListRoles == null)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
-            }
+                var dsListRoles = (delegate* unmanaged<IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListRolesW");
+                if (dsListRoles == null)
+                {
+                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                }
 
-            result = dsListRoles(_dsHandle, &rolesPtr);
+                result = dsListRoles(_dsHandle, &rolesPtr);
+            }
             if (result == 0)
             {
                 try
                 {
                     DsNameResult dsNameResult = new DsNameResult();
-                    Marshal.PtrToStructure(rolesPtr, dsNameResult);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(rolesPtr, dsNameResult);
+                    }
                     IntPtr currentItem = dsNameResult.items;
                     for (int i = 0; i < dsNameResult.itemCount; i++)
                     {
                         DsNameResultItem dsNameResultItem = new DsNameResultItem();
-                        Marshal.PtrToStructure(currentItem, dsNameResultItem);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(currentItem, dsNameResultItem);
+                        }
 
                         // check if the role owner is this dc
                         if (dsNameResultItem.status == NativeMethods.DS_NAME_NO_ERROR)
@@ -1268,12 +1305,16 @@ namespace System.DirectoryServices.ActiveDirectory
                     if (rolesPtr != IntPtr.Zero)
                     {
                         // call DsFreeNameResult
-                        var dsFreeNameResult = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
-                        if (dsFreeNameResult == null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            var dsFreeNameResult = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
+                            if (dsFreeNameResult == null)
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            }
+                            dsFreeNameResult(rolesPtr);
                         }
-                        dsFreeNameResult(rolesPtr);
                     }
                 }
             }

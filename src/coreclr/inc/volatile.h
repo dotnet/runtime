@@ -58,6 +58,7 @@
 #define _VOLATILE_H_
 
 #include "staticcontract.h"
+#include <minipal/intrinsics.h>
 
 //
 // This code is extremely compiler- and CPU-specific, and will need to be altered to
@@ -68,7 +69,7 @@
 #error The Volatile type is currently only defined for Visual C++ and GNU C++
 #endif
 
-#if defined(__GNUC__) && !defined(HOST_X86) && !defined(HOST_AMD64) && !defined(HOST_ARM) && !defined(HOST_ARM64) && !defined(HOST_LOONGARCH64) && !defined(HOST_RISCV64) && !defined(HOST_S390X) && !defined(HOST_POWERPC64) && !defined(HOST_WASM)
+#if defined(__GNUC__) && !defined(HOST_X86) && !defined(HOST_AMD64) && !defined(HOST_ARM) && !defined(HOST_ARM64) && !defined(HOST_LOONGARCH64) && !defined(HOST_RISCV64) && !defined(HOST_S390X) && !defined(HOST_POWERPC64) && !defined(HOST_WASMARCH)
 #error The Volatile type is currently only defined for GCC when targeting x86, AMD64, ARM, ARM64, LOONGARCH64, RISCV64, PPC64LE, or S390X CPUs
 #endif
 
@@ -78,10 +79,7 @@
 #else
 #define SFENCE_MEMORY_BARRIER()
 #endif
-#if defined(HOST_ARMV6)
-// DMB ISH not valid on ARMv6
-#define VOLATILE_MEMORY_BARRIER() asm volatile ("mcr p15, 0, r0, c7, c10, 5" : : : "memory")
-#elif defined(HOST_ARM) || defined(HOST_ARM64)
+#if defined(HOST_ARM) || defined(HOST_ARM64)
 // This is functionally equivalent to the MemoryBarrier() macro used on ARM on Windows.
 #define VOLATILE_MEMORY_BARRIER() asm volatile ("dmb ish" : : : "memory")
 #elif defined(HOST_LOONGARCH64)
@@ -109,7 +107,7 @@
 // currently don't have a cheap way to determine the number of CPUs from this header file. Revisit this if it
 // turns out to be a performance issue for the uni-proc case.
 
-#define VOLATILE_MEMORY_BARRIER() MemoryBarrier()
+#define VOLATILE_MEMORY_BARRIER() minipal_memory_barrier()
 #define SFENCE_MEMORY_BARRIER()
 #else
 

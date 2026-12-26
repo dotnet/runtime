@@ -3,8 +3,6 @@
     <DebugType>Full</DebugType>
     <Optimize>False</Optimize>
     <HasMergedInTests>true</HasMergedInTests>
-    <!-- Managed ilasm consumes excessive amount of memory -->
-    <ManagedIlasmRoundTripIncompatible>true</ManagedIlasmRoundTripIncompatible>
   </PropertyGroup>
   <ItemGroup>
     <MergedWrapperProjectReference Include="coverage\importer\badendfinally.ilproj" />
@@ -12,6 +10,7 @@
     <MergedWrapperProjectReference Include="coverage\importer\byrefsubbyref1.ilproj" />
     <MergedWrapperProjectReference Include="coverage\importer\calli2.ilproj" />
     <MergedWrapperProjectReference Include="coverage\importer\ceeillegal.ilproj" />
+    <MergedWrapperProjectReference Include="coverage\importer\filteroffset.ilproj" />
     <MergedWrapperProjectReference Include="coverage\importer\Desktop\badendfinally_d.ilproj" />
     <MergedWrapperProjectReference Include="coverage\importer\Desktop\badldsfld_d.ilproj" />
     <MergedWrapperProjectReference Include="coverage\importer\Desktop\badtailcall_d.ilproj" />

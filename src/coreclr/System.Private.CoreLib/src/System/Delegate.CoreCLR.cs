@@ -224,45 +224,43 @@ namespace System
                 bool isStatic = (RuntimeMethodHandle.GetAttributes(method) & MethodAttributes.Static) != 0;
                 if (!isStatic)
                 {
+                    Type? targetType;
                     if (IsClosed)
                     {
-                        // The target may be of a derived type that doesn't have visibility onto the
-                        // target method. We don't want to call RuntimeType.GetMethodBase below with that
-                        // or reflection can end up generating a MethodInfo where the ReflectedType cannot
-                        // see the MethodInfo itself and that breaks an important invariant. But the
-                        // target type could include important generic type information we need in order
-                        // to work out what the exact instantiation of the method's declaring type is. So
-                        // we'll walk up the inheritance chain (which will yield exactly instantiated
-                        // types at each step) until we find the declaring type. Since the declaring type
-                        // we get from the method is probably shared and those in the hierarchy we're
-                        // walking won't be we compare using the generic type definition forms instead.
-                        Type targetType = declaringType.GetGenericTypeDefinition();
-                        Type? currentType;
-                        for (currentType = _target!.GetType(); currentType != null; currentType = currentType.BaseType)
-                        {
-                            if (currentType.IsGenericType &&
-                                currentType.GetGenericTypeDefinition() == targetType)
-                            {
-                                declaringType = currentType as RuntimeType;
-                                break;
-                            }
-                        }
-
-                        // RCWs don't need to be "strongly-typed" in which case we don't find a base type
-                        // that matches the declaring type of the method. This is fine because interop needs
-                        // to work with exact methods anyway so declaringType is never shared at this point.
-                        // The targetType may also be an interface with a Default interface method (DIM).
-                        Debug.Assert(
-                            currentType != null
-                            || _target.GetType().IsCOMObject
-                            || targetType.IsInterface, "The class hierarchy should declare the method or be a DIM");
+                        targetType = _target!.GetType();
                     }
                     else
                     {
                         // it's an open one, need to fetch the first arg of the instantiation
                         MethodInfo invoke = GetInvokeMethod(GetType());
-                        declaringType = (RuntimeType)invoke.GetParametersAsSpan()[0].ParameterType;
+                        targetType = invoke.GetParametersAsSpan()[0].ParameterType;
+                        if (targetType.IsByRef)
+                        {
+                            targetType = null;
+                        }
                     }
+
+                    // The target may be of a derived type that doesn't have visibility onto the
+                    // target method. Walk the hierarchy to find the exact instantiation of its
+                    // declaring type before creating a MethodInfo for that reflected type.
+                    Type? currentType;
+                    for (currentType = targetType; currentType is not null; currentType = currentType.BaseType)
+                    {
+                        if (currentType.HasSameMetadataDefinitionAs(declaringType))
+                        {
+                            declaringType = (RuntimeType)currentType;
+                            break;
+                        }
+                    }
+
+                    // RCWs don't need to be "strongly-typed" in which case we don't find a base type
+                    // that matches the declaring type of the method. This is fine because interop needs
+                    // to work with exact methods anyway so declaringType is never shared at this point.
+                    // The method may also be declared by an interface with a Default interface method (DIM).
+                    Debug.Assert(
+                        !IsClosed || currentType is not null
+                        || _target!.GetType().IsCOMObject
+                        || declaringType.IsInterface, "The class hierarchy should declare the method or be a DIM");
                 }
             }
 
@@ -521,13 +519,13 @@ namespace System
         private static Delegate InternalAlloc(RuntimeType type)
         {
             Debug.Assert(type.IsAssignableTo(typeof(Delegate)));
-            return Unsafe.As<Delegate>(RuntimeTypeHandle.InternalAlloc(type));
+            return Unsafe.As<Delegate>(RuntimeTypeHandle.Alloc(type));
         }
 
         private static unsafe Delegate InternalAlloc(MethodTable* type)
         {
             Debug.Assert(RuntimeTypeHandle.GetRuntimeType(type).IsAssignableTo(typeof(Delegate)));
-            return Unsafe.As<Delegate>(RuntimeTypeHandle.InternalAllocNoChecks(type));
+            return Unsafe.As<Delegate>(RuntimeTypeHandle.AllocNoChecks(type));
         }
 
         // Used by the ctor. Do not call directly.
@@ -734,7 +732,7 @@ namespace System
         {
             _target = target;
             _methodPtr = methodPtr;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
         }
 
@@ -745,7 +743,7 @@ namespace System
             _target = this;
             _methodPtr = shuffleThunk;
             _methodPtrAux = methodPtr;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
         }
 
@@ -755,7 +753,7 @@ namespace System
         {
             _target = this;
             _methodPtr = shuffleThunk;
-            _helperObject = GCHandle.InternalGet(gchandle);
+            _helperObject = GCHandle.GetTarget(gchandle);
             Debug.Assert(HasSingleTarget);
             InitializeVirtualCallStub(methodPtr);
         }

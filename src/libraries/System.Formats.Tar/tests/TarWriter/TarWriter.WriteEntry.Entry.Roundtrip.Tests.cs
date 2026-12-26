@@ -71,13 +71,14 @@ namespace System.Formats.Tar.Tests
 
         public static IEnumerable<object[]> LinkNameRoundtripsTheoryData()
         {
+            string[] separatorNames = [@".\file", @"..\directory/file", @"\file", @"\\server\share\file"];
             foreach (object[] asyncData in GetBooleanData())
             {
                 bool async = (bool)asyncData[0];
 
                 foreach (TarEntryType entryType in new[] { TarEntryType.SymbolicLink, TarEntryType.HardLink })
                 {
-                    foreach (string name in GetNamesNonAsciiTestData(NameCapabilities.Name).Concat(GetNamesPrefixedTestData(NameCapabilities.Name)))
+                    foreach (string name in GetNamesNonAsciiTestData(NameCapabilities.Name).Concat(GetNamesPrefixedTestData(NameCapabilities.Name)).Concat(separatorNames))
                     {
                         yield return new object[] { TarEntryFormat.V7, entryType, false, name, async };
                         yield return new object[] { TarEntryFormat.V7, entryType, true, name, async };
@@ -85,7 +86,7 @@ namespace System.Formats.Tar.Tests
                         yield return new object[] { TarEntryFormat.Ustar, entryType, true, name, async };
                     }
 
-                    foreach (string name in GetNamesNonAsciiTestData(NameCapabilities.Unlimited).Concat(GetNamesPrefixedTestData(NameCapabilities.Unlimited)))
+                    foreach (string name in GetNamesNonAsciiTestData(NameCapabilities.Unlimited).Concat(GetNamesPrefixedTestData(NameCapabilities.Unlimited)).Concat(separatorNames).Append(@"directory\" + new string('a', 101)))
                     {
                         yield return new object[] { TarEntryFormat.Pax, entryType, false, name, async };
                         yield return new object[] { TarEntryFormat.Pax, entryType, true, name, async };
@@ -114,6 +115,11 @@ namespace System.Formats.Tar.Tests
                 await WriteEntry(writer, entry, async);
             }
 
+            Assert.Equal(linkName, entry.LinkName);
+            if (entryFormat is TarEntryFormat.Pax)
+            {
+                Assert.Equal(linkName, ((PaxTarEntry)entry).ExtendedAttributes[PaxEaLinkName]);
+            }
             ms.Position = 0;
             await using TarReaderHolder readerHolder = CreateTarReader(s, async, leaveOpen: false);
             TarReader reader = readerHolder;
@@ -121,7 +127,8 @@ namespace System.Formats.Tar.Tests
             entry = await GetNextEntry(reader, async: async);
             Assert.Null(await GetNextEntry(reader, async: async));
             Assert.Equal(name, entry.Name);
-            Assert.Equal(linkName, entry.LinkName);
+            string expectedLinkName = OperatingSystem.IsWindows() && entryType is TarEntryType.SymbolicLink ? linkName.Replace('\\', '/') : linkName;
+            Assert.Equal(expectedLinkName, entry.LinkName);
         }
 
         public static IEnumerable<object[]> UserNameGroupNameRoundtripsTheoryData()
@@ -287,6 +294,40 @@ namespace System.Formats.Tar.Tests
             Assert.Equal(writeEntry.UserName, readEntry.UserName);
             Assert.Equal(writeEntry.ModificationTime, readEntry.ModificationTime);
             Assert.Equal(writeEntry.LinkName, readEntry.LinkName);
+        }
+
+        [Theory]
+        [InlineData(TarEntryFormat.Gnu, int.MaxValue)]
+        [InlineData(TarEntryFormat.Gnu, unchecked((int)0xB65A6538u))]
+        [InlineData(TarEntryFormat.Gnu, -1)]
+        [InlineData(TarEntryFormat.Pax, int.MaxValue)]
+        [InlineData(TarEntryFormat.Pax, unchecked((int)0xB65A6538u))]
+        [InlineData(TarEntryFormat.Pax, -1)]
+        public void UidGid_LargerThanInt32MaxValue_Roundtrips(TarEntryFormat format, int id)
+        {
+            TarEntry writeEntry = InvokeTarEntryCreationConstructor(format, TarEntryType.Directory, "dir");
+            writeEntry.Uid = id;
+            writeEntry.Gid = id;
+
+            using MemoryStream ms = new MemoryStream();
+            using (TarWriter writer = new TarWriter(ms, leaveOpen: true))
+            {
+                writer.WriteEntry(writeEntry);
+            }
+
+            ms.Position = 0;
+            using TarReader reader = new TarReader(ms);
+            TarEntry readEntry = reader.GetNextEntry();
+            Assert.NotNull(readEntry);
+            Assert.Equal(id, readEntry.Uid);
+            Assert.Equal(id, readEntry.Gid);
+
+            if (readEntry is PaxTarEntry paxEntry && id < 0)
+            {
+                string expected = unchecked((uint)id).ToString();
+                Assert.Equal(expected, paxEntry.ExtendedAttributes["uid"]);
+                Assert.Equal(expected, paxEntry.ExtendedAttributes["gid"]);
+            }
         }
     }
 }

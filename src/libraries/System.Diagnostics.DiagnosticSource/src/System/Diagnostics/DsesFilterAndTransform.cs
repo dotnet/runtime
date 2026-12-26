@@ -72,13 +72,13 @@ internal sealed class DsesFilterAndTransform : IDisposable
             while (startIdx < endIdx && char.IsWhiteSpace(filterAndPayloadSpecs[startIdx]))
                 startIdx++;
 
-            if (IsActivitySourceEntry(filterAndPayloadSpecs, startIdx, endIdx))
-            {
-                activitySourceSpecList = CreateActivitySourceTransform(eventSource, filterAndPayloadSpecs, startIdx, endIdx, activitySourceSpecList);
-            }
-            else
+            if (!IsActivitySourceEntry(filterAndPayloadSpecs, startIdx, endIdx))
             {
                 specList = CreateTransform(eventSource, filterAndPayloadSpecs, startIdx, endIdx, specList);
+            }
+            else if (ActivitySource.IsSupported)
+            {
+                activitySourceSpecList = CreateActivitySourceTransform(eventSource, filterAndPayloadSpecs, startIdx, endIdx, activitySourceSpecList);
             }
 
             endIdx = newlineIdx;
@@ -86,7 +86,7 @@ internal sealed class DsesFilterAndTransform : IDisposable
                 break;
         }
 
-        DsesActivitySourceListener? activitySourceListener = activitySourceSpecList != null
+        IDisposable? activitySourceListener = ActivitySource.IsSupported && activitySourceSpecList is not null
             ? DsesActivitySourceListener.Create(eventSource, activitySourceSpecList)
             : null;
 
@@ -551,11 +551,11 @@ internal sealed class DsesFilterAndTransform : IDisposable
     private sealed class ParsedFilterAndPayloadSpecs : IDisposable
     {
         private DsesFilterAndTransform? _specList;
-        private DsesActivitySourceListener? _activitySourceListener;
+        private IDisposable? _activitySourceListener;
 
         public ParsedFilterAndPayloadSpecs(
             DsesFilterAndTransform? specList,
-            DsesActivitySourceListener? activitySourceListener)
+            IDisposable? activitySourceListener)
         {
             _specList = specList;
             _activitySourceListener = activitySourceListener;
@@ -742,16 +742,10 @@ internal sealed class DsesFilterAndTransform : IDisposable
                     if (propertyName == EnumeratePropertyName)
                     {
                         // If there are multiple implementations of IEnumerable<T>, this arbitrarily uses the first one
-                        foreach (Type iFaceType in typeInfo.GetInterfaces())
+                        Type[] enumerableInterfaces = type.GetInterfacesWithSameMetadataDefinitionAs(typeof(IEnumerable<>));
+                        if (enumerableInterfaces.Length > 0)
                         {
-                            TypeInfo iFaceTypeInfo = iFaceType.GetTypeInfo();
-                            if (!iFaceTypeInfo.IsGenericType ||
-                                iFaceTypeInfo.GetGenericTypeDefinition() != typeof(IEnumerable<>))
-                            {
-                                continue;
-                            }
-
-                            return CreateEnumeratePropertyFetch(type, iFaceTypeInfo);
+                            return CreateEnumeratePropertyFetch(type, enumerableInterfaces[0].GetTypeInfo());
                         }
 
                         // no implementation of IEnumerable<T> found, return a null fetcher

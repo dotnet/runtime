@@ -11,27 +11,28 @@ internal static partial class Interop
 {
     internal static partial class Crypto
     {
+        // SAFETY: Only uses a local OpenSSL context.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519Available")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X25519Available();
+        internal static safe partial bool X25519Available();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519ExportPrivateKey")]
-        private static partial int X25519ExportPrivateKey(
+        private static unsafe partial int X25519ExportPrivateKey(
             SafeEvpPKeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519ExportPublicKey")]
-        private static partial int X25519ExportPublicKey(
+        private static unsafe partial int X25519ExportPublicKey(
             SafeEvpPKeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519GenerateKey")]
-        private static partial SafeEvpPKeyHandle CryptoNative_X25519GenerateKey();
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_X25519GenerateKey();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519DeriveSecretAgreementWithBytes")]
-        private static partial int CryptoNative_X25519DeriveSecretAgreementWithBytes(
+        private static unsafe partial int CryptoNative_X25519DeriveSecretAgreementWithBytes(
             SafeEvpPKeyHandle key,
             IntPtr extraHandle,
             ReadOnlySpan<byte> peerKey,
@@ -40,22 +41,27 @@ internal static partial class Interop
             uint secretLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519IsValidHandle")]
-        private static partial int CryptoNative_X25519IsValidHandle(
+        private static unsafe partial int CryptoNative_X25519IsValidHandle(
             SafeEvpPKeyHandle key,
             [MarshalAs(UnmanagedType.Bool)] out bool hasPrivateKey);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519ImportPrivateKey")]
-        private static partial SafeEvpPKeyHandle X25519ImportPrivateKey(ReadOnlySpan<byte> source, int sourceLength);
+        private static unsafe partial SafeEvpPKeyHandle X25519ImportPrivateKey(ReadOnlySpan<byte> source, int sourceLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519ImportPublicKey")]
-        private static partial SafeEvpPKeyHandle X25519ImportPublicKey(ReadOnlySpan<byte> source, int sourceLength);
+        private static unsafe partial SafeEvpPKeyHandle X25519ImportPublicKey(ReadOnlySpan<byte> source, int sourceLength);
 
         internal static void X25519ExportPrivateKey(SafeEvpPKeyHandle key, Span<byte> destination)
         {
             const int Success = 1;
             const int Fail = 0;
 
-            int ret = X25519ExportPrivateKey(key, destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = X25519ExportPrivateKey(key, destination, destination.Length);
+            }
 
             switch (ret)
             {
@@ -74,7 +80,12 @@ internal static partial class Interop
             const int Success = 1;
             const int Fail = 0;
 
-            int ret = X25519ExportPublicKey(key, destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = X25519ExportPublicKey(key, destination, destination.Length);
+            }
 
             switch (ret)
             {
@@ -90,7 +101,12 @@ internal static partial class Interop
 
         internal static SafeEvpPKeyHandle X25519GenerateKey()
         {
-            SafeEvpPKeyHandle key = CryptoNative_X25519GenerateKey();
+            SafeEvpPKeyHandle key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = CryptoNative_X25519GenerateKey();
+            }
 
             if (key.IsInvalid)
             {
@@ -107,7 +123,12 @@ internal static partial class Interop
             const int Success = 1;
             const int Fail = 0;
 
-            int ret = CryptoNative_X25519IsValidHandle(key, out hasPrivateKey);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_X25519IsValidHandle(key, out hasPrivateKey);
+            }
 
             switch (ret)
             {
@@ -124,7 +145,12 @@ internal static partial class Interop
 
         internal static SafeEvpPKeyHandle X25519ImportPrivateKey(ReadOnlySpan<byte> source)
         {
-            SafeEvpPKeyHandle key = X25519ImportPrivateKey(source, source.Length);
+            SafeEvpPKeyHandle key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = X25519ImportPrivateKey(source, source.Length);
+            }
 
             if (key.IsInvalid)
             {
@@ -145,13 +171,18 @@ internal static partial class Interop
             Debug.Assert(peerKey.Length == X25519DiffieHellman.PublicKeySizeInBytes);
             Debug.Assert(destination.Length == X25519DiffieHellman.SecretAgreementSizeInBytes);
 
-            int written = CryptoNative_X25519DeriveSecretAgreementWithBytes(
-                key,
-                GetExtraHandle(key),
-                peerKey,
-                peerKey.Length,
-                destination,
-                (uint)destination.Length);
+            int written;
+            // SAFETY: To be audited
+            unsafe
+            {
+                written = CryptoNative_X25519DeriveSecretAgreementWithBytes(
+                    key,
+                    GetExtraHandle(key),
+                    peerKey,
+                    peerKey.Length,
+                    destination,
+                    (uint)destination.Length);
+            }
 
             if (written <= 0)
             {
@@ -164,7 +195,12 @@ internal static partial class Interop
 
         internal static SafeEvpPKeyHandle X25519ImportPublicKey(ReadOnlySpan<byte> source)
         {
-            SafeEvpPKeyHandle key = X25519ImportPublicKey(source, source.Length);
+            SafeEvpPKeyHandle key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = X25519ImportPublicKey(source, source.Length);
+            }
 
             if (key.IsInvalid)
             {

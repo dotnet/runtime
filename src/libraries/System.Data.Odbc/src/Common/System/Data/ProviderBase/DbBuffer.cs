@@ -68,7 +68,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                value = Marshal.PtrToStringUni(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.PtrToStringUni(ptr);
+                }
                 Validate(offset, (2 * (value!.Length + 1)));
             }
             finally
@@ -96,7 +100,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                value = Marshal.PtrToStringUni(ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.PtrToStringUni(ptr, length);
+                }
             }
             finally
             {
@@ -122,7 +130,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                value = Marshal.ReadByte(ptr, offset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.ReadByte(ptr, offset);
+                }
             }
             finally
             {
@@ -155,7 +167,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(ptr, destination, startIndex, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, destination, startIndex, length);
+                }
             }
             finally
             {
@@ -188,7 +204,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(ptr, destination, startIndex, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, destination, startIndex, length);
+                }
             }
             finally
             {
@@ -220,7 +240,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                value = Marshal.ReadInt16(ptr, offset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.ReadInt16(ptr, offset);
+                }
             }
             finally
             {
@@ -247,7 +271,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(ptr, destination, startIndex, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, destination, startIndex, length);
+                }
             }
             finally
             {
@@ -272,7 +300,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                value = Marshal.ReadInt32(ptr, offset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.ReadInt32(ptr, offset);
+                }
             }
             finally
             {
@@ -299,7 +331,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(ptr, destination, startIndex, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, destination, startIndex, length);
+                }
             }
             finally
             {
@@ -324,7 +360,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                value = Marshal.ReadInt64(ptr, offset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.ReadInt64(ptr, offset);
+                }
             }
             finally
             {
@@ -350,7 +390,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                value = Marshal.ReadIntPtr(ptr, offset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = Marshal.ReadIntPtr(ptr, offset);
+                }
             }
             finally
             {
@@ -394,7 +438,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.StructureToPtr(structure, ptr, false/*fDeleteOld*/);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, false/*fDeleteOld*/);
+                }
             }
             finally
             {
@@ -418,7 +466,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                Marshal.WriteByte(ptr, offset, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteByte(ptr, offset, value);
+                }
             }
             finally
             {
@@ -444,7 +496,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(source, startIndex, ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(source, startIndex, ptr, length);
+                }
             }
             finally
             {
@@ -470,7 +526,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(source, startIndex, ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(source, startIndex, ptr, length);
+                }
             }
             finally
             {
@@ -499,7 +559,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                Marshal.WriteInt16(ptr, offset, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt16(ptr, offset, value);
+                }
             }
             finally
             {
@@ -525,7 +589,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(source, startIndex, ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(source, startIndex, ptr, length);
+                }
             }
             finally
             {
@@ -549,7 +617,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                Marshal.WriteInt32(ptr, offset, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt32(ptr, offset, value);
+                }
             }
             finally
             {
@@ -575,7 +647,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = ADP.IntPtrOffset(DangerousGetHandle(), offset);
-                Marshal.Copy(source, startIndex, ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(source, startIndex, ptr, length);
+                }
             }
             finally
             {
@@ -599,7 +675,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                Marshal.WriteInt64(ptr, offset, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt64(ptr, offset, value);
+                }
             }
             finally
             {
@@ -623,7 +703,11 @@ namespace System.Data.ProviderBase
                 DangerousAddRef(ref mustRelease);
 
                 IntPtr ptr = DangerousGetHandle();
-                Marshal.WriteIntPtr(ptr, offset, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteIntPtr(ptr, offset, value);
+                }
             }
             finally
             {

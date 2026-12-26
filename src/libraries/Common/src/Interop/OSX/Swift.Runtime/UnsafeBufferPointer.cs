@@ -6,34 +6,62 @@ namespace Swift.Runtime
     // <summary>
     // Represents Swift UnsafeBufferPointer in C#.
     // </summary>
-    internal readonly unsafe struct UnsafeBufferPointer<T> where T : unmanaged
+    internal readonly struct UnsafeBufferPointer<T> where T : unmanaged
     {
-        private readonly T* _baseAddress;
+        private readonly unsafe T* _baseAddress;
         private readonly nint _count;
-        public UnsafeBufferPointer(T* baseAddress, nint count)
+        public unsafe UnsafeBufferPointer(T* baseAddress, nint count)
         {
-            _baseAddress = baseAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _baseAddress = baseAddress;
+            }
             _count = count;
         }
 
-        public T* BaseAddress => _baseAddress;
+        public unsafe T* BaseAddress
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _baseAddress;
+                }
+            }
+        }
         public nint Count => _count;
     }
 
     // <summary>
     // Represents Swift UnsafeMutableBufferPointer in C#.
     // </summary>
-    internal readonly unsafe struct UnsafeMutableBufferPointer<T> where T : unmanaged
+    internal readonly struct UnsafeMutableBufferPointer<T> where T : unmanaged
     {
-        private readonly T* _baseAddress;
+        private readonly unsafe T* _baseAddress;
         private readonly nint _count;
-        public UnsafeMutableBufferPointer(T* baseAddress, nint count)
+        public unsafe UnsafeMutableBufferPointer(T* baseAddress, nint count)
         {
-            _baseAddress = baseAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _baseAddress = baseAddress;
+            }
             _count = count;
         }
 
-        public T* BaseAddress => _baseAddress;
+        public unsafe T* BaseAddress
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _baseAddress;
+                }
+            }
+        }
         public nint Count => _count;
     }
 }

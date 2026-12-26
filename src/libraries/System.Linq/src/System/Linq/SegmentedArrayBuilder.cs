@@ -241,7 +241,11 @@ namespace System.Collections.Generic
 
             if (count != 0)
             {
-                result = GC.AllocateUninitializedArray<T>(count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = GC.AllocateUninitializedArray<T>(count);
+                }
                 ToSpanInlined(result);
             }
             else
@@ -282,7 +286,11 @@ namespace System.Collections.Generic
 
             if (count != 0)
             {
-                result = GC.AllocateUninitializedArray<T>(count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = GC.AllocateUninitializedArray<T>(count);
+                }
                 ToSpanInlined(result);
             }
             else
