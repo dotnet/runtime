@@ -1281,7 +1281,7 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                     // width (5 bits for int32, 6 bits for int64). Normalize it
                     // before doing any SCEV arithmetic so that large counts do
                     // not survive as redundant shifts.
-                    assert((binop->Type == TYP_INT) || (binop->Type == TYP_LONG));
+                    assert(varTypeIsIntegralOrI(binop->Type));
                     const unsigned shiftMask = (genTypeSize(binop->Type) * 8) - 1;
                     const unsigned shiftCount = static_cast<unsigned>(cns2->Value) & shiftMask;
 
