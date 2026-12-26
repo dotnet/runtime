@@ -303,15 +303,8 @@ Scev* Scev::PeelAdditions(int64_t* offset)
 }
 
 //------------------------------------------------------------------------
-// Scev::Equals: Check if two SCEV trees are equal.
-//
-// Parameters:
-//   left  - First scev
-//   right - Second scev
-//
-// Returns:
-//   True if they represent the same value; otherwise false.
-//
+// Scev::GetHashCode: Compute and cache a structural hash for this expression.
+//------------------------------------------------------------------------
 unsigned Scev::GetHashCode() const
 {
     if (m_hashCode != 0)
@@ -372,6 +365,16 @@ unsigned Scev::GetHashCode() const
 //------------------------------------------------------------------------
 // Scev::Equals: Compare two SCEV expressions structurally.
 //------------------------------------------------------------------------
+//------------------------------------------------------------------------
+// Scev::Equals: Check if two SCEV trees are equal.
+//
+// Parameters:
+//   left  - First SCEV
+//   right - Second SCEV
+//
+// Returns:
+//   True if they represent the same value; otherwise false.
+//
 bool Scev::Equals(Scev* left, Scev* right)
 {
     if (left == right)
@@ -562,8 +565,11 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
     // Addition and multiplication are commutative for non-GC integral
     // SCEVs. Give equivalent operand pairs one stable structural form before
     // interning; subtraction and shifts remain ordered operations.
-    if (((oper == ScevOper::Add) && !varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type)) ||
-        (oper == ScevOper::Mul))
+    const bool canCanonicalizeAdd = (oper == ScevOper::Add) && (op1->Type == op2->Type) &&
+                                   !varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type);
+    const bool canCanonicalizeMul = (oper == ScevOper::Mul) && (op1->Type == op2->Type) &&
+                                   !varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type);
+    if (canCanonicalizeAdd || canCanonicalizeMul)
     {
         const unsigned op1Hash = op1->GetHashCode();
         const unsigned op2Hash = op2->GetHashCode();
