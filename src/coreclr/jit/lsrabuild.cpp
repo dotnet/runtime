@@ -3744,11 +3744,12 @@ int LinearScan::BuildBinaryUses(GenTreeOp* node, SingleTypeRegSet candidates)
     GenTree* op1 = node->gtGetOp1();
     GenTree* op2 = node->gtGetOp2IfPresent();
 #ifdef TARGET_AMD64
-    // APX NDD ADD/SUB has a non-destructive destination, so the second source
-    // can share the result register without requiring an extra copy. Keep a soft
+    // APX NDD ADD has a non-destructive destination. Keep a soft destination
+    // preference for the first source while allowing contained memory operands
+    // to release their address registers at the instruction. Keep a soft
     // destination preference for the first source to retain the common coalesced
     // case, while allowing the allocator to reuse either source when profitable.
-    if (JitConfig.EnableApxNDD() && node->OperIs(GT_ADD, GT_SUB) && !varTypeIsFloating(node->TypeGet()))
+    if (JitConfig.EnableApxNDD() && node->OperIs(GT_ADD) && !varTypeIsFloating(node->TypeGet()))
     {
         GenTree* preferredOp = nullptr;
         if (!op1->isContained() && !op1->IsRegOptional())
