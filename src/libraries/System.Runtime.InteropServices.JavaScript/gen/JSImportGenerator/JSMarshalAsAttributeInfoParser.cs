@@ -35,7 +35,6 @@ namespace Microsoft.Interop.JavaScript
             };
         }
 
-        // A JS type is one of the classes nested in JSType, such as JSType.Number or JSType.Promise<T>, whose type arguments are JS types again.
         // Anything else is None: a C# type such as string or int[], a type parameter, or a type that doesn't exist.
         // None keeps its position, so an annotation with an argument of the wrong kind still has the right number of arguments.
         private JSTypeArgument ParseJSType(ITypeSymbol type)

@@ -33,7 +33,6 @@ namespace Microsoft.Interop.JavaScript
 
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            // Invalid declarations are diagnosed by the analyzer.
             var methodsToGenerate = context.SyntaxProvider
                 .ForAttributeWithMetadataName(Constants.JSImportAttribute,
                     static (node, ct) => node is MethodDeclarationSyntax,

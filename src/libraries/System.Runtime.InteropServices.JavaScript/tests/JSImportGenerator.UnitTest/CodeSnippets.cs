@@ -137,6 +137,101 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // A parameter with an in, out or ref modifier, or an [In] or [Out] attribute, is not supported, whatever its type is.
+        // The messages are pinned in Fails.ValidateInOutRefParameters.
+        public static readonly string InOutRefParametersToFail = """
+            using System;
+            using System.Runtime.InteropServices;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            struct SomeStruct { }
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial void Hidden(ref long a1, ref SomeStruct a2, out Task<Task<int>> a3, [In] int[] a4, [Out] int[] a5);
+
+                [JSImport("DoesNotExist")]
+                internal static partial void Mixed(ref int b1, long b2, int b3);
+
+                [JSExport]
+                internal static void Exported(ref int e1, long e2) { }
+            }
+            """;
+
+        // Methods whose declaration cannot be generated, next to one that can. The messages and locations are pinned in Fails.ValidateInvalidDeclarations.
+        public static readonly string InvalidDeclarationsToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                static int s_value;
+
+                [JSImport("DoesNotExist")]
+                internal static partial void ImportGeneric<T>(int a1);
+
+                [JSImport("DoesNotExist")]
+                internal partial void ImportInstance(int a1);
+
+                [JSImport("DoesNotExist")]
+                internal static void ImportWithBody(int a1) { }
+
+                [JSImport("DoesNotExist")]
+                internal static partial ref int ImportRefReturn(int a1);
+
+                [JSImport("DoesNotExist")]
+                internal static partial ref readonly int ImportRefReadonlyReturn(int a1);
+
+                [JSImport("DoesNotExist")]
+                internal static partial void ImportValid(int a1);
+
+                [JSExport]
+                internal static void ExportGeneric<T>(int e1) { }
+
+                [JSExport]
+                internal void ExportInstance(int e1) { }
+
+                [JSExport]
+                internal static partial void ExportPartial(int e1);
+
+                [JSExport]
+                internal static ref int ExportRefReturn(int e1) => ref s_value;
+
+                [JSExport]
+                internal static void ExportValid(int e1) { }
+
+                [JSImport("DoesNotExist")]
+                internal static partial void ImportGenericAndLong<T>(long a1);
+
+                partial class Inner
+                {
+                    [JSImport("DoesNotExist")]
+                    internal static partial void ImportInNestedPartial(int a1);
+                }
+            }
+
+            class NotPartial
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial void ImportInNotPartial(int a1);
+
+                [JSExport]
+                internal static void ExportInNotPartial(int e1) { }
+            }
+
+            partial class OuterOfNotPartial
+            {
+                class NotPartialInner
+                {
+                    [JSImport("DoesNotExist")]
+                    internal static partial void ImportInNotPartialInner(int a1);
+                }
+            }
+            """;
+
         public static readonly string AllUnsupported = """
             //AllUnsupported
             using System;
@@ -286,7 +381,6 @@ namespace JSImportGenerator.Unit.Tests
                 public static partial Func<Task<Action<int>>> ImportAsyncCallbackOfDelegate(
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>>] Func<Task<Func<Task<int>>>> value);
 
-                // a nullable as a Task result or a delegate argument; the annotation names the JS type of its underlying type
                 [JSImport("taskOfNullable")]
                 [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
                 public static partial Task<long?> ImportTaskOfNullable(
@@ -474,6 +568,120 @@ namespace JSImportGenerator.Unit.Tests
                 internal static partial void Controls(
                     [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, long> a7,
                     [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> a8);
+            }
+            """;
+
+        // A failure deep inside a tree of Tasks, delegates and arrays: what the parameter reports when the failing type is not the top one.
+        // The messages are pinned in Fails.ValidateDeepTreeFailures.
+        public static readonly string DeepTreesToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            struct SomeStruct { }
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial void Deep(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<long[]>>> d1,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Number>>>>] Func<Func<Func<SomeStruct>>> d2,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>>>] Task<Func<Task<Func<int, Guid>>>> d3,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Any>>>>] Task<Func<Task<int[]>>> d4,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> d5,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.MemoryView>>>] Func<Func<Span<int>>> d6,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Array<JSType.Number>>>>>] Func<Action<int[][]>> d7,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Promise<JSType.Number>>, JSType.Number>>] Func<Task<Task<int>>, int> d8,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>>>] Action<Action<int>> d9,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Discard>>>] Action<Action<int>> d10,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Function<JSType.Array<JSType.Discard>>>>>] Task<Action<Func<int[]>>> d11,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>] Action<Task<Action<DateTime?>>> d13);
+
+                [JSImport("DoesNotExist")]
+                internal static partial void Controls(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<int[]>>> d14,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> d15,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Action<Action<long>> d16);
+            }
+            """;
+
+        // A type the generator cannot describe is reported with its reason where a parent takes it as a simple type, and without one where it is the shape that is not supported.
+        // The messages are pinned in Fails.ValidateInvalidTypeRules.
+        public static readonly string InvalidTypeRulesToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            struct SomeStruct { }
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial void Invalid(
+                    SomeStruct a1,
+                    SomeStruct[] a2,
+                    Span<SomeStruct> a3,
+                    SomeStruct? a4,
+                    [JSMarshalAs<JSType.Promise<JSType.Number>>] Task<SomeStruct> a5,
+                    [JSMarshalAs<JSType.Function<JSType.Number>>] Func<SomeStruct> a6,
+                    [JSMarshalAs<JSType.Function<JSType.Number>>] Action<SomeStruct> a7,
+                    ArraySegment<SomeStruct> a8,
+                    [JSMarshalAs<JSType.Discard>] SomeStruct[] a9,
+                    [JSMarshalAs<JSType.Promise<JSType.Discard>>] Task<SomeStruct> a10,
+                    [JSMarshalAs<JSType.Function<JSType.Discard>>] Action<SomeStruct> a11,
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<SomeStruct[]> a12);
+
+                [JSImport("DoesNotExist")]
+                internal static partial void Structure(
+                    int[][] b1,
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Array<JSType.Number>>>>] Task<int[][]> b2,
+                    Task<Task<int>> b3,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<Span<int>> b4,
+                    Span<int[]> b5,
+                    [JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<int[]>> b6,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>] Task<Func<Span<int>>> b7,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Promise<JSType.Number>>>>] Func<Task<Task<int>>> b8,
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[][]> b9,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<Span<int>> b10,
+                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.MemoryView>>>>] Action<Task<Action<Span<int>>>> b11);
+            }
+            """;
+
+        // A method that takes a Span cannot return a Task: the view is only valid during the call and the Task completes later.
+        // The messages are pinned in Fails.ValidateSpanAndTaskMixing.
+        public static readonly string SpanAndTaskMixingToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                internal static partial Task AnnotatedSpan([JSMarshalAs<JSType.MemoryView>] Span<byte> m1);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task UnannotatedSpan(Span<int> m2);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task<int> UndescribedSpan(Span<int[]> m3);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task ByRefSpan([JSMarshalAs<JSType.MemoryView>] ref Span<byte> m4);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task<int> SpanWithOtherParameter(Span<byte> m5, int other);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task<int> SegmentWithTask([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> m6);
+
+                [JSImport("DoesNotExist")]
+                internal static partial void SpanWithoutTask([JSMarshalAs<JSType.MemoryView>] Span<byte> m7);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task TaskWithoutSpan(int m8);
+
+                [JSExport]
+                internal static Task ExportedSpan([JSMarshalAs<JSType.MemoryView>] Span<byte> m9) => Task.CompletedTask;
             }
             """;
 
