@@ -10,6 +10,12 @@ namespace System.Threading
         private static int WaitOneCore(IntPtr handle, int millisecondsTimeout, bool useTrivialWaits) =>
             WaitSubsystem.Wait(handle, millisecondsTimeout, interruptible: !useTrivialWaits);
 
+        /// <summary>
+        /// Waits for this handle to be signaled, without allowing any other code to run on the current thread during the wait.
+        /// </summary>
+        internal bool WaitOneUninterruptible(int millisecondsTimeout) =>
+            WaitOneNoCheck(millisecondsTimeout, useTrivialWaits: true);
+
         private static int WaitMultipleIgnoringSyncContextCore(ReadOnlySpan<IntPtr> handles, bool waitAll, int millisecondsTimeout) =>
             WaitSubsystem.Wait(handles, waitAll, millisecondsTimeout);
 

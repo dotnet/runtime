@@ -1503,7 +1503,10 @@ namespace System.Runtime.InteropServices
 
                 public Bucket()
                 {
-                    _lock = new ReaderWriterLockSlim();
+                    // Waiting for this lock must not run other code on the waiting thread, such as by pumping messages on an STA
+                    // thread. That code could look up another RCW from the same bucket, and deadlock with its own thread. Not
+                    // pumping messages is safe, as the code running under this lock never calls into COM objects or user code.
+                    _lock = new ReaderWriterLockSlim(useTrivialWaits: true);
                     _cache = [];
                 }
 

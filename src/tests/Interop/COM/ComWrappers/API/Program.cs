@@ -632,6 +632,199 @@ namespace ComWrappersTests
             }
         }
 
+        // Runs a callback from within the first wait that is forwarded to it. This mimics an STA thread, where a
+        // wait can pump messages and run arbitrary code on the waiting thread, but works on all platforms.
+        private sealed class ReentrantWaitSynchronizationContext : SynchronizationContext
+        {
+            public ReentrantWaitSynchronizationContext()
+            {
+                SetWaitNotificationRequired();
+            }
+
+            public Action? Callback { get; set; }
+
+            public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout)
+            {
+                Action? callback = Callback;
+                Callback = null;
+                callback?.Invoke();
+
+                return base.Wait(waitHandles, waitAll, millisecondsTimeout);
+            }
+        }
+
+        // Waiting for an RCW cache lock must not run other code on the waiting thread. If it did, and that code
+        // looked up an RCW behind the same lock while the thread was waiting to write to the cache, the lookup would
+        // be blocked by the pending write of its own thread, and the thread would deadlock with itself. The cache lock
+        // is normally held too briefly for other threads to do more than spin. Creating many RCWs at once forces real
+        // waits, as the lock is held for much longer whenever adding an entry has to resize a large dictionary.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [Xunit.SkipOnCoreClrAttribute("Creates too many objects for GC stress", RuntimeTestModes.AnyGCStress)]
+        public void ValidateCreateObjectWithReentrantWaits()
+        {
+            Console.WriteLine($"Running {nameof(ValidateCreateObjectWithReentrantWaits)}...");
+
+            const int ThreadCount = 8;
+            const int InstanceCount = 50_000;
+
+            var nativeObjects = new PlainProxyComWrappers();
+            var cw = new PlainProxyComWrappers();
+            var failures = new ConcurrentQueue<Exception>();
+
+            IntPtr[] instances = new IntPtr[InstanceCount];
+
+            for (int i = 0; i < instances.Length; i++)
+            {
+                instances[i] = nativeObjects.GetOrCreateComInterfaceForObject(new object(), CreateComInterfaceFlags.None);
+            }
+
+            // The RCWs are kept alive for the whole run, so that the cache only grows
+            object[] proxies = new object[InstanceCount];
+
+            var threads = new Thread[ThreadCount];
+
+            for (int t = 0; t < threads.Length; t++)
+            {
+                int index = t;
+
+                threads[t] = new Thread(() =>
+                {
+                    try
+                    {
+                        var context = new ReentrantWaitSynchronizationContext();
+
+                        SynchronizationContext.SetSynchronizationContext(context);
+
+                        for (int i = index; i < instances.Length; i += ThreadCount)
+                        {
+                            IntPtr instance = instances[i];
+                            object? nestedProxy = null;
+
+                            context.Callback = () => nestedProxy = cw.GetOrCreateObjectForComInstance(instance, CreateObjectFlags.None);
+
+                            proxies[i] = cw.GetOrCreateObjectForComInstance(instance, CreateObjectFlags.None);
+
+                            context.Callback = null;
+
+                            if (nestedProxy is not null)
+                            {
+                                Assert.Same(proxies[i], nestedProxy);
+                            }
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        failures.Enqueue(e);
+                    }
+                })
+                { IsBackground = true, Name = $"ComWrappers reentrant wait {index}" };
+
+                threads[t].Start();
+            }
+
+            foreach (Thread thread in threads)
+            {
+                Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "A worker thread did not finish, which suggests it deadlocked with itself in the RCW cache.");
+            }
+
+            Assert.Empty(failures);
+
+            GC.KeepAlive(proxies);
+
+            foreach (IntPtr instance in instances)
+            {
+                Marshal.Release(instance);
+            }
+        }
+
+        // Interrupting a thread that is using the RCW cache can make it throw, but must never leave a cache lock held
+        // or with a waiter that doesn't exist anymore, as that would break the cache for all other threads. All threads
+        // create RCWs for the same COM instances here, so that they keep contending for the same cache lock.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [Xunit.SkipOnCoreClrAttribute("Creates too many objects for GC stress", RuntimeTestModes.AnyGCStress)]
+        public void ValidateCreateObjectWithThreadInterrupts()
+        {
+            Console.WriteLine($"Running {nameof(ValidateCreateObjectWithThreadInterrupts)}...");
+
+            const int ThreadCount = 32;
+            const int InstanceCount = 50_000;
+
+            var nativeObjects = new PlainProxyComWrappers();
+            var cw = new PlainProxyComWrappers();
+            var failures = new ConcurrentQueue<Exception>();
+
+            IntPtr[] instances = new IntPtr[InstanceCount];
+
+            for (int i = 0; i < instances.Length; i++)
+            {
+                instances[i] = nativeObjects.GetOrCreateComInterfaceForObject(new object(), CreateComInterfaceFlags.None);
+            }
+
+            object[] proxies = new object[InstanceCount];
+
+            // Each thread has at most one interrupt pending at a time. Flooding a thread with interrupts can keep it from ever
+            // making progress, as they can be queued faster than a waiting thread is able to process them.
+            bool[] pendingInterrupts = new bool[ThreadCount];
+
+            var threads = new Thread[ThreadCount];
+
+            for (int t = 0; t < threads.Length; t++)
+            {
+                int index = t;
+
+                threads[t] = new Thread(() =>
+                {
+                    for (int i = 0; i < instances.Length;)
+                    {
+                        try
+                        {
+                            proxies[i] = cw.GetOrCreateObjectForComInstance(instances[i], CreateObjectFlags.None);
+                            i++;
+                        }
+                        catch (ThreadInterruptedException)
+                        {
+                            // Expected, just try again
+                            Volatile.Write(ref pendingInterrupts[index], false);
+                        }
+                        catch (Exception e)
+                        {
+                            failures.Enqueue(e);
+
+                            return;
+                        }
+                    }
+                })
+                { IsBackground = true, Name = $"ComWrappers interrupt {index}" };
+
+                threads[t].Start();
+            }
+
+            var stopwatch = Stopwatch.StartNew();
+
+            while (Array.Exists(threads, static thread => thread.IsAlive))
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(2), "A worker thread did not finish, which suggests an interrupt broke an RCW cache lock.");
+
+                for (int t = 0; t < threads.Length; t++)
+                {
+                    if (!Volatile.Read(ref pendingInterrupts[t]))
+                    {
+                        Volatile.Write(ref pendingInterrupts[t], true);
+                        threads[t].Interrupt();
+                    }
+                }
+            }
+
+            Assert.Empty(failures);
+
+            GC.KeepAlive(proxies);
+
+            foreach (IntPtr instance in instances)
+            {
+                Marshal.Release(instance);
+            }
+        }
+
         // Cache entries are published, read and removed from several threads at once, and the GC handle
         // behind an entry is freed while other threads may still be looking that entry up. This hammers
         // all of those paths together, with collections and finalizers running underneath, to catch an
