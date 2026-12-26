@@ -364,6 +364,73 @@ unsigned Scev::GetHashCode() const
 }
 
 //------------------------------------------------------------------------
+// Scev::Compare: Compare two SCEV expressions using a stable structural order.
+//------------------------------------------------------------------------
+int Scev::Compare(Scev* left, Scev* right)
+{
+    if (left == right)
+    {
+        return 0;
+    }
+
+    if (left->Oper != right->Oper)
+    {
+        return (static_cast<unsigned>(left->Oper) < static_cast<unsigned>(right->Oper)) ? -1 : 1;
+    }
+
+    if (left->Type != right->Type)
+    {
+        return (static_cast<unsigned>(left->Type) < static_cast<unsigned>(right->Type)) ? -1 : 1;
+    }
+
+    auto compareUnsigned = [](uint64_t lhs, uint64_t rhs) {
+        return (lhs < rhs) ? -1 : ((lhs > rhs) ? 1 : 0);
+    };
+
+    switch (left->Oper)
+    {
+        case ScevOper::Constant:
+            return compareUnsigned(static_cast<uint64_t>(static_cast<ScevConstant*>(left)->Value),
+                                    static_cast<uint64_t>(static_cast<ScevConstant*>(right)->Value));
+        case ScevOper::Local:
+        {
+            const ScevLocal* lhs = static_cast<const ScevLocal*>(left);
+            const ScevLocal* rhs = static_cast<const ScevLocal*>(right);
+            const int        lcl = compareUnsigned(lhs->LclNum, rhs->LclNum);
+            return (lcl != 0) ? lcl : compareUnsigned(lhs->SsaNum, rhs->SsaNum);
+        }
+        case ScevOper::ZeroExtend:
+        case ScevOper::SignExtend:
+            return Compare(static_cast<ScevUnop*>(left)->Op1, static_cast<ScevUnop*>(right)->Op1);
+        case ScevOper::Add:
+        case ScevOper::Sub:
+        case ScevOper::Mul:
+        case ScevOper::Lsh:
+        {
+            const ScevBinop* lhs = static_cast<const ScevBinop*>(left);
+            const ScevBinop* rhs = static_cast<const ScevBinop*>(right);
+            const int         op1 = Compare(lhs->Op1, rhs->Op1);
+            return (op1 != 0) ? op1 : Compare(lhs->Op2, rhs->Op2);
+        }
+        case ScevOper::AddRec:
+        {
+            const ScevAddRec* lhs = static_cast<const ScevAddRec*>(left);
+            const ScevAddRec* rhs = static_cast<const ScevAddRec*>(right);
+            const int         loop = compareUnsigned(lhs->Loop->GetIndex(), rhs->Loop->GetIndex());
+            if (loop != 0)
+            {
+                return loop;
+            }
+
+            const int start = Compare(lhs->Start, rhs->Start);
+            return (start != 0) ? start : Compare(lhs->Step, rhs->Step);
+        }
+        default:
+            unreached();
+    }
+}
+
+//------------------------------------------------------------------------
 // Scev::Equals: Compare two SCEV expressions structurally.
 //------------------------------------------------------------------------
 //------------------------------------------------------------------------
@@ -597,8 +664,7 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
     {
         const unsigned op1Hash = op1->GetHashCode();
         const unsigned op2Hash = op2->GetHashCode();
-        if ((op1Hash > op2Hash) ||
-            ((op1Hash == op2Hash) && (reinterpret_cast<uintptr_t>(op1) > reinterpret_cast<uintptr_t>(op2))))
+        if ((op1Hash > op2Hash) || ((op1Hash == op2Hash) && (Scev::Compare(op1, op2) > 0)))
         {
             std::swap(op1, op2);
         }
