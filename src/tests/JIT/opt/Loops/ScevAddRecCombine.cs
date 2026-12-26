@@ -19,6 +19,8 @@ public class ScevAddRecCombine
         }
 
         Assert.Equal(-18, SumNegativeDescending());
+        Assert.Equal(1, CountSignedUnderflowExit());
+        Assert.Equal(1, CountUnsignedUnderflowExit());
         Assert.Equal(0x8000000000000006UL, SumUlongHighBitCountdown());
 
         int[] values = new int[512];
@@ -87,6 +89,28 @@ public class ScevAddRecCombine
             sum += i;
         }
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CountSignedUnderflowExit()
+    {
+        int count = 0;
+        for (int i = int.MinValue; i < int.MinValue + 1; i -= 1)
+        {
+            count++;
+        }
+        return count;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CountUnsignedUnderflowExit()
+    {
+        int count = 0;
+        for (uint i = 0; i < 1; i -= 1)
+        {
+            count++;
+        }
+        return count;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
