@@ -21,7 +21,8 @@
     <PropertyGroup>
       <CppLinker>$(_CC_LDFLAGS.SubString(0, $(_CC_LDFLAGS.IndexOf(';'))))</CppLinker>
       <_LDFLAGS>$(_CC_LDFLAGS.SubString($([MSBuild]::Add($(_CC_LDFLAGS.IndexOf(';')), 1))))</_LDFLAGS>
-      <LinkerFlavor Condition="$(_LDFLAGS.Contains('lld'))">lld</LinkerFlavor>
+      <!-- clang doesn't support lld when targeting Solaris -->
+      <LinkerFlavor Condition="$(_LDFLAGS.Contains('lld')) and '$(TargetOS)' != 'illumos' and '$(TargetOS)' != 'solaris'">lld</LinkerFlavor>
     </PropertyGroup>
   </Target>
 </Project>

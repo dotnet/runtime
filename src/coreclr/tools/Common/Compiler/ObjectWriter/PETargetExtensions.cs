@@ -129,6 +129,9 @@ namespace ILCompiler.ObjectWriter
                 case TargetOS.OpenBSD:
                     return MachineOSOverride.OpenBSD;
 
+                case TargetOS.SunOS:
+                    return MachineOSOverride.SunOS;
+
                 default:
                     throw new NotImplementedException(target.OperatingSystem.ToString());
             }

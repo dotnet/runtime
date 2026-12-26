@@ -12,6 +12,9 @@
 
 #ifdef __ELF__
 #include <elf.h>
+#ifdef __sun
+#include <link.h>
+#endif
 #include <stdlib.h>
 
 // ElfW() is not available on all ELF platforms (e.g. OpenBSD)

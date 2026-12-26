@@ -99,6 +99,7 @@ __IllumosPackages="icu"
 __IllumosPackages+=" mit-krb5"
 __IllumosPackages+=" openssl"
 __IllumosPackages+=" zlib"
+__IllumosPackages+=" gcc13"
 
 __HaikuPackages="gcc_syslibs"
 __HaikuPackages+=" gcc_syslibs_devel"
@@ -727,40 +728,31 @@ elif [[ "$__CodeName" == "illumos" ]]; then
 
     echo "Downloading sysroot."
     if [[ "$__hasWget" == 1 ]]; then
-        wget -O- https://github.com/illumos/sysroot/releases/download/20181213-de6af22ae73b-v1/illumos-sysroot-i386-20181213-de6af22ae73b-v1.tar.gz | tar -C "$__RootfsDir" -xzf -
+        wget -O- https://github.com/illumos/sysroot/releases/download/20210501-e0b4275f34-v0/illumos-sysroot-i386-20210501-e0b4275f34-v0.tar.gz | tar -C "$__RootfsDir" -xzf -
     else
-        curl -SL https://github.com/illumos/sysroot/releases/download/20181213-de6af22ae73b-v1/illumos-sysroot-i386-20181213-de6af22ae73b-v1.tar.gz | tar -C "$__RootfsDir" -xzf -
+        curl -SL https://github.com/illumos/sysroot/releases/download/20210501-e0b4275f34-v0/illumos-sysroot-i386-20210501-e0b4275f34-v0.tar.gz | tar -C "$__RootfsDir" -xzf -
     fi
+    # libc has the stack protector support, but clang links these with -fstack-protector anyway
+    rm -f "$__RootfsDir"/usr/lib/{,amd64/}libssp.so*
+    ar rc "$__RootfsDir/usr/lib/amd64/libssp.a"
+    ar rc "$__RootfsDir/usr/lib/amd64/libssp_nonshared.a"
     echo "Building binutils. Please wait.."
     if [[ "$__hasWget" == 1 ]]; then
-        wget -O- https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz | tar -xJf -
+        wget -O- https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz | tar -xJf -
     else
-        curl -SL https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz | tar -xJf -
+        curl -SL https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz | tar -xJf -
     fi
     mkdir build-binutils && cd build-binutils
-    ../binutils-2.42/configure --prefix="$__RootfsDir" --target="${__illumosArch}-sun-solaris2.11" --program-prefix="${__illumosArch}-illumos-" --with-sysroot="$__RootfsDir"
-    make -j "$JOBS" && make install && cd ..
-    echo "Building gcc. Please wait.."
-    if [[ "$__hasWget" == 1 ]]; then
-        wget -O- https://ftp.gnu.org/gnu/gcc/gcc-13.3.0/gcc-13.3.0.tar.xz | tar -xJf -
-    else
-        curl -SL https://ftp.gnu.org/gnu/gcc/gcc-13.3.0/gcc-13.3.0.tar.xz | tar -xJf -
-    fi
-    CFLAGS="-fPIC"
-    CXXFLAGS="-fPIC"
-    CXXFLAGS_FOR_TARGET="-fPIC"
-    CFLAGS_FOR_TARGET="-fPIC"
-    export CFLAGS CXXFLAGS CXXFLAGS_FOR_TARGET CFLAGS_FOR_TARGET
-    mkdir build-gcc && cd build-gcc
-    ../gcc-13.3.0/configure --prefix="$__RootfsDir" --target="${__illumosArch}-sun-solaris2.11" --program-prefix="${__illumosArch}-illumos-" --with-sysroot="$__RootfsDir" --with-gnu-as       \
-        --with-gnu-ld --disable-nls --disable-libgomp --disable-libquadmath --disable-libssp --disable-libvtv --disable-libcilkrts --disable-libada --disable-libsanitizer \
-        --disable-libquadmath-support --disable-shared --enable-tls
-    make -j "$JOBS" && make install && cd ..
+    ../binutils-2.47/configure --prefix="$__RootfsDir" --target="${__illumosArch}-sun-solaris2.11" --program-prefix="${__illumosArch}-illumos-" --with-sysroot="$__RootfsDir"
+    # we only need the linker
+    make -j "$JOBS" all-ld
+    make install-ld
+    cd ..
     BaseUrl=https://pkgsrc.smartos.org
     if [[ "$__UseMirror" == 1 ]]; then
         BaseUrl=https://pkgsrc.smartos.skylime.net
     fi
-    BaseUrl="$BaseUrl/packages/SmartOS/2019Q4/${__illumosArch}/All"
+    BaseUrl="$BaseUrl/packages/SmartOS/2024Q4/${__illumosArch}/All"
     echo "Downloading manifest"
     if [[ "$__hasWget" == 1 ]]; then
         wget "$BaseUrl"
@@ -782,6 +774,17 @@ elif [[ "$__CodeName" == "illumos" ]]; then
         ar -x "$package".tgz
         tar --skip-old-files -xzf "$package".tmp.tg* -C "$__RootfsDir" 2>/dev/null
     done
+    # clang looks for the GCC toolchain in /usr/gcc/<version> when targeting Solaris
+    mkdir -p "$__RootfsDir/usr/gcc"
+    mv "$__RootfsDir/gcc13" "$__RootfsDir/usr/gcc/13"
+    echo "Cleaning up unnecessary paths"
+    # we only execute the linker from rootfs
+    find "$__RootfsDir/bin" ! -type d ! -name "${__illumosArch}-illumos-ld" -delete
+    rm -rf "$__RootfsDir"/{sbin,man,share} "$__RootfsDir/${__illumosArch}-sun-solaris2.11/bin"
+    # keep the 64-bit static libgcc and libstdc++; the shared ones aren't in the default library path on illumos
+    rm -rf "$__RootfsDir"/usr/gcc/13/{bin,libexec,man,share,info} "$__RootfsDir"/usr/gcc/13/lib/gcc/*/*/{32,plugin,install-tools}
+    find "$__RootfsDir/usr/gcc/13/lib" -maxdepth 1 ! -type d -delete
+    find "$__RootfsDir/usr/gcc/13/lib/amd64" ! -type d ! -name 'libstdc++*.a' ! -name 'libsupc++.a' -delete
     echo "Cleaning up temporary files."
     popd
     rm -rf "$__RootfsDir"/{tmp,+*}

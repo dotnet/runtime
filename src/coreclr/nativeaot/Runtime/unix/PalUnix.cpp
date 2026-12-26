@@ -240,9 +240,9 @@ void InitializeCurrentProcessCpuCount()
     g_RhNumberOfProcessors = count;
 }
 
-#if defined(FEATURE_MULTITHREADING) && defined(TARGET_LINUX)
+#if defined(FEATURE_MULTITHREADING) && (defined(TARGET_LINUX) || defined(TARGET_SUNOS))
 static pthread_key_t key;
-#endif // FEATURE_MULTITHREADING && TARGET_LINUX
+#endif // FEATURE_MULTITHREADING && (TARGET_LINUX || TARGET_SUNOS)
 
 #ifdef FEATURE_HIJACK
 bool InitializeSignalHandling();
@@ -282,17 +282,17 @@ bool PalInit()
     }
 #endif
 
-#if defined(FEATURE_MULTITHREADING) && defined(TARGET_LINUX)
+#if defined(FEATURE_MULTITHREADING) && (defined(TARGET_LINUX) || defined(TARGET_SUNOS))
     if (pthread_key_create(&key, RuntimeThreadShutdown) != 0)
     {
         return false;
     }
-#endif // FEATURE_MULTITHREADING && TARGET_LINUX
+#endif // FEATURE_MULTITHREADING && (TARGET_LINUX || TARGET_SUNOS)
 
     return true;
 }
 
-#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_LINUX)
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_LINUX) && !defined(TARGET_SUNOS)
 struct TlsDestructionMonitor
 {
     void* m_thread = nullptr;
@@ -314,7 +314,7 @@ struct TlsDestructionMonitor
 // This thread local object is used to detect thread shutdown. Its destructor
 // is called when a thread is being shut down.
 thread_local TlsDestructionMonitor tls_destructionMonitor;
-#endif // FEATURE_MULTITHREADING && !TARGET_LINUX
+#endif // FEATURE_MULTITHREADING && !TARGET_LINUX && !TARGET_SUNOS
 
 // Register the thread with OS to be notified when thread is about to be destroyed
 // It fails fast if a different thread was already registered.
@@ -323,7 +323,7 @@ thread_local TlsDestructionMonitor tls_destructionMonitor;
 void PalAttachThread(void* thread)
 {
 #ifdef FEATURE_MULTITHREADING
-#if defined(TARGET_LINUX)
+#if defined(TARGET_LINUX) || defined(TARGET_SUNOS)
     if (pthread_setspecific(key, thread) != 0)
     {
         _ASSERTE(!"pthread_setspecific failed");
