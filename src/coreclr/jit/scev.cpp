@@ -1821,7 +1821,8 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
                 if (isUnsigned || !lhs->TypeIs(TYP_INT) ||
                     !lhs->Start->GetConstantValue(m_compiler, &startValue) ||
                     !rhs->GetConstantValue(m_compiler, &rhsValue) ||
-                    (stepCns < INT32_MIN) || (stepCns > INT32_MAX) || (stepCns == 0))
+                    (stepCns < INT32_MIN) || (stepCns > INT32_MAX) || (stepCns == 0) ||
+                    (startValue < 0) || (rhsValue < 0))
                 {
                     return true;
                 }
@@ -2304,7 +2305,8 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
         if (cond->IsUnsigned() || !lhsAddRec->TypeIs(TYP_INT) ||
             !lhsAddRec->Start->GetConstantValue(m_compiler, &startValue) ||
             !rhs->GetConstantValue(m_compiler, &rhsValue) ||
-            (stepValue < INT32_MIN) || (stepValue > INT32_MAX))
+            (stepValue < INT32_MIN) || (stepValue > INT32_MAX) ||
+            (startValue < 0) || (rhsValue < 0))
         {
             return nullptr;
         }
