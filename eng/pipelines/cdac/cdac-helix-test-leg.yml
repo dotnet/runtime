@@ -52,6 +52,16 @@ parameters:
 - name: extraDependsOn
   type: object
   default: []   # explicit job names to add to dependsOn (combined with dependsOnGlobalBuilds)
+# When true, the stage's Helix job monitor publishes test results and the send step does not
+# use the Azure Pipelines reporter.
+- name: useHelixMonitor
+  type: boolean
+  default: true
+# When true (with useHelixMonitor), the send step still waits for the Helix jobs so files can be
+# downloaded from the Helix results and work item failures fail the job.
+- name: waitForHelixJobs
+  type: boolean
+  default: false
 
 jobs:
 - template: /eng/pipelines/common/platform-matrix.yml
@@ -82,10 +92,12 @@ jobs:
       - template: /eng/pipelines/common/templates/runtimes/send-to-helix-inner-step.yml
         parameters:
           displayName: ${{ parameters.sendDisplayName }}
-          sendParams: ${{ parameters.sendParams }}
+          ${{ if eq(parameters.useHelixMonitor, true) }}:
+            sendParams: ${{ parameters.sendParams }} /p:EnableHelixJobMonitor=true ${{ iif(eq(parameters.waitForHelixJobs, true), '/p:WaitForWorkItemCompletion=true', '') }}
+          ${{ else }}:
+            sendParams: ${{ parameters.sendParams }} /p:EnableAzurePipelinesReporter=false
           environment:
             _Creator: dotnet-bot
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages
             ${{ if eq(parameters.nameSuffix, 'CdacXPlatDumpTest') }}:
               SourcePlatforms: ${{ join(';', parameters.platforms) }}

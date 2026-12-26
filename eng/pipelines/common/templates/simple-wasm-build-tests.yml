@@ -6,7 +6,7 @@ parameters:
   platforms: []
   shouldContinueOnError: false
   extraBuildArgs: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

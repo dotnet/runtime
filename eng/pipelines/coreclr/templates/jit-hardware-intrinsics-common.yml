@@ -5,7 +5,7 @@ parameters:
     type: string
   - name: useHelixMonitor
     type: boolean
-    default: false
+    default: true
 
 jobs:
 - template: /eng/pipelines/common/platform-matrix.yml

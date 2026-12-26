@@ -9,7 +9,7 @@ parameters:
   scenarios: ['WasmTestOnChrome']
   shouldContinueOnError: false
   shouldRunSmokeOnly: false
-  useHelixMonitor: false
+  useHelixMonitor: true
   runOnlyOnChromeVersionUpdate: false
 
 jobs:
