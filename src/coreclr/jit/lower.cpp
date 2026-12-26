@@ -413,7 +413,7 @@ GenTree* Lowering::LowerNode(GenTree* node)
                     (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
                     (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
                 {
-                    node->gtOp2 = neg->gtGetOp1();
+                    node->AsOp()->gtOp2 = neg->gtGetOp1();
                     node->ChangeOper(GT_ADD);
                     BlockRange().Remove(neg);
                     JITDUMP("Lower: fold subtraction with negation into addition.\n");
