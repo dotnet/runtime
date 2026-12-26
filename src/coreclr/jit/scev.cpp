@@ -767,15 +767,25 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 //
 ScevAddRec* ScalarEvolutionContext::NewAddRec(Scev* start, Scev* step)
 {
-    assert((start != nullptr) && (step != nullptr));
-    ScevAddRec probe(start->Type, start, step, m_loop);
+    return NewAddRec(m_loop, start, step);
+}
+
+//------------------------------------------------------------------------
+// NewAddRec: Create or reuse an add recurrence with an explicit loop identity.
+//
+// The explicit loop is required when simplifying an existing recurrence:
+// its identity must not be rebound to the context's current loop.
+ScevAddRec* ScalarEvolutionContext::NewAddRec(FlowGraphNaturalLoop* loop, Scev* start, Scev* step)
+{
+    assert((loop != nullptr) && (start != nullptr) && (step != nullptr));
+    ScevAddRec probe(start->Type, start, step, loop);
     if (Scev* existing = FindInterned(&probe))
     {
         return static_cast<ScevAddRec*>(existing);
     }
 
     return static_cast<ScevAddRec*>(
-        Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step, m_loop)));
+        Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step, loop)));
 }
 
 //------------------------------------------------------------------------
@@ -1729,7 +1739,7 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                 return start;
             }
 
-            return (start == addRec->Start) && (step == addRec->Step) ? addRec : NewAddRec(start, step);
+            return (start == addRec->Start) && (step == addRec->Step) ? addRec : NewAddRec(addRec->Loop, start, step);
         }
         default:
             unreached();
