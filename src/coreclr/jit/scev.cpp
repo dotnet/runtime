@@ -1871,6 +1871,15 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
             bool    hasRhsConstant   = rhs->GetConstantValue(m_compiler, &rhsValue);
             if (hasStartConstant && hasRhsConstant)
             {
+                // SCEV's integral type does not retain C# signedness for
+                // equality comparisons. Do not infer a monotonic path across
+                // the sign boundary from a signed VN comparison: for an
+                // unsigned value that would hide a wraparound.
+                if ((startValue < 0) != (rhsValue < 0))
+                {
+                    return true;
+                }
+
                 uint64_t distance = (stepCns > 0) ? (static_cast<uint64_t>(rhsValue) -
                                                     static_cast<uint64_t>(startValue))
                                                   : (static_cast<uint64_t>(startValue) -
