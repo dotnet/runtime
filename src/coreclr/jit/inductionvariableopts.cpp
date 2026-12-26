@@ -1697,6 +1697,27 @@ void StrengthReductionContext::InitializeSimplificationAssumptions()
     m_simplAssumptions.BackEdgeTakenBound    = m_backEdgeBounds.Data();
     m_simplAssumptions.NumBackEdgeTakenBound = static_cast<unsigned>(m_backEdgeBounds.Height());
 
+    // Reduce all known integer bounds once. Every entry is an independent
+    // upper bound, so their minimum is the strongest constant bound. SCEV
+    // queries can then avoid rescanning every exit for each AddRec.
+    uint64_t minConstantBackEdgeCount = UINT64_MAX;
+    for (int i = 0; i < m_backEdgeBounds.Height(); i++)
+    {
+        Scev* bound = m_backEdgeBounds.Data()[i];
+        if (bound->TypeIs(TYP_INT))
+        {
+            m_simplAssumptions.HasIntBackEdgeTakenBound = true;
+
+            int64_t backEdgeCount;
+            if (bound->GetConstantValue(m_compiler, &backEdgeCount) && (backEdgeCount >= 0) &&
+                (static_cast<uint64_t>(backEdgeCount) < minConstantBackEdgeCount))
+            {
+                minConstantBackEdgeCount = static_cast<uint64_t>(backEdgeCount);
+                m_simplAssumptions.MinConstantBackEdgeTakenBound = bound;
+            }
+        }
+    }
+
 #ifdef DEBUG
     if (m_compiler->verbose)
     {

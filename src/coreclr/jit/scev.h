@@ -21,6 +21,7 @@ enum class ScevOper
     ZeroExtend,
     SignExtend,
     Add,
+    Sub,
     Mul,
     Lsh,
     AddRec,
@@ -47,10 +48,12 @@ struct Scev
 {
     const ScevOper  Oper;
     const var_types Type;
+    mutable unsigned m_hashCode;
 
     Scev(ScevOper oper, var_types type)
         : Oper(oper)
         , Type(type)
+        , m_hashCode(0)
     {
     }
 
@@ -65,7 +68,8 @@ struct Scev
         return Type == type;
     }
 
-    bool GetConstantValue(Compiler* comp, int64_t* cns);
+    bool     GetConstantValue(Compiler* comp, int64_t* cns);
+    unsigned GetHashCode() const;
 
 #ifdef DEBUG
     void Dump(Compiler* comp);
@@ -77,6 +81,7 @@ struct Scev
 
     Scev* PeelAdditions(int64_t* offset);
 
+    static int  Compare(Scev* left, Scev* right);
     static bool Equals(Scev* left, Scev* right);
 };
 
@@ -129,16 +134,20 @@ struct ScevBinop : ScevUnop
 // "Start" and "Step" are guaranteed to be invariant in "Loop".
 struct ScevAddRec : Scev
 {
-    ScevAddRec(var_types type, Scev* start, Scev* step DEBUGARG(FlowGraphNaturalLoop* loop))
+    ScevAddRec(var_types type, Scev* start, Scev* step, FlowGraphNaturalLoop* loop)
         : Scev(ScevOper::AddRec, type)
         , Start(start)
-        , Step(step) DEBUGARG(Loop(loop))
+        , Step(step)
+        , Loop(loop)
     {
+        assert(Loop != nullptr);
     }
 
     Scev* const Start;
     Scev* const Step;
-    INDEBUG(FlowGraphNaturalLoop* const Loop);
+    // Loop identity is semantic: recurrences from different loops must never
+    // compare equal, including in optimized (non-DEBUG) builds.
+    FlowGraphNaturalLoop* const Loop;
 };
 
 //------------------------------------------------------------------------
@@ -168,6 +177,7 @@ ScevVisit Scev::Visit(TVisitor visitor)
         case ScevOper::SignExtend:
             return static_cast<ScevUnop*>(this)->Op1->Visit(visitor);
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -199,14 +209,31 @@ enum class RelopEvaluationResult
     False,
 };
 
+struct ScevStructuralKeyFuncs
+{
+    static unsigned GetHashCode(Scev* scev)
+    {
+        return scev->GetHashCode();
+    }
+
+    static bool Equals(Scev* left, Scev* right)
+    {
+        return Scev::Equals(left, right);
+    }
+};
+
 typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Scev*> ScalarEvolutionMap;
+typedef JitHashTable<Scev*, ScevStructuralKeyFuncs, Scev*> ScalarEvolutionNodeMap;
+typedef JitHashTable<Scev*, JitPtrKeyFuncs<Scev>, Scev*> ScalarEvolutionSimplificationMap;
 
 struct SimplificationAssumptions
 {
     // A bound on the number of times a backedge will be taken; the backedge
     // taken count is <= min(BackEdgeTakenBound).
-    Scev**   BackEdgeTakenBound    = nullptr;
-    unsigned NumBackEdgeTakenBound = 0;
+    Scev**   BackEdgeTakenBound              = nullptr;
+    unsigned NumBackEdgeTakenBound           = 0;
+    Scev*    MinConstantBackEdgeTakenBound   = nullptr;
+    bool     HasIntBackEdgeTakenBound        = false;
 };
 
 // Scalar evolution is analyzed in the context of a single loop, and are
@@ -217,6 +244,10 @@ class ScalarEvolutionContext
     Compiler*             m_compiler;
     FlowGraphNaturalLoop* m_loop = nullptr;
     ScalarEvolutionMap    m_cache;
+    ScalarEvolutionNodeMap m_nodeCache;
+    // Cache context-independent simplifications for the lifetime of one loop.
+    // Assumption-dependent and ephemeral-symbolic expressions are never cached.
+    ScalarEvolutionSimplificationMap m_simplifyCache;
 
     // During analysis of PHIs we insert a symbolic node representing the
     // "recurrence"; we use this cache to be able to invalidate things that end
@@ -224,13 +255,15 @@ class ScalarEvolutionContext
     ScalarEvolutionMap m_ephemeralCache;
     bool               m_usingEphemeralCache = false;
 
+    Scev* FindInterned(Scev* scev);
+    Scev* Intern(Scev* scev);
     Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
     Scev* AnalyzeNew(BasicBlock* block, GenTree* tree, int depth);
+    Scev* SimplifyNew(Scev* scev, const SimplificationAssumptions& assumptions);
     Scev* CreateSimpleAddRec(GenTreePhi* headerPhi, ScevLocal* start, BasicBlock* stepDefBlock, GenTree* stepDefData);
     Scev* MakeAddRecFromRecursiveScev(Scev* start, Scev* scev, Scev* recursiveScev);
     Scev* CreateSimpleInvariantScev(GenTree* tree);
     Scev* CreateScevForConstant(GenTreeIntConCommon* tree);
-    void  ExtractAddOperands(ScevBinop* add, ArrayStack<Scev*>& operands);
 
     VNFunc MapRelopToVNFunc(genTreeOps oper, bool isUnsigned);
     bool   MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp);
@@ -246,8 +279,9 @@ public:
     ScevConstant* NewConstant(var_types type, int64_t value);
     ScevLocal*    NewLocal(unsigned lclNum, unsigned ssaNum);
     ScevUnop*     NewExtension(ScevOper oper, var_types targetType, Scev* op);
-    ScevBinop*    NewBinop(ScevOper oper, Scev* op1, Scev* op2);
+    Scev*         NewBinop(ScevOper oper, Scev* op1, Scev* op2);
     ScevAddRec*   NewAddRec(Scev* start, Scev* step);
+    ScevAddRec*   NewAddRec(FlowGraphNaturalLoop* loop, Scev* start, Scev* step);
 
     Scev* Analyze(BasicBlock* block, GenTree* tree);
 

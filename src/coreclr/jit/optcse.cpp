@@ -513,7 +513,7 @@ unsigned optCSEKeyToHashIndex(size_t key, size_t optCSEhashSize)
 //          we have a CSE candidate.  If it is the first time seeing the duplicate
 //          we allocate a new CSE index. If we have already allocated a CSE index
 //          we return that index.  There currently is a limit on the number of CSEs
-//          that we can have of MAX_CSE_CNT (64)
+//          that we can have of MAX_CSE_CNT
 //
 unsigned Compiler::optValnumCSE_Index(GenTree* tree, Statement* stmt)
 {
