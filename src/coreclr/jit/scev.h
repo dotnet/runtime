@@ -228,15 +228,22 @@ struct ScevExpressionKeyFuncs
 
     static unsigned GetHashCode(const ScevExpressionKey& key)
     {
-        unsigned hash = static_cast<unsigned>(key.Oper);
-        hash ^= static_cast<unsigned>(key.Type) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= static_cast<unsigned>(reinterpret_cast<size_t>(key.Op1)) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= static_cast<unsigned>(reinterpret_cast<size_t>(key.Op2)) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= static_cast<unsigned>(key.Value) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= static_cast<unsigned>(static_cast<uint64_t>(key.Value) >> 32) + 0x9e3779b9 + (hash << 6) +
-                (hash >> 2);
-        hash ^= key.LclNum + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= key.SsaNum + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        auto combine = [](unsigned hash, unsigned value) {
+            return hash ^ (value + 0x9e3779b9 + (hash << 6) + (hash >> 2));
+        };
+
+        auto hashPointer = [](const Scev* node) {
+            uint64_t value = static_cast<uint64_t>(reinterpret_cast<size_t>(node));
+            return static_cast<unsigned>(value) ^ static_cast<unsigned>(value >> 32);
+        };
+
+        unsigned hash = combine(static_cast<unsigned>(key.Oper), static_cast<unsigned>(key.Type));
+        hash = combine(hash, hashPointer(key.Op1));
+        hash = combine(hash, hashPointer(key.Op2));
+        hash = combine(hash, static_cast<unsigned>(key.Value));
+        hash = combine(hash, static_cast<unsigned>(static_cast<uint64_t>(key.Value) >> 32));
+        hash = combine(hash, key.LclNum);
+        hash = combine(hash, key.SsaNum);
         return hash;
     }
 };
