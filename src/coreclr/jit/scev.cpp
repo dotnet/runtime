@@ -371,6 +371,7 @@ bool Scev::Equals(Scev* left, Scev* right)
 ScalarEvolutionContext::ScalarEvolutionContext(Compiler* comp)
     : m_compiler(comp)
     , m_cache(comp->getAllocator(CMK_LoopIVOpts))
+    , m_expressionCache(comp->getAllocator(CMK_LoopIVOpts))
     , m_ephemeralCache(comp->getAllocator(CMK_LoopIVOpts))
 {
 }
@@ -386,6 +387,7 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 {
     m_loop = loop;
     m_cache.RemoveAll();
+    m_expressionCache.RemoveAll();
 }
 
 //------------------------------------------------------------------------
@@ -396,7 +398,15 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 //
 ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 {
+    ScevExpressionKey key = {ScevOper::Constant, type, nullptr, nullptr, value, 0, 0};
+    Scev* existing;
+    if (m_expressionCache.Lookup(key, &existing))
+    {
+        return static_cast<ScevConstant*>(existing);
+    }
+
     ScevConstant* constant = new (m_compiler, CMK_LoopIVOpts) ScevConstant(type, value);
+    m_expressionCache.Set(key, constant);
     return constant;
 }
 
@@ -413,8 +423,16 @@ ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 //
 ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 {
-    var_types  type           = genActualType(m_compiler->lvaGetDesc(lclNum));
+    var_types type = genActualType(m_compiler->lvaGetDesc(lclNum));
+    ScevExpressionKey key = {ScevOper::Local, type, nullptr, nullptr, 0, lclNum, ssaNum};
+    Scev* existing;
+    if (m_expressionCache.Lookup(key, &existing))
+    {
+        return static_cast<ScevLocal*>(existing);
+    }
+
     ScevLocal* invariantLocal = new (m_compiler, CMK_LoopIVOpts) ScevLocal(type, lclNum, ssaNum);
+    m_expressionCache.Set(key, invariantLocal);
     return invariantLocal;
 }
 
@@ -432,7 +450,15 @@ ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 ScevUnop* ScalarEvolutionContext::NewExtension(ScevOper oper, var_types targetType, Scev* op)
 {
     assert(op != nullptr);
+    ScevExpressionKey key = {oper, targetType, op, nullptr, 0, 0, 0};
+    Scev* existing;
+    if (m_expressionCache.Lookup(key, &existing))
+    {
+        return static_cast<ScevUnop*>(existing);
+    }
+
     ScevUnop* ext = new (m_compiler, CMK_LoopIVOpts) ScevUnop(oper, targetType, op);
+    m_expressionCache.Set(key, ext);
     return ext;
 }
 
@@ -475,7 +501,15 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         assert(op1->Type == op2->Type);
     }
 
+    ScevExpressionKey key = {oper, resultType, op1, op2, 0, 0, 0};
+    Scev* existing;
+    if (m_expressionCache.Lookup(key, &existing))
+    {
+        return static_cast<ScevBinop*>(existing);
+    }
+
     ScevBinop* binop = new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2);
+    m_expressionCache.Set(key, binop);
     return binop;
 }
 
@@ -493,7 +527,15 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 ScevAddRec* ScalarEvolutionContext::NewAddRec(Scev* start, Scev* step)
 {
     assert((start != nullptr) && (step != nullptr));
+    ScevExpressionKey key = {ScevOper::AddRec, start->Type, start, step, 0, 0, 0};
+    Scev* existing;
+    if (m_expressionCache.Lookup(key, &existing))
+    {
+        return static_cast<ScevAddRec*>(existing);
+    }
+
     ScevAddRec* addRec = new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step DEBUGARG(m_loop));
+    m_expressionCache.Set(key, addRec);
     return addRec;
 }
 
@@ -710,7 +752,10 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             // single operand is the recurrence, we can represent it as an add
             // recurrence. See MakeAddRecFromRecursiveScev for the details.
             //
-            ScevConstant* symbolicAddRec = NewConstant(phi->TypeGet(), 0xdeadbeef);
+            // This sentinel must remain unique and must not be folded with a
+            // user-visible constant by expression interning.
+            ScevConstant* symbolicAddRec =
+                new (m_compiler, CMK_LoopIVOpts) ScevConstant(phi->TypeGet(), 0xdeadbeef);
             m_ephemeralCache.Emplace(phi, symbolicAddRec);
 
             Scev* result;
@@ -724,6 +769,10 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                 result                = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
                 m_usingEphemeralCache = false;
                 m_ephemeralCache.RemoveAll();
+                // Interned expressions may refer to the temporary recursive
+                // sentinel. Drop the table before constructing the final
+                // recurrence so no stale key or value survives this analysis.
+                m_expressionCache.RemoveAll();
             }
 
             if (result == nullptr)
