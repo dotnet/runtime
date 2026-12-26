@@ -1363,7 +1363,7 @@ bool Lowering::TryLowerAddForPossibleContainment(GenTreeOp* node, GenTree** next
         // Transform "-a * -b + c" to "c + a * b".
         // Removing both negations exposes the multiply-add pattern to containment.
         if (a->OperIs(GT_NEG) && b->OperIs(GT_NEG) && !(a->gtFlags & GTF_SET_FLAGS) &&
-            !(b->gtFlags & GTF_SET_FLAGS) && !a->gtOverflow() && !b->gtOverflow() && !a->isContained() &&
+            !(b->gtFlags & GTF_SET_FLAGS) && !a->isContained() &&
             !b->isContained() && !a->gtGetOp1()->isContained() && !b->gtGetOp1()->isContained())
         {
             mul->AsOp()->gtOp1 = a->gtGetOp1();
@@ -1456,7 +1456,7 @@ bool Lowering::TryLowerSubForPossibleContainment(GenTreeOp* node, GenTree** next
     GenTree* op1 = mul->gtGetOp1();
     GenTree* op2 = mul->gtGetOp2();
     GenTree* neg = op1->OperIs(GT_NEG) ? op1 : (op2->OperIs(GT_NEG) ? op2 : nullptr);
-    if ((neg == nullptr) || neg->isContained() || neg->gtOverflow() ||
+    if ((neg == nullptr) || neg->isContained() ||
         ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) != 0) || (neg->TypeGet() != node->TypeGet()) ||
         neg->gtGetOp1()->isContained() || neg->gtGetOp1()->IsCnsIntOrI() ||
         (neg->gtGetOp1()->TypeGet() != node->TypeGet()))
