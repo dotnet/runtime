@@ -1983,9 +1983,12 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
             const uint64_t limit     = static_cast<uint64_t>(limitValue);
             const uint64_t decrement = uint64_t{0} - static_cast<uint64_t>(stepCns);
 
-            if ((start <= limit) ||
-                ((start >= decrement) &&
-                 ((exitOp == VNF_LE_UN) || ((exitOp == VNF_LT_UN) && (limit != 0)))))
+            const bool exitsImmediately =
+                ((exitOp == VNF_LE_UN) && (start <= limit)) || ((exitOp == VNF_LT_UN) && (start < limit));
+            const bool exitsBeforeUnderflow =
+                (start >= decrement) &&
+                ((exitOp == VNF_LE_UN) || ((exitOp == VNF_LT_UN) && (limit != 0)));
+            if (exitsImmediately || exitsBeforeUnderflow)
             {
                 return false;
             }
