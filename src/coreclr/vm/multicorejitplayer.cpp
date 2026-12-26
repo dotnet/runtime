@@ -474,6 +474,25 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 
 
 // static
+// The player can't find modules of other load contexts by name, and they can be copies of modules that are supported
+bool MulticoreJitManager::IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder)
+{
+    STANDARD_VM_CONTRACT;
+
+    return IsInDefaultContext(pModule) || pModule->GetPEAssembly()->GetAssemblyBinder() == pProfileBinder;
+}
+
+
+// static
+bool MulticoreJitManager::IsInDefaultContext(Module * pModule)
+{
+    STANDARD_VM_CONTRACT;
+
+    return pModule->GetPEAssembly()->GetAssemblyBinder() == GetAppDomain()->GetDefaultBinder();
+}
+
+
+// static
 Module * MulticoreJitManager::DecodeModuleFromIndex(void * pModuleContext, DWORD ix)
 {
     STANDARD_VM_CONTRACT
@@ -621,6 +640,11 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     HRESULT hr = S_OK;
 
+    if (!MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
+    {
+        return hr;
+    }
+
     // Check if already matched
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
@@ -634,10 +658,12 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     bool gotVersion = false;
 
-    // Match with simple name, and then version/flag/guid
+    bool isInDefaultContext = MulticoreJitManager::IsInDefaultContext(pModule);
+
+    // Match with load context, simple name, and then version/flag/guid
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
-        if (m_pModules[i].MatchWith(version, gotVersion, pModule))
+        if (m_pModules[i].m_pRecord->IsInDefaultContext() == isInDefaultContext && m_pModules[i].MatchWith(version, gotVersion, pModule))
         {
             m_nLoadedModuleCount ++;
             return hr;

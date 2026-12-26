@@ -595,7 +595,7 @@ unsigned MulticoreJitRecorder::FindModule(Module * pModule)
 
 
 // Find known module index, or add to module table
-// Return UINT_MAX when table is full, or SetModule fails
+// Return UINT_MAX when the module is from another load context, the table is full, or SetModule fails
 unsigned MulticoreJitRecorder::GetOrAddModuleIndex(Module * pModule)
 {
     STANDARD_VM_CONTRACT;
@@ -604,13 +604,18 @@ unsigned MulticoreJitRecorder::GetOrAddModuleIndex(Module * pModule)
 
     unsigned slot = FindModule(pModule);
 
-    if ((slot == UINT_MAX) && (m_ModuleCount < MAX_MODULES))
+    if ((slot == UINT_MAX) && (m_ModuleCount < MAX_MODULES) && MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
     {
         slot = m_ModuleCount ++;
 
         if (! m_ModuleList[slot].SetModule(pModule))
         {
             return UINT_MAX;
+        }
+
+        if (MulticoreJitManager::IsInDefaultContext(pModule))
+        {
+            m_ModuleList[slot].flags |= MODULE_FLAG_DEFAULT_CONTEXT;
         }
     }
 

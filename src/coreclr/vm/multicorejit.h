@@ -303,6 +303,10 @@ public:
 
     static FileLoadLevel GetModuleFileLoadLevel(Module * pModule);
 
+    static bool IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder);
+
+    static bool IsInDefaultContext(Module * pModule);
+
     static bool ModuleHasNoCode(Module * pModule);
 
     static DWORD EncodeModuleHelper(void * pModuleContext,
