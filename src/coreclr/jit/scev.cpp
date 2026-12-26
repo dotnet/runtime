@@ -158,6 +158,7 @@ void Scev::Dump(Compiler* comp)
             break;
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -169,6 +170,9 @@ void Scev::Dump(Compiler* comp)
             {
                 case ScevOper::Add:
                     op = "+";
+                    break;
+                case ScevOper::Sub:
+                    op = "-";
                     break;
                 case ScevOper::Mul:
                     op = "*";
@@ -237,19 +241,56 @@ Scev* Scev::PeelAdditions(int64_t* offset)
 {
     *offset = 0;
 
-    Scev* scev = this;
-    while (scev->OperIs(ScevOper::Add))
-    {
-        Scev* op1 = ((ScevBinop*)scev)->Op1;
-        Scev* op2 = ((ScevBinop*)scev)->Op2;
-        if (op1->OperIs(ScevOper::Constant))
+    auto tryAccumulateOffset = [offset](int64_t delta) {
+        // Keep the offset representable as int64_t. If it cannot be represented,
+        // leave the remaining expression intact rather than invoking signed
+        // overflow while peeling constants.
+        if (((delta > 0) && (*offset > (INT64_MAX - delta))) ||
+            ((delta < 0) && (*offset < (INT64_MIN - delta))))
         {
-            *offset += ((ScevConstant*)op1)->Value;
+            return false;
+        }
+
+        *offset += delta;
+        return true;
+    };
+
+    Scev* scev = this;
+    while (scev->OperIs(ScevOper::Add, ScevOper::Sub))
+    {
+        ScevBinop* binop = static_cast<ScevBinop*>(scev);
+        Scev*      op1   = binop->Op1;
+        Scev*      op2   = binop->Op2;
+
+        if (binop->OperIs(ScevOper::Add) && op1->OperIs(ScevOper::Constant))
+        {
+            if (!tryAccumulateOffset(static_cast<ScevConstant*>(op1)->Value))
+            {
+                break;
+            }
+
             scev = op2;
         }
         else if (op2->OperIs(ScevOper::Constant))
         {
-            *offset += ((ScevConstant*)op2)->Value;
+            int64_t value = static_cast<ScevConstant*>(op2)->Value;
+            if (binop->OperIs(ScevOper::Sub))
+            {
+                // Negating INT64_MIN is not representable. Stop peeling and
+                // preserve the subtraction in the base expression.
+                if (value == INT64_MIN)
+                {
+                    break;
+                }
+
+                value = -value;
+            }
+
+            if (!tryAccumulateOffset(value))
+            {
+                break;
+            }
+
             scev = op1;
         }
         else
@@ -297,6 +338,7 @@ bool Scev::Equals(Scev* left, Scev* right)
         case ScevOper::SignExtend:
             return Scev::Equals(static_cast<ScevUnop*>(left)->Op1, static_cast<ScevUnop*>(right)->Op1);
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -425,6 +467,12 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         {
             assert(op1->Type == op2->Type);
         }
+    }
+    else if (oper == ScevOper::Sub)
+    {
+        // SCEV subtraction is currently only used for non-GC integral values.
+        assert(!varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type));
+        assert(op1->Type == op2->Type);
     }
 
     ScevBinop* binop = new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2);
@@ -688,6 +736,14 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
         case GT_CAST:
         {
             GenTreeCast* cast = tree->AsCast();
+            // SCEV models fixed-width wrapping arithmetic. A checked cast can
+            // throw on overflow, so it must not be folded into a non-throwing
+            // symbolic expression.
+            if (cast->gtOverflow())
+            {
+                return nullptr;
+            }
+
             if ((cast->gtCastType != TYP_LONG) && (cast->gtCastType != TYP_ULONG))
             {
                 return nullptr;
@@ -706,6 +762,13 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
         case GT_MUL:
         case GT_LSH:
         {
+            // Do not erase checked arithmetic exceptions. SCEV expressions
+            // describe wrapping integral values, not operations that can throw.
+            if (tree->OperIs(GT_ADD, GT_SUB, GT_MUL) && tree->gtOverflow())
+            {
+                return nullptr;
+            }
+
             Scev* op1 = Analyze(block, tree->gtGetOp1(), depth + 1);
             if (op1 == nullptr)
                 return nullptr;
@@ -721,17 +784,15 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                     oper = ScevOper::Add;
                     break;
                 case GT_SUB:
-                    if (varTypeIsGC(op2->Type))
+                    // Subtraction is modeled only for non-GC integral values.
+                    // In particular, BYREF - integer must not reach NewBinop:
+                    // the SCEV subtraction node deliberately rejects GC operands.
+                    if (varTypeIsGC(op1->Type) || varTypeIsGC(op2->Type))
                     {
-                        // We represent x - y as x + (-1)*y, which does not
-                        // work if y is a GC type. If we wanted to support this
-                        // we would need to add an explicit ScevOper::Sub
-                        // operator.
                         return nullptr;
                     }
 
-                    oper = ScevOper::Add;
-                    op2  = NewBinop(ScevOper::Mul, op2, NewConstant(op2->Type, -1));
+                    oper = ScevOper::Sub;
                     break;
                 case GT_MUL:
                     oper = ScevOper::Mul;
@@ -777,7 +838,7 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
                                                  BasicBlock* stepDefBlock,
                                                  GenTree*    stepDefData)
 {
-    if (!stepDefData->OperIs(GT_ADD))
+    if (!stepDefData->OperIs(GT_ADD, GT_SUB) || stepDefData->gtOverflow())
     {
         return nullptr;
     }
@@ -808,18 +869,33 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
         return ssaDsc->GetDefNode()->Data();
     };
 
-    if (getUseValue(op1) == headerPhi)
+    if (stepDefData->OperIs(GT_ADD))
     {
-        stepTree = op2;
-    }
-    else if (getUseValue(op2) == headerPhi)
-    {
-        stepTree = op1;
+        if (getUseValue(op1) == headerPhi)
+        {
+            stepTree = op2;
+        }
+        else if (getUseValue(op2) == headerPhi)
+        {
+            stepTree = op1;
+        }
+        else
+        {
+            // Not a simple IV shape (i.e. more complex than "i = i + k").
+            return nullptr;
+        }
     }
     else
     {
-        // Not a simple IV shape (i.e. more complex than "i = i + k")
-        return nullptr;
+        // For subtraction, only "i = i - k" is a primary IV update.
+        // "i = k - i" reverses the recurrence and is not represented by
+        // a simple add recurrence with an invariant step.
+        if (getUseValue(op1) != headerPhi)
+        {
+            return nullptr;
+        }
+
+        stepTree = op2;
     }
 
     Scev* stepScev = CreateSimpleInvariantScev(stepTree);
@@ -828,38 +904,12 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
         return nullptr;
     }
 
+    if (stepDefData->OperIs(GT_SUB))
+    {
+        stepScev = Simplify(NewBinop(ScevOper::Sub, NewConstant(stepScev->Type, 0), stepScev));
+    }
+
     return NewAddRec(enterScev, stepScev);
-}
-
-//------------------------------------------------------------------------
-// ExtractAddOperands: Extract all operands of potentially nested add
-// operations.
-//
-// Parameters:
-//   binop    - The binop representing an add
-//   operands - Array stack to add the operands to
-//
-void ScalarEvolutionContext::ExtractAddOperands(ScevBinop* binop, ArrayStack<Scev*>& operands)
-{
-    assert(binop->OperIs(ScevOper::Add));
-
-    if (binop->Op1->OperIs(ScevOper::Add))
-    {
-        ExtractAddOperands(static_cast<ScevBinop*>(binop->Op1), operands);
-    }
-    else
-    {
-        operands.Push(binop->Op1);
-    }
-
-    if (binop->Op2->OperIs(ScevOper::Add))
-    {
-        ExtractAddOperands(static_cast<ScevBinop*>(binop->Op2), operands);
-    }
-    else
-    {
-        operands.Push(binop->Op2);
-    }
 }
 
 //------------------------------------------------------------------------
@@ -878,88 +928,66 @@ void ScalarEvolutionContext::ExtractAddOperands(ScevBinop* binop, ArrayStack<Sce
 //
 Scev* ScalarEvolutionContext::MakeAddRecFromRecursiveScev(Scev* startScev, Scev* scev, Scev* recursiveScev)
 {
-    if (!scev->OperIs(ScevOper::Add))
+    if (!scev->OperIs(ScevOper::Add, ScevOper::Sub))
     {
         return nullptr;
     }
 
-    ArrayStack<Scev*> addOperands(m_compiler->getAllocator(CMK_LoopIVOpts));
-    ExtractAddOperands(static_cast<ScevBinop*>(scev), addOperands);
+    // Flatten a linear chain of additions and subtractions. The recursive
+    // value must occur exactly once with a positive coefficient; all other
+    // terms contribute to the recurrence step.
+    Scev* step                 = NewConstant(startScev->Type, 0);
+    int   numRecursiveUses     = 0;
+    int   recursiveCoefficient = 0;
+    bool  invalid              = false;
 
-    assert(addOperands.Height() >= 2);
-
-    int numAppearances = 0;
-    for (Scev* const addOperand : addOperands.BottomUpOrder())
-    {
-        if (addOperand == recursiveScev)
+    auto collectTerms = [&](auto&& self, Scev* node, int sign) -> void {
+        if (invalid)
         {
-            numAppearances++;
+            return;
         }
-        else
+
+        if (node == recursiveScev)
         {
-            ScevVisit result = addOperand->Visit([=](Scev* node) {
-                if (node == recursiveScev)
-                {
-                    return ScevVisit::Abort;
-                }
-
-                return ScevVisit::Continue;
-            });
-
-            if (result == ScevVisit::Abort)
+            numRecursiveUses++;
+            recursiveCoefficient += sign;
+            if (numRecursiveUses > 1)
             {
-                // We do not handle nested occurrences. Some of these may be representable, some won't.
-                return nullptr;
+                invalid = true;
             }
+            return;
         }
-    }
 
-    if (numAppearances == 0)
+        if (node->OperIs(ScevOper::Add, ScevOper::Sub))
+        {
+            ScevBinop* binop = static_cast<ScevBinop*>(node);
+            self(self, binop->Op1, sign);
+            self(self, binop->Op2, binop->OperIs(ScevOper::Add) ? sign : -sign);
+            return;
+        }
+
+        // Do not accept a nested occurrence or another loop-variant value as
+        // a step: neither is representable by a first-order AddRec.
+        ScevVisit containsRecursive = node->Visit([=](Scev* child) {
+            return child == recursiveScev ? ScevVisit::Abort : ScevVisit::Continue;
+        });
+        if ((containsRecursive == ScevVisit::Abort) || !node->IsInvariant())
+        {
+            invalid = true;
+            return;
+        }
+
+        step = NewBinop(sign > 0 ? ScevOper::Add : ScevOper::Sub, step, node);
+    };
+
+    collectTerms(collectTerms, scev, 1);
+
+    if (invalid || (numRecursiveUses != 1) || (recursiveCoefficient != 1))
     {
-        // TODO-CQ: We currently cannot handle cases like
-        // i = arr.Length;
-        // j = i - 1;
-        // i = j;
-        // while (true) { ...; j = i - 1; i = j; }
-        //
-        // These cases can arise from loop structures like "for (int i =
-        // arr.Length; --i >= 0;)" when Roslyn emits a "sub; dup; stloc"
-        // sequence, and local prop + loop inversion converts the duplicated
-        // local into a fully fledged IV.
-        // In this case we see that i = <L, [i from outside loop], -1>, but for
-        // j we will see <L, [i from outside loop], -1> + (-1) in this function
-        // as the value coming around the backedge, and we cannot reconcile
-        // this.
-        //
         return nullptr;
     }
 
-    if (numAppearances > 1)
-    {
-        // Multiple occurrences -- cannot be represented as an addrec
-        // (corresponds to a geometric progression).
-        return nullptr;
-    }
-
-    Scev* step = nullptr;
-    for (Scev* const addOperand : addOperands.BottomUpOrder())
-    {
-        if (addOperand == recursiveScev)
-        {
-            continue;
-        }
-
-        if (step == nullptr)
-        {
-            step = addOperand;
-        }
-        else
-        {
-            step = NewBinop(ScevOper::Add, step, addOperand);
-        }
-    }
-
-    return NewAddRec(startScev, step);
+    return NewAddRec(startScev, Simplify(step));
 }
 
 //------------------------------------------------------------------------
@@ -1047,6 +1075,8 @@ static T FoldBinop(ScevOper oper, T op1, T op2)
     {
         case ScevOper::Add:
             return op1 + op2;
+        case ScevOper::Sub:
+            return op1 - op2;
         case ScevOper::Mul:
             return op1 * op2;
         case ScevOper::Lsh:
@@ -1140,6 +1170,7 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             return (op1 == unop->Op1) ? unop : NewExtension(unop->Oper, unop->Type, op1);
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -1161,15 +1192,63 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                 }
             }
 
+            // Reuse identical operands before building a larger expression. SCEV
+            // nodes describe pure integral values, so x - x is exactly zero
+            // under the JIT's fixed-width integer semantics.
+            if (binop->OperIs(ScevOper::Sub) && Scev::Equals(op1, op2))
+            {
+                return NewConstant(binop->Type, 0);
+            }
+
+            // Canonicalize 0 - x as multiplication by -1. Materialization
+            // recognizes this form and emits a negation instead of a general
+            // subtraction from zero.
+            if (binop->OperIs(ScevOper::Sub) && op1->OperIs(ScevOper::Constant) &&
+                (((ScevConstant*)op1)->Value == 0))
+            {
+                Scev* negOne = NewConstant(op2->Type, -1);
+                return Simplify(NewBinop(ScevOper::Mul, op2, negOne), assumptions);
+            }
+
+            if (binop->OperIs(ScevOper::Add, ScevOper::Sub) && op1->OperIs(ScevOper::AddRec) &&
+                op2->OperIs(ScevOper::AddRec))
+            {
+                // <L, a, da> +/- <L, b, db> => <L, a +/- b, da +/- db>.
+                //
+                // All recurrences analyzed by this context belong to m_loop.
+                // Combining both the initial values and the steps preserves the
+                // per-iteration value while avoiding a nested AddRec in Start.
+                ScevAddRec* addRec1 = (ScevAddRec*)op1;
+                ScevAddRec* addRec2 = (ScevAddRec*)op2;
+#ifdef DEBUG
+                assert(addRec1->Loop == addRec2->Loop);
+#endif
+                Scev* newStart = Simplify(NewBinop(binop->Oper, addRec1->Start, addRec2->Start), assumptions);
+                Scev* newStep  = Simplify(NewBinop(binop->Oper, addRec1->Step, addRec2->Step), assumptions);
+                return NewAddRec(newStart, newStep);
+            }
+
             if (op1->OperIs(ScevOper::AddRec))
             {
-                // <L, start, step> + x => <L, start + x, step>
+                // <L, start, step> +/- x => <L, start +/- x, step>
                 // <L, start, step> * x => <L, start * x, step * x>
                 ScevAddRec* addRec   = (ScevAddRec*)op1;
                 Scev*       newStart = Simplify(NewBinop(binop->Oper, addRec->Start, op2), assumptions);
-                Scev*       newStep  = scev->OperIs(ScevOper::Mul, ScevOper::Lsh)
-                                           ? Simplify(NewBinop(binop->Oper, addRec->Step, op2), assumptions)
-                                           : addRec->Step;
+                Scev*       newStep  = addRec->Step;
+                if (binop->OperIs(ScevOper::Mul, ScevOper::Lsh))
+                {
+                    newStep = Simplify(NewBinop(binop->Oper, addRec->Step, op2), assumptions);
+                }
+                return NewAddRec(newStart, newStep);
+            }
+
+            if (binop->OperIs(ScevOper::Sub) && op2->OperIs(ScevOper::AddRec))
+            {
+                // x - <L, start, step> => <L, x - start, -step>.
+                ScevAddRec* addRec   = (ScevAddRec*)op2;
+                Scev*       newStart = Simplify(NewBinop(ScevOper::Sub, op1, addRec->Start), assumptions);
+                Scev*       negOne   = NewConstant(addRec->Step->Type, -1);
+                Scev*       newStep  = Simplify(NewBinop(ScevOper::Mul, addRec->Step, negOne), assumptions);
                 return NewAddRec(newStart, newStep);
             }
 
@@ -1195,20 +1274,32 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             else if (op2->OperIs(ScevOper::Constant))
             {
                 ScevConstant* cns2 = (ScevConstant*)op2;
-                // a +/<< 0 => a
-                if (binop->OperIs(ScevOper::Add, ScevOper::Lsh) && (cns2->Value == 0))
+                // a +/ -/<< 0 => a
+                if (binop->OperIs(ScevOper::Add, ScevOper::Sub, ScevOper::Lsh) && (cns2->Value == 0))
                 {
                     return op1;
                 }
 
-                if (binop->OperIs(ScevOper::Add))
+                if (binop->OperIs(ScevOper::Add, ScevOper::Sub))
                 {
-                    // (a + c1) + c2 => a + (c1 + c2)
+                    // (a + c1) +/- c2 => a + (c1 +/- c2)
                     if (op1->OperIs(ScevOper::Add) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
                     {
-                        ScevBinop* newOp2 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op2, cns2);
+                        ScevBinop* newOp2 = NewBinop(binop->Oper, ((ScevBinop*)op1)->Op2, cns2);
                         ScevBinop* newAdd = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, newOp2);
                         return Simplify(newAdd, assumptions);
+                    }
+
+                    // (a - c1) + c2 => a + (c2 - c1)
+                    // (a - c1) - c2 => a - (c1 + c2)
+                    if (op1->OperIs(ScevOper::Sub) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
+                    {
+                        ScevBinop* newOp2 = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Sub : ScevOper::Add,
+                                                     binop->OperIs(ScevOper::Add) ? cns2 : ((ScevBinop*)op1)->Op2,
+                                                     binop->OperIs(ScevOper::Add) ? ((ScevBinop*)op1)->Op2 : cns2);
+                        Scev* newExpr = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Add : ScevOper::Sub,
+                                                 ((ScevBinop*)op1)->Op1, newOp2);
+                        return Simplify(newExpr, assumptions);
                     }
                 }
 
@@ -1264,6 +1355,13 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             ScevAddRec* addRec = (ScevAddRec*)scev;
             Scev*       start  = Simplify(addRec->Start, assumptions);
             Scev*       step   = Simplify(addRec->Step, assumptions);
+
+            // A zero-step recurrence is invariant: <L, start, 0> == start.
+            if (step->OperIs(ScevOper::Constant) && (((ScevConstant*)step)->Value == 0))
+            {
+                return start;
+            }
+
             return (start == addRec->Start) && (step == addRec->Step) ? addRec : NewAddRec(start, step);
         }
         default:
@@ -1366,6 +1464,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             break;
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -1384,6 +1483,9 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             {
                 case ScevOper::Add:
                     oper = GT_ADD;
+                    break;
+                case ScevOper::Sub:
+                    oper = GT_SUB;
                     break;
                 case ScevOper::Mul:
                     oper = GT_MUL;
@@ -1724,12 +1826,57 @@ bool ScalarEvolutionContext::AddRecMayOverflow(ScevAddRec*                      
     // For signed bounds   (sext): sext(a + b) != sext(a) + sext(b) if a + b crosses -2^31 or 2^31 - 1.
     // For unsigned bounds (zext): zext(a + b) != zext(a) + zext(b) if a + b crosses 0 or 2^32 - 1.
     //
-    // We need to verify this condition for all i < bound where a = start, b =
-    // step + i.
-    //
-    // For now, we only handle the super duper simple case of unsigned bounds
-    // with addRec = <L, 0, 1> and a TYP_INT bound.
-    //
+    // For a constant start, step, and backedge bound, the recurrence is
+    // monotonic. Checking its first and last values is therefore sufficient
+    // to prove that every value in the recurrence remains representable.
+    int64_t startValue;
+    int64_t stepValue;
+    if (addRec->Start->GetConstantValue(m_compiler, &startValue) &&
+        addRec->Step->GetConstantValue(m_compiler, &stepValue))
+    {
+        for (unsigned i = 0; i < assumptions.NumBackEdgeTakenBound; i++)
+        {
+            Scev* bound = assumptions.BackEdgeTakenBound[i];
+            int64_t backEdgeCount;
+            if (!bound->TypeIs(TYP_INT) || !bound->GetConstantValue(m_compiler, &backEdgeCount) ||
+                (backEdgeCount < 0))
+            {
+                continue;
+            }
+
+            if (backEdgeCount == 0)
+            {
+                return false;
+            }
+
+            if (signedBound)
+            {
+                // The operands and bound are 32-bit values, so this product
+                // fits in int64_t. The recurrence is monotonic and the start
+                // is already representable by its SCEV type.
+                int64_t lastValue = startValue + stepValue * (backEdgeCount - 1);
+                if ((lastValue >= INT32_MIN) && (lastValue <= INT32_MAX))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                // Interpret the recurrence as unsigned 32-bit arithmetic.
+                // The largest possible product here fits in uint64_t.
+                uint64_t lastValue = static_cast<uint32_t>(startValue) +
+                                     static_cast<uint64_t>(static_cast<uint32_t>(stepValue)) *
+                                         static_cast<uint64_t>(backEdgeCount - 1);
+                if (lastValue <= UINT32_MAX)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    // Retain the existing symbolic-bound proof for the common unsigned
+    // {0,+,1} induction variable.
     if (signedBound)
     {
         return true;
