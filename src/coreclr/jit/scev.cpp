@@ -2113,16 +2113,13 @@ bool ScalarEvolutionContext::AddRecMayOverflow(ScevAddRec*                      
     if (addRec->Start->GetConstantValue(m_compiler, &startValue) &&
         addRec->Step->GetConstantValue(m_compiler, &stepValue))
     {
-        for (unsigned i = 0; i < assumptions.NumBackEdgeTakenBound; i++)
+        Scev* bound = assumptions.MinConstantBackEdgeTakenBound;
+        int64_t backEdgeCount;
+        if ((bound != nullptr) && bound->GetConstantValue(m_compiler, &backEdgeCount) && (backEdgeCount >= 0))
         {
-            Scev* bound = assumptions.BackEdgeTakenBound[i];
-            int64_t backEdgeCount;
-            if (!bound->TypeIs(TYP_INT) || !bound->GetConstantValue(m_compiler, &backEdgeCount) ||
-                (backEdgeCount < 0))
-            {
-                continue;
-            }
-
+            // The assumptions builder precomputes the tightest constant bound.
+            // Since every candidate is an upper bound, the minimum is the
+            // strongest one and only one endpoint check is required here.
             if (backEdgeCount == 0)
             {
                 return false;
@@ -2173,16 +2170,7 @@ bool ScalarEvolutionContext::AddRecMayOverflow(ScevAddRec*                      
         return true;
     }
 
-    for (unsigned i = 0; i < assumptions.NumBackEdgeTakenBound; i++)
-    {
-        Scev* bound = assumptions.BackEdgeTakenBound[i];
-        if (bound->TypeIs(TYP_INT))
-        {
-            return false;
-        }
-    }
-
-    return true;
+    return !assumptions.HasIntBackEdgeTakenBound;
 }
 
 //------------------------------------------------------------------------
