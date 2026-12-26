@@ -312,6 +312,66 @@ Scev* Scev::PeelAdditions(int64_t* offset)
 // Returns:
 //   True if they represent the same value; otherwise false.
 //
+unsigned Scev::GetHashCode() const
+{
+    if (m_hashCode != 0)
+    {
+        return m_hashCode;
+    }
+
+    auto combine = [](unsigned seed, unsigned value) { return (seed ^ value) * 16777619u; };
+    unsigned hash = combine(2166136261u, static_cast<unsigned>(Oper));
+    hash = combine(hash, static_cast<unsigned>(Type));
+
+    switch (Oper)
+    {
+        case ScevOper::Constant:
+        {
+            const uint64_t value = static_cast<const ScevConstant*>(this)->Value;
+            hash = combine(hash, static_cast<unsigned>(value));
+            hash = combine(hash, static_cast<unsigned>(value >> 32));
+            break;
+        }
+        case ScevOper::Local:
+        {
+            const ScevLocal* local = static_cast<const ScevLocal*>(this);
+            hash = combine(hash, local->LclNum);
+            hash = combine(hash, local->SsaNum);
+            break;
+        }
+        case ScevOper::ZeroExtend:
+        case ScevOper::SignExtend:
+            hash = combine(hash, static_cast<const ScevUnop*>(this)->Op1->GetHashCode());
+            break;
+        case ScevOper::Add:
+        case ScevOper::Sub:
+        case ScevOper::Mul:
+        case ScevOper::Lsh:
+        {
+            const ScevBinop* binop = static_cast<const ScevBinop*>(this);
+            hash = combine(hash, binop->Op1->GetHashCode());
+            hash = combine(hash, binop->Op2->GetHashCode());
+            break;
+        }
+        case ScevOper::AddRec:
+        {
+            const ScevAddRec* addRec = static_cast<const ScevAddRec*>(this);
+            hash = combine(hash, addRec->Start->GetHashCode());
+            hash = combine(hash, addRec->Step->GetHashCode());
+            break;
+        }
+        default:
+            unreached();
+    }
+
+    // Zero is reserved to indicate that the hash has not been computed yet.
+    m_hashCode = (hash == 0) ? 1 : hash;
+    return m_hashCode;
+}
+
+//------------------------------------------------------------------------
+// Scev::Equals: Compare two SCEV expressions structurally.
+//------------------------------------------------------------------------
 bool Scev::Equals(Scev* left, Scev* right)
 {
     if (left == right)
@@ -371,6 +431,7 @@ bool Scev::Equals(Scev* left, Scev* right)
 ScalarEvolutionContext::ScalarEvolutionContext(Compiler* comp)
     : m_compiler(comp)
     , m_cache(comp->getAllocator(CMK_LoopIVOpts))
+    , m_nodeCache(comp->getAllocator(CMK_LoopIVOpts))
     , m_simplifyCache(comp->getAllocator(CMK_LoopIVOpts))
     , m_ephemeralCache(comp->getAllocator(CMK_LoopIVOpts))
 {
@@ -387,6 +448,7 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 {
     m_loop = loop;
     m_cache.RemoveAll();
+    m_nodeCache.RemoveAll();
     m_simplifyCache.RemoveAll();
 }
 
@@ -396,10 +458,32 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 // Returns:
 //   The new node.
 //
+Scev* ScalarEvolutionContext::Intern(Scev* scev)
+{
+    // Symbolic PHI placeholders are deliberately unique and may only be used
+    // during the ephemeral recurrence walk. Never let a node that depends on
+    // one escape into the persistent structural interning table.
+    if (m_usingEphemeralCache)
+    {
+        return scev;
+    }
+
+    Scev* existing;
+    if (m_nodeCache.Lookup(scev, &existing))
+    {
+        return existing;
+    }
+
+    m_nodeCache.Set(scev, scev);
+    return scev;
+}
+
+//------------------------------------------------------------------------
+// NewConstant: Create or reuse a SCEV node that represents a constant.
+//------------------------------------------------------------------------
 ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 {
-    ScevConstant* constant = new (m_compiler, CMK_LoopIVOpts) ScevConstant(type, value);
-    return constant;
+    return static_cast<ScevConstant*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevConstant(type, value)));
 }
 
 //------------------------------------------------------------------------
@@ -416,8 +500,7 @@ ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 {
     var_types  type           = genActualType(m_compiler->lvaGetDesc(lclNum));
-    ScevLocal* invariantLocal = new (m_compiler, CMK_LoopIVOpts) ScevLocal(type, lclNum, ssaNum);
-    return invariantLocal;
+    return static_cast<ScevLocal*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevLocal(type, lclNum, ssaNum)));
 }
 
 //------------------------------------------------------------------------
@@ -434,8 +517,7 @@ ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 ScevUnop* ScalarEvolutionContext::NewExtension(ScevOper oper, var_types targetType, Scev* op)
 {
     assert(op != nullptr);
-    ScevUnop* ext = new (m_compiler, CMK_LoopIVOpts) ScevUnop(oper, targetType, op);
-    return ext;
+    return static_cast<ScevUnop*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevUnop(oper, targetType, op)));
 }
 
 //------------------------------------------------------------------------
@@ -477,8 +559,22 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         assert(op1->Type == op2->Type);
     }
 
-    ScevBinop* binop = new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2);
-    return binop;
+    // Addition and multiplication are commutative for non-GC integral
+    // SCEVs. Give equivalent operand pairs one stable structural form before
+    // interning; subtraction and shifts remain ordered operations.
+    if (((oper == ScevOper::Add) && !varTypeIsGC(op1->Type) && !varTypeIsGC(op2->Type)) ||
+        (oper == ScevOper::Mul))
+    {
+        const unsigned op1Hash = op1->GetHashCode();
+        const unsigned op2Hash = op2->GetHashCode();
+        if ((op1Hash > op2Hash) ||
+            ((op1Hash == op2Hash) && (reinterpret_cast<uintptr_t>(op1) > reinterpret_cast<uintptr_t>(op2))))
+        {
+            std::swap(op1, op2);
+        }
+    }
+
+    return static_cast<ScevBinop*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2)));
 }
 
 //------------------------------------------------------------------------
@@ -495,8 +591,8 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 ScevAddRec* ScalarEvolutionContext::NewAddRec(Scev* start, Scev* step)
 {
     assert((start != nullptr) && (step != nullptr));
-    ScevAddRec* addRec = new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step DEBUGARG(m_loop));
-    return addRec;
+    return static_cast<ScevAddRec*>(
+        Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step DEBUGARG(m_loop))));
 }
 
 //------------------------------------------------------------------------
@@ -712,7 +808,8 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             // single operand is the recurrence, we can represent it as an add
             // recurrence. See MakeAddRecFromRecursiveScev for the details.
             //
-            ScevConstant* symbolicAddRec = NewConstant(phi->TypeGet(), 0xdeadbeef);
+            // This placeholder must remain unique; it is not a semantic constant.
+            ScevConstant* symbolicAddRec = new (m_compiler, CMK_LoopIVOpts) ScevConstant(phi->TypeGet(), 0xdeadbeef);
             m_ephemeralCache.Emplace(phi, symbolicAddRec);
 
             Scev* result;
