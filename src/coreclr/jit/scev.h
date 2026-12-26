@@ -279,7 +279,7 @@ public:
     ScevConstant* NewConstant(var_types type, int64_t value);
     ScevLocal*    NewLocal(unsigned lclNum, unsigned ssaNum);
     ScevUnop*     NewExtension(ScevOper oper, var_types targetType, Scev* op);
-    ScevBinop*    NewBinop(ScevOper oper, Scev* op1, Scev* op2);
+    Scev*         NewBinop(ScevOper oper, Scev* op1, Scev* op2);
     ScevAddRec*   NewAddRec(Scev* start, Scev* step);
 
     Scev* Analyze(BasicBlock* block, GenTree* tree);
