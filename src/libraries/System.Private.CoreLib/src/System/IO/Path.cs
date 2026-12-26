@@ -965,5 +965,39 @@ namespace System.IO
         /// Returns true if the path ends in a directory separator.
         /// </summary>
         public static bool EndsInDirectorySeparator([NotNullWhen(true)] string? path) => PathInternal.EndsInDirectorySeparator(path);
+
+        /// <summary>
+        /// Removes redundant segments (such as duplicate separators, current directory <c>.</c>, and resolvable parent directory <c>..</c>) from the specified path without accessing the file system.
+        /// </summary>
+        /// <param name="path">The path to simplify.</param>
+        /// <returns>A string containing the path with redundant segments removed. If no changes are required, <paramref name="path"/> is returned.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+        public static string RemoveRedundantSegments(string path)
+        {
+            ArgumentNullException.ThrowIfNull(path);
+            return RemoveRedundantSegmentsCore(path);
+        }
+
+        /// <summary>
+        /// Removes redundant segments (such as duplicate separators, current directory <c>.</c>, and resolvable parent directory <c>..</c>) from the specified path span without accessing the file system.
+        /// </summary>
+        /// <param name="path">The path to simplify.</param>
+        /// <returns>A string containing the path with redundant segments removed.</returns>
+        public static string RemoveRedundantSegments(ReadOnlySpan<char> path)
+        {
+            return RemoveRedundantSegmentsCore(path);
+        }
+
+        /// <summary>
+        /// Attempts to remove redundant segments (such as duplicate separators, current directory <c>.</c>, and resolvable parent directory <c>..</c>) from the specified path span into <paramref name="destination"/> without accessing the file system.
+        /// </summary>
+        /// <param name="path">The path to simplify.</param>
+        /// <param name="destination">The buffer to receive the simplified path.</param>
+        /// <param name="charsWritten">When this method returns, contains the number of characters written to <paramref name="destination"/>, or <c>0</c> if the buffer was too small.</param>
+        /// <returns><see langword="true"/> if the simplified path was written to <paramref name="destination"/>; otherwise, <see langword="false"/>.</returns>
+        public static bool TryRemoveRedundantSegments(ReadOnlySpan<char> path, Span<char> destination, out int charsWritten)
+        {
+            return TryRemoveRedundantSegmentsCore(path, destination, out charsWritten);
+        }
     }
 }

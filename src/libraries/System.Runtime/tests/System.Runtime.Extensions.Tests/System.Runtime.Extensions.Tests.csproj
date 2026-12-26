@@ -39,6 +39,7 @@
     <Compile Include="System\Numerics\BitOperationsTests.cs" />
     <Compile Include="System\UnloadingAndProcessExitTests.cs" />
     <Compile Include="System\IO\Path.IsPathFullyQualified.cs" />
+    <Compile Include="System\IO\Path.RemoveRedundantSegments.cs" />
     <Compile Include="System\BitConverterArray.cs" />
     <Compile Include="System\BitConverterBase.cs" />
     <Compile Include="System\Environment.IsPrivilegedProcess.cs" />
