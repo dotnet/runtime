@@ -10,6 +10,8 @@
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <!-- Starts several processes, which takes too long with GC stress -->
     <GCStressIncompatible>true</GCStressIncompatible>
+    <!-- Counts the methods that the main thread compiles -->
+    <CrossGenTest>false</CrossGenTest>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="McjLoadContexts.cs" />
