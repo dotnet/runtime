@@ -1,0 +1,101 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System;
+using System.Runtime.CompilerServices;
+using Xunit;
+
+public class ScevAddRecCombine
+{
+    [Fact]
+    public static void TestEntryPoint()
+    {
+        for (int n = 0; n <= 100; n++)
+        {
+            Assert.Equal(Expected(n), SumTwoInductionVariables(n));
+            Assert.Equal(ExpectedDifference(n), SumDifferenceOfInductionVariables(n));
+            Assert.Equal(ExpectedDecreasing(n), SumDecreasingInductionVariable(n));
+            Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
+        }
+
+        int[] values = new int[512];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = i * 3;
+        }
+
+        Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumTwoInductionVariables(int n)
+    {
+        int sum = 0;
+        for (int i = 0, j = 10; i < n; i++, j += 2)
+        {
+            // {0,+,1} + {10,+,2} = {10,+,3}.
+            sum += i + j;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumDifferenceOfInductionVariables(int n)
+    {
+        int sum = 0;
+        for (int i = 0, j = 10; i < n; i++, j += 2)
+        {
+            // {0,+,1} - {10,+,2} = {-10,+,-1}.
+            sum += i - j;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumDecreasingInductionVariable(int n)
+    {
+        int sum = 0;
+        for (int i = n; i > 0; i--)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumSubtractingInductionVariable(int n)
+    {
+        int sum = 0;
+        for (int i = n * 2; i > 0; i -= 2)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumStridedArray(int[] values, int start, int count)
+    {
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            sum += values[start + (i * 3) - 2];
+        }
+        return sum;
+    }
+
+    private static int ExpectedStridedArray(int start, int count)
+    {
+        // values[index] = index * 3, so this is the closed form of
+        // Sum((start + 3*i) * 3), for i in [0, count).
+        return (3 * start - 6) * count + 9 * count * (count - 1) / 2;
+    }
+
+    private static int ExpectedSubtracting(int n) => n * (n + 1);
+
+    private static int ExpectedDecreasing(int n) => (int)((long)n * (n + 1) / 2);
+
+    private static int ExpectedDifference(int n) => (int)(-10L * n - (long)n * (n - 1) / 2);
+
+    private static int Expected(int n) => (int)(3L * n * (n - 1) / 2 + 10L * n);
+}
