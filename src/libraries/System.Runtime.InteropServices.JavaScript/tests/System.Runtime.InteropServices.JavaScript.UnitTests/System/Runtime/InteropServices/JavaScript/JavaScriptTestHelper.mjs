@@ -1125,3 +1125,23 @@ export function getNullableRecorder() {
 export function describeLastNullable() {
     return lastNullable === null ? "null" : `${typeof lastNullable}:${lastNullable}`;
 }
+
+// composed types: arrays, segments, delegates and Tasks in every position
+
+// Wraps every function and promise in a new one, so that a call crosses the boundary again in both directions.
+export function deepWrap(value) {
+    if (typeof value === "function") {
+        return (...args) => deepWrap(value(...args.map(deepWrap)));
+    }
+    if (value !== null && value !== undefined && typeof value.then === "function") {
+        return value.then(deepWrap);
+    }
+    return value;
+}
+
+// Calls the JSExport with the wrapped value and wraps what it returns.
+export function invokeWrapped(value, name) {
+    const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
+    const fn = JavaScriptTestHelper[name];
+    return deepWrap(fn(deepWrap(value)));
+}

@@ -27,6 +27,7 @@ namespace JSImportGenerator.Unit.Tests
             yield return new object[] { CodeSnippets.AllAnnotated };
             yield return new object[] { CodeSnippets.TaskAndDelegateSignatures };
             yield return new object[] { CodeSnippets.NestedTaskAndDelegateSignatures };
+            yield return new object[] { CodeSnippets.ComposedTypeSignatures };
             yield return new object[] { CodeSnippets.NestedDeclarations };
             yield return new object[] { CodeSnippets.EscapedIdentifiersAndLiterals };
             yield return new object[] { CodeSnippets.DefaultReturnMarshaler<int>() };

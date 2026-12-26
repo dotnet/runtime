@@ -309,6 +309,64 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // Arrays, ArraySegments, delegates and Tasks composed in every position: an array or a delegate as the argument or result of a delegate,
+        // an ArraySegment as a Task result or a delegate argument or result, and trees that mix them, import and export.
+        public static readonly string ComposedTypeSignatures = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            public partial class Composed
+            {
+                [JSImport("arraysInDelegates")]
+                [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.String>>>]
+                public static partial Func<int[], string[]> ImportArraysInDelegates(
+                    [JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Action<double[]> action,
+                    [JSMarshalAs<JSType.Function<JSType.Array<JSType.Any>>>] Func<object[]> func);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Object>>>]
+                public static Func<JSObject[]> ExportArraysInDelegates(
+                    [JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>] Func<byte[], float[]> value) => throw null;
+
+                [JSImport("delegatesInDelegates")]
+                [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
+                public static partial Action<Action<int>> ImportDelegatesInDelegates(
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Func<Func<int>> result,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>] Func<Func<int, int>, int> argument);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Function<JSType.Function, JSType.Function<JSType.String>>>]
+                public static Func<Action, Action<string>> ExportDelegatesInDelegates(
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Number>>>>] Func<Func<Func<int>>> value) => throw null;
+
+                [JSImport("segments")]
+                [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]
+                public static partial Task<ArraySegment<byte>> ImportSegments(
+                    [JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<int>> task,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<double>> action,
+                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<float>> func);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
+                public static Func<ArraySegment<byte>> ExportSegments(
+                    [JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<double>> value) => throw null;
+
+                [JSImport("trees")]
+                [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>]
+                public static partial Task<Func<Task<int[]>>> ImportTrees(
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Action<int[]>, Task<int[]>> a1,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> a2,
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>] Task<Action<ArraySegment<byte>>> a3,
+                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>] Func<Func<Func<int[]>>> a4);
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Array<JSType.String>, JSType.Promise<JSType.MemoryView>>>>>]
+                public static Func<Task<Func<string[], Task<ArraySegment<byte>>>>> ExportTrees(
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Function<JSType.Number>>>>] Task<Func<Func<int>>> value) => throw null;
+            }
+            """;
+
         // annotations that don't compile, which the generator still sees while the code is being typed
         public static readonly string MalformedAnnotations = """
             using System;
@@ -349,9 +407,6 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<DateTime>> a8,
                     [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number>>>] Task<Action<DateTime>> a9,
                     [JSMarshalAs<JSType.Promise<JSType.Promise<JSType.Number>>>] Task<Task<int>> a10,
-                    [JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> a11,
-                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> a12,
-                    [JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<byte>> a13,
                     Task<int?> a14,
                     [JSMarshalAs<JSType.Function<JSType.String>>] Action<int?> a15,
                     [JSMarshalAs<JSType.Promise<JSType.Function>>] Task<Func<Task<int>>> a16,
