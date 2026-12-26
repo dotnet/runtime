@@ -17,6 +17,7 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedDecreasing(n), SumDecreasingInductionVariable(n));
             Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
             Assert.Equal(ExpectedConstantStride(n), SumConstantStrideInductionVariable(n));
+            Assert.Equal(ExpectedNonZeroStart(n), SumNonZeroStartInductionVariables(n));
         }
 
         int[] values = new int[512];
@@ -49,6 +50,19 @@ public class ScevAddRecCombine
         {
             // {0,+,1} - {10,+,2} = {-10,+,-1}.
             sum += i - j;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNonZeroStartInductionVariables(int n)
+    {
+        int sum = 0;
+        for (int i = 7, j = 7; i < 7 + n * 2; i += 2, j += 4)
+        {
+            // Both affine recurrences share a non-zero start. Their steps
+            // have a common divisor, allowing one IV to be rephrased.
+            sum += i + j;
         }
         return sum;
     }
@@ -120,6 +134,18 @@ public class ScevAddRecCombine
     {
         // Sum((start + 3*i + 4) * 3), for i in [0, count).
         return (3 * start + 12) * count + 9 * count * (count - 1) / 2;
+    }
+
+    private static int ExpectedNonZeroStart(int n)
+    {
+        // i visits 7 + 2*k for n iterations. j visits 7 + 4*k
+        // for ceil(n/2) iterations because its loop condition follows i.
+        int sum = 0;
+        for (int k = 0; k < n; k++)
+        {
+            sum += (7 + 2 * k) + (7 + 4 * k);
+        }
+        return sum;
     }
 
     private static int ExpectedConstantStride(int n)
