@@ -68,7 +68,10 @@ bool IsSideEffectBarrier(Compiler* comp, GenTree* node, bool blockHasEHSuccs)
     // GT_CALL (for example, a variable-distance long shift on 32-bit targets).
     // Treat such nodes as barriers up front: they are effectively calls.
     //
-    if (node->OperRequiresCallFlag(comp))
+    // OperEffects checks OperRequiresCallFlag when GTF_CALL is set. Avoid
+    // querying it twice for those nodes, while still handling helper-call
+    // nodes that require a call flag but do not carry GTF_CALL themselves.
+    if (((node->gtFlags & GTF_CALL) == 0) && node->OperRequiresCallFlag(comp))
     {
         return true;
     }
