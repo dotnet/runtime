@@ -34,6 +34,7 @@ public class ScevAddRecCombine
         Assert.Equal(75, SumEqualStrideDecreasing());
         Assert.Equal(0xFFFFFFFDu, SumUnsignedAcrossSignBit());
         Assert.Throws<OverflowException>(CheckedIncrementPastMax);
+        Assert.Equal(3, UncheckedWrapCount());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -126,6 +127,20 @@ public class ScevAddRecCombine
             sum += i;
         }
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int UncheckedWrapCount()
+    {
+        unchecked
+        {
+            int count = 0;
+            for (int i = int.MaxValue - 1; i != int.MinValue + 1; i++)
+            {
+                count++;
+            }
+            return count;
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
