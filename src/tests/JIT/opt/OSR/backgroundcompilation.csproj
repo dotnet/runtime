@@ -7,6 +7,8 @@
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <!-- Interpreted code is not tiered -->
     <InterpreterIncompatible>true</InterpreterIncompatible>
+    <!-- Precompiled code has no patchpoints -->
+    <CrossGenTest>false</CrossGenTest>
     <!-- Needs the JIT and threads -->
     <DisableProjectBuild Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'">true</DisableProjectBuild>
   </PropertyGroup>

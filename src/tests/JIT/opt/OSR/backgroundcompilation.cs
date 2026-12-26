@@ -45,7 +45,7 @@ public static class BackgroundCompilation
 
             if (s_osrMethodLoaded)
                 passesAfterLoad++;
-            else if (Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds > 60)
+            else if (Stopwatch.GetElapsedTime(startTimestamp).TotalMinutes > 5) // Long enough for GC stress
                 break;
         }
 
