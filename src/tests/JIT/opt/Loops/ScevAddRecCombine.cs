@@ -14,6 +14,7 @@ public class ScevAddRecCombine
         {
             Assert.Equal(Expected(n), SumTwoInductionVariables(n));
             Assert.Equal(ExpectedDifference(n), SumDifferenceOfInductionVariables(n));
+            Assert.Equal(ExpectedDecreasing(n), SumDecreasingInductionVariable(n));
         }
     }
 
@@ -46,6 +47,24 @@ public class ScevAddRecCombine
         }
 
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumDecreasingInductionVariable(int n)
+    {
+        int sum = 0;
+
+        for (int i = n; i > 0; i--)
+        {
+            sum += i;
+        }
+
+        return sum;
+    }
+
+    private static int ExpectedDecreasing(int n)
+    {
+        return (int)((long)n * (n + 1) / 2);
     }
 
     private static int ExpectedDifference(int n)
