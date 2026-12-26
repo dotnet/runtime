@@ -227,6 +227,42 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void BeginOutputReadLine_EmptyLineAfterEarlierCarriageReturn_IsReported()
+        {
+            // Every chunk is written only after the line from the previous one was received,
+            // so each of them is guaranteed to be read separately.
+            using Process process = CreateProcess(static () =>
+            {
+                using Stream output = Console.OpenStandardOutput();
+                foreach (string chunk in new[] { "a\r", "b\n", "\n", "c\n" })
+                {
+                    output.Write(Encoding.ASCII.GetBytes(chunk));
+                    output.Flush();
+                    Console.ReadLine();
+                }
+                return RemoteExecutor.SuccessExitCode;
+            });
+            process.StartInfo.RedirectStandardOutput = true;
+            process.StartInfo.RedirectStandardInput = true;
+            using BlockingCollection<string> lines = new BlockingCollection<string>();
+            process.OutputDataReceived += (sender, e) => lines.Add(e.Data);
+
+            Assert.True(process.Start());
+            process.BeginOutputReadLine();
+
+            foreach (string expected in new[] { "a", "b", "", "c" })
+            {
+                Assert.True(lines.TryTake(out string line, WaitInMS), $"Line '{expected}' was not received.");
+                Assert.Equal(expected, line);
+                process.StandardInput.WriteLine();
+            }
+
+            Assert.True(process.WaitForExit(WaitInMS));
+            process.WaitForExit(); // This ensures async event handlers are finished processing.
+            Assert.Null(Assert.Single(lines));
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         async public Task TestAsyncOutputStream_CancelOutputRead()
         {
             // This test might have some false negatives due to possible race condition in System.Diagnostics.AsyncStreamReader.ReadBufferAsync
