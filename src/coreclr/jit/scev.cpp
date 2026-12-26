@@ -351,6 +351,7 @@ unsigned Scev::GetHashCode() const
             const ScevAddRec* addRec = static_cast<const ScevAddRec*>(this);
             hash = combine(hash, addRec->Start->GetHashCode());
             hash = combine(hash, addRec->Step->GetHashCode());
+            hash = combine(hash, static_cast<unsigned>(reinterpret_cast<uintptr_t>(addRec->Loop)));
             break;
         }
         default:
@@ -413,7 +414,8 @@ bool Scev::Equals(Scev* left, Scev* right)
         {
             ScevAddRec* leftAddRec  = static_cast<ScevAddRec*>(left);
             ScevAddRec* rightAddRec = static_cast<ScevAddRec*>(right);
-            return Scev::Equals(leftAddRec->Start, rightAddRec->Start) &&
+            return (leftAddRec->Loop == rightAddRec->Loop) &&
+                   Scev::Equals(leftAddRec->Start, rightAddRec->Start) &&
                    Scev::Equals(leftAddRec->Step, rightAddRec->Step);
         }
         default:
@@ -625,14 +627,14 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 ScevAddRec* ScalarEvolutionContext::NewAddRec(Scev* start, Scev* step)
 {
     assert((start != nullptr) && (step != nullptr));
-    ScevAddRec probe(start->Type, start, step DEBUGARG(m_loop));
+    ScevAddRec probe(start->Type, start, step, m_loop);
     if (Scev* existing = FindInterned(&probe))
     {
         return static_cast<ScevAddRec*>(existing);
     }
 
     return static_cast<ScevAddRec*>(
-        Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step DEBUGARG(m_loop))));
+        Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step, m_loop)));
 }
 
 //------------------------------------------------------------------------
