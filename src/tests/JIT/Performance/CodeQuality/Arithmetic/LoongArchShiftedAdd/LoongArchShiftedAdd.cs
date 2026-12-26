@@ -43,6 +43,18 @@ public class LoongArchShiftedAdd
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddShift5Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index << 5));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int AddMultiply32Int32(int baseValue, int index)
+    {
+        return unchecked(baseValue + (index * 32));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static long AddShiftedInt32ToInt64(long baseValue, int index)
     {
         return unchecked(baseValue + (long)(index << 3));
@@ -101,7 +113,9 @@ public class LoongArchShiftedAdd
                     AddShift3Int32(baseValue, index) != unchecked(baseValue + (index << 3)) ||
                     AddMultiply2Int32(baseValue, index) != unchecked(baseValue + (index * 2)) ||
                     AddMultiply4Int32(baseValue, index) != unchecked(baseValue + (index * 4)) ||
-                    AddMultiply8Int32(baseValue, index) != unchecked(baseValue + (index * 8)))
+                    AddMultiply8Int32(baseValue, index) != unchecked(baseValue + (index * 8)) ||
+                    AddShift5Int32(baseValue, index) != unchecked(baseValue + (index << 5)) ||
+                    AddMultiply32Int32(baseValue, index) != unchecked(baseValue + (index * 32)))
                 {
                     return -1;
                 }
