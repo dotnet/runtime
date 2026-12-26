@@ -28,6 +28,7 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedNonZeroStart(n), SumNonZeroStartInductionVariables(n));
             Assert.Equal(ExpectedNotEqualExit(n), SumNotEqualExit(n));
             Assert.Equal(ExpectedEqualExit(n), SumEqualExit(n));
+            Assert.Equal((long)n * (n - 1) / 2, SumLongNotEqualExit(n));
         }
 
         int[] values = new int[512];
@@ -112,6 +113,17 @@ public class ScevAddRecCombine
         for (int i = 0; i == n; i++)
         {
             sum += 17 + i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumLongNotEqualExit(long n)
+    {
+        long sum = 0;
+        for (long i = 0; i != n; i++)
+        {
+            sum += i;
         }
         return sum;
     }
