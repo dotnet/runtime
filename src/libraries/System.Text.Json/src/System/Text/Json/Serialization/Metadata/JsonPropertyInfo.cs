@@ -608,6 +608,12 @@ namespace System.Text.Json.Serialization.Metadata
             Debug.Assert(DeclaringTypeInfo is not null, "We should have ensured parent is assigned in JsonTypeInfo");
             Debug.Assert(!IsConfigured, "Should not be called post-configuration.");
 
+            if (IsIgnoredWhenReading)
+            {
+                EffectiveObjectCreationHandling = JsonObjectCreationHandling.Replace;
+                return;
+            }
+
             JsonObjectCreationHandling effectiveObjectCreationHandling = JsonObjectCreationHandling.Replace;
             if (ObjectCreationHandling is null)
             {
@@ -989,6 +995,11 @@ namespace System.Text.Json.Serialization.Metadata
         /// Property was marked JsonIgnoreCondition.Always and also hasn't been configured by the user.
         /// </summary>
         internal bool IsIgnored => _ignoreCondition is JsonIgnoreCondition.Always && Get is null && Set is null;
+
+        /// <summary>
+        /// Property was marked JsonIgnoreCondition.WhenReading and also hasn't been configured with a setter by the user.
+        /// </summary>
+        internal bool IsIgnoredWhenReading => _ignoreCondition is JsonIgnoreCondition.WhenReading && Set is null;
 
         /// <summary>
         /// Reflects the value of <see cref="HasGetter"/> combined with any additional global ignore policies.

@@ -2479,6 +2479,131 @@ namespace System.Text.Json.Serialization.Tests
             public string? Name { get; set; }
         }
 
+        [Fact]
+        public async Task JsonIgnoreCondition_WhenReading_ConstructorBound()
+        {
+            var omitted = await Serializer.DeserializeWrapper<RecordWithWhenReadingConstructorParam>("""{"Id":1}""");
+            Assert.Equal(1, omitted.Id);
+            Assert.False(omitted.Flag);
+
+            var supplied = await Serializer.DeserializeWrapper<RecordWithWhenReadingConstructorParam>("""{"Id":1,"Flag":true}""");
+            Assert.Equal(1, supplied.Id);
+            Assert.False(supplied.Flag);
+
+            string serialized = await Serializer.SerializeWrapper(new RecordWithWhenReadingConstructorParam(1, true));
+            Assert.Equal("""{"Id":1,"Flag":true}""", serialized);
+
+            var classResult = await Serializer.DeserializeWrapper<ClassWithWhenReadingConstructorParams>("""{"Id":7,"NoDefault":99,"WithDefault":100}""");
+            Assert.Equal(7, classResult.Id);
+            Assert.Equal(0, classResult.NoDefault);
+            Assert.Equal(42, classResult.WithDefault);
+
+            string classSerialized = await Serializer.SerializeWrapper(new ClassWithWhenReadingConstructorParams(7, 99, 100));
+            Assert.Equal("""{"Id":7,"NoDefault":99,"WithDefault":100}""", classSerialized);
+
+            var largeResult = await Serializer.DeserializeWrapper<LargeRecordWithWhenReadingConstructorParam>("""{"P1":1,"P2":2,"P3":3,"P4":4,"Ignored":"supplied"}""");
+            Assert.Equal(1, largeResult.P1);
+            Assert.Equal(2, largeResult.P2);
+            Assert.Equal(3, largeResult.P3);
+            Assert.Equal(4, largeResult.P4);
+            Assert.Equal("default", largeResult.Ignored);
+
+            string largeSerialized = await Serializer.SerializeWrapper(new LargeRecordWithWhenReadingConstructorParam(1, 2, 3, 4, "written"));
+            Assert.Equal("""{"P1":1,"P2":2,"P3":3,"P4":4,"Ignored":"written"}""", largeSerialized);
+        }
+
+        public record RecordWithWhenReadingConstructorParam(
+            int Id,
+            [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] bool Flag = false);
+
+        public class ClassWithWhenReadingConstructorParams
+        {
+            public int Id { get; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            public int NoDefault { get; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            public int WithDefault { get; }
+
+            public ClassWithWhenReadingConstructorParams(int id, int noDefault, int withDefault = 42)
+            {
+                Id = id;
+                NoDefault = noDefault;
+                WithDefault = withDefault;
+            }
+        }
+
+        public record LargeRecordWithWhenReadingConstructorParam(
+            int P1,
+            int P2,
+            int P3,
+            int P4,
+            [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] string Ignored = "default");
+
+        [Fact]
+        public async Task JsonIgnoreCondition_WhenReading_Populate()
+        {
+            var options = new JsonSerializerOptions
+            {
+                PreferredObjectCreationHandling = JsonObjectCreationHandling.Populate
+            };
+
+            var empty = await Serializer.DeserializeWrapper<ClassWithWhenReadingGetterOnlyCollection>("{}", options);
+            Assert.Equal([1], empty.Values);
+            Assert.Equal([10], empty.Included);
+
+            var populated = await Serializer.DeserializeWrapper<ClassWithWhenReadingGetterOnlyCollection>("""{"Values":[2],"Included":[20]}""", options);
+            Assert.Equal([1], populated.Values);
+            Assert.Equal([10, 20], populated.Included);
+
+            string serialized = await Serializer.SerializeWrapper(populated, options);
+            Assert.Equal("""{"Values":[1],"Included":[10,20]}""", serialized);
+
+            var writable = await Serializer.DeserializeWrapper<ClassWithWhenReadingWritableCollection>("""{"Values":[2]}""", options);
+            Assert.Equal([1], writable.Values);
+            Assert.Equal("""{"Values":[1]}""", await Serializer.SerializeWrapper(writable, options));
+
+            var explicitPopulate = await Serializer.DeserializeWrapper<ClassWithWhenReadingExplicitPopulate>("""{"Values":[2]}""");
+            Assert.Equal([1], explicitPopulate.Values);
+            Assert.Equal("""{"Values":[1]}""", await Serializer.SerializeWrapper(explicitPopulate));
+
+            var typeLevelPopulate = await Serializer.DeserializeWrapper<ClassWithTypeLevelPopulateAndWhenReading>("""{"Values":[2],"Included":[20]}""");
+            Assert.Equal([1], typeLevelPopulate.Values);
+            Assert.Equal([10, 20], typeLevelPopulate.Included);
+            Assert.Equal("""{"Values":[1],"Included":[10,20]}""", await Serializer.SerializeWrapper(typeLevelPopulate));
+        }
+
+        public class ClassWithWhenReadingGetterOnlyCollection
+        {
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            public List<int> Values { get; } = new() { 1 };
+
+            public List<int> Included { get; } = new() { 10 };
+        }
+
+        public class ClassWithWhenReadingWritableCollection
+        {
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            public List<int> Values { get; set; } = new() { 1 };
+        }
+
+        public class ClassWithWhenReadingExplicitPopulate
+        {
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+            public List<int> Values { get; } = new() { 1 };
+        }
+
+        [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+        public class ClassWithTypeLevelPopulateAndWhenReading
+        {
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+            public List<int> Values { get; } = new() { 1 };
+
+            public List<int> Included { get; } = new() { 10 };
+        }
+
         public class ClassWithReadOnlyStringProperty
         {
             public string MyString { get; }
