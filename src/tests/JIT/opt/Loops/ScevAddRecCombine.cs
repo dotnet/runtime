@@ -10,6 +10,14 @@ public class ScevAddRecCombine
     [Fact]
     public static void TestEntryPoint()
     {
+        for (int start = -10; start <= 10; start++)
+        {
+            for (int n = 0; n <= 20; n++)
+            {
+                Assert.Equal(ExpectedVariableStart(start, n), SumVariableStartInductionVariables(start, n));
+            }
+        }
+
         for (int n = 0; n <= 100; n++)
         {
             Assert.Equal(Expected(n), SumTwoInductionVariables(n));
@@ -69,6 +77,17 @@ public class ScevAddRecCombine
         {
             // Both affine recurrences share a non-zero start. Their steps
             // have a common divisor, allowing one IV to be rephrased.
+            sum += i + j;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumVariableStartInductionVariables(int start, int n)
+    {
+        int sum = 0;
+        for (int i = start, j = start; i < start + n * 2; i += 2, j += 4)
+        {
             sum += i + j;
         }
         return sum;
@@ -233,6 +252,8 @@ public class ScevAddRecCombine
         }
         return sum;
     }
+
+    private static int ExpectedVariableStart(int start, int n) => 2 * start * n + 3 * n * (n - 1);
 
     private static int ExpectedNotEqualExit(int n) => n * (n - 1) / 2;
 
