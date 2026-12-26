@@ -3743,6 +3743,44 @@ int LinearScan::BuildBinaryUses(GenTreeOp* node, SingleTypeRegSet candidates)
 {
     GenTree* op1 = node->gtGetOp1();
     GenTree* op2 = node->gtGetOp2IfPresent();
+#ifdef TARGET_AMD64
+    // APX NDD arithmetic has a non-destructive destination, so the second source
+    // does not need to remain live until the destination is written. Keep a soft
+    // destination preference for the first source to retain the common coalesced
+    // case, while allowing the allocator to reuse either source when profitable.
+    if (JitConfig.EnableApxNDD() && node->OperIs(GT_ADD, GT_SUB) && !varTypeIsFloating(node->TypeGet()))
+    {
+        GenTree* preferredOp = nullptr;
+        if (!op1->isContained() && !op1->IsRegOptional())
+        {
+            preferredOp = op1;
+        }
+        else if (node->OperIsCommutative() && (op2 != nullptr) && !op2->isContained() &&
+                 !op2->IsRegOptional())
+        {
+            preferredOp = op2;
+        }
+
+        if (preferredOp != nullptr)
+        {
+            int srcCount = 0;
+            if (preferredOp == op1)
+            {
+                tgtPrefUse = BuildUse(op1, candidates);
+                srcCount++;
+                srcCount += BuildOperandUses(op2, candidates);
+            }
+            else
+            {
+                srcCount += BuildOperandUses(op1, candidates);
+                tgtPrefUse = BuildUse(op2, candidates);
+                srcCount++;
+            }
+            return srcCount;
+        }
+    }
+#endif // TARGET_AMD64
+
 #ifdef TARGET_XARCH
     // VEX floating-point arithmetic has a distinct destination and can safely reuse
     // its first register source when that source is dying. Prefer that source without
