@@ -2157,11 +2157,10 @@ ScevAddRec* StrengthReductionContext::ComputeRephrasableIVByScaling(ScevAddRec* 
                                                                     ScevAddRec* iv2,
                                                                     bool        allowRephrasingByScalingIV2)
 {
-    // To rephrase the IVs we will need to scale them up. This requires the
-    // start value to be 0 since that starting value will be scaled too.
-    int64_t start;
-    if (!iv1->Start->GetConstantValue(m_compiler, &start) || ((T)start != 0) ||
-        !iv2->Start->GetConstantValue(m_compiler, &start) || ((T)start != 0))
+    // Rephrasing around a common non-zero start is valid as long as the
+    // start is invariant and identical for both recurrences. RephraseIV
+    // scales the delta from that start, not the absolute IV value.
+    if (!iv1->Start->IsInvariant() || !iv2->Start->IsInvariant())
     {
         return nullptr;
     }
@@ -2281,35 +2280,61 @@ GenTree* StrengthReductionContext::RephraseIV(ScevAddRec* iv, ScevAddRec* source
 
     assert(iv->Type == sourceIV->Type);
 
+    GenTree* startTree = m_scevContext.Materialize(iv->Start);
+    if (startTree == nullptr)
+    {
+        return nullptr;
+    }
+
+    GenTree* deltaTree = m_compiler->gtNewOperNode(GT_SUB, iv->Type, sourceTree, startTree);
+    GenTree* scaledDelta = nullptr;
+
     if (iv->Type == TYP_INT)
     {
         assert((int32_t)ivStep % (int32_t)sourceIVStep == 0);
         int32_t scale = (int32_t)ivStep / (int32_t)sourceIVStep;
-        if (isPow2(scale))
+        if (scale == 1)
         {
-            return m_compiler->gtNewOperNode(GT_LSH, TYP_INT, sourceTree,
-                                             m_compiler->gtNewIconNode(BitOperations::Log2((uint32_t)scale)));
+            scaledDelta = deltaTree;
+        }
+        else if ((scale > 0) && isPow2(scale))
+        {
+            scaledDelta = m_compiler->gtNewOperNode(
+                GT_LSH, TYP_INT, deltaTree,
+                m_compiler->gtNewIconNode(BitOperations::Log2((uint32_t)scale)));
         }
         else
         {
-            return m_compiler->gtNewOperNode(GT_MUL, TYP_INT, sourceTree, m_compiler->gtNewIconNode(scale));
+            scaledDelta = m_compiler->gtNewOperNode(GT_MUL, TYP_INT, deltaTree,
+                                                    m_compiler->gtNewIconNode(scale));
         }
     }
-
-    if (iv->Type == TYP_LONG)
+    else if (iv->Type == TYP_LONG)
     {
         assert(ivStep % sourceIVStep == 0);
         int64_t scale = ivStep / sourceIVStep;
-        if (isPow2(scale))
+        if (scale == 1)
         {
-            return m_compiler->gtNewOperNode(GT_LSH, TYP_LONG, sourceTree,
-                                             m_compiler->gtNewLconNode(BitOperations::Log2((uint64_t)scale)));
+            scaledDelta = deltaTree;
+        }
+        else if ((scale > 0) && isPow2(scale))
+        {
+            scaledDelta = m_compiler->gtNewOperNode(
+                GT_LSH, TYP_LONG, deltaTree,
+                m_compiler->gtNewLconNode(BitOperations::Log2((uint64_t)scale)));
         }
         else
         {
-            return m_compiler->gtNewOperNode(GT_MUL, TYP_LONG, sourceTree, m_compiler->gtNewLconNode(scale));
+            scaledDelta = m_compiler->gtNewOperNode(GT_MUL, TYP_LONG, deltaTree,
+                                                    m_compiler->gtNewLconNode(scale));
         }
     }
+    else
+    {
+        unreached();
+    }
+
+    return m_compiler->gtNewOperNode(GT_ADD, iv->Type, startTree, scaledDelta);
 
     unreached();
 }
