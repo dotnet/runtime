@@ -2257,7 +2257,15 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
                 {
                     return nullptr;
                 }
-                quotient = static_cast<int64_t>(numerator / divisor64);
+
+                uint64_t unsignedQuotient = numerator / divisor64;
+                if (unsignedQuotient > static_cast<uint64_t>(INT64_MAX))
+                {
+                    // SCEV constants are stored in int64_t. Do not truncate an
+                    // unsigned trip count that cannot be represented here.
+                    return nullptr;
+                }
+                quotient = static_cast<int64_t>(unsignedQuotient);
             }
         }
 
