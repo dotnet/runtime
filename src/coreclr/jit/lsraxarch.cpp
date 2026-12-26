@@ -793,10 +793,10 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
                 return !m_compiler->canUseVexEncoding();
             }
 #ifdef TARGET_AMD64
-            // APX NDD gives ADD an independent destination. Do not model it as read-modify-write:
-            // that would unnecessarily delay-free the second source and constrain
-            // destination allocation.
-            if (tree->OperIs(GT_ADD) && JitConfig.EnableApxNDD())
+            // APX NDD can consume a contained memory operand without tying the destination
+            // to its address registers. Do not delay-free those registers.
+            if (tree->OperIs(GT_ADD) && JitConfig.EnableApxNDD() &&
+                (tree->gtGetOp1()->isContained() || tree->gtGetOp2()->isContained()))
             {
                 return false;
             }
