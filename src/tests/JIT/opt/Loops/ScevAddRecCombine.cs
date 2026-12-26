@@ -25,6 +25,7 @@ public class ScevAddRecCombine
         }
 
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
+        Assert.Equal(ExpectedNestedOffsetArray(5, 100), SumNestedOffsetArray(values, 5, 100));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -84,11 +85,29 @@ public class ScevAddRecCombine
         return sum;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNestedOffsetArray(int[] values, int start, int count)
+    {
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // Keep the constant offset nested under the scaled index.
+            sum += values[start + ((i * 3) + 4)];
+        }
+        return sum;
+    }
+
     private static int ExpectedStridedArray(int start, int count)
     {
         // values[index] = index * 3, so this is the closed form of
         // Sum((start + 3*i) * 3), for i in [0, count).
         return (3 * start - 6) * count + 9 * count * (count - 1) / 2;
+    }
+
+    private static int ExpectedNestedOffsetArray(int start, int count)
+    {
+        // Sum((start + 3*i + 4) * 3), for i in [0, count).
+        return (3 * start + 12) * count + 9 * count * (count - 1) / 2;
     }
 
     private static int ExpectedSubtracting(int n) => n * (n + 1);
