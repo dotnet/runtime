@@ -1251,6 +1251,31 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                 return NewAddRec(newStart, newStep);
             }
 
+            // Reassociate a right-nested addition/subtraction so constant
+            // offsets become visible to the canonical left-associated form.
+            // SCEV only represents unchecked integral arithmetic here, where
+            // these fixed-width operations are associative modulo the type width.
+            if (op2->OperIs(ScevOper::Add, ScevOper::Sub))
+            {
+                ScevBinop* nested = (ScevBinop*)op2;
+                ScevOper   outerOper;
+                ScevOper   innerOper;
+
+                if (binop->OperIs(ScevOper::Add))
+                {
+                    outerOper = nested->OperIs(ScevOper::Add) ? ScevOper::Add : ScevOper::Sub;
+                    innerOper = ScevOper::Add;
+                }
+                else
+                {
+                    outerOper = nested->OperIs(ScevOper::Add) ? ScevOper::Sub : ScevOper::Add;
+                    innerOper = ScevOper::Sub;
+                }
+
+                Scev* reassociatedLeft = Simplify(NewBinop(innerOper, op1, nested->Op1), assumptions);
+                return Simplify(NewBinop(outerOper, reassociatedLeft, nested->Op2), assumptions);
+            }
+
             if (op1->OperIs(ScevOper::Constant) && op2->OperIs(ScevOper::Constant))
             {
                 ScevConstant* cns1 = (ScevConstant*)op1;
