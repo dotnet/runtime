@@ -178,7 +178,6 @@ namespace
     {
         _X("arm"),
         _X("arm64"),
-        _X("armv6"),
         _X("loongarch64"),
         _X("ppc64le"),
         _X("riscv64"),
@@ -196,8 +195,6 @@ pal::architecture get_current_arch()
     return pal::architecture::x64;
 #elif defined(TARGET_X86)
     return pal::architecture::x86;
-#elif defined(TARGET_ARMV6)
-    return pal::architecture::armv6;
 #elif defined(TARGET_ARM)
     return pal::architecture::arm;
 #elif defined(TARGET_ARM64)
