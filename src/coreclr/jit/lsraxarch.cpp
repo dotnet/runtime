@@ -788,7 +788,20 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
         case GT_SUB:
         case GT_DIV:
         {
-            return !varTypeIsFloating(tree->TypeGet()) || !m_compiler->canUseVexEncoding();
+            if (varTypeIsFloating(tree->TypeGet()))
+            {
+                return !m_compiler->canUseVexEncoding();
+            }
+#ifdef TARGET_AMD64
+            // APX NDD can consume a contained memory operand without tying the destination
+            // to its address registers. Do not delay-free those registers.
+            if (tree->OperIs(GT_ADD) && JitConfig.EnableApxNDD() &&
+                (tree->gtGetOp1()->isContained() || tree->gtGetOp2()->isContained()))
+            {
+                return false;
+            }
+#endif // TARGET_AMD64
+            return true;
         }
 
         // x86/x64 does support a three op multiply when op2|op1 is a contained immediate
@@ -1113,10 +1126,14 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
     else if (!tree->isContained() && (tree->OperIsShift() || source->isContained()) &&
              m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && !tree->gtSetFlags())
     {
-        // We don'thave any specific register requirements here, so skip the logic that
-        // reserves RCX or preferences the source reg.
+        // BMI2 provides a three-operand form, so we do not need to reserve RCX.
+        // Prefer the result to reuse the shift-count register when that value is dying.
+        // This is a soft coalescing preference; a still-live shift count is not overwritten.
+        // Reusing the data source unconditionally can keep the shift-count register live
+        // and force a later copy when that register would otherwise hold the result.
         srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
-        srcCount += BuildOperandUses(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
+        tgtPrefUse = BuildUse(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
+        srcCount++;
         BuildDef(tree, ForceLowGprForApxIfNeeded(tree, dstCandidates, getEvexIsSupported()));
         return srcCount;
     }
