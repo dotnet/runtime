@@ -25,6 +25,7 @@ public class ScevAddRecCombine
         }
 
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
+        Assert.Equal(ExpectedShiftedArray(5, 100), SumShiftedArray(values, 5, 100));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -82,6 +83,25 @@ public class ScevAddRecCombine
             sum += values[start + (i * 3) - 2];
         }
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumShiftedArray(int[] values, int start, int count)
+    {
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            // Shift counts are masked by the operand width: (i << 32) << 1
+            // is equivalent to i << 1. SCEV can fold the redundant shift.
+            sum += values[start + ((i << 32) << 1)];
+        }
+        return sum;
+    }
+
+    private static int ExpectedShiftedArray(int start, int count)
+    {
+        // values[index] = index * 3, and the effective index is start + 2*i.
+        return 3 * start * count + 3 * count * (count - 1);
     }
 
     private static int ExpectedStridedArray(int start, int count)
