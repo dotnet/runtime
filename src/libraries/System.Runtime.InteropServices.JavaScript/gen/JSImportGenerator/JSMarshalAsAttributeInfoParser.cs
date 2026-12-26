@@ -25,10 +25,10 @@ namespace Microsoft.Interop.JavaScript
             JSTypeAnnotation annotation = ParseJSType(attributeData.AttributeClass!.TypeArguments[0]);
             if (annotation.Type == JSTypeFlags.None)
             {
-                return JSMarshallingInfo.CreateMissing(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type));
+                return JSUnresolvedMarshallingInfo.CreateMissing(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type));
             }
 
-            return JSMarshallingInfo.Create(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type), annotation);
+            return new JSUnresolvedMarshallingInfo(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type), annotation);
         }
 
         // Anything else is None: a C# type such as string or int[], a type parameter, or a type that doesn't exist.

@@ -46,9 +46,8 @@ namespace Microsoft.Interop.JavaScript
                 signatureContext.SignatureContext.ElementTypeInformation,
                 setLastError: false,
                 generatorDiagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()),
+                new JSGeneratorResolver(),
+
                 new CodeEmitOptions(SkipInit: true));
 
             return generatorDiagnostics.Diagnostics.ToImmutableArray();

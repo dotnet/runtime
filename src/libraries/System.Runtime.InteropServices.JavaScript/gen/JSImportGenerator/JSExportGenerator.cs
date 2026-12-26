@@ -185,9 +185,8 @@ namespace Microsoft.Interop.JavaScript
             var stubGenerator = new UnmanagedToManagedStubGenerator(
                 allElements,
                 diagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()));
+                new JSGeneratorResolver());
+
 
             var writer = new IndentedTextWriter();
             incrementalContext.ContainingSyntaxContext.WriteTo(

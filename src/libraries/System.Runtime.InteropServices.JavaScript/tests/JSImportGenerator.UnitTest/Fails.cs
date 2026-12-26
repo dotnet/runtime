@@ -382,6 +382,12 @@ namespace JSImportGenerator.Unit.Tests
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.SpanAndTaskMixingToFail, allowUnsafe: true);
             TestUtils.AssertPreSourceGeneratorCompilation(comp);
 
+            // the generators emit these methods too, and the analyzer reports them
+            TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
 
             const string MoreInfo = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
@@ -389,17 +395,13 @@ namespace JSImportGenerator.Unit.Tests
             [
                 // the Task return of a method that takes a Span is the element that is reported, and the Span keeps its own diagnostics
                 $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'AnnotatedSpan'. {MoreInfo}",
-                $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'UnannotatedSpan'. {MoreInfo}",
                 $"Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Span<int>. The generated source will not handle marshalling of parameter 'm2'. {MoreInfo}",
-                // a Span of an unsupported shape is not a Span for this rule
+                // a Span that does not resolve is reported for that, not for the rule: it needs a Task return and a Span that both resolve
                 $"Type global::System.Span<int[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'm3'. {MoreInfo}",
-                // the rule is checked before the in, out and ref modifiers
-                $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'ByRefSpan'. {MoreInfo}",
+                // a Span with a ref modifier is reported for the modifier, like any parameter that has one, and is not a Span for this rule
                 $"Parameters with 'in', 'out' and 'ref' modifiers are not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'm4'. {MoreInfo}",
                 $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'SpanWithOtherParameter'. {MoreInfo}",
-                $"Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Span<byte>. The generated source will not handle marshalling of parameter 'm5'. {MoreInfo}",
                 $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'ExportedSpan'. {MoreInfo}",
-                $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'UndescribedSpan'. {MoreInfo}",
             ];
             Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());        }
 

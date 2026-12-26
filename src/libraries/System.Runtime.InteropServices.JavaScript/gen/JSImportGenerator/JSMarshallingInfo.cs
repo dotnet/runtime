@@ -7,27 +7,18 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    // The shape of the type at the root, as NoSpanAndTaskMixingResolver needs it: it is decided by the type alone, also where the type cannot be marshaled.
-    internal enum JSRootShape
+    // What the parser knows about a parameter or a return value: its type and its JSMarshalAs annotation, Missing for a type without the attribute.
+    // The parser sees one parameter at a time, so it cannot resolve them: JSMethodResolver does, with the whole signature in view, and replaces this with a JSMarshallingInfo.
+    internal sealed record JSUnresolvedMarshallingInfo(JSTypeInfo TypeInfo, JSTypeAnnotation Annotation) : MarshallingInfo
     {
-        Other,
-        Span,
-        Task,
+        public static JSUnresolvedMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => new(typeInfo, JSMissingAnnotation.Instance);
     }
 
     // What the generator knows about a parameter or a return value: what its type and JSMarshalAs annotation resolve to.
-    internal record JSMarshallingInfo(MarshallingInfo Inner, JSTypeResolution Resolution, JSRootShape Shape) : MarshallingInfo
+    internal record JSMarshallingInfo(JSTypeResolution Resolution) : MarshallingInfo
     {
-        // The annotation is Missing for a type without a JSMarshalAs attribute.
-        public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation)
-        {
-            return new JSMarshallingInfo(NoMarshallingInfo.Instance, JSTypeResolver.Resolve(typeInfo, annotation), typeInfo switch
-            {
-                JSSpanTypeInfo => JSRootShape.Span,
-                JSTaskTypeInfo => JSRootShape.Task,
-                _ => JSRootShape.Other,
-            });
-        }
+        // For an element that is made after the signature is resolved. The annotation is Missing for a type without a JSMarshalAs attribute.
+        public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(JSTypeResolver.Resolve(typeInfo, annotation));
 
         public static JSMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => Create(typeInfo, JSMissingAnnotation.Instance);
 

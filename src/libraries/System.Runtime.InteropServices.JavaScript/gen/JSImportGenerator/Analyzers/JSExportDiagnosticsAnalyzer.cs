@@ -38,9 +38,8 @@ namespace Microsoft.Interop.JavaScript
             _ = new UnmanagedToManagedStubGenerator(
                 signatureContext.SignatureContext.ElementTypeInformation,
                 generatorDiagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()));
+                new JSGeneratorResolver());
+
 
             return generatorDiagnostics.Diagnostics.ToImmutableArray();
         }

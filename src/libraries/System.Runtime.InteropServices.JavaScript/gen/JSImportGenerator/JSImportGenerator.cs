@@ -155,9 +155,8 @@ namespace Microsoft.Interop.JavaScript
                 typeInfoBuilder.ToImmutable(),
                 setLastError: false,
                 diagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()),
+                new JSGeneratorResolver(),
+
                 new CodeEmitOptions(SkipInit: true));
 
             var writer = new IndentedTextWriter();
