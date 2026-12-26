@@ -225,8 +225,10 @@ struct SimplificationAssumptions
 {
     // A bound on the number of times a backedge will be taken; the backedge
     // taken count is <= min(BackEdgeTakenBound).
-    Scev**   BackEdgeTakenBound    = nullptr;
-    unsigned NumBackEdgeTakenBound = 0;
+    Scev**   BackEdgeTakenBound              = nullptr;
+    unsigned NumBackEdgeTakenBound           = 0;
+    Scev*    MinConstantBackEdgeTakenBound   = nullptr;
+    bool     HasIntBackEdgeTakenBound        = false;
 };
 
 // Scalar evolution is analyzed in the context of a single loop, and are
