@@ -3745,10 +3745,8 @@ int LinearScan::BuildBinaryUses(GenTreeOp* node, SingleTypeRegSet candidates)
     GenTree* op2 = node->gtGetOp2IfPresent();
 #ifdef TARGET_AMD64
     // APX NDD ADD can write a fresh destination while reading a contained memory
-    // operand. Avoid delaying the memory address registers until after the node;
-    // retain a soft preference for the register-backed source. Keep a soft
-    // destination preference for the first source to retain the common coalesced
-    // case, while allowing the allocator to reuse either source when profitable.
+    // operand. Avoid delaying the memory address registers until after the node,
+    // while retaining a soft preference for the register-backed source.
     if (JitConfig.EnableApxNDD() && node->OperIs(GT_ADD) && !varTypeIsFloating(node->TypeGet()) &&
         (op1->isContained() || ((op2 != nullptr) && op2->isContained())))
     {
