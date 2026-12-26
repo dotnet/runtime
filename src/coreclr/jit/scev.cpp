@@ -1274,6 +1274,52 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             else if (op2->OperIs(ScevOper::Constant))
             {
                 ScevConstant* cns2 = (ScevConstant*)op2;
+
+                if (binop->OperIs(ScevOper::Lsh))
+                {
+                    // CLI shift instructions mask the shift count to the operand
+                    // width (5 bits for int32, 6 bits for int64). Normalize it
+                    // before doing any SCEV arithmetic so that large counts do
+                    // not survive as redundant shifts.
+                    assert((binop->Type == TYP_INT) || (binop->Type == TYP_LONG));
+                    const unsigned shiftMask = (genTypeSize(binop->Type) * 8) - 1;
+                    const unsigned shiftCount = static_cast<unsigned>(cns2->Value) & shiftMask;
+
+                    if (shiftCount == 0)
+                    {
+                        return op1;
+                    }
+
+                    // (x << a) << b == x << ((a + b) mod width).
+                    // Combining constant shifts removes an intermediate
+                    // operation without changing fixed-width CLI semantics.
+                    if (op1->OperIs(ScevOper::Lsh))
+                    {
+                        ScevBinop* inner = static_cast<ScevBinop*>(op1);
+                        if (inner->Op2->OperIs(ScevOper::Constant))
+                        {
+                            const unsigned innerCount =
+                                static_cast<unsigned>(static_cast<ScevConstant*>(inner->Op2)->Value) & shiftMask;
+                            const unsigned combinedCount = (innerCount + shiftCount) & shiftMask;
+
+                            if (combinedCount == 0)
+                            {
+                                return inner->Op1;
+                            }
+
+                            return Simplify(NewBinop(ScevOper::Lsh, inner->Op1,
+                                                     NewConstant(inner->Op2->Type, combinedCount)),
+                                            assumptions);
+                        }
+                    }
+
+                    if (shiftCount != static_cast<unsigned>(cns2->Value))
+                    {
+                        return Simplify(NewBinop(ScevOper::Lsh, op1, NewConstant(cns2->Type, shiftCount)),
+                                        assumptions);
+                    }
+                }
+
                 // a +/ -/<< 0 => a
                 if (binop->OperIs(ScevOper::Add, ScevOper::Sub, ScevOper::Lsh) && (cns2->Value == 0))
                 {
