@@ -461,23 +461,27 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 // Returns:
 //   The new node.
 //
-Scev* ScalarEvolutionContext::Intern(Scev* scev)
+Scev* ScalarEvolutionContext::FindInterned(Scev* scev)
 {
-    // Symbolic PHI placeholders are deliberately unique and may only be used
-    // during the ephemeral recurrence walk. Never let a node that depends on
-    // one escape into the persistent structural interning table.
     if (m_usingEphemeralCache)
     {
-        return scev;
+        return nullptr;
     }
 
     Scev* existing;
-    if (m_nodeCache.Lookup(scev, &existing))
+    return m_nodeCache.Lookup(scev, &existing) ? existing : nullptr;
+}
+
+//------------------------------------------------------------------------
+// Intern: Add a previously probed, structurally unique node to the cache.
+//------------------------------------------------------------------------
+Scev* ScalarEvolutionContext::Intern(Scev* scev)
+{
+    if (!m_usingEphemeralCache)
     {
-        return existing;
+        m_nodeCache.Set(scev, scev);
     }
 
-    m_nodeCache.Set(scev, scev);
     return scev;
 }
 
@@ -486,6 +490,12 @@ Scev* ScalarEvolutionContext::Intern(Scev* scev)
 //------------------------------------------------------------------------
 ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 {
+    ScevConstant probe(type, value);
+    if (Scev* existing = FindInterned(&probe))
+    {
+        return static_cast<ScevConstant*>(existing);
+    }
+
     return static_cast<ScevConstant*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevConstant(type, value)));
 }
 
@@ -502,7 +512,13 @@ ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 //
 ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 {
-    var_types  type           = genActualType(m_compiler->lvaGetDesc(lclNum));
+    var_types  type = genActualType(m_compiler->lvaGetDesc(lclNum));
+    ScevLocal  probe(type, lclNum, ssaNum);
+    if (Scev* existing = FindInterned(&probe))
+    {
+        return static_cast<ScevLocal*>(existing);
+    }
+
     return static_cast<ScevLocal*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevLocal(type, lclNum, ssaNum)));
 }
 
@@ -520,6 +536,12 @@ ScevLocal* ScalarEvolutionContext::NewLocal(unsigned lclNum, unsigned ssaNum)
 ScevUnop* ScalarEvolutionContext::NewExtension(ScevOper oper, var_types targetType, Scev* op)
 {
     assert(op != nullptr);
+    ScevUnop probe(oper, targetType, op);
+    if (Scev* existing = FindInterned(&probe))
+    {
+        return static_cast<ScevUnop*>(existing);
+    }
+
     return static_cast<ScevUnop*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevUnop(oper, targetType, op)));
 }
 
@@ -580,6 +602,12 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         }
     }
 
+    ScevBinop probe(oper, resultType, op1, op2);
+    if (Scev* existing = FindInterned(&probe))
+    {
+        return static_cast<ScevBinop*>(existing);
+    }
+
     return static_cast<ScevBinop*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2)));
 }
 
@@ -597,6 +625,12 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 ScevAddRec* ScalarEvolutionContext::NewAddRec(Scev* start, Scev* step)
 {
     assert((start != nullptr) && (step != nullptr));
+    ScevAddRec probe(start->Type, start, step DEBUGARG(m_loop));
+    if (Scev* existing = FindInterned(&probe))
+    {
+        return static_cast<ScevAddRec*>(existing);
+    }
+
     return static_cast<ScevAddRec*>(
         Intern(new (m_compiler, CMK_LoopIVOpts) ScevAddRec(start->Type, start, step DEBUGARG(m_loop))));
 }
