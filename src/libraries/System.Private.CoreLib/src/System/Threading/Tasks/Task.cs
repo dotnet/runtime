@@ -5024,7 +5024,7 @@ namespace System.Threading.Tasks
                 // Don't go through GetExceptions here: for a canceled task it allocates a
                 // TaskCanceledException, captures its stack trace, and wraps it in an
                 // AggregateException just to unwrap it again.
-                // To avoid OOM during mass cancellations (e.g. in WaitAll), capture the stack trace
+                // To reduce memory allocations during mass cancellations (e.g. in WaitAll), capture the stack trace
                 // once and share it across all synthetic TaskCanceledException instances.
                 TaskCanceledException tce = new TaskCanceledException(t);
                 if (sharedCanceledException == null)
