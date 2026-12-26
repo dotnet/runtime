@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -573,5 +575,97 @@ namespace System.Threading.Tests
                 // Typical order of execution: 5
             }
         }
+
+        // The RCW cache of 'ComWrappers' uses locks with trivial waits, and can be used from a callback that runs during another
+        // wait on the same thread (such as one pumping messages). Waiting for the lock must not make that other wait lose its
+        // 'WaitSleepJoin' state, as 'Thread.Interrupt' would then not wake it up anymore.
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)] // Uses a user APC to run code during a wait
+        public static void NestedTrivialWait_OuterWaitIsStillInterruptible()
+        {
+            using ReaderWriterLockSlim rwls = CreateWithTrivialWaits(useTrivialWaits: true);
+            using ManualResetEvent neverSet = new(false);
+            using ManualResetEvent callbackCompleted = new(false);
+            nint threadHandle = 0;
+            bool wasInterrupted = false;
+
+            s_nestedWaitCallback = () =>
+            {
+                rwls.EnterReadLock();
+                rwls.ExitReadLock();
+                s_isOuterWaitStatePreserved = (Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin) != 0;
+                callbackCompleted.Set();
+            };
+
+            Thread waitingThread = new(() =>
+            {
+                const uint THREAD_SET_CONTEXT = 0x0010;
+                Volatile.Write(ref threadHandle, OpenThread(THREAD_SET_CONTEXT, 0, GetCurrentThreadId()));
+
+                try
+                {
+                    neverSet.WaitOne();
+                }
+                catch (ThreadInterruptedException)
+                {
+                    wasInterrupted = true;
+                }
+            })
+            { IsBackground = true };
+
+            // The nested reader has to be behind a waiting writer. It then waits right away, instead of spinning first. Spinning
+            // could call 'Thread.Sleep(0)', which also clears the state of the outer wait.
+            Thread writerThread = new(() =>
+            {
+                rwls.EnterWriteLock();
+                rwls.ExitWriteLock();
+            })
+            { IsBackground = true };
+
+            rwls.EnterReadLock();
+            writerThread.Start();
+            ThreadTestHelpers.WaitForCondition(() => rwls.WaitingWriteCount == 1);
+
+            waitingThread.Start();
+            ThreadTestHelpers.WaitForCondition(() => Volatile.Read(ref threadHandle) != 0 && (waitingThread.ThreadState & ThreadState.WaitSleepJoin) != 0);
+            unsafe
+            {
+                Assert.NotEqual(0u, QueueUserAPC(&NestedWaitApc, threadHandle, 0));
+            }
+
+            ThreadTestHelpers.WaitForCondition(() => rwls.WaitingReadCount == 1);
+
+            rwls.ExitReadLock();
+            callbackCompleted.CheckedWait();
+            Assert.True(s_isOuterWaitStatePreserved);
+
+            waitingThread.Interrupt();
+            Assert.True(waitingThread.Join(ThreadTestHelpers.UnexpectedTimeoutMilliseconds));
+            Assert.True(wasInterrupted);
+
+            Assert.True(writerThread.Join(ThreadTestHelpers.UnexpectedTimeoutMilliseconds));
+            CloseHandle(threadHandle);
+        }
+
+        private static Action s_nestedWaitCallback;
+        private static bool s_isOuterWaitStatePreserved;
+
+        [UnmanagedCallersOnly]
+        private static void NestedWaitApc(nint _) => s_nestedWaitCallback();
+
+        [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
+        private static safe extern ReaderWriterLockSlim CreateWithTrivialWaits(bool useTrivialWaits);
+
+        [DllImport("kernel32.dll")]
+        private static safe extern uint GetCurrentThreadId();
+
+        [DllImport("kernel32.dll")]
+        private static safe extern nint OpenThread(uint desiredAccess, int inheritHandle, uint threadId);
+
+        [DllImport("kernel32.dll")]
+        private static unsafe extern uint QueueUserAPC(delegate* unmanaged<nint, void> callback, nint thread, nint data);
+
+        [DllImport("kernel32.dll")]
+        private static safe extern int CloseHandle(nint handle);
     }
 }
