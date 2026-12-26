@@ -2197,21 +2197,83 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
 
     divisor = Simplify(divisor);
     int64_t divisorVal;
-    if (!divisor->GetConstantValue(m_compiler, &divisorVal) || ((divisorVal != 1) && (divisorVal != -1)))
+    if (!divisor->GetConstantValue(m_compiler, &divisorVal) || (divisorVal == 0))
     {
-        // TODO-CQ: Enable. Likely need to add a division operator to SCEV.
         return nullptr;
     }
 
     Scev* backedgeCountSubtraction =
         NewBinop(ScevOper::Add, upperBound, NewBinop(ScevOper::Mul, lowerBound, NewConstant(lowerBound->Type, -1)));
-    Scev* backedgeCount = backedgeCountSubtraction;
-    if (divisorVal == -1)
-    {
-        backedgeCount = NewBinop(ScevOper::Mul, backedgeCount, NewConstant(backedgeCount->Type, -1));
-    }
+    Scev* backedgeCount = Simplify(backedgeCountSubtraction);
 
-    backedgeCount = Simplify(backedgeCount);
+    int64_t numeratorVal;
+    if (backedgeCount->GetConstantValue(m_compiler, &numeratorVal))
+    {
+        // Constant non-unit strides can be handled without introducing a
+        // division node into the SCEV IR. The range proof above establishes
+        // that the recurrence reaches the exit monotonically; perform the
+        // division in the comparison's integer domain.
+        bool isSigned = ValueNumStore::VNFuncIsSignedComparison(exitOpVNF);
+        int64_t quotient;
+        if (genTypeSize(backedgeCount->Type) == 4)
+        {
+            if (isSigned)
+            {
+                int32_t numerator = static_cast<int32_t>(numeratorVal);
+                int32_t divisor32 = static_cast<int32_t>(divisorVal);
+                if ((divisor32 == 0) || ((numerator == INT32_MIN) && (divisor32 == -1)))
+                {
+                    return nullptr;
+                }
+                quotient = numerator / divisor32;
+            }
+            else
+            {
+                uint32_t numerator = static_cast<uint32_t>(numeratorVal);
+                uint32_t divisor32 = static_cast<uint32_t>(divisorVal);
+                if (divisor32 == 0)
+                {
+                    return nullptr;
+                }
+                quotient = static_cast<uint32_t>(numerator / divisor32);
+            }
+        }
+        else
+        {
+            assert(genTypeSize(backedgeCount->Type) == 8);
+            if (isSigned)
+            {
+                if ((numeratorVal == INT64_MIN) && (divisorVal == -1))
+                {
+                    return nullptr;
+                }
+                quotient = numeratorVal / divisorVal;
+            }
+            else
+            {
+                uint64_t numerator = static_cast<uint64_t>(numeratorVal);
+                uint64_t divisor64 = static_cast<uint64_t>(divisorVal);
+                if (divisor64 == 0)
+                {
+                    return nullptr;
+                }
+                quotient = static_cast<int64_t>(numerator / divisor64);
+            }
+        }
+
+        backedgeCount = NewConstant(backedgeCount->Type, quotient);
+    }
+    else if ((divisorVal != 1) && (divisorVal != -1))
+    {
+        // Symbolic division requires an explicit SCEV division operator and
+        // its associated zero/overflow semantics. Keep the existing affine
+        // symbolic path limited to unit strides.
+        return nullptr;
+    }
+    else if (divisorVal == -1)
+    {
+        backedgeCount = Simplify(NewBinop(ScevOper::Mul, backedgeCount, NewConstant(backedgeCount->Type, -1)));
+    }
     JITDUMP("  Backedge count: ");
     DBEXEC(VERBOSE, backedgeCount->Dump(m_compiler));
     JITDUMP("\n");
