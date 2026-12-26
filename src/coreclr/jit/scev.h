@@ -169,6 +169,7 @@ ScevVisit Scev::Visit(TVisitor visitor)
         case ScevOper::SignExtend:
             return static_cast<ScevUnop*>(this)->Op1->Visit(visitor);
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
