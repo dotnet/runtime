@@ -281,6 +281,7 @@ public:
     ScevUnop*     NewExtension(ScevOper oper, var_types targetType, Scev* op);
     Scev*         NewBinop(ScevOper oper, Scev* op1, Scev* op2);
     ScevAddRec*   NewAddRec(Scev* start, Scev* step);
+    ScevAddRec*   NewAddRec(FlowGraphNaturalLoop* loop, Scev* start, Scev* step);
 
     Scev* Analyze(BasicBlock* block, GenTree* tree);
 
