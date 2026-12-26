@@ -38,6 +38,7 @@ public class ScevAddRecCombine
 
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
         Assert.Equal(ExpectedNestedOffsetArray(5, 100), SumNestedOffsetArray(values, 5, 100));
+        Assert.Throws<IndexOutOfRangeException>(() => SumStridedArray(values, 5, 200));
         Assert.Equal(57, SumEqualStrideIncreasing());
         Assert.Equal(75, SumEqualStrideDecreasing());
         Assert.Equal(0xFFFFFFFDu, SumUnsignedAcrossSignBit());
