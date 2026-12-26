@@ -753,7 +753,7 @@ namespace System.Text.RegularExpressions
                         case RegexNodeKind.End or RegexNodeKind.EndZ when _regexTree.FindOptimizations.MaxPossibleLength is int maxLength:
                             // Jump to the end, minus the max allowed length.
                             {
-                                int extraNewlineBump = _regexTree.FindOptimizations.FindMode == FindNextStartingPositionMode.TrailingAnchor_FixedLength_LeftToRight_EndZ ? 1 : 0;
+                                int extraNewlineBump = _regexTree.FindOptimizations.TrailingAnchor == RegexNodeKind.EndZ ? 1 : 0;
                                 label = DefineLabel();
                                 Ldloc(pos);
                                 Ldloca(inputSpan);
