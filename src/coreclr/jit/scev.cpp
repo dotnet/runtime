@@ -834,37 +834,6 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
 }
 
 //------------------------------------------------------------------------
-// ExtractAddOperands: Extract all operands of potentially nested add
-// operations.
-//
-// Parameters:
-//   binop    - The binop representing an add
-//   operands - Array stack to add the operands to
-//
-void ScalarEvolutionContext::ExtractAddOperands(ScevBinop* binop, ArrayStack<Scev*>& operands)
-{
-    assert(binop->OperIs(ScevOper::Add));
-
-    if (binop->Op1->OperIs(ScevOper::Add))
-    {
-        ExtractAddOperands(static_cast<ScevBinop*>(binop->Op1), operands);
-    }
-    else
-    {
-        operands.Push(binop->Op1);
-    }
-
-    if (binop->Op2->OperIs(ScevOper::Add))
-    {
-        ExtractAddOperands(static_cast<ScevBinop*>(binop->Op2), operands);
-    }
-    else
-    {
-        operands.Push(binop->Op2);
-    }
-}
-
-//------------------------------------------------------------------------
 // MakeAddRecFromRecursiveScev: Given a recursive SCEV and a symbolic SCEV
 // whose appearances represent an occurrence of the full SCEV, create a
 // non-recursive add-rec from it.
