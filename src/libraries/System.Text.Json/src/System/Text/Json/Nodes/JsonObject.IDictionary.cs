@@ -27,8 +27,19 @@ namespace System.Text.Json.Nodes
         {
             ArgumentNullException.ThrowIfNull(propertyName);
 
-            Dictionary.Add(propertyName, value);
-            value?.AssignParent(this);
+            OrderedDictionary<string, JsonNode?> dictionary = Dictionary;
+            dictionary.Add(propertyName, value);
+
+            try
+            {
+                value?.AssignParent(this);
+            }
+            catch
+            {
+                // Adding the node failed, so undo the insertion to leave the object unchanged.
+                dictionary.Remove(propertyName);
+                throw;
+            }
         }
 
         /// <summary>
@@ -56,10 +67,20 @@ namespace System.Text.Json.Nodes
         {
             ArgumentNullException.ThrowIfNull(propertyName);
 
-            bool success = Dictionary.TryAdd(propertyName, value, out index);
+            OrderedDictionary<string, JsonNode?> dictionary = Dictionary;
+            bool success = dictionary.TryAdd(propertyName, value, out index);
             if (success)
             {
-                value?.AssignParent(this);
+                try
+                {
+                    value?.AssignParent(this);
+                }
+                catch
+                {
+                    // Adding the node failed, so undo the insertion to leave the object unchanged.
+                    dictionary.Remove(propertyName);
+                    throw;
+                }
             }
             return success;
         }

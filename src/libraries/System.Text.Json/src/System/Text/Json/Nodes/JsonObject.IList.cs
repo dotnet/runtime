@@ -29,7 +29,18 @@ namespace System.Text.Json.Nodes
             KeyValuePair<string, JsonNode?> existing = dictionary.GetAt(index);
             dictionary.SetAt(index, propertyName, value);
             DetachParent(existing.Value);
-            value?.AssignParent(this);
+
+            try
+            {
+                value?.AssignParent(this);
+            }
+            catch
+            {
+                // Assigning the new node failed, so restore the previous property.
+                dictionary.SetAt(index, existing.Key, existing.Value);
+                existing.Value?.Parent = this;
+                throw;
+            }
         }
 
         /// <summary>Sets a new property value at the specified index.</summary>
@@ -43,7 +54,18 @@ namespace System.Text.Json.Nodes
             KeyValuePair<string, JsonNode?> existing = dictionary.GetAt(index);
             dictionary.SetAt(index, value);
             DetachParent(existing.Value);
-            value?.AssignParent(this);
+
+            try
+            {
+                value?.AssignParent(this);
+            }
+            catch
+            {
+                // Assigning the new node failed, so restore the previous value.
+                dictionary.SetAt(index, existing.Value);
+                existing.Value?.Parent = this;
+                throw;
+            }
         }
 
         /// <summary>Determines the index of a specific property name in the object.</summary>
@@ -68,8 +90,19 @@ namespace System.Text.Json.Nodes
         {
             ArgumentNullException.ThrowIfNull(propertyName);
 
-            Dictionary.Insert(index, propertyName, value);
-            value?.AssignParent(this);
+            OrderedDictionary<string, JsonNode?> dictionary = Dictionary;
+            dictionary.Insert(index, propertyName, value);
+
+            try
+            {
+                value?.AssignParent(this);
+            }
+            catch
+            {
+                // Assigning the node failed, so undo the insertion to leave the object unchanged.
+                dictionary.RemoveAt(index);
+                throw;
+            }
         }
 
         /// <summary>Removes the property at the specified index.</summary>

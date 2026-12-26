@@ -77,7 +77,17 @@ namespace System.Text.Json.Nodes
         public void Insert(int index, JsonNode? item)
         {
             item?.AssignParent(this);
-            List.Insert(index, item);
+
+            try
+            {
+                List.Insert(index, item);
+            }
+            catch
+            {
+                // The insertion failed, so detach the node again to leave it unchanged.
+                DetachParent(item);
+                throw;
+            }
         }
 
         /// <summary>
