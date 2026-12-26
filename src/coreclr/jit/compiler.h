@@ -2632,6 +2632,7 @@ class FlowGraphDominanceFrontiers
     BlkToBlkVectorMap m_map;
     BitVecTraits m_poTraits;
     BitVec m_visited;
+    BlkVector m_idfWorklist;
 
     FlowGraphDominanceFrontiers(FlowGraphDominatorTree* domTree);
 
@@ -2647,6 +2648,7 @@ public:
 
     static FlowGraphDominanceFrontiers* Build(FlowGraphDominatorTree* domTree);
     void ComputeIteratedDominanceFrontier(BasicBlock* block, BlkVector* result);
+    void ComputeIteratedDominanceFrontier(const BitVec& blocks, BitVec* result);
 };
 
 // Represents a reverse mapping from block back to its (most nested) containing loop.
