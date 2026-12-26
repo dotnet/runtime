@@ -133,16 +133,20 @@ struct ScevBinop : ScevUnop
 // "Start" and "Step" are guaranteed to be invariant in "Loop".
 struct ScevAddRec : Scev
 {
-    ScevAddRec(var_types type, Scev* start, Scev* step DEBUGARG(FlowGraphNaturalLoop* loop))
+    ScevAddRec(var_types type, Scev* start, Scev* step, FlowGraphNaturalLoop* loop)
         : Scev(ScevOper::AddRec, type)
         , Start(start)
-        , Step(step) DEBUGARG(Loop(loop))
+        , Step(step)
+        , Loop(loop)
     {
+        assert(Loop != nullptr);
     }
 
     Scev* const Start;
     Scev* const Step;
-    INDEBUG(FlowGraphNaturalLoop* const Loop);
+    // Loop identity is semantic: recurrences from different loops must never
+    // compare equal, including in optimized (non-DEBUG) builds.
+    FlowGraphNaturalLoop* const Loop;
 };
 
 //------------------------------------------------------------------------
