@@ -1970,8 +1970,27 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
     }
     else if (unsignedCompare && (stepCns < 0) && (stepCns != -1))
     {
-        // Conservatively reject unsigned 64-bit steps with the high bit set,
-        // except for the decrement-by-one recurrence handled below.
+        // A high-bit unsigned step is ambiguous as an ordered integer, but its
+        // modular bit pattern is also a decrement by (0 - step). For constant
+        // starts and limits we can prove that this decrement reaches the exit
+        // before the first unsigned underflow.
+        int64_t startValue;
+        int64_t limitValue;
+        if ((genTypeSize(lhs->Type) == 8) && lhs->Start->GetConstantValue(m_compiler, &startValue) &&
+            rhs->GetConstantValue(m_compiler, &limitValue))
+        {
+            const uint64_t start     = static_cast<uint64_t>(startValue);
+            const uint64_t limit     = static_cast<uint64_t>(limitValue);
+            const uint64_t decrement = uint64_t{0} - static_cast<uint64_t>(stepCns);
+
+            if ((start <= limit) ||
+                ((start >= decrement) &&
+                 ((exitOp == VNF_LE_UN) || ((exitOp == VNF_LT_UN) && (limit != 0)))))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
