@@ -456,6 +456,12 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
     }
 
 
+    // Methods of collectible modules are not supported, and the module can be unloaded while the recorder has a pointer to it
+    if (pModule->IsCollectible())
+    {
+        return false;
+    }
+
     if (! fMethodJit)
     {
         if (ModuleHasNoCode(pModule))
@@ -620,6 +626,12 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
     STANDARD_VM_CONTRACT;
 
     HRESULT hr = S_OK;
+
+    // Methods of collectible modules are not played back, and the module can be unloaded during playback
+    if (pModule->IsCollectible())
+    {
+        return hr;
+    }
 
     // Check if already matched
     for (unsigned i = 0; i < m_moduleCount; i ++)
