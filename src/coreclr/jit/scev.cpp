@@ -1065,13 +1065,12 @@ Scev* ScalarEvolutionContext::MakeAddRecFromRecursiveScev(Scev* startScev, Scev*
             return;
         }
 
-        // Do not accept a nested occurrence or another loop-variant value as
-        // a step: neither is representable by a first-order AddRec. Check both
-        // properties in one traversal instead of walking the same subtree
-        // separately for recursive-use detection and invariance.
+        // A nested AddRec in the same loop is a valid step and represents
+        // a higher-order recurrence (for example, i += j; j++). Reject only
+        // subexpressions that still depend on the current PHI placeholder.
+        // Check the complete subtree once so nested uses cannot slip through.
         const ScevVisit isValidStep = node->Visit([=](Scev* child) {
-            return (child == recursiveScev) || child->OperIs(ScevOper::AddRec) ? ScevVisit::Abort
-                                                                               : ScevVisit::Continue;
+            return (child == recursiveScev) ? ScevVisit::Abort : ScevVisit::Continue;
         });
         if (isValidStep == ScevVisit::Abort)
         {
