@@ -1472,11 +1472,11 @@ bool Lowering::TryLowerSubForPossibleContainment(GenTreeOp* node, GenTree** next
 
     if (neg == op1)
     {
-        mul->gtOp1 = neg->gtGetOp1();
+        mul->AsOp()->gtOp1 = neg->gtGetOp1();
     }
     else
     {
-        mul->gtOp2 = neg->gtGetOp1();
+        mul->AsOp()->gtOp2 = neg->gtGetOp1();
     }
 
     BlockRange().Remove(neg);
