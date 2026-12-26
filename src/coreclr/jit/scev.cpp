@@ -2202,6 +2202,29 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
         return nullptr;
     }
 
+    bool isSigned = ValueNumStore::VNFuncIsSignedComparison(exitOpVNF);
+    if (isSigned)
+    {
+        // The normalized formula requires a positive divisor. A negative
+        // stride that moves away from the exit must not produce a negative
+        // "trip count" merely because the bound comparison is satisfiable.
+        if (divisorVal < 0)
+        {
+            return nullptr;
+        }
+    }
+    else if (genTypeSize(divisor->Type) == 4)
+    {
+        if (static_cast<uint32_t>(divisorVal) == 0)
+        {
+            return nullptr;
+        }
+    }
+    else if (static_cast<uint64_t>(divisorVal) == 0)
+    {
+        return nullptr;
+    }
+
     Scev* backedgeCountSubtraction =
         NewBinop(ScevOper::Add, upperBound, NewBinop(ScevOper::Mul, lowerBound, NewConstant(lowerBound->Type, -1)));
     Scev* backedgeCount = Simplify(backedgeCountSubtraction);
@@ -2213,7 +2236,6 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
         // division node into the SCEV IR. The range proof above establishes
         // that the recurrence reaches the exit monotonically; perform the
         // division in the comparison's integer domain.
-        bool isSigned = ValueNumStore::VNFuncIsSignedComparison(exitOpVNF);
         int64_t quotient;
         if (genTypeSize(backedgeCount->Type) == 4)
         {
