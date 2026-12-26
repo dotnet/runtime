@@ -81,6 +81,7 @@ struct Scev
 
     Scev* PeelAdditions(int64_t* offset);
 
+    static int  Compare(Scev* left, Scev* right);
     static bool Equals(Scev* left, Scev* right);
 };
 
