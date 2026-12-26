@@ -18,6 +18,9 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
         }
 
+        Assert.Equal(-18, SumNegativeDescending());
+        Assert.Equal(0x8000000000000006UL, SumUlongHighBitCountdown());
+
         int[] values = new int[512];
         for (int i = 0; i < values.Length; i++)
         {
@@ -69,6 +72,28 @@ public class ScevAddRecCombine
     {
         int sum = 0;
         for (int i = n * 2; i > 0; i -= 2)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNegativeDescending()
+    {
+        int sum = 0;
+        for (int i = -3; i > -7; i -= 1)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong SumUlongHighBitCountdown()
+    {
+        ulong sum = 0;
+        for (ulong i = 0x8000000000000003UL; i > 0x8000000000000000UL; i -= 1)
         {
             sum += i;
         }
