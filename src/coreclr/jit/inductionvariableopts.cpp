@@ -2157,10 +2157,11 @@ ScevAddRec* StrengthReductionContext::ComputeRephrasableIVByScaling(ScevAddRec* 
                                                                     ScevAddRec* iv2,
                                                                     bool        allowRephrasingByScalingIV2)
 {
-    // Rephrasing around a non-zero start is currently limited to constants.
-    // This guarantees that materializing the shared start cannot fail or
-    // duplicate an invariant computation with additional runtime cost.
-    if (!iv1->Start->OperIs(ScevOper::Constant) || !iv2->Start->OperIs(ScevOper::Constant))
+    // Rephrasing around a non-zero start is currently limited to constants
+    // and invariant locals. Both forms materialize as side-effect-free trees;
+    // more complex invariant expressions could duplicate runtime work.
+    if (!iv1->Start->OperIs(ScevOper::Constant, ScevOper::Local) ||
+        !iv2->Start->OperIs(ScevOper::Constant, ScevOper::Local))
     {
         return nullptr;
     }
