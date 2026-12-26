@@ -24,6 +24,7 @@ public class ScevAddRecCombine
         Assert.Equal(1, CountSignedUnderflowExit());
         Assert.Equal(1, CountUnsignedUnderflowExit());
         Assert.Equal(0x8000000000000006UL, SumUlongHighBitCountdown());
+        Assert.Equal(0x800000000000000cUL, SumUlongHighBitStrideCountdown());
 
         int[] values = new int[512];
         for (int i = 0; i < values.Length; i++)
@@ -152,6 +153,17 @@ public class ScevAddRecCombine
     {
         ulong sum = 0;
         for (ulong i = 0x8000000000000003UL; i > 0x8000000000000000UL; i -= 1)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong SumUlongHighBitStrideCountdown()
+    {
+        ulong sum = 0;
+        for (ulong i = 0x8000000000000006UL; i > 0x8000000000000000UL; i -= 2)
         {
             sum += i;
         }
