@@ -677,10 +677,14 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 
             if (size == 4)
             {
-                return NewConstant(resultType, static_cast<int32_t>(bits));
+                int32_t foldedValue;
+                memcpy(&foldedValue, &bits, sizeof(foldedValue));
+                return NewConstant(resultType, foldedValue);
             }
 
-            return NewConstant(resultType, static_cast<int64_t>(bits));
+            int64_t foldedValue;
+            memcpy(&foldedValue, &bits, sizeof(foldedValue));
+            return NewConstant(resultType, foldedValue);
         }
 
         if (oper == ScevOper::Add)
@@ -705,12 +709,12 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 
             if (op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 1))
             {
-                return reinterpret_cast<ScevBinop*>(op2);
+                return op2;
             }
 
             if (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 1))
             {
-                return reinterpret_cast<ScevBinop*>(op1);
+                return op1;
             }
         }
     }
