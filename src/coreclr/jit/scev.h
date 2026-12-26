@@ -248,6 +248,7 @@ class ScalarEvolutionContext
     ScalarEvolutionMap m_ephemeralCache;
     bool               m_usingEphemeralCache = false;
 
+    Scev* FindInterned(Scev* scev);
     Scev* Intern(Scev* scev);
     Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
     Scev* AnalyzeNew(BasicBlock* block, GenTree* tree, int depth);
