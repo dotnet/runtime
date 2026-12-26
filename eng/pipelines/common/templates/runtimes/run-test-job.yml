@@ -30,7 +30,7 @@ parameters:
   unifiedBuildNameSuffix: ''
   unifiedBuildConfigOverride: ''
   extraBuildArgs: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 ### Test run job
 

@@ -7,7 +7,6 @@ parameters:
   osGroup: ''
   osSubgroup: ''
   platform: ''
-  useHelixMonitor: false
 
 steps:
 - template: /eng/pipelines/installer/helix.yml
@@ -17,7 +16,6 @@ steps:
     creator: ${{ parameters.creator }}
     osGroup: ${{ parameters.osGroup }}
     osSubgroup: ${{ parameters.osSubgroup }}
-    useHelixMonitor: ${{ parameters.useHelixMonitor }}
 
     # IMPORTANT: Select public/internal queue aliases explicitly. Runtime macros expand too late
     # for helix.yml to strip the .Open suffix at template expansion time for internal runs.

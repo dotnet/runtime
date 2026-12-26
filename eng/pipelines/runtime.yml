@@ -334,7 +334,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),
@@ -380,7 +379,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),
@@ -415,7 +413,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),
