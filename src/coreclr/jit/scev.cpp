@@ -398,6 +398,13 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 //
 ScevConstant* ScalarEvolutionContext::NewConstant(var_types type, int64_t value)
 {
+    // Match ScevConstant's fixed-width normalization before constructing the
+    // structural key so equivalent 32-bit bit patterns share one node.
+    if (genTypeSize(type) == 4)
+    {
+        value = static_cast<int32_t>(value);
+    }
+
     ScevExpressionKey key = {ScevOper::Constant, type, nullptr, nullptr, value, 0, 0};
     Scev* existing;
     if (m_expressionCache.Lookup(key, &existing))
