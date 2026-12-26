@@ -16,6 +16,7 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedDifference(n), SumDifferenceOfInductionVariables(n));
             Assert.Equal(ExpectedDecreasing(n), SumDecreasingInductionVariable(n));
             Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
+            Assert.Equal(ExpectedConstantStride(n), SumConstantStrideInductionVariable(n));
         }
 
         int[] values = new int[512];
@@ -75,6 +76,17 @@ public class ScevAddRecCombine
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumConstantStrideInductionVariable(int n)
+    {
+        int sum = 0;
+        for (int i = 0; i < n; i += 3)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int SumStridedArray(int[] values, int start, int count)
     {
         int sum = 0;
@@ -108,6 +120,12 @@ public class ScevAddRecCombine
     {
         // Sum((start + 3*i + 4) * 3), for i in [0, count).
         return (3 * start + 12) * count + 9 * count * (count - 1) / 2;
+    }
+
+    private static int ExpectedConstantStride(int n)
+    {
+        int count = (n + 2) / 3;
+        return 3 * count * (count - 1) / 2;
     }
 
     private static int ExpectedSubtracting(int n) => n * (n + 1);
