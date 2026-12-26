@@ -793,10 +793,10 @@ bool LinearScan::isRMWRegOper(GenTree* tree)
                 return !m_compiler->canUseVexEncoding();
             }
 #ifdef TARGET_AMD64
-            // APX NDD gives ADD an independent destination. Do not model it as read-modify-write:
+            // APX NDD gives ADD/SUB an independent destination. Do not model them as read-modify-write:
             // that would unnecessarily delay-free the second source and constrain
             // destination allocation.
-            if (tree->OperIs(GT_ADD) && JitConfig.EnableApxNDD())
+            if (tree->OperIs(GT_ADD, GT_SUB) && JitConfig.EnableApxNDD())
             {
                 return false;
             }
