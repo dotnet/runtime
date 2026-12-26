@@ -13,6 +13,7 @@ public class ScevAddRecCombine
         for (int n = 0; n <= 100; n++)
         {
             Assert.Equal(Expected(n), SumTwoInductionVariables(n));
+            Assert.Equal(ExpectedDifference(n), SumDifferenceOfInductionVariables(n));
         }
     }
 
@@ -30,6 +31,27 @@ public class ScevAddRecCombine
         }
 
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumDifferenceOfInductionVariables(int n)
+    {
+        int sum = 0;
+
+        for (int i = 0, j = 10; i < n; i++, j += 2)
+        {
+            // The difference of two affine recurrences is affine as well:
+            // {0,+,1} - {10,+,2} = {-10,+,-1}.
+            sum += i - j;
+        }
+
+        return sum;
+    }
+
+    private static int ExpectedDifference(int n)
+    {
+        // Sum(-10 - i), for i in [0, n).
+        return (int)(-10L * n - (long)n * (n - 1) / 2);
     }
 
     private static int Expected(int n)
