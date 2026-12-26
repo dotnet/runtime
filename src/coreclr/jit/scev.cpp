@@ -1080,7 +1080,10 @@ static T FoldBinop(ScevOper oper, T op1, T op2)
         case ScevOper::Mul:
             return op1 * op2;
         case ScevOper::Lsh:
-            return op1 << op2;
+            // CLI shifts mask the count to the width of the left operand.
+            // Mask here as well as in canonicalization: constant/constant
+            // folding reaches this helper before the non-constant RHS path.
+            return op1 << (op2 & (sizeof(T) * 8 - 1));
         default:
             unreached();
     }
