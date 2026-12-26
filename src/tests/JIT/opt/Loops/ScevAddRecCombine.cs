@@ -30,6 +30,8 @@ public class ScevAddRecCombine
 
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
         Assert.Equal(ExpectedNestedOffsetArray(5, 100), SumNestedOffsetArray(values, 5, 100));
+        Assert.Equal(57, SumEqualStrideIncreasing());
+        Assert.Equal(75, SumEqualStrideDecreasing());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -87,6 +89,28 @@ public class ScevAddRecCombine
         for (int i = 0; i == n; i++)
         {
             sum += 17 + i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumEqualStrideIncreasing()
+    {
+        int sum = 0;
+        for (int i = 2; i != 20; i += 3)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumEqualStrideDecreasing()
+    {
+        int sum = 0;
+        for (int i = 20; i != 2; i -= 3)
+        {
+            sum += i;
         }
         return sum;
     }
