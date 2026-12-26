@@ -56,7 +56,7 @@ target_link_libraries(hostmisc_interface INTERFACE
     ${CMAKE_DL_LIBS}
     $<$<BOOL:${PTHREAD_LIB}>:${PTHREAD_LIB}>)
 
-if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6)
+if(CLR_CMAKE_TARGET_ARCH_ARM)
     target_link_libraries(hostmisc_interface INTERFACE
     $<$<BOOL:${ATOMIC_SUPPORT_LIB}>:${ATOMIC_SUPPORT_LIB}>)
 endif()
