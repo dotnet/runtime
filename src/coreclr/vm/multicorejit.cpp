@@ -613,7 +613,7 @@ unsigned MulticoreJitRecorder::GetOrAddModuleIndex(Module * pModule)
             return UINT_MAX;
         }
 
-        if (MulticoreJitManager::IsOnlyInDefaultContext(pModule, m_pBinder))
+        if (MulticoreJitManager::IsInDefaultContext(pModule))
         {
             m_ModuleList[slot].flags |= MODULE_FLAG_DEFAULT_CONTEXT;
         }

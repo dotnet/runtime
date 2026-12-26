@@ -479,21 +479,16 @@ bool MulticoreJitManager::IsSupportedLoadContext(Module * pModule, AssemblyBinde
 {
     STANDARD_VM_CONTRACT;
 
-    AssemblyBinder * pBinder = pModule->GetPEAssembly()->GetAssemblyBinder();
-
-    return pBinder == GetAppDomain()->GetDefaultBinder() || pBinder == pProfileBinder;
+    return IsInDefaultContext(pModule) || pModule->GetPEAssembly()->GetAssemblyBinder() == pProfileBinder;
 }
 
 
 // static
-// An application can load an assembly into the default load context and into the one of the profile, this tells the copies apart
-bool MulticoreJitManager::IsOnlyInDefaultContext(Module * pModule, AssemblyBinder * pProfileBinder)
+bool MulticoreJitManager::IsInDefaultContext(Module * pModule)
 {
     STANDARD_VM_CONTRACT;
 
-    AssemblyBinder * pBinder = pModule->GetPEAssembly()->GetAssemblyBinder();
-
-    return pProfileBinder != NULL && pBinder != pProfileBinder && pBinder == GetAppDomain()->GetDefaultBinder();
+    return pModule->GetPEAssembly()->GetAssemblyBinder() == GetAppDomain()->GetDefaultBinder();
 }
 
 
@@ -663,7 +658,7 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     bool gotVersion = false;
 
-    bool isInDefaultContext = MulticoreJitManager::IsOnlyInDefaultContext(pModule, m_pBinder);
+    bool isInDefaultContext = MulticoreJitManager::IsInDefaultContext(pModule);
 
     // Match with load context, simple name, and then version/flag/guid
     for (unsigned i = 0; i < m_moduleCount; i ++)

@@ -305,7 +305,7 @@ public:
 
     static bool IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder);
 
-    static bool IsOnlyInDefaultContext(Module * pModule, AssemblyBinder * pProfileBinder);
+    static bool IsInDefaultContext(Module * pModule);
 
     static bool ModuleHasNoCode(Module * pModule);
 
