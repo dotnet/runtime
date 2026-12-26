@@ -21,6 +21,7 @@ enum class ScevOper
     ZeroExtend,
     SignExtend,
     Add,
+    Sub,
     Mul,
     Lsh,
     AddRec,
@@ -168,6 +169,7 @@ ScevVisit Scev::Visit(TVisitor visitor)
         case ScevOper::SignExtend:
             return static_cast<ScevUnop*>(this)->Op1->Visit(visitor);
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -230,7 +232,6 @@ class ScalarEvolutionContext
     Scev* MakeAddRecFromRecursiveScev(Scev* start, Scev* scev, Scev* recursiveScev);
     Scev* CreateSimpleInvariantScev(GenTree* tree);
     Scev* CreateScevForConstant(GenTreeIntConCommon* tree);
-    void  ExtractAddOperands(ScevBinop* add, ArrayStack<Scev*>& operands);
 
     VNFunc MapRelopToVNFunc(genTreeOps oper, bool isUnsigned);
     bool   MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp);
