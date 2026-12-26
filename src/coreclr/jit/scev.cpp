@@ -351,7 +351,15 @@ unsigned Scev::GetHashCode() const
             const ScevAddRec* addRec = static_cast<const ScevAddRec*>(this);
             hash = combine(hash, addRec->Start->GetHashCode());
             hash = combine(hash, addRec->Step->GetHashCode());
-            hash = combine(hash, static_cast<unsigned>(reinterpret_cast<uintptr_t>(addRec->Loop)));
+
+            // Mix the complete loop identity on 64-bit targets. Truncating
+            // the pointer to 32 bits needlessly increases collisions when
+            // loop objects share the same low address bits.
+            const uintptr_t loopIdentity = reinterpret_cast<uintptr_t>(addRec->Loop);
+            hash                           = combine(hash, static_cast<unsigned>(loopIdentity));
+#ifdef TARGET_64BIT
+            hash = combine(hash, static_cast<unsigned>(loopIdentity >> 32));
+#endif
             break;
         }
         default:
