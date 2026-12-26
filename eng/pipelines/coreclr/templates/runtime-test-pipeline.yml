@@ -10,13 +10,18 @@ extends:
   parameters:
     stages:
     - stage: Build
+      variables:
+      # The standalone monitor does not inherit the submitter jobs' variable groups.
+      - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
+        - group: DotNet-HelixApi-Access
       jobs:
-      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
-        - template: /eng/common/core-templates/job/helix-job-monitor.yml
-          parameters:
-            helixAccessToken: $(HelixApiAccessToken)
-            timeoutInMinutes: ${{ parameters.monitorTimeoutInMinutes }}
-            allowNoHelixJobs: true
+      # Always present: the runtime test jobs submit to Helix with the job monitor by default,
+      # and root pipeline variables are not visible to this extends template at compile time.
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          timeoutInMinutes: ${{ parameters.monitorTimeoutInMinutes }}
+          allowNoHelixJobs: true
 
       - ${{ each job in parameters.jobs }}:
         - ${{ job }}

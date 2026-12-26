@@ -6,7 +6,19 @@ extends:
   parameters:
     stages:
     - stage: Build
+      variables:
+      # The standalone monitor does not inherit the submitter jobs' variable groups.
+      - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
+        - group: DotNet-HelixApi-Access
       jobs:
+      # Publishes test results for the Helix jobs sent from this stage. The SuperPMI collection
+      # legs still wait in-build for Helix so the collected .mch files can be downloaded.
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          # Covers the longest build -> collection job chain in this stage.
+          timeoutInMinutes: 720
+          allowNoHelixJobs: true
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
@@ -286,7 +298,6 @@ extends:
           - linux_x64
           buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
           timeoutInMinutes: 600
-          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline
@@ -308,7 +319,6 @@ extends:
           - osx_arm64
           buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
           timeoutInMinutes: 600
-          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline
@@ -335,7 +345,6 @@ extends:
           - linux_arm64
           buildArgs: -s clr+libs -rc $(_BuildConfig) -c Release
           timeoutInMinutes: 600
-          useHelixMonitor: false
           jobParameters:
             nameSuffix: CoreCLRTests
             disableComponentGovernance: true # No shipping artifacts produced by this pipeline

@@ -60,8 +60,9 @@ can explicitly use `generatelayoutonly` to reuse the test build and
 run fails. Keep run names unique within a job because they identify logs and
 test-build success variables.
 
-The JIT outerloop wrapper also uses `runtime-test-jobs.yml`, while retaining
-its own scenario selection and additional ISA library-test stages.
+The JIT outerloop wrapper also uses `runtime-test-jobs.yml` and adds a Helix
+monitor job to its Build stage, while retaining its own scenario selection and
+additional ISA library-test stages.
 
 This file defines the set of jobs in a platform-agnostic manner,
 using the `platform-matrix.yml` template. This will create one job
