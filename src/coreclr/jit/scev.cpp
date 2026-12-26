@@ -625,7 +625,7 @@ ScevUnop* ScalarEvolutionContext::NewExtension(ScevOper oper, var_types targetTy
 // Returns:
 //   The new node.
 //
-ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
+Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 {
     assert((op1 != nullptr) && (op2 != nullptr));
     var_types resultType = op1->Type;
@@ -687,12 +687,12 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
         {
             if (op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 0))
             {
-                return reinterpret_cast<ScevBinop*>(op2);
+                return op2;
             }
 
             if (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 0))
             {
-                return reinterpret_cast<ScevBinop*>(op1);
+                return op1;
             }
         }
         else if (oper == ScevOper::Mul)
@@ -700,7 +700,7 @@ ScevBinop* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
             if ((op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 0)) ||
                 (op2IsConstant && (static_cast<ScevConstant*>(op2)->Value == 0)))
             {
-                return reinterpret_cast<ScevBinop*>(NewConstant(resultType, 0));
+                return NewConstant(resultType, 0);
             }
 
             if (op1IsConstant && (static_cast<ScevConstant*>(op1)->Value == 1))
@@ -1635,8 +1635,8 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                     // (a + c1) +/- c2 => a + (c1 +/- c2)
                     if (op1->OperIs(ScevOper::Add) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
                     {
-                        ScevBinop* newOp2 = NewBinop(binop->Oper, ((ScevBinop*)op1)->Op2, cns2);
-                        ScevBinop* newAdd = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, newOp2);
+                        Scev* newOp2 = NewBinop(binop->Oper, ((ScevBinop*)op1)->Op2, cns2);
+                        Scev* newAdd = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, newOp2);
                         return Simplify(newAdd, assumptions);
                     }
 
@@ -1644,7 +1644,7 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                     // (a - c1) - c2 => a - (c1 + c2)
                     if (op1->OperIs(ScevOper::Sub) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
                     {
-                        ScevBinop* newOp2 = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Sub : ScevOper::Add,
+                        Scev* newOp2 = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Sub : ScevOper::Add,
                                                      binop->OperIs(ScevOper::Add) ? cns2 : ((ScevBinop*)op1)->Op2,
                                                      binop->OperIs(ScevOper::Add) ? ((ScevBinop*)op1)->Op2 : cns2);
                         Scev* newExpr = NewBinop(binop->OperIs(ScevOper::Add) ? ScevOper::Add : ScevOper::Sub,
@@ -1670,8 +1670,8 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                     // (a * c1) * c2 => a * (c1 * c2)
                     if (op1->OperIs(ScevOper::Mul) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
                     {
-                        ScevBinop* newOp2 = NewBinop(ScevOper::Mul, ((ScevBinop*)op1)->Op2, cns2);
-                        ScevBinop* newMul = NewBinop(ScevOper::Mul, ((ScevBinop*)op1)->Op1, newOp2);
+                        Scev* newOp2 = NewBinop(ScevOper::Mul, ((ScevBinop*)op1)->Op2, cns2);
+                        Scev* newMul = NewBinop(ScevOper::Mul, ((ScevBinop*)op1)->Op1, newOp2);
                         return Simplify(newMul, assumptions);
                     }
                 }
@@ -1691,9 +1691,9 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                 if (op1->OperIs(ScevOper::Add) && ((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant) &&
                     op2->OperIs(ScevOper::Add) && ((ScevBinop*)op2)->Op2->OperIs(ScevOper::Constant))
                 {
-                    ScevBinop* newOp1 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, ((ScevBinop*)op2)->Op1);
-                    ScevBinop* newOp2 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op2, ((ScevBinop*)op2)->Op2);
-                    ScevBinop* newAdd = NewBinop(ScevOper::Add, newOp1, newOp2);
+                    Scev* newOp1 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, ((ScevBinop*)op2)->Op1);
+                    Scev* newOp2 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op2, ((ScevBinop*)op2)->Op2);
+                    Scev* newAdd = NewBinop(ScevOper::Add, newOp1, newOp2);
                     return Simplify(newAdd, assumptions);
                 }
             }
