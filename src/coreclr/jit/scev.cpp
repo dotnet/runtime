@@ -371,6 +371,7 @@ bool Scev::Equals(Scev* left, Scev* right)
 ScalarEvolutionContext::ScalarEvolutionContext(Compiler* comp)
     : m_compiler(comp)
     , m_cache(comp->getAllocator(CMK_LoopIVOpts))
+    , m_simplifyCache(comp->getAllocator(CMK_LoopIVOpts))
     , m_ephemeralCache(comp->getAllocator(CMK_LoopIVOpts))
 {
 }
@@ -386,6 +387,7 @@ void ScalarEvolutionContext::ResetForLoop(FlowGraphNaturalLoop* loop)
 {
     m_loop = loop;
     m_cache.RemoveAll();
+    m_simplifyCache.RemoveAll();
 }
 
 //------------------------------------------------------------------------
@@ -1109,6 +1111,36 @@ const SimplificationAssumptions ScalarEvolutionContext::NoAssumptions;
 //   add recs whenever possible.
 //
 Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptions& assumptions)
+{
+    // Most SCEV simplifications are requested without range assumptions. Cache
+    // those results per loop so repeated consumers do not recursively simplify
+    // the same immutable expression tree. Do not cache while a PHI is being
+    // analyzed through an ephemeral symbolic recurrence: those results can
+    // otherwise outlive the symbolic node they depend on.
+    const bool canCache = !m_usingEphemeralCache && (assumptions.BackEdgeTakenBound == nullptr) &&
+                          (assumptions.NumBackEdgeTakenBound == 0);
+    if (canCache)
+    {
+        Scev* cached;
+        if (m_simplifyCache.Lookup(scev, &cached))
+        {
+            return cached;
+        }
+    }
+
+    Scev* result = SimplifyNew(scev, assumptions);
+    if (canCache)
+    {
+        m_simplifyCache.Set(scev, result);
+    }
+
+    return result;
+}
+
+//------------------------------------------------------------------------
+// SimplifyNew: Perform simplification without consulting the per-loop cache.
+//------------------------------------------------------------------------
+Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssumptions& assumptions)
 {
     switch (scev->Oper)
     {
