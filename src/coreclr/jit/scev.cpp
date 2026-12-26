@@ -1801,6 +1801,43 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
     //
     switch (exitOp)
     {
+        case VNF_NE:
+            // Exiting on != is exact after zero or one iteration: if the
+            // initial value differs, the loop exits immediately; otherwise
+            // any non-zero fixed-width step makes it differ on the next test.
+            return false;
+
+        case VNF_EQ:
+        {
+            // Equality is reached without wrapping only for a unit step that
+            // moves monotonically from the start toward the invariant bound.
+            if ((stepCns != 1) && (stepCns != -1))
+            {
+                return true;
+            }
+
+            ValueNumPair startVNP = MaterializeVN(lhs->Start);
+            ValueNumPair rhsVNP   = MaterializeVN(rhs);
+            if (!startVNP.BothDefined() || !rhsVNP.BothDefined())
+            {
+                return true;
+            }
+
+            VNFunc directionFunc;
+            if (stepCns > 0)
+            {
+                directionFunc = ValueNumStore::VNFuncIsSignedComparison(exitOp) ? VNF_LE : VNF_LE_UN;
+            }
+            else
+            {
+                directionFunc = ValueNumStore::VNFuncIsSignedComparison(exitOp) ? VNF_GE : VNF_GE_UN;
+            }
+
+            ValueNum direction = m_compiler->vnStore->VNForFunc(
+                TYP_INT, directionFunc, startVNP.GetLiberal(), rhsVNP.GetLiberal());
+            return EvaluateRelop(direction) != RelopEvaluationResult::True;
+        }
+
         case VNF_GE:
         case VNF_GT:
         case VNF_GE_UN:
@@ -2057,9 +2094,8 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
     assert(lastExpr->OperIs(GT_JTRUE));
     GenTree* cond = lastExpr->gtGetOp1();
 
-    if (!cond->OperIs(GT_LT, GT_LE, GT_GT, GT_GE))
+    if (!cond->OperIs(GT_LT, GT_LE, GT_GT, GT_GE, GT_EQ, GT_NE))
     {
-        // TODO-CQ: We can handle EQ/NE with divisibility checks.
         return nullptr;
     }
 
@@ -2155,6 +2191,48 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
     }
 
     JITDUMP("  Does not overflow past the test\n");
+
+    ScevAddRec* lhsAddRec = static_cast<ScevAddRec*>(lhs);
+    if ((exitOpVNF == VNF_EQ) || (exitOpVNF == VNF_NE))
+    {
+        if (exitOpVNF == VNF_NE)
+        {
+            ValueNumPair startVNP = MaterializeVN(lhsAddRec->Start);
+            ValueNumPair rhsVNP   = MaterializeVN(rhs);
+            if (!startVNP.BothDefined() || !rhsVNP.BothDefined())
+            {
+                return nullptr;
+            }
+
+            ValueNum equal = m_compiler->vnStore->VNForFunc(
+                TYP_INT, VNF_EQ, startVNP.GetLiberal(), rhsVNP.GetLiberal());
+            RelopEvaluationResult initiallyEqual = EvaluateRelop(equal);
+            if (initiallyEqual == RelopEvaluationResult::Unknown)
+            {
+                return nullptr;
+            }
+
+            int64_t stepValue;
+            if (!lhsAddRec->Step->GetConstantValue(m_compiler, &stepValue) || (stepValue == 0))
+            {
+                return initiallyEqual == RelopEvaluationResult::False ? NewConstant(TYP_INT, 0) : nullptr;
+            }
+
+            return NewConstant(TYP_INT, initiallyEqual == RelopEvaluationResult::True ? 1 : 0);
+        }
+
+        int64_t stepValue;
+        if (!lhsAddRec->Step->GetConstantValue(m_compiler, &stepValue) ||
+            ((stepValue != 1) && (stepValue != -1)))
+        {
+            return nullptr;
+        }
+
+        Scev* count = (stepValue > 0)
+                          ? NewBinop(ScevOper::Sub, rhs, lhsAddRec->Start)
+                          : NewBinop(ScevOper::Sub, lhsAddRec->Start, rhs);
+        return Simplify(count);
+    }
 
     // We have lhs [exitOp] rhs, where lhs is an add rec
     Scev* lowerBound;
