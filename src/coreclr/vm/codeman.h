@@ -570,7 +570,7 @@ struct HeapList
     size_t              maxCodeHeapSize;// Size of the entire contiguous block of memory
 
     PTR_LoaderAllocator pLoaderAllocator; // LoaderAllocator of HeapList
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     BYTE*               CLRPersonalityRoutine;  // jump thunk to personality routine, NULL if there is no personality routine (e.g. interpreter code heap)
 #endif
 
@@ -582,7 +582,7 @@ struct HeapList
 
     TADDR GetModuleBase()
     {
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
         return (CLRPersonalityRoutine != NULL) ? (TADDR)CLRPersonalityRoutine : (TADDR)mapBase;
 #else
         return (TADDR)mapBase;
@@ -659,14 +659,14 @@ public:
 
     // These are wrapper functions over the UnwindInfoTable functions that are specific to JIT compile code
     static void PublishUnwindInfoForMethod(TADDR baseAddress, T_RUNTIME_FUNCTION* methodUnwindData, int methodUnwindDataCount);
-    static void UnpublishUnwindInfoForMethod(TADDR entryPoint);
+    static void UnpublishUnwindInfoForMethod(TADDR entryPoint, size_t codeSize);
 
 #if defined(TARGET_AMD64) && defined(TARGET_WINDOWS)
 private:
     // These are lower level functions that assume you have found the list of UnwindInfoTable entries
     // These are used by the high-level method functions above
     void AddToUnwindInfoTable(T_RUNTIME_FUNCTION* data, int count);
-    static void RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR entryPoint);
+    static void RemoveFromUnwindInfoTable(UnwindInfoTable** unwindInfoPtr, TADDR baseAddress, TADDR rangeStart, TADDR rangeEnd);
 
 public:
     ~UnwindInfoTable();
@@ -2632,14 +2632,14 @@ public:
     static void EnumMemoryRegions(CLRDataEnumMemoryFlags flags);
 #endif
 
-#if !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
+#if !defined(DACCESS_COMPILE) && defined(HOST_64BIT) && !defined(TARGET_WASMARCH)
     // Returns NULL if no jump stub can be allocated within the requested range.
     static PCODE jumpStub(MethodDesc* pMD,
                           PCODE target,
                           BYTE * loAddr,
                           BYTE * hiAddr,
                           LoaderAllocator *pLoaderAllocator = NULL);
-#endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
+#endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT) && !defined(TARGET_WASMARCH)
 
 private:
     static RangeSection * FindCodeRangeWithLock(PCODE currentPC);
@@ -2708,12 +2708,12 @@ private:
     }
 #endif // defined(_DEBUG)
 
-#if !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
+#if !defined(DACCESS_COMPILE) && defined(HOST_64BIT) && !defined(TARGET_WASMARCH)
     static PCODE getNextJumpStub(MethodDesc* pMD,
                                  PCODE target,
                                  BYTE * loAddr,  BYTE * hiAddr,
                                  LoaderAllocator *pLoaderAllocator);
-#endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT)
+#endif // !defined(DACCESS_COMPILE) && defined(HOST_64BIT) && !defined(TARGET_WASMARCH)
 
 private:
     // ***************************************************************************
@@ -3273,6 +3273,16 @@ public:
         WRAPPER_NO_CONTRACT;
         return GetJitManager()->JitTokenToModuleFunctionsBase(GetMethodToken());
     }
+
+#ifdef TARGET_WASMARCH
+    TADDR       GetUnwindInfoBase();
+#else // TARGET_WASMARCH
+    TADDR       GetUnwindInfoBase()
+    {
+        WRAPPER_NO_CONTRACT;
+        return GetModuleBase();
+    }
+#endif // TARGET_WASMARCH
 
     PTR_RUNTIME_FUNCTION GetFunctionEntry();
     BOOL        IsFunclet();

@@ -238,7 +238,6 @@ public class WindowAndCursorProps
     private static bool IsNotWindowsNanoServerAndNotServerCoreAndRemoteExecutorSupported => PlatformDetection.IsNotWindowsNanoNorServerCore && RemoteExecutor.IsSupported;
 
     [ConditionalTheory(typeof(WindowAndCursorProps), nameof(IsNotWindowsNanoServerAndNotServerCoreAndRemoteExecutorSupported))] // Nano and Server Core currently ignore set title
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34454", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(254)]
@@ -311,8 +310,7 @@ public class WindowAndCursorProps
     }
 
     [Fact]
-    [OuterLoop] // clears the screen, not very inner-loop friendly
-    [SkipOnPlatform(TestPlatforms.Browser, "Console.Clear is not supported on Browser")]
+    [OuterLoop("clears the screen", ~TestPlatforms.Browser)]
     public static void Clear_Invoke_Success()
     {
         if (!OperatingSystem.IsWindows() || (!Console.IsInputRedirected && !Console.IsOutputRedirected))

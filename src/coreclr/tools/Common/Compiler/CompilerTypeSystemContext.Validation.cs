@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using Internal.JitInterface;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 
@@ -229,6 +230,16 @@ namespace ILCompiler
 
                 foreach (TypeDesc p in sig)
                     EnsureLoadableType(p);
+
+                if (Target.Architecture is TargetArchitecture.Wasm32)
+                {
+                    // WebAssembly's parameter limit includes ABI-added arguments. Even a throwing body
+                    // cannot make a method with an unrepresentable function type compilable.
+                    const int MaxWasmFunctionParams = 1000;
+                    if (WasmLowering.GetConservativeParameterCount(sig) > MaxWasmFunctionParams
+                        && WasmLowering.GetSignature(method.GetCanonMethodTarget(CanonicalFormKind.Specific)).FuncType.Params.Types.Length > MaxWasmFunctionParams)
+                        ThrowHelper.ThrowInvalidProgramException();
+                }
             }
         }
 

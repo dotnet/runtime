@@ -664,7 +664,7 @@ namespace System.Text.Encodings.Web.Tests
         }
 
         [Fact]
-        public unsafe void TryEncodeUnicodeScalar_AllowedBmpChar()
+        public void TryEncodeUnicodeScalar_AllowedBmpChar()
         {
             _boundedChars.MakeWriteable();
 
@@ -674,12 +674,16 @@ namespace System.Text.Encodings.Web.Tests
             destination = destination.Slice(destination.Length - 2);
             destination.Clear();
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
-                Assert.True(succeeded);
-                Assert.Equal(1, numCharsWritten);
-                Assert.Equal(_allowedChar, destination[0]); // Should reflect char as-is
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.True(succeeded);
+                    Assert.Equal(1, numCharsWritten);
+                    Assert.Equal(_allowedChar, destination[0]); // Should reflect char as-is
+                }
             }
 
             // Then, try with enough space (one char) in the destination buffer
@@ -687,12 +691,16 @@ namespace System.Text.Encodings.Web.Tests
             destination.Clear();
             destination = destination.Slice(1);
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
-                Assert.True(succeeded);
-                Assert.Equal(1, numCharsWritten);
-                Assert.Equal(_allowedChar, destination[0]); // Should reflect char as-is
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.True(succeeded);
+                    Assert.Equal(1, numCharsWritten);
+                    Assert.Equal(_allowedChar, destination[0]); // Should reflect char as-is
+                }
             }
 
             // Finally, try with not enough space in the destination buffer
@@ -700,27 +708,31 @@ namespace System.Text.Encodings.Web.Tests
             destination.Clear();
             destination = destination.Slice(1);
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination)) // use MemoryMarshal so as to get a valid pointer
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
-                Assert.False(succeeded);
-                Assert.Equal(0, numCharsWritten);
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination)) // use MemoryMarshal so as to get a valid pointer
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(_allowedChar, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.False(succeeded);
+                    Assert.Equal(0, numCharsWritten);
+                }
             }
         }
 
         [Fact]
-        public unsafe void TryEncodeUnicodeScalar_DisallowedBmpChar()
+        public void TryEncodeUnicodeScalar_DisallowedBmpChar()
         {
             TryEncodeUnicodeScalar_DisallowedScalarCommon(new Rune(_disallowedChar));
         }
 
         [Fact]
-        public unsafe void TryEncodeUnicodeScalar_DisallowedSupplementaryChar()
+        public void TryEncodeUnicodeScalar_DisallowedSupplementaryChar()
         {
             TryEncodeUnicodeScalar_DisallowedScalarCommon(new Rune(0x1F604)); // U+1F604 SMILING FACE WITH OPEN MOUTH AND SMILING EYES
         }
 
-        private unsafe void TryEncodeUnicodeScalar_DisallowedScalarCommon(Rune value)
+        private void TryEncodeUnicodeScalar_DisallowedScalarCommon(Rune value)
         {
             _boundedChars.MakeWriteable();
             string expectedEscaping = GetExpectedEscapedRepresentation(value);
@@ -731,12 +743,16 @@ namespace System.Text.Encodings.Web.Tests
             destination = destination.Slice(destination.Length - expectedEscaping.Length - 1);
             destination.Clear();
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
-                Assert.True(succeeded);
-                Assert.Equal(expectedEscaping.Length, numCharsWritten);
-                Assert.Equal(expectedEscaping, destination.Slice(0, expectedEscaping.Length).ToString());
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.True(succeeded);
+                    Assert.Equal(expectedEscaping.Length, numCharsWritten);
+                    Assert.Equal(expectedEscaping, destination.Slice(0, expectedEscaping.Length).ToString());
+                }
             }
 
             // Then, try with enough space +0 in the destination buffer
@@ -744,12 +760,16 @@ namespace System.Text.Encodings.Web.Tests
             destination.Clear();
             destination = destination.Slice(1);
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
-                Assert.True(succeeded);
-                Assert.Equal(expectedEscaping.Length, numCharsWritten);
-                Assert.Equal(expectedEscaping, destination.ToString());
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination))
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.True(succeeded);
+                    Assert.Equal(expectedEscaping.Length, numCharsWritten);
+                    Assert.Equal(expectedEscaping, destination.ToString());
+                }
             }
 
             // Finally, try with not enough space in the destination buffer
@@ -757,11 +777,15 @@ namespace System.Text.Encodings.Web.Tests
             destination.Clear();
             destination = destination.Slice(1);
 
-            fixed (char* pBuf = &MemoryMarshal.GetReference(destination)) // use MemoryMarshal so as to get a valid pointer
+            // SAFETY: To be audited
+            unsafe
             {
-                bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
-                Assert.False(succeeded);
-                Assert.Equal(0, numCharsWritten);
+                fixed (char* pBuf = &MemoryMarshal.GetReference(destination)) // use MemoryMarshal so as to get a valid pointer
+                {
+                    bool succeeded = _encoder.TryEncodeUnicodeScalar(value.Value, pBuf, destination.Length, out int numCharsWritten);
+                    Assert.False(succeeded);
+                    Assert.Equal(0, numCharsWritten);
+                }
             }
         }
 

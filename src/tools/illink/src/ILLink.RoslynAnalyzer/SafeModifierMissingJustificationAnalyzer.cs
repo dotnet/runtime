@@ -11,15 +11,17 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ILLink.RoslynAnalyzer
 {
     /// <summary>
-    /// Reports <c>IL5010</c> for an explicit <c>safe</c> modifier that has no <c>&lt;safety&gt;</c> XML
-    /// documentation.
+    /// Reports <c>IL5010</c> for an explicit <c>safe</c> modifier that has no <c>// SAFETY:</c> comment.
     /// </summary>
     /// <remarks>
     /// This is the symmetric hole to <c>IL5005</c>. <c>safe</c> is a hand-written assertion the compiler cannot
     /// verify: on an <c>extern</c> member or a <c>LibraryImport</c> it claims the native boundary upholds its
     /// contract, and on a field in an explicit or extended layout it claims the overlap cannot be used to
-    /// type-pun. Both deserve a recorded audit. No code fix is offered because only a developer can write the
-    /// justification. The diagnostic is disabled by default while this migration tooling remains experimental.
+    /// type-pun. Both deserve a recorded audit. Like an <c>unsafe</c> block, <c>safe</c> discharges obligations
+    /// internally rather than stating a contract for callers, so the audit is a <c>// SAFETY:</c> comment rather
+    /// than public <c>&lt;safety&gt;</c> documentation. The fixer inserts a <c>// SAFETY: To be audited</c>
+    /// placeholder for a developer to replace. The diagnostic is disabled by default while this migration tooling
+    /// remains experimental.
     /// </remarks>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class SafeModifierMissingJustificationAnalyzer : DiagnosticAnalyzer
@@ -68,7 +70,7 @@ namespace ILLink.RoslynAnalyzer
             foreach (SyntaxNode declaration in UnsafeMigrationAnalyzerHelpers.GetDeclarations(symbol, cancellationToken))
             {
                 if (!UnsafeMigrationSyntaxHelpers.HasSafeModifier(declaration)
-                    || UnsafeMigrationAnalyzerHelpers.HasSafetyDocumentation(declaration, symbol, cancellationToken))
+                    || UnsafeMigrationAnalyzerHelpers.HasSafetyComment(declaration, symbol, cancellationToken))
                 {
                     continue;
                 }

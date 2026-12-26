@@ -2,8 +2,10 @@
   <!-- Set this after the project body has finalized IsTestProject. Do not propagate the
        resulting value through project references; each referenced project must decide
        independently whether it is a WebAssembly test app that should be published with R2R. -->
-  <PropertyGroup Condition="'$(TestWasmReadyToRun)' == 'true' and '$(IsTestProject)' == 'true' and ('$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true') and '$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == ''">
-    <PublishReadyToRun>true</PublishReadyToRun>
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true' and '$(PublishReadyToRun)' == '' and
+                            ('$(TargetsBrowser)' == 'true' or ('$(TargetsWasi)' == 'true' and '$(TestWasmReadyToRun)' == 'true'))">
+    <PublishReadyToRun Condition="'$(TestWasmReadyToRun)' == 'true'">true</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TestWasmReadyToRun)' != 'true'">false</PublishReadyToRun>
     <_TestWasmReadyToRunImplicit>true</_TestWasmReadyToRunImplicit>
   </PropertyGroup>
 
@@ -20,14 +22,17 @@
     <PreferNativeArm64>true</PreferNativeArm64>
   </PropertyGroup>
 
+  <!-- Use the updated memory safety rules (unsafe-v2) by default, but only for net11.0 and later: older reference assemblies
+       (.NET Framework, .NET Standard, net10.0) aren't annotated for them. Set here rather than in Directory.Build.props, where
+       the TargetFramework of single-targeting projects isn't known yet. Projects that aren't migrated yet opt out with
+       MemorySafetyRulesVersion=1. -->
+  <PropertyGroup Condition="'$(MemorySafetyRulesVersion)' == '' and $(MSBuildProjectFullPath.StartsWith('$(MSBuildThisFileDirectory)'))">
+    <MemorySafetyRulesVersion Condition="'$(TargetFramework)' == '' or $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">2</MemorySafetyRulesVersion>
+  </PropertyGroup>
+
   <!-- resources.targets need to be imported before the Arcade SDK. -->
   <Import Project="$(RepositoryEngineeringDir)resources.targets" />
   <Import Project="..\..\Directory.Build.targets" />
-
-  <ItemGroup>
-    <ProjectReference Update="$(CoreLibProject)"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor" />
-  </ItemGroup>
 
   <PropertyGroup>
     <NETStandard21RefPath>$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', 'netstandard.library.ref', '$(NETStandardLibraryRefVersion)', 'ref', 'netstandard2.1'))</NETStandard21RefPath>

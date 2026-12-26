@@ -291,8 +291,6 @@ public unsafe class SuppressGCTransitionTest
     }
 
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/70490", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [Xunit.SkipOnCoreClrAttribute("Depends on marshalled pinvoke calli", RuntimeTestModes.InterpreterActive)]
     [Fact]
     public static void TestEntryPoint()
@@ -306,11 +304,14 @@ public unsafe class SuppressGCTransitionTest
         n = NoInline_GCTransition(n);
         n = Mixed(n);
         n = Mixed_TightLoop(n);
-        n = Inline_NoGCTransition_FunctionPointer(n);
-        n = Inline_GCTransition_FunctionPointer(n);
-        n = NoInline_NoGCTransition_FunctionPointer(n);
-        n = NoInline_GCTransition_FunctionPointer(n);
-        n = CallAsFunctionPointer(n);
+        if (PlatformDetection.SupportsNativeLibraryLoad)
+        {
+            n = Inline_NoGCTransition_FunctionPointer(n);
+            n = Inline_GCTransition_FunctionPointer(n);
+            n = NoInline_NoGCTransition_FunctionPointer(n);
+            n = NoInline_GCTransition_FunctionPointer(n);
+            n = CallAsFunctionPointer(n);
+        }
         n = ILStubCache_NoGCTransition_GCTransition(n);
     }
 }

@@ -137,19 +137,6 @@ It's also worth pointing out that the source code of Rotor was not released
 under an open source license (i.e. not approved by OSI) and has not been
 officially updated since .NET Framework 2.0.
 
-### Mono
-
-[Mono][mono] is an open source alternative to the .NET Framework. Mono started around
-the same time the .NET Framework was first released. Since Microsoft didn't
-release Rotor as open source, Mono was forced to start from scratch and was thus
-a complete re-implementation of the .NET Framework with no shared code.
-
-Today, the [Mono VM](https://github.com/dotnet/runtime/tree/main/src/mono) is part
-of the unified .NET platform. It is optimized for mobile (e.g. Xamarin) and browser (e.g. Blazor) scenarios.
-
-"C# powered by Mono" has been scripting engine of choice for a number of game engines.
-Unity - the world's most popular game engine - is scripted by C#, powered by a customized Mono runtime.
-
 ### CoreCLR
 
 Originally, CoreCLR was the runtime of Silverlight and was designed to run on multiple
@@ -177,16 +164,6 @@ produces binaries in the ReadyToRun file format.
 [NGen](https://learn.microsoft.com/dotnet/framework/tools/ngen-exe-native-image-generator)
 is AOT technology included in .NET Framework. It usually compiles code at install time on the machine where
 the code will be executed.
-
-### Full AOT
-
-[Full AOT](https://learn.microsoft.com/xamarin/ios/internals/architecture) is used
-by Mono runtime in environments that prohibit fallback to JIT.
-
-### Hybrid AOT
-
-[Hybrid AOT](https://learn.microsoft.com/xamarin/mac/internals/aot#hybrid-aot) is used
-by Mono runtime in environments that allow fallback to JIT or need IL interpreter.
 
 ### Native AOT
 
@@ -257,9 +234,7 @@ and [IronRuby](https://github.com/IronLanguages/ironruby).
 Windows Forms is an API provided by the .NET Framework (mostly in the
 `System.Windows.Forms` namespace) for creating desktop applications. Windows
 Forms provides an event-driven model for application development on top of the
-native loop-driven Win32 model. Mono [has an implementation][mono-winforms] of
-Windows Forms, though it is not complete, since some parts of Windows Forms are
-tied to the Windows platform.
+native loop-driven Win32 model.
 
 [Microsoft has Open Sourced Windows Forms][ui-oss]. This
 included moving the code to [GitHub under the stewardship of the .NET
@@ -295,10 +270,7 @@ and enabling support for running WPF on .NET Core (Windows Only).
 
 [introducing-net-core]: https://devblogs.microsoft.com/dotnet/introducing-net-core/
 [introducing-net-5]: https://devblogs.microsoft.com/dotnet/introducing-net-5/
-[mono]: http://github.com/mono/mono
 [referencesource]: https://github.com/microsoft/referencesource
-[mono-supported-platforms]: http://www.mono-project.com/docs/about-mono/supported-platforms/
-[mono-winforms]: http://www.mono-project.com/docs/gui/winforms/
 [xunit]: https://github.com/xunit
 [mc.dot.net]: https://mc.dot.net/
 [ECMA-355]: https://www.ecma-international.org/publications-and-standards/standards/ecma-335

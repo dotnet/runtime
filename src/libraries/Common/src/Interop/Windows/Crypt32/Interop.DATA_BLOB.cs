@@ -28,11 +28,22 @@ internal static partial class Interop
                 }
 
                 byte[] array = new byte[cbData];
-                Marshal.Copy(pbData, array, 0, (int)cbData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(pbData, array, 0, (int)cbData);
+                }
                 return array;
             }
 
-            internal unsafe ReadOnlySpan<byte> DangerousAsSpan() => new ReadOnlySpan<byte>((void*)pbData, (int)cbData);
+            internal ReadOnlySpan<byte> DangerousAsSpan()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new ReadOnlySpan<byte>((void*)pbData, (int)cbData);
+                }
+            }
         }
     }
 }

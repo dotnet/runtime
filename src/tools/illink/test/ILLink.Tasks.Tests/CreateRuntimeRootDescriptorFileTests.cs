@@ -71,6 +71,10 @@ namespace ILLink.Tasks.Tests
         [InlineData("corelib.h", "#if FEATURE_ON || FEATURE_OTHER")]
         [InlineData("cortypeinfo.h", "#if FEATURE_ON || FEATURE_OTHER")]
         [InlineData("rexcep.h", "#if FEATURE_ON || FEATURE_OTHER")]
+        [InlineData("metasig.h", "#if FEATURE_ON || FEATURE_OTHER")]
+        [InlineData("corelib.h", "DEFINE_METHOD(TESTCLASS, UNKNOWN, TestMethod, SM_Unknown)")]
+        [InlineData("corelib.h", "DEFINE_METHOD(TESTCLASS, INVALID, TestMethod, SM_Invalid)")]
+        [InlineData("corelib.h", "DEFINE_METHOD(TESTCLASS, INVALID, TestMethod)")]
         [InlineData("corelib.h", "#ifdef FEATURE_ON")]
         [InlineData("cortypeinfo.h", "#ifdef FEATURE_ON")]
         [InlineData("rexcep.h", "#ifdef FEATURE_ON")]
@@ -84,30 +88,47 @@ namespace ILLink.Tasks.Tests
                 "#define TESTDEF",
                 "#endif",
                 "DEFINE_CLASS(TESTCLASS, TestNS, TestClass)",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHOD, TestMethod, 0)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHOD, TestMethod, SM_PtrTest_RetVoid)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHOD_OVERLOAD, TestMethod, SM_Int_RetVoid)",
                 "#ifdef FEATURE_ON",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFON, TestMethodIfOn, 1)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFON, TestMethodIfOn, NoSig)",
                 "#endif",
                 "#ifdef FEATURE_OFF",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFOFF, TestMethodIfOff, 2)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFOFF, TestMethodIfOff, NoSig)",
                 "#endif",
                 "#ifndef FEATURE_BOTH // Comment",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBoth, 3)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBoth, NoSig)",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBothForILLink, 3)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBothForILLink, NoSig)",
                 "#endif",
                 "#else",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBoth, 4)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBoth, NoSig)",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBothForILLink, 4)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBothForILLink, NoSig)",
                 "#endif",
                 "#endif // FEATURE_BOTH",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODFORILLINK, TestMethodForILLink, 5)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODFORILLINK, TestMethodForILLink, GM_RetT)",
                 "#endif",
                 "DEFINE_CLASS(NESTEDTESTCLASS, TestNS, TestClass+Nested)",
-                "DEFINE_METHOD(NESTEDTESTCLASS, TESTMETHOD, TestMethod, 0)"
+                "DEFINE_METHOD(NESTEDTESTCLASS, TESTMETHOD, TestMethod, NoSig)",
+                "DEFINE_CLASS(TEST_SPAN, TestNS, TestSpan`1)",
+                "DEFINE_METHOD(TESTCLASS, TESTCOMPLEX, Complex, IM_Complex)"
                 });
+
+            File.WriteAllLines("metasig.h", new[] {
+                "#ifdef DEFINE_METASIG",
+                "DEFINE_METASIG_T(SM(PtrTest_RetVoid, P(C(NESTEDTESTCLASS)), v))",
+                "#ifdef FEATURE_ON",
+                "DEFINE_METASIG(SM(Int_RetVoid, i, v))",
+                "#else",
+                "DEFINE_METASIG(SM(Int_RetVoid, K, v))",
+                "#endif",
+                "DEFINE_METASIG(GM(RetT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, _, M(0)))",
+                "DEFINE_METASIG_T(IM(Complex, r(GI(g(TEST_SPAN), 1, a(b))), F)) // Nested arguments",
+                "DEFINE_METASIG(SM(Invalid, P(i, v))",
+                "#endif"
+            });
 
             File.WriteAllText("namespace.h",
                 "#define g_TestNS \"TestNS\"" + Environment.NewLine);
@@ -139,6 +160,7 @@ namespace ILLink.Tasks.Tests
                 BuildEngine = buildEngine,
                 NamespaceFilePath = new TaskItem("namespace.h"),
                 MscorlibFilePath = new TaskItem("corelib.h"),
+                MetasigFilePath = new TaskItem("metasig.h"),
                 CortypeFilePath = new TaskItem("cortypeinfo.h"),
                 RexcepFilePath = new TaskItem("rexcep.h"),
                 ILLinkTrimXmlFilePath = new TaskItem("Test.ILLink.Descriptors.Combined.xml"),
@@ -170,17 +192,20 @@ namespace ILLink.Tasks.Tests
                     existingAssembly.Attributes(),
                     existingAssembly.Nodes(),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestClass"),
-                        new XElement("method", new XAttribute("name", "TestMethod")),
+                        new XElement("method", new XAttribute("signature", "System.Void TestMethod(TestNS.TestClass/Nested*)")),
+                        new XElement("method", new XAttribute("signature", "System.Void TestMethod(System.Int32)")),
                         new XElement("method", new XAttribute("name", "TestMethodIfOn")),
                         new XElement("method", new XAttribute("name", "TestMethodIfNotBoth")),
                         new XElement("method", new XAttribute("name", "TestMethodIfNotBothForILLink")),
-                        new XElement("method", new XAttribute("name", "TestMethodForILLink"))),
+                        new XElement("method", new XAttribute("name", "TestMethodForILLink")),
+                        new XElement("method", new XAttribute("signature", "System.Boolean Complex(TestNS.TestSpan`1<System.Byte[]>&)"))),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestClass/Nested"),
                         new XElement("method", new XAttribute("name", "TestMethod"))),
+                    new XElement("type", new XAttribute("fullname", "TestNS.TestSpan`1"), new XAttribute("preserve", "nothing")),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestAlwaysException"),
-                        new XElement("method", new XAttribute("name", ".ctor"))),
+                        new XElement("method", new XAttribute("signature", "System.Void .ctor()"))),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestFeatureOnException"),
-                        new XElement("method", new XAttribute("name", ".ctor")))
+                        new XElement("method", new XAttribute("signature", "System.Void .ctor()")))
                     )).ToString();
             Assert.Equal(expectedXml, output.Root.ToString());
         }
@@ -194,35 +219,37 @@ namespace ILLink.Tasks.Tests
                 "#endif",
                 "BEGIN_ILLINK_FEATURE_SWITCH(TestFeatureName, true, true)",
                 "DEFINE_CLASS(TESTCLASS, TestNS, TestClass)",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHOD, TestMethod, 0)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHOD, TestMethod, IM_RetVoid)",
                 "#ifdef FEATURE_ON",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFON, TestMethodIfOn, 1)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFON, TestMethodIfOn, NoSig)",
                 "#endif",
                 "#ifdef FEATURE_OFF",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFOFF, TestMethodIfOff, 2)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFOFF, TestMethodIfOff, NoSig)",
                 "#endif",
                 "#ifndef FEATURE_BOTH // Comment",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBoth, 3)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBoth, NoSig)",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBothForILLink, 3)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFBOTH, TestMethodIfBothForILLink, NoSig)",
                 "#endif",
                 "#else",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBoth, 4)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBoth, NoSig)",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBothForILLink, 4)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODIFNOTBOTH, TestMethodIfNotBothForILLink, NoSig)",
                 "#endif",
                 "#endif // FEATURE_BOTH",
                 "#if FOR_ILLINK",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODFORILLINK, TestMethodForILLink, 5)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODFORILLINK, TestMethodForILLink, NoSig)",
                 "#endif",
                 "END_ILLINK_FEATURE_SWITCH()",
                 "BEGIN_ILLINK_FEATURE_SWITCH(TestFeature2Name, false, false)",
                 "#ifdef FEATURE_OFF",
                 "DEFINE_CLASS(TESTCLASS)",
-                "DEFINE_METHOD(TESTCLASS, TESTMETHODFEATURE2, TestMethodFeature2, 6)",
+                "DEFINE_METHOD(TESTCLASS, TESTMETHODFEATURE2, TestMethodFeature2, NoSig)",
                 "#endif",
                 "END_ILLINK_FEATURE_SWITCH()"
                 });
+
+            File.WriteAllText("metasig.h", "DEFINE_METASIG(IM(RetVoid, _, v))");
 
             File.WriteAllText("namespace.h",
                 "#define g_TestNS \"TestNS\"" + Environment.NewLine);
@@ -248,6 +275,7 @@ namespace ILLink.Tasks.Tests
             {
                 NamespaceFilePath = new TaskItem("namespace.h"),
                 MscorlibFilePath = new TaskItem("corelib.h"),
+                MetasigFilePath = new TaskItem("metasig.h"),
                 CortypeFilePath = new TaskItem("cortypeinfo.h"),
                 RexcepFilePath = new TaskItem("rexcep.h"),
                 ILLinkTrimXmlFilePath = new TaskItem("Test.ILLink.Descriptors.Combined.xml"),
@@ -268,13 +296,13 @@ namespace ILLink.Tasks.Tests
                     existingAssembly.Attributes(),
                     existingAssembly.Nodes(),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestAlwaysException"),
-                        new XElement("method", new XAttribute("name", ".ctor"))),
+                        new XElement("method", new XAttribute("signature", "System.Void .ctor()"))),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestFeatureOnException"),
-                        new XElement("method", new XAttribute("name", ".ctor")))
+                        new XElement("method", new XAttribute("signature", "System.Void .ctor()")))
                     ),
                 new XElement("assembly", new XAttribute("fullname", "System.Private.CoreLib"), new XAttribute("feature", "TestFeatureName"), new XAttribute("featurevalue", "true"), new XAttribute("featuredefault", "true"),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestClass"),
-                        new XElement("method", new XAttribute("name", "TestMethod")),
+                        new XElement("method", new XAttribute("signature", "System.Void TestMethod()")),
                         new XElement("method", new XAttribute("name", "TestMethodIfOn")),
                         new XElement("method", new XAttribute("name", "TestMethodIfNotBoth")),
                         new XElement("method", new XAttribute("name", "TestMethodIfNotBothForILLink")),

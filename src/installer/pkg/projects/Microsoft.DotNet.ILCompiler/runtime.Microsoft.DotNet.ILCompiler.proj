@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageTargetRuntime Condition="'$(PackageTargetRuntime)' == ''">$(TargetRid)</PackageTargetRuntime>
+    <PackageId>runtime.$(PackageTargetRuntime).Microsoft.DotNet.ILCompiler</PackageId>
+    <PackageDescription>Provides a native AOT compiler and runtime for .NET</PackageDescription>
+    <!-- The project is built for the target RID and, with PackHostILCompiler, for the host RID. -->
+    <IntermediateOutputPath>$(IntermediateOutputPath)$(PackageTargetRuntime)\</IntermediateOutputPath>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>.dbg;.debug;.dwarf</AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddILCompilerFilesToPackage</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddILCompilerSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetsUnix)' == 'true' and '$(TargetsOSX)' != 'true' and '$(TargetsMobile)' != 'true'">
+    <None Include="$(SharedNativeRoot)libs\System.Globalization.Native\*" Pack="true" PackagePath="native/src/libs/System.Globalization.Native/" />
+    <None Include="$(SharedNativeRoot)libs\System.Security.Cryptography.Native\*" Pack="true" PackagePath="native/src/libs/System.Security.Cryptography.Native/" />
+    <None Include="$(SharedNativeRoot)libs\build-local.sh" Pack="true" PackagePath="native/src/libs/" />
+    <None Include="$(SharedNativeRoot)minipal\*" Pack="true" PackagePath="native/src/minipal/" />
+    <None Include="$(SharedNativeRoot)libs\Common\*" Pack="true" PackagePath="native/src/libs/Common/" />
+  </ItemGroup>
+
+  <Target Name="GetILCompilerFilesToPackage">
+    <PropertyGroup>
+      <_ILCompilerFilesRoot>$(CoreCLRILCompilerDir)</_ILCompilerFilesRoot>
+      <_ILCompilerFilesRoot Condition="'$(PackHostILCompiler)' == 'true'">$(CoreCLRCrossILCompilerDir)</_ILCompilerFilesRoot>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_ILCompilerSymbolFile Include="$(_ILCompilerFilesRoot)*.pdb;
+                                      $(_ILCompilerFilesRoot)*.dbg;
+                                      $(_ILCompilerFilesRoot)*.debug;
+                                      $(_ILCompilerFilesRoot)*.dwarf" />
+      <_ILCompilerFile Include="$(_ILCompilerFilesRoot)*"
+                       Exclude="@(_ILCompilerSymbolFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="AddILCompilerFilesToPackage"
+          DependsOnTargets="GetILCompilerFilesToPackage">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_ILCompilerFile)"
+                              PackagePath="tools/" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="AddILCompilerSymbolsToPackage"
+          DependsOnTargets="GetILCompilerFilesToPackage">
+    <ItemGroup>
+      <TfmSpecificDebugSymbolsFile Include="@(_ILCompilerSymbolFile)"
+                                   TargetPath="/tools/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

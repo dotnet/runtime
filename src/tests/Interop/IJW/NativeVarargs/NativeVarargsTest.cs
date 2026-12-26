@@ -15,7 +15,6 @@ namespace NativeVarargsTest
 {
     public class NativeVarargsTest
     {
-        [ActiveIssue("C++/CLI, IJW not supported on Mono", TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         [Fact]
         public static int TestEntryPoint()

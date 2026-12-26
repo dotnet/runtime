@@ -15,6 +15,7 @@ set(SOURCES
     ospagesize.c
     guid.c
     instructioncache.c
+    intrinsics.c
     random.c
     rwlock.c
     debugger.c
@@ -43,6 +44,12 @@ add_library(minipal_objects OBJECT ${SOURCES})
 
 if (WIN32)
     target_link_libraries(minipal_objects PUBLIC advapi32 bcrypt)
+endif()
+
+if (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
+    # thread.c calls pthread functions that live in libpthread on glibc older than 2.34.
+    find_package(Threads REQUIRED)
+    target_link_libraries(minipal_objects PUBLIC Threads::Threads)
 endif()
 
 if (CLR_CMAKE_HOST_NETBSD)

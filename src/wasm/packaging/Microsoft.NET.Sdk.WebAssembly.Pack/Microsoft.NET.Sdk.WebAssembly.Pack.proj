@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageDescription>SDK for building and publishing WebAssembly applications.</PackageDescription>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj" />
+    <ProjectReference Include="$(WasmProjectRoot)host\WasmAppHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="build\*.props;build\*.targets;build\*.web.config;build\*.json"
+          Pack="true"
+          PackagePath="build/" />
+  </ItemGroup>
+
+</Project>

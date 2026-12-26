@@ -52,9 +52,13 @@ public abstract class SurrogateTests<T> : SerializationTest<T> where T : ISerial
         {
             if (_refUnbox)
             {
-                ref Point pointRef = ref Unsafe.Unbox<Point>(obj);
-                pointRef.X = info.GetInt32("x");
-                pointRef.Y = info.GetInt32("y");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref Point pointRef = ref Unsafe.Unbox<Point>(obj);
+                    pointRef.X = info.GetInt32("x");
+                    pointRef.Y = info.GetInt32("y");
+                }
                 return obj;
             }
 

@@ -20,7 +20,7 @@ namespace System.Threading
         /// <returns>An object that represents a system mutex, if named, or a local mutex, if nameless.</returns>
         /// <exception cref="ArgumentException">.NET Framework only: The length of the name exceeds the maximum limit.</exception>
         /// <exception cref="WaitHandleCannotBeOpenedException">A mutex handle with system-wide <paramref name="name" /> cannot be created. A mutex handle of a different type might have the same name.</exception>
-        public static unsafe Mutex Create(bool initiallyOwned, string? name, out bool createdNew, MutexSecurity? mutexSecurity)
+        public static Mutex Create(bool initiallyOwned, string? name, out bool createdNew, MutexSecurity? mutexSecurity)
         {
             if (mutexSecurity == null)
             {
@@ -31,14 +31,19 @@ namespace System.Threading
 
             fixed (byte* pSecurityDescriptor = mutexSecurity.GetSecurityDescriptorBinaryForm())
             {
-                Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
 
-                SafeWaitHandle handle = Interop.Kernel32.CreateMutexEx(
-                    (IntPtr)(&secAttrs),
-                    name,
-                    mutexFlags,
-                    (uint)MutexRights.FullControl // Equivalent to MUTEX_ALL_ACCESS
-                );
+                SafeWaitHandle handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                    handle = Interop.Kernel32.CreateMutexEx(
+                        (IntPtr)(&secAttrs),
+                        name,
+                        mutexFlags,
+                        (uint)MutexRights.FullControl // Equivalent to MUTEX_ALL_ACCESS
+                    );
+                }
 
                 int errorCode = Marshal.GetLastPInvokeError();
 
@@ -121,7 +126,12 @@ namespace System.Threading
             }
 
             result = null;
-            SafeWaitHandle existingHandle = Interop.Kernel32.OpenMutex((uint)rights, false, name);
+            SafeWaitHandle existingHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                existingHandle = Interop.Kernel32.OpenMutex((uint)rights, false, name);
+            }
 
             int errorCode = Marshal.GetLastPInvokeError();
             if (existingHandle.IsInvalid)

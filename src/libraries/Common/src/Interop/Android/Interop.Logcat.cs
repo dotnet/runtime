@@ -9,10 +9,16 @@ internal static partial class Interop
     internal static partial class Logcat
     {
         [LibraryImport(Libraries.Liblog, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial void __android_log_print(LogLevel level, string? tag, string format, string args, IntPtr ptr);
+        private static unsafe partial void __android_log_print(LogLevel level, string? tag, string format, string args, IntPtr ptr);
 
-        internal static void AndroidLogPrint(LogLevel level, string? tag, string message) =>
-            __android_log_print(level, tag, "%s", message, IntPtr.Zero);
+        internal static void AndroidLogPrint(LogLevel level, string? tag, string message)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                __android_log_print(level, tag, "%s", message, IntPtr.Zero);
+            }
+        }
 
         internal enum LogLevel
         {

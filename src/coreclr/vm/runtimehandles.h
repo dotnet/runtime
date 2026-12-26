@@ -117,7 +117,7 @@ extern "C"
     FCDECL1(INT32, RuntimeTypeHandle_GetGenericVariableIndex, PTR_ReflectClassBaseObject pType);
     FCDECL1(FC_BOOL_RET, RuntimeTypeHandle_ContainsGenericVariables, PTR_ReflectClassBaseObject pType);
     FCDECL2(FC_BOOL_RET, RuntimeTypeHandle_CompareCanonicalHandles, PTR_ReflectClassBaseObject pLeft, PTR_ReflectClassBaseObject pRight);
-    FCDECL1(Object*, RuntimeTypeHandle_InternalAllocNoChecks_FastPath, MethodTable* pMT);
+    FCDECL1(Object*, RuntimeTypeHandle_AllocNoChecks_FastPath, MethodTable* pMT);
     FCDECL1(EnregisteredTypeHandle, RuntimeTypeHandle_GetElementTypeHandle, EnregisteredTypeHandle th);
     FCDECL1(INT32, RuntimeTypeHandle_GetNumVirtuals, ReflectClassBaseObject *pType);
     FCDECL1(MethodDesc *, RuntimeTypeHandle_GetFirstIntroducedMethod, ReflectClassBaseObject* pType);
@@ -129,9 +129,9 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetRuntimeTypeFromHandleSlow(void* t
 extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsEquivalentTo(QCall::TypeHandle rtType1, QCall::TypeHandle rtType2, QCallExceptionStatus* qcallError);
 #endif // FEATURE_TYPEEQUIVALENCE
 extern "C" void QCALLTYPE RuntimeTypeHandle_CreateInstanceForAnotherGenericParameter(QCall::TypeHandle pTypeHandle, TypeHandle *pInstArray, INT32 cInstArray, QCall::ObjectHandleOnStack pInstantiatedObject, QCallExceptionStatus* qcallError);
-extern "C" void QCALLTYPE RuntimeTypeHandle_InternalAlloc(MethodTable* pMT, QCall::ObjectHandleOnStack allocated, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE RuntimeTypeHandle_Alloc(MethodTable* pMT, QCall::ObjectHandleOnStack allocated, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE RuntimeTypeHandle_InternalAllocNoChecks(MethodTable* pMT, QCall::ObjectHandleOnStack allocated, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE RuntimeTypeHandle_AllocNoChecks(MethodTable* pMT, QCall::ObjectHandleOnStack allocated, QCallExceptionStatus* qcallError);
 extern "C" void* QCALLTYPE RuntimeTypeHandle_AllocateTypeAssociatedMemory(QCall::TypeHandle type, uint32_t size, QCallExceptionStatus* qcallError);
 extern "C" void* QCALLTYPE RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned(QCall::TypeHandle type, uint32_t size, uint32_t alignment, QCallExceptionStatus* qcallError);
 
@@ -288,10 +288,9 @@ extern "C" BOOL QCALLTYPE Signature_AreEqual(
     PCCOR_SIGNATURE sig2, INT32 cSig2, QCall::TypeHandle handle2,
     QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
+extern "C" void QCALLTYPE Signature_ResolveCustomModifier(
     QCall::ObjectHandleOnStack sigObj,
-    INT32 offset,
-    BOOL fRequired,
+    INT32 token,
     QCall::ObjectHandleOnStack result,
     QCallExceptionStatus* qcallError);
 
@@ -320,8 +319,6 @@ public:
         return ((REFLECTCLASSBASEREF)_returnTypeORfieldType)->GetType();
     }
 
-    PCCOR_SIGNATURE GetCorSig() { LIMITED_METHOD_CONTRACT; return _sig; }
-    DWORD GetCorSigSize() { LIMITED_METHOD_CONTRACT; return _csig; }
     Module* GetModule() { WRAPPER_NO_CONTRACT; return GetDeclaringType().GetModule(); }
 
     TypeHandle GetArgumentAt(INT32 position)
@@ -465,13 +462,6 @@ private:
     INT32 _nSizeOfArgStack;
     MethodDesc* _pMethod;
 };
-
-extern "C"
-{
-    FCDECL3(INT32, Signature_GetParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 parameterIndex);
-    FCDECL4(INT32, Signature_GetTypeParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset, INT32 index);
-    FCDECL3(INT32, Signature_GetCallingConventionFromFunctionPointerAtOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset);
-}
 
 typedef DPTR(SignatureNative) PTR_SignatureNative;
 

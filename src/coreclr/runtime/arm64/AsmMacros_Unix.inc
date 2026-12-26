@@ -130,6 +130,7 @@ C_FUNC(\Name):
 
 .macro PROLOG_STACK_ALLOC Size
         sub sp, sp, \Size
+        .cfi_adjust_cfa_offset \Size
 .endm
 
 .macro EPILOG_STACK_FREE Size
@@ -187,6 +188,9 @@ C_FUNC(\Name):
 .endm
 
 .macro EPILOG_RESTORE_REG_PAIR_INDEXED reg1, reg2, ofs
+        .ifc \reg1, fp
+        .cfi_def_cfa_register sp
+        .endif
         ldp \reg1, \reg2, [sp], \ofs
         .cfi_restore \reg1
         .cfi_restore \reg2
@@ -303,5 +307,137 @@ C_FUNC(\Name):
     mrs     \target, tpidr_el0
     add     \target, \target, x0
 #endif
+
+.endm
+
+//-----------------------------------------------------------------------------
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
+//
+// Stack layout:
+//
+// extra locals
+// FloatCalleeSavedRegisters (d8 - d15) if pushCalleeSavedFloatRegs=1
+// FloatArgumentRegisters (q0 - q7)
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (fp, lr, x19 - x28)
+//     padding
+//     RetBuffReg (x8)
+//     ArgumentRegisters (x0 - x7)
+// }
+// Stack arguments
+//
+// pushCalleeSavedFloatRegs - Optional parameter. If set to 1, the macro will also save
+//                            the callee-saved floating point registers (d8-d15) to the stack.
+//                            These registers are NOT restored by the EPILOG_WITH_TRANSITION_BLOCK variants.
+//
+.macro PROLOG_WITH_TRANSITION_BLOCK extraLocals = 0, SaveFPArgs = 1, SaveGPArgs = 1, pushCalleeSavedFloatRegs = 0
+
+        __PWTB_FloatCalleeSavedRegisters = \extraLocals
+        __PWTB_SaveFPArgs = \SaveFPArgs
+        __PWTB_PushCalleeSavedFloatRegs = \pushCalleeSavedFloatRegs
+
+        .if ((__PWTB_FloatCalleeSavedRegisters % 16) != 0)
+                __PWTB_FloatCalleeSavedRegisters = __PWTB_FloatCalleeSavedRegisters + 8
+        .endif
+
+        // If pushCalleeSavedFloatRegs is specified, reserve space for d8-d15 (8 registers * 8 bytes = 64 bytes)
+        .if (__PWTB_PushCalleeSavedFloatRegs == 1)
+                __PWTB_FloatArgumentRegisters = __PWTB_FloatCalleeSavedRegisters + 64
+        .else
+                __PWTB_FloatArgumentRegisters = __PWTB_FloatCalleeSavedRegisters
+        .endif
+
+        // Always reserve space for the FP arg regs, even if they are not saved in the PROLOG_WITH_TRANSITION_BLOCK
+        // Some code using this macro saves them optionally
+        __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters + SIZEOF__FloatArgumentRegisters
+
+        __PWTB_StackAlloc = __PWTB_TransitionBlock
+        __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 12 * 8 + 8 // CalleeSavedRegisters + padding
+        __PWTB_ArgumentRegister_FirstArg = __PWTB_ArgumentRegisters + 8
+        __PWTB_TransitionBlockSize = __PWTB_ArgumentRegister_FirstArg + 8 * 8 - __PWTB_StackAlloc
+
+        PROLOG_SAVE_REG_PAIR_INDEXED   fp, lr, -__PWTB_TransitionBlockSize
+        // Spill callee saved registers
+        PROLOG_SAVE_REG_PAIR   x19, x20, 16
+        PROLOG_SAVE_REG_PAIR   x21, x22, 32
+        PROLOG_SAVE_REG_PAIR   x23, x24, 48
+        PROLOG_SAVE_REG_PAIR   x25, x26, 64
+        PROLOG_SAVE_REG_PAIR   x27, x28, 80
+
+        // Allocate space for the rest of the frame
+        sub sp, sp, __PWTB_StackAlloc
+
+        .if (\SaveGPArgs == 1)
+                // Spill argument registers.
+                SAVE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
+        .endif
+
+        .if (__PWTB_SaveFPArgs == 1)
+                SAVE_FLOAT_ARGUMENT_REGISTERS sp, __PWTB_FloatArgumentRegisters
+        .endif
+
+        // Save callee-saved floating point registers if requested
+        .if (__PWTB_PushCalleeSavedFloatRegs == 1)
+                stp d8, d9, [sp, __PWTB_FloatCalleeSavedRegisters]
+                stp d10, d11, [sp, __PWTB_FloatCalleeSavedRegisters + 16]
+                stp d12, d13, [sp, __PWTB_FloatCalleeSavedRegisters + 32]
+                stp d14, d15, [sp, __PWTB_FloatCalleeSavedRegisters + 48]
+        .endif
+
+.endm
+
+.macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
+
+        add sp, sp, __PWTB_StackAlloc
+
+        EPILOG_RESTORE_REG_PAIR   x19, x20, 16
+        EPILOG_RESTORE_REG_PAIR   x21, x22, 32
+        EPILOG_RESTORE_REG_PAIR   x23, x24, 48
+        EPILOG_RESTORE_REG_PAIR   x25, x26, 64
+        EPILOG_RESTORE_REG_PAIR   x27, x28, 80
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
+        ret
+
+.endm
+
+// Same as EPILOG_WITH_TRANSITION_BLOCK_RETURN but skips restoring x21 (SwiftError)
+.macro EPILOG_WITH_TRANSITION_BLOCK_RETURN_SKIP_SWIFT_ERROR
+
+        add sp, sp, __PWTB_StackAlloc
+
+        EPILOG_RESTORE_REG_PAIR   x19, x20, 16
+        EPILOG_RESTORE_REG   x22, 40
+        EPILOG_RESTORE_REG_PAIR   x23, x24, 48
+        EPILOG_RESTORE_REG_PAIR   x25, x26, 64
+        EPILOG_RESTORE_REG_PAIR   x27, x28, 80
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
+        ret
+
+.endm
+
+//-----------------------------------------------------------------------------
+// Provides a matching epilog to PROLOG_WITH_TRANSITION_BLOCK and ends by preparing for tail-calling.
+// Since this is a tail call argument registers are restored.
+//
+.macro EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+
+        .if (__PWTB_SaveFPArgs == 1)
+            RESTORE_FLOAT_ARGUMENT_REGISTERS  sp, __PWTB_FloatArgumentRegisters
+        .endif
+
+        RESTORE_ARGUMENT_REGISTERS        sp, __PWTB_ArgumentRegisters
+
+        add sp, sp, __PWTB_StackAlloc
+
+        EPILOG_RESTORE_REG_PAIR   x19, x20, 16
+        EPILOG_RESTORE_REG_PAIR   x21, x22, 32
+        EPILOG_RESTORE_REG_PAIR   x23, x24, 48
+        EPILOG_RESTORE_REG_PAIR   x25, x26, 64
+        EPILOG_RESTORE_REG_PAIR   x27, x28, 80
+        EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
 
 .endm

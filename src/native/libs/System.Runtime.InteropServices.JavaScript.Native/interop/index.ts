@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { InternalExchange, RuntimeAPI, RuntimeExports, RuntimeExportsTable } from "./types";
+import type { InternalExchange, LoaderConfigInternal, RuntimeAPI, RuntimeExports, RuntimeExportsTable } from "./types";
 import { InternalExchangeIndex } from "../types";
 
 import GitHash from "consts:gitHash";
@@ -98,7 +98,9 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
     initializeMarshalersToCs();
     initializeScheduling();
     jsInteropState.isInitialized = true;
-    jsInteropState.enablePerfMeasure = globalThis.performance && typeof globalThis.performance.measure === "function";
+    const userEnabledDevtoolsInstrumentation = (runtimeApi.getConfig() as LoaderConfigInternal).devToolsInstrumentation === true;
+    const browserSupportsDevtoolsInstrumentation = typeof globalThis.performance?.measure === "function";
+    jsInteropState.enablePerfMeasure = userEnabledDevtoolsInstrumentation && browserSupportsDevtoolsInstrumentation;
 
     function runtimeExportsToTable(map: RuntimeExports): RuntimeExportsTable {
         // keep in sync with runtimeExportsFromTable()

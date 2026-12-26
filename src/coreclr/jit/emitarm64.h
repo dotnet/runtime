@@ -1109,6 +1109,12 @@ inline static unsigned isValidImmShift(ssize_t imm, emitAttr size)
     return (imm >= 0) && (imm < getBitWidth(size));
 }
 
+// Extended-register forms of ADD, SUB, CMP and CMN allow shifts from zero through four.
+inline static bool isValidExtendShift(ssize_t shift)
+{
+    return (shift >= 0) && (shift <= 4);
+}
+
 // Returns true if the 'shiftAmount' represents a valid shift for the given 'size'.
 inline static unsigned isValidVectorShiftAmount(ssize_t shiftAmount, emitAttr size, bool rightShift)
 {

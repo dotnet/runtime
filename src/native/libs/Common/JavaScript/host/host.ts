@@ -4,6 +4,9 @@
 import type { AssetEntryInternal, CharPtrPtr, VoidPtr } from "../types";
 import { _ems_ } from "../ems-ambient";
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
+import { getBundledAssemblyPaths } from "./assets";
+import { writePointer } from "./pointers";
+import Wasm64 from "consts:wasm64";
 
 const HOST_PROPERTY_RUNTIME_CONTRACT = "HOST_RUNTIME_CONTRACT";
 const HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES = "TRUSTED_PLATFORM_ASSEMBLIES";
@@ -25,15 +28,15 @@ export function initializeCoreCLR(): number {
 
     const assemblyPaths = loaderConfig.resources!.assembly.map(asset => asset.virtualPath.replace(/\.wasm$/, ".dll"));
     const coreAssemblyPaths = loaderConfig.resources!.coreAssembly
-        .filter(asset => !(asset as AssetEntryInternal).isCompositeImage)
+        .filter(asset => !(asset as AssetEntryInternal).isCompositeImage && !(asset as AssetEntryInternal).isBundle)
         .map(asset => asset.virtualPath.replace(/\.wasm$/, ".dll"));
-    const tpa = [...coreAssemblyPaths, ...assemblyPaths].join(":");
+    const tpa = [...coreAssemblyPaths, ...getBundledAssemblyPaths(), ...assemblyPaths].join(":");
     runtimeConfigProperties.set(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES, tpa);
     runtimeConfigProperties.set(HOST_PROPERTY_NATIVE_DLL_SEARCH_DIRECTORIES, loaderConfig.virtualWorkingDirectory!);
     runtimeConfigProperties.set(HOST_PROPERTY_APP_PATHS, loaderConfig.virtualWorkingDirectory!);
     runtimeConfigProperties.set(HOST_PROPERTY_ENTRY_ASSEMBLY_NAME, loaderConfig.mainAssemblyName!);
     runtimeConfigProperties.set(APP_CONTEXT_BASE_DIRECTORY, browserVirtualAppBase);
-    runtimeConfigProperties.set(RUNTIME_IDENTIFIER, "browser-wasm");
+    runtimeConfigProperties.set(RUNTIME_IDENTIFIER, Wasm64 ? "browser-wasm64" : "browser-wasm");
     runtimeConfigProperties.set(HOST_PROPERTY_RUNTIME_CONTRACT, `0x${(hostContractPtr as unknown as number).toString(16)}`);
 
     const buffers: VoidPtr[] = [];
@@ -46,8 +49,13 @@ export function initializeCoreCLR(): number {
     for (const [key, value] of runtimeConfigProperties.entries()) {
         const keyPtr = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(key);
         const valuePtr = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(value);
-        _ems_.dotnetApi.setHeapU32((appctx_keys as any) + (propertyCount * sizeOfPtr), keyPtr);
-        _ems_.dotnetApi.setHeapU32((appctx_values as any) + (propertyCount * sizeOfPtr), valuePtr);
+        if (Wasm64) {
+            writePointer((appctx_keys as any) + (propertyCount * sizeOfPtr), keyPtr as any);
+            writePointer((appctx_values as any) + (propertyCount * sizeOfPtr), valuePtr as any);
+        } else {
+            _ems_.dotnetApi.setHeapU32((appctx_keys as any) + (propertyCount * sizeOfPtr), keyPtr);
+            _ems_.dotnetApi.setHeapU32((appctx_values as any) + (propertyCount * sizeOfPtr), valuePtr);
+        }
         propertyCount++;
         buffers.push(keyPtr as any);
         buffers.push(valuePtr as any);
@@ -81,7 +89,11 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
             for (let i = 0; i < args.length; i++) {
                 const ptr = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(args[i]) as any;
                 ptrs.push(ptr);
-                _ems_.HEAPU32[(argsvPtr >>> 2) + i] = ptr;
+                if (Wasm64) {
+                    writePointer(argsvPtr + i * sizeOfPtr, ptr);
+                } else {
+                    _ems_.HEAPU32[(argsvPtr >>> 2) + i] = ptr;
+                }
             }
             _ems_.EXITSTATUS = _ems_._BrowserHost_ExecuteAssembly(mainAssemblyNamePtr, args.length, argsvPtr);
             for (const ptr of ptrs) {

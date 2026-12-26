@@ -17,12 +17,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out IntPtr value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = slot.IntPtrValue;
+            value = slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -35,8 +35,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(IntPtr value)
         {
-            slot.Type = MarshalerType.IntPtr;
-            slot.IntPtrValue = value;
+            slot.Kind = MarshalerKind.IntPtr;
+            slot.Value.IntPtrValue = value;
         }
 
         /// <summary>
@@ -49,12 +49,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out IntPtr? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = slot.IntPtrValue;
+            value = slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -69,12 +69,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.IntPtr;
-                slot.IntPtrValue = value.Value;
+                slot.Kind = MarshalerKind.IntPtr;
+                slot.Value.IntPtrValue = value.Value;
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
 
@@ -88,12 +88,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToManaged(out void* value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = (byte*)slot.IntPtrValue;
+            value = (byte*)slot.Value.IntPtrValue;
         }
 
         /// <summary>
@@ -106,8 +106,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToJS(void* value)
         {
-            slot.Type = MarshalerType.IntPtr;
-            slot.IntPtrValue = (IntPtr)value;
+            slot.Kind = MarshalerKind.IntPtr;
+            slot.Value.IntPtrValue = (IntPtr)value;
         }
     }
 }

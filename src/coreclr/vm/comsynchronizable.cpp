@@ -571,7 +571,7 @@ void ThreadBaseObject::InitExisting()
 }
 
 #ifdef FEATURE_MULTITHREADING
-FCIMPL1(void, Thread_InternalFinalize, ThreadBaseObject* pThisUNSAFE)
+FCIMPL1(void, Thread_FinalizeInternal, ThreadBaseObject* pThisUNSAFE)
 {
     FCALL_CONTRACT;
 

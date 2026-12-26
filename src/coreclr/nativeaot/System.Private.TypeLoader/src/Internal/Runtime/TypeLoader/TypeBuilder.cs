@@ -353,10 +353,12 @@ namespace Internal.Runtime.TypeLoader
                         state.GcStaticDesc = context.GetGCStaticInfo(typeInfoParser.GetUnsigned());
                         break;
 
+#if FEATURE_MULTITHREADING
                     case BagElementKind.ThreadStaticDesc:
                         TypeLoaderLogger.WriteLine("Found BagElementKind.ThreadStaticDesc");
                         state.ThreadStaticDesc = context.GetGCStaticInfo(typeInfoParser.GetUnsigned());
                         break;
+#endif
 
                     case BagElementKind.DictionaryLayout:
                         TypeLoaderLogger.WriteLine("Found BagElementKind.DictionaryLayout");
@@ -387,8 +389,10 @@ namespace Internal.Runtime.TypeLoader
 
             RuntimeTypeHandle rtt = EETypeCreator.CreateEEType(type, state);
 
+#if FEATURE_MULTITHREADING
             if (state.ThreadStaticDesc != IntPtr.Zero)
                 TypeLoaderEnvironment.Instance.RegisterDynamicThreadStaticsInfo(state.HalfBakedRuntimeTypeHandle, state.ThreadStaticOffset, state.ThreadStaticDesc);
+#endif
 
             TypeLoaderLogger.WriteLine("Allocated new type " + type.ToString() + " with hashcode value = 0x" + type.GetHashCode().LowLevelToString() + " with MethodTable = " + rtt.ToIntPtr().LowLevelToString() + " of size " + rtt.ToEETypePtr()->RawBaseSize.LowLevelToString());
         }

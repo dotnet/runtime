@@ -194,36 +194,36 @@ inline DWORD BaseAssemblySpec::Hash()
 
     if (m_pAssemblyName)
         hash ^= HashStringA(m_pAssemblyName);
-    hash = _rotl(hash, 4);
+    hash = minipal_rotate_left32(hash, 4);
 
     hash ^= HashBytes(m_pbPublicKeyOrToken, m_cbPublicKeyOrToken);
-    hash = _rotl(hash, 4);
+    hash = minipal_rotate_left32(hash, 4);
 
     hash ^= m_dwFlags;
-    hash = _rotl(hash, 4);
+    hash = minipal_rotate_left32(hash, 4);
 
 
     hash ^= m_context.usMajorVersion;
-    hash = _rotl(hash, 8);
+    hash = minipal_rotate_left32(hash, 8);
 
     if (m_context.usMajorVersion != (USHORT) -1) {
         hash ^= m_context.usMinorVersion;
-        hash = _rotl(hash, 8);
+        hash = minipal_rotate_left32(hash, 8);
 
         if (m_context.usMinorVersion != (USHORT) -1) {
             hash ^= m_context.usBuildNumber;
-            hash = _rotl(hash, 8);
+            hash = minipal_rotate_left32(hash, 8);
 
             if (m_context.usBuildNumber != (USHORT) -1) {
                 hash ^= m_context.usRevisionNumber;
-                hash = _rotl(hash, 8);
+                hash = minipal_rotate_left32(hash, 8);
             }
         }
     }
 
     if (m_context.szLocale)
         hash ^= HashStringA(m_context.szLocale);
-    hash = _rotl(hash, 4);
+    hash = minipal_rotate_left32(hash, 4);
 
     return hash;
 }

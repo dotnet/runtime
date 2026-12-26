@@ -17,13 +17,17 @@ internal static partial class Interop
         private static unsafe partial byte* CFDataGetBytePtr(SafeCFDataHandle cfData);
 
         [LibraryImport(Libraries.CoreFoundationLibrary)]
-        private static partial CFIndex CFDataGetLength(SafeCFDataHandle cfData);
+        private static unsafe partial CFIndex CFDataGetLength(SafeCFDataHandle cfData);
 
-        internal static unsafe Span<byte> CFDataDangerousGetSpan(SafeCFDataHandle cfData)
+        internal static Span<byte> CFDataDangerousGetSpan(SafeCFDataHandle cfData)
         {
-            long length = CFDataGetLength(cfData).ToInt64();
-            byte* dataBytes = CFDataGetBytePtr(cfData);
-            return new Span<byte>(dataBytes, checked((int)length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                long length = CFDataGetLength(cfData).ToInt64();
+                byte* dataBytes = CFDataGetBytePtr(cfData);
+                return new Span<byte>(dataBytes, checked((int)length));
+            }
         }
 
         internal static byte[] CFGetData(SafeCFDataHandle cfData)
@@ -44,14 +48,19 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe bool TryCFWriteData(SafeCFDataHandle cfData, Span<byte> destination, out int bytesWritten)
+        internal static bool TryCFWriteData(SafeCFDataHandle cfData, Span<byte> destination, out int bytesWritten)
         {
             bool addedRef = false;
             try
             {
                 cfData.DangerousAddRef(ref addedRef);
 
-                long length = CFDataGetLength(cfData).ToInt64();
+                long length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    length = CFDataGetLength(cfData).ToInt64();
+                }
 
                 if (length > 0)
                 {
@@ -61,10 +70,14 @@ internal static partial class Interop
                         return false;
                     }
 
-                    byte* dataBytes = CFDataGetBytePtr(cfData);
-                    fixed (byte* destinationPtr = &MemoryMarshal.GetReference(destination))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Buffer.MemoryCopy(dataBytes, destinationPtr, destination.Length, length);
+                        byte* dataBytes = CFDataGetBytePtr(cfData);
+                        fixed (byte* destinationPtr = &MemoryMarshal.GetReference(destination))
+                        {
+                            Buffer.MemoryCopy(dataBytes, destinationPtr, destination.Length, length);
+                        }
                     }
                 }
 
@@ -98,7 +111,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

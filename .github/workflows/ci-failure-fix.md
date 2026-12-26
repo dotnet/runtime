@@ -112,7 +112,7 @@ safe-outputs:
     allowed-files:
       - "src/libraries/**"
       - "src/coreclr/**"
-      - "src/mono/**"
+      - "src/wasm/**"
       - "src/tests/**"
       - "src/native/**"
       - "eng/testing/**"
@@ -245,7 +245,7 @@ For each surviving KBE, locate the failure and a likely cause.
 1. **Reproduce the signature.** From the `Build:` link, walk the AzDO timeline (`/builds/{id}/timeline?api-version=7.1`, reconstruct via `parentId`), find the failing task/Helix work item, and `curl -s "$log_url" | tee /tmp/gh-aw/agent/failure_<kbe>.log`. Confirm the KBE's `Error Message` substring actually appears in the log. If it does not, the KBE may be stale or already fixed -> `-> skipped: signature no longer reproduces in cited build`.
 2. **Freshness and live-leg gate (mandatory, before any fix attempt).** A KBE only deserves a fix if the failure still happens, on a leg that still runs, with the bug still present at `HEAD`. Run all three checks; the first one that trips ends this KBE with the recorded skip — no PR, no loop-in comment.
    - **Recent occurrence.** List recent completed builds of the KBE's definition (`/builds?definitions=<id>&statusFilter=completed&%24top=20&api-version=7.1`) and check the signature against the newest ones, alongside any Build Analysis occurrence data already in the KBE body. If the most recent occurrence is older than 14 days, the failure was almost certainly fixed or retired already -> `-> skipped: no occurrence in last 14d, likely already fixed or retired`.
-   - **Live leg.** Confirm the leg from `Build error leg or test failing:` still runs: it appears in the timeline of the most recent completed build of that definition, and its job/queue/platform is still defined in the pipeline YAML at `HEAD` (`eng/pipelines/**`). Retired legs (removed Mono mobile or wasm legs, deleted queues, dropped OS images) cannot be fixed by a PR -> `-> skipped: failing leg retired, no longer runs at HEAD`.
+   - **Live leg.** Confirm the leg from `Build error leg or test failing:` still runs: it appears in the timeline of the most recent completed build of that definition, and its job/queue/platform is still defined in the pipeline YAML at `HEAD` (`eng/pipelines/**`). Retired legs (removed mobile or WebAssembly legs, deleted queues, dropped OS images) cannot be fixed by a PR -> `-> skipped: failing leg retired, no longer runs at HEAD`.
    - **Fix already landed.** Read the failing source at `HEAD` and `git log --oneline --since=<KBE creation date> -- <failing file(s)>`. If a merged change already removed the faulty code path, or the KBE cites a fix PR that has since merged, the KBE is stale -> `-> skipped: fix already present at HEAD; KBE stale`.
 3. **Locate the failing test/source.** From the test name or compile error, find the owning file(s) at `HEAD`. Read them. For build breaks, read the failing compile unit and the cited error code/line.
 4. **Identify the regression-introducing change (attribution gates).** Prefer the *first-bad-commit* range over raw `git blame`:

@@ -37,7 +37,7 @@ namespace Microsoft.Win32.SafeHandles
             : base(ownsHandle: true)
         {
             // "".AsSpan() does not contain a null ref, so this is compat for "null tries NULL first".
-            if (!Unsafe.IsNullRef(ref MemoryMarshal.GetReference(password)))
+            if (!Unsafe.IsNullRef(ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(password))))
             {
                 int spanLen;
 
@@ -47,6 +47,7 @@ namespace Microsoft.Win32.SafeHandles
                     handle = Marshal.AllocHGlobal(spanLen * sizeof(char));
                 }
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     Span<char> dest = new Span<char>((void*)handle, spanLen);
@@ -74,7 +75,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Marshal.ZeroFreeGlobalAllocUnicode(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ZeroFreeGlobalAllocUnicode(handle);
+            }
             SetHandle((IntPtr)(-1));
             Length = 0;
             return true;
@@ -97,6 +102,7 @@ namespace Microsoft.Win32.SafeHandles
                 return default;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 return new ReadOnlySpan<char>((char*)handle, Length);

@@ -22,9 +22,9 @@ internal sealed unsafe class MemoryRegionEmitter(nint callback, uint pointerSize
 
     public int Result { get; private set; }
 
-    public void Add(ulong address, uint size) => Add(address, (ulong)size);
+    public void Add(ulong address, uint size, bool expectSuccess = true) => Add(address, (ulong)size, expectSuccess);
 
-    public void Add(ulong address, ulong size)
+    public void Add(ulong address, ulong size, bool expectSuccess = true)
     {
         if (address == 0 || size == 0)
             return;
@@ -41,7 +41,7 @@ internal sealed unsafe class MemoryRegionEmitter(nint callback, uint pointerSize
             if (hr == HResults.COR_E_OPERATIONCANCELED)
                 Marshal.ThrowExceptionForHR(hr);
 
-            if (hr < 0 && Result >= 0)
+            if (expectSuccess && hr < 0 && Result >= 0)
                 Result = hr;
 
             address = checked(address + chunkSize);

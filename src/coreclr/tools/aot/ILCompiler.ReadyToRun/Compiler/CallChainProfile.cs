@@ -44,8 +44,8 @@ namespace ILCompiler
 
         // Diagnostics
 #if DEBUG
-        private int _methodResolvesAttempted = 0;
-        private int _methodsSuccessfullyResolved = 0;
+        private int _methodResolvesAttempted;
+        private int _methodsSuccessfullyResolved;
         private Dictionary<string, int> _resolveFails = new Dictionary<string, int>();
 #endif
 
@@ -77,20 +77,18 @@ namespace ILCompiler
                 // Resolve each callee and counts
                 foreach (var methodAndHitCount in keyAndMethods.Value)
                 {
-                    var resolvedCalledMethod = CachedResolveMethodName(nameToMethodDescMap ,methodAndHitCount.Key, context);
+                    var resolvedCalledMethod = CachedResolveMethodName(nameToMethodDescMap, methodAndHitCount.Key, context);
                     if (resolvedCalledMethod == null)
                         continue;
 
-                    if (!resolvedProfileData.ContainsKey(resolvedKeyMethod))
+                    if (!resolvedProfileData.TryGetValue(resolvedKeyMethod, out Dictionary<MethodDesc, int> calledMethods))
                     {
-                        resolvedProfileData.Add(resolvedKeyMethod, new Dictionary<MethodDesc, int>());
+                        calledMethods = new Dictionary<MethodDesc, int>();
+                        resolvedProfileData.Add(resolvedKeyMethod, calledMethods);
                     }
 
-                    if (!resolvedProfileData[resolvedKeyMethod].ContainsKey(resolvedCalledMethod))
-                    {
-                        resolvedProfileData[resolvedKeyMethod].Add(resolvedCalledMethod, 0);
-                    }
-                    resolvedProfileData[resolvedKeyMethod][resolvedCalledMethod] += methodAndHitCount.Value;
+                    calledMethods.TryGetValue(resolvedCalledMethod, out int count);
+                    calledMethods[resolvedCalledMethod] = count + methodAndHitCount.Value;
                 }
             }
 
@@ -99,12 +97,7 @@ namespace ILCompiler
 
         private MethodDesc CachedResolveMethodName(Dictionary<string, MethodDesc> nameToMethodDescMap, string methodName, CompilerTypeSystemContext context)
         {
-            MethodDesc resolvedMethod = null;
-            if (nameToMethodDescMap.ContainsKey(methodName))
-            {
-                resolvedMethod = nameToMethodDescMap[methodName];
-            }
-            else
+            if (!nameToMethodDescMap.TryGetValue(methodName, out MethodDesc resolvedMethod))
             {
                 resolvedMethod = ResolveMethodName(context, methodName);
                 nameToMethodDescMap.Add(methodName, resolvedMethod);
@@ -113,11 +106,8 @@ namespace ILCompiler
 #if DEBUG
             if (resolvedMethod == null)
             {
-                if (!_resolveFails.ContainsKey(methodName))
-                {
-                    _resolveFails.Add(methodName, 0);
-                }
-                _resolveFails[methodName]++;
+                _resolveFails.TryGetValue(methodName, out int failCount);
+                _resolveFails[methodName] = failCount + 1;
             }
 #endif
             return resolvedMethod;
@@ -175,7 +165,7 @@ namespace ILCompiler
                 }
                 else
                 {
-                    int lastDotIndex = unresolvedNamespaceTypeAndMethodName.LastIndexOf(".");
+                    int lastDotIndex = unresolvedNamespaceTypeAndMethodName.LastIndexOf('.');
                     if (lastDotIndex < 0)
                         return null;
 
@@ -183,7 +173,7 @@ namespace ILCompiler
                     methodNameWithoutType = unresolvedNamespaceTypeAndMethodName.Length > lastDotIndex ? unresolvedNamespaceTypeAndMethodName.Substring(lastDotIndex + 1) : "";
                 }
 
-                var resolvedMethod = ResolveMethodName(context, resolvedModule, namespaceAndTypeName, methodNameWithoutType);
+                var resolvedMethod = ResolveMethodName(resolvedModule, namespaceAndTypeName, methodNameWithoutType);
                 if (resolvedMethod != null)
                 {
 #if DEBUG
@@ -204,7 +194,7 @@ namespace ILCompiler
 
                 foreach (var module in _referenceableModules)
                 {
-                    var resolvedMethod = ResolveMethodName(context, module, namespaceAndTypeName, methodNameWithoutType);
+                    var resolvedMethod = ResolveMethodName(module, namespaceAndTypeName, methodNameWithoutType);
                     if (resolvedMethod != null)
                     {
 #if DEBUG
@@ -225,7 +215,7 @@ namespace ILCompiler
         /// but different signatures? For now we'll take the first matching and ignore others. Ideally we'll improve the profile data to include this.
         /// </summary>
         /// <returns>MethodDesc if found, null otherwise</returns>
-        private MethodDesc ResolveMethodName(CompilerTypeSystemContext context, ModuleDesc module, string namespaceAndTypeName, string methodName)
+        private static MethodDesc ResolveMethodName(ModuleDesc module, string namespaceAndTypeName, string methodName)
         {
             TypeDesc resolvedType = module.GetTypeByCustomAttributeTypeName(namespaceAndTypeName, false,
                 (module, typeDefName) => (MetadataType)module.Context.GetCanonType(typeDefName));
@@ -242,7 +232,7 @@ namespace ILCompiler
             return null;
         }
 
-        private Dictionary<string, Dictionary<string, int>> ReadCallChainAnalysisData(string jsonProfileFile)
+        private static Dictionary<string, Dictionary<string, int>> ReadCallChainAnalysisData(string jsonProfileFile)
         {
             Dictionary<string, Dictionary<string, int>> profileData = new Dictionary<string, Dictionary<string, int>>();
 
@@ -277,17 +267,14 @@ namespace ILCompiler
                                 if (string.IsNullOrEmpty(keyParts))
                                     break;
 
-                                if (!profileData.ContainsKey(keyParts))
+                                if (!profileData.TryGetValue(keyParts, out Dictionary<string, int> followingMethods))
                                 {
-                                    profileData.Add(keyParts, new Dictionary<string, int>());
+                                    followingMethods = new Dictionary<string, int>();
+                                    profileData.Add(keyParts, followingMethods);
                                 }
-                                if (!profileData[keyParts].ContainsKey(followingMethodList[index]))
+                                if (!followingMethods.TryAdd(followingMethodList[index], methodCount.GetInt32()))
                                 {
-                                    profileData[keyParts].Add(followingMethodList[index], methodCount.GetInt32());
-                                }
-                                else
-                                {
-                                    profileData[keyParts][followingMethodList[index]] += methodCount.GetInt32();
+                                    followingMethods[followingMethodList[index]] += methodCount.GetInt32();
                                 }
                                 index++;
                             }

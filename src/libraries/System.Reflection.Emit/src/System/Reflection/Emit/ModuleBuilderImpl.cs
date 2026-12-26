@@ -165,7 +165,14 @@ namespace System.Reflection.Emit
                     }
                 }
 
-                if ((typeBuilder.Attributes & TypeAttributes.ExplicitLayout) != 0)
+                // AddTypeLayout writes the type's ClassLayout row, which holds its packing size and class size.
+                // ExplicitLayout types always get one. AutoLayout and ExtendedLayout types never get one;
+                // ECMA-335 II.22.8 forbids it (for ExtendedLayout, see docs/design/specs/Ecma-335-Augments.md).
+                // SequentialLayout types get one only when they specify a packing size or a class size,
+                // as RuntimeTypeBuilder and Roslyn do; otherwise the defaults apply.
+                TypeAttributes layoutKind = typeBuilder.Attributes & TypeAttributes.LayoutMask;
+                if (layoutKind == TypeAttributes.ExplicitLayout ||
+                    (layoutKind == TypeAttributes.SequentialLayout && (typeBuilder.PackingSize != PackingSize.Unspecified || typeBuilder.Size != 0)))
                 {
                     _metadataBuilder.AddTypeLayout(typeHandle, (ushort)typeBuilder.PackingSize, (uint)typeBuilder.Size);
                 }
@@ -537,7 +544,7 @@ namespace System.Reflection.Emit
                     if (!string.IsNullOrEmpty(local.Name))
                     {
                         LocalVariableHandle localHandle = _pdbBuilder.AddLocalVariable(LocalVariableAttributes.None, local.LocalIndex,
-                                                          local.Name == null ? _pdbBuilder.GetOrAddString(string.Empty) : _pdbBuilder.GetOrAddString(local.Name));
+                                                          _pdbBuilder.GetOrAddString(local.Name));
                         if (!firstLocalSet)
                         {
                             firstLocalHandleOfLastScope = localHandle;

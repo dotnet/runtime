@@ -40,7 +40,6 @@ namespace System.Threading
         public static bool Wait(object obj, TimeSpan timeout, bool exitContext)
             => Wait(obj, WaitHandle.ToTimeoutMilliseconds(timeout));
 
-#if !MONO
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Enter(object obj)
         {
@@ -160,6 +159,5 @@ namespace System.Threading
         public static long LockContentionCount => Lock.ContentionCount;
 
         #endregion
-#endif
     }
 }

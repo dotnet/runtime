@@ -86,7 +86,7 @@ namespace Internal.Runtime.InteropServices
         {
             if (!Marshal.IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             return new ComActivationContext()
@@ -113,7 +113,7 @@ namespace Internal.Runtime.InteropServices
         {
             if (!Marshal.IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             if (cxt.InterfaceId != Marshal.IID_IUnknown
@@ -148,7 +148,7 @@ namespace Internal.Runtime.InteropServices
         {
             if (!Marshal.IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             // Retrieve the attribute type to use to determine if a function is the requested user defined
@@ -240,7 +240,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int GetClassFactoryForTypeInternal(ComActivationContextInternal* pCxtInt)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
 #pragma warning disable IL2026 // suppressed in ILLink.Suppressions.LibraryBuild.xml
             return GetClassFactoryForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
@@ -256,7 +256,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int GetClassFactoryForTypeInContext(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
             return GetClassFactoryForTypeLocal(pCxtInt, loadContext);
 
@@ -293,7 +293,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int RegisterClassForTypeInternal(ComActivationContextInternal* pCxtInt)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
             return RegisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
         }
@@ -307,7 +307,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int RegisterClassForTypeInContext(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
             return RegisterClassForTypeImpl(pCxtInt, loadContext);
         }
@@ -346,7 +346,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int UnregisterClassForTypeInternal(ComActivationContextInternal* pCxtInt)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
             return UnregisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
         }
@@ -360,7 +360,7 @@ namespace Internal.Runtime.InteropServices
         private static unsafe int UnregisterClassForTypeInContext(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
             if (!Marshal.IsBuiltInComSupported)
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
 
             return UnregisterClassForTypeImpl(pCxtInt, loadContext);
         }

@@ -34,20 +34,3 @@ NESTED_ENTRY RhpPInvoke, _TEXT, NoHandler
         pop_nonvol_reg rbx
         ret
 NESTED_END RhpPInvoke, _TEXT
-
-
-//
-// RhpPInvokeReturn
-//
-// IN:  RDI: address of pinvoke frame
-//
-LEAF_ENTRY RhpPInvokeReturn, _TEXT
-        mov         rsi, [rdi + OFFSETOF__PInvokeTransitionFrame__m_pThread]
-        mov         qword ptr [rsi + OFFSETOF__Thread__m_pTransitionFrame], 0
-        cmp         dword ptr [C_VAR(RhpTrapThreads)], TrapThreadsFlags_None
-        jne         0f                  // forward branch - predicted not taken
-        ret
-0:
-        // passing transition frame pointer in rdi
-        jmp         C_FUNC(RhpWaitForGC2)
-LEAF_END RhpPInvokeReturn, _TEXT

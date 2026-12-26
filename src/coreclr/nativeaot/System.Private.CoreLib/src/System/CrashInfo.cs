@@ -43,12 +43,18 @@ namespace System
         [FeatureSwitchDefinition("System.Diagnostics.CrashInfo.IsSupported")]
         internal static bool IsSupported => true;
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern byte* GetCrashInfoBuffer(out int cbMaxSize);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern byte* GetRuntimeVersion(out int cbLength);
+
         public CrashInfo()
         {
             _currentBufferIndex = 0;
             _reservedBuffer = 0;
             _isCommaNeeded = false;
-            _bufferAddress = RuntimeImports.RhGetCrashInfoBuffer(out _maxBufferSize);
+            _bufferAddress = GetCrashInfoBuffer(out _maxBufferSize);
         }
 
         public IntPtr TriageBufferAddress => new IntPtr(_bufferAddress);
@@ -114,7 +120,7 @@ namespace System
             if (!WriteIntValue("runtime_type"u8, (int)RuntimeType.NativeAOT))
                 return false;
 
-            if (!WriteValue("runtime_version"u8, new ReadOnlySpan<byte>(RuntimeImports.RhGetRuntimeVersion(out int cbLength), cbLength)))
+            if (!WriteValue("runtime_version"u8, new ReadOnlySpan<byte>(GetRuntimeVersion(out int cbLength), cbLength)))
                 return false;
 
             CrashReason crashReason = reason switch

@@ -19,18 +19,23 @@ internal static partial class Interop
             uint cbInput,
             uint dwFlags);
 
-        internal static unsafe void BCryptSetSZProperty(SafeBCryptHandle hObject, string pszProperty, string pszValue)
+        internal static void BCryptSetSZProperty(SafeBCryptHandle hObject, string pszProperty, string pszValue)
         {
             Debug.Assert(pszValue is not null);
 
             fixed (void* pbInput = pszValue)
             {
-                NTSTATUS status = BCryptSetProperty(
-                    hObject,
-                    pszProperty,
-                    pbInput,
-                    checked(((uint)pszValue.Length + 1) * 2),
-                    0);
+                NTSTATUS status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptSetProperty(
+                        hObject,
+                        pszProperty,
+                        pbInput,
+                        checked(((uint)pszValue.Length + 1) * 2),
+                        0);
+                }
 
                 if (status != NTSTATUS.STATUS_SUCCESS)
                 {

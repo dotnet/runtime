@@ -3,7 +3,6 @@ parameters:
   osSubgroup: ''
   archType: ''
   buildConfig: ''
-  runtimeFlavor: ''
   helixQueues: ''
   targetRid: ''
   nameSuffix: ''
@@ -298,7 +297,6 @@ steps:
       osSubgroup: ${{ parameters.osSubgroup }}
       archType: ${{ parameters.archType }}
       buildConfig: ${{ parameters.buildConfig }}
-      runtimeFlavor: ${{ parameters.runtimeFlavor }}
       helixQueues: ${{ parameters.helixQueues }}
       targetRid: ${{ parameters.targetRid }}
       nameSuffix: ${{ parameters.nameSuffix }}

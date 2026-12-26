@@ -27,7 +27,7 @@ internal static partial class Interop
         };
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamCreate")]
-        private static partial SafeSslHandle SSLStreamCreate(
+        private static unsafe partial SafeSslHandle SSLStreamCreate(
             IntPtr sslStreamProxyHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? targetHost,
             IntPtr keyManagers);
@@ -35,10 +35,16 @@ internal static partial class Interop
             SslStream.JavaProxy sslStreamProxy,
             string? targetHost,
             IntPtr keyManagers = 0)
-            => SSLStreamCreate(sslStreamProxy.Handle, targetHost, keyManagers);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SSLStreamCreate(sslStreamProxy.Handle, targetHost, keyManagers);
+            }
+        }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamCreateKeyManagers")]
-        private static partial IntPtr SSLStreamCreateKeyManagersImpl(
+        private static unsafe partial IntPtr SSLStreamCreateKeyManagersImpl(
             ref byte pkcs8PrivateKey,
             int pkcs8PrivateKeyLen,
             PAL_KeyAlgorithm algorithm,
@@ -49,31 +55,42 @@ internal static partial class Interop
             PAL_KeyAlgorithm algorithm,
             IntPtr[] certificates)
         {
-            return SSLStreamCreateKeyManagersImpl(
-                ref MemoryMarshal.GetReference(pkcs8PrivateKey),
-                pkcs8PrivateKey.Length,
-                algorithm,
-                certificates,
-                certificates.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SSLStreamCreateKeyManagersImpl(
+                    ref MemoryMarshal.GetReference(pkcs8PrivateKey),
+                    pkcs8PrivateKey.Length,
+                    algorithm,
+                    certificates,
+                    certificates.Length);
+            }
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamCreateKeyManagersFromKeyStoreEntry")]
-        internal static partial IntPtr SSLStreamCreateKeyManagersFromKeyStoreEntry(IntPtr privateKeyEntryHandle);
+        internal static unsafe partial IntPtr SSLStreamCreateKeyManagersFromKeyStoreEntry(IntPtr privateKeyEntryHandle);
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RegisterRemoteCertificateValidationCallback")]
         internal static unsafe partial void RegisterRemoteCertificateValidationCallback(
             delegate* unmanaged<IntPtr, IntPtr, IntPtr, bool> verifyRemoteCertificate);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_GetPlatformValidationError")]
-        private static partial int GetPlatformValidationError(
+        private static unsafe partial int GetPlatformValidationError(
             IntPtr platformValidationError,
             out IntPtr platformValidationErrorChars,
             out int platformValidationErrorLength);
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_ReleasePlatformValidationError")]
-        private static partial void ReleasePlatformValidationError(IntPtr platformValidationError, IntPtr platformValidationErrorChars);
+        private static unsafe partial void ReleasePlatformValidationError(IntPtr platformValidationError, IntPtr platformValidationErrorChars);
         internal static string? GetPlatformValidationError(IntPtr platformValidationError)
         {
-            int ret = GetPlatformValidationError(platformValidationError, out IntPtr platformValidationErrorChars, out int platformValidationErrorLength);
+            IntPtr platformValidationErrorChars;
+            int platformValidationErrorLength;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = GetPlatformValidationError(platformValidationError, out platformValidationErrorChars, out platformValidationErrorLength);
+            }
             if (ret != SUCCESS || platformValidationErrorChars == IntPtr.Zero)
             {
                 return null;
@@ -81,11 +98,19 @@ internal static partial class Interop
 
             try
             {
-                return Marshal.PtrToStringUni(platformValidationErrorChars, platformValidationErrorLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStringUni(platformValidationErrorChars, platformValidationErrorLength);
+                }
             }
             finally
             {
-                ReleasePlatformValidationError(platformValidationError, platformValidationErrorChars);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReleasePlatformValidationError(platformValidationError, platformValidationErrorChars);
+                }
             }
         }
 
@@ -109,41 +134,51 @@ internal static partial class Interop
             int appBufferSize,
             string? peerHost)
         {
-            int ret = SSLStreamInitializeImpl(sslHandle, isServer, managedContextHandle, streamRead, streamWrite, managedContextCleanup, appBufferSize, peerHost);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamInitializeImpl(sslHandle, isServer, managedContextHandle, streamRead, streamWrite, managedContextCleanup, appBufferSize, peerHost);
+            }
             if (ret != SUCCESS)
                 throw new SslException();
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamSetTargetHost")]
-        private static partial int SSLStreamSetTargetHostImpl(
+        private static unsafe partial int SSLStreamSetTargetHostImpl(
             SafeSslHandle sslHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string targetHost);
         internal static void SSLStreamSetTargetHost(
             SafeSslHandle sslHandle,
             string targetHost)
         {
-            int ret = SSLStreamSetTargetHostImpl(sslHandle, targetHost);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamSetTargetHostImpl(sslHandle, targetHost);
+            }
             if (ret != SUCCESS)
                 throw new SslException();
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamIsLocalCertificateUsed")]
         [return: MarshalAs(UnmanagedType.U1)]
-        internal static partial bool SSLStreamIsLocalCertificateUsed(SafeSslHandle sslHandle);
+        internal static unsafe partial bool SSLStreamIsLocalCertificateUsed(SafeSslHandle sslHandle);
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamRequestClientAuthentication")]
-        internal static partial void SSLStreamRequestClientAuthentication(SafeSslHandle sslHandle);
+        internal static unsafe partial void SSLStreamRequestClientAuthentication(SafeSslHandle sslHandle);
 
         [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct ApplicationProtocolData
+        private struct ApplicationProtocolData
         {
-            public byte* Data;
+            public unsafe byte* Data;
             public int Length;
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamSetApplicationProtocols")]
         private static unsafe partial int SSLStreamSetApplicationProtocols(SafeSslHandle sslHandle, ApplicationProtocolData[] protocolData, int count);
-        internal static unsafe void SSLStreamSetApplicationProtocols(SafeSslHandle sslHandle, List<SslApplicationProtocol> protocols)
+        internal static void SSLStreamSetApplicationProtocols(SafeSslHandle sslHandle, List<SslApplicationProtocol> protocols)
         {
             int count = protocols.Count;
             MemoryHandle[] memHandles = new MemoryHandle[count];
@@ -154,13 +189,22 @@ internal static partial class Interop
                 {
                     ReadOnlyMemory<byte> protocol = protocols[i].Protocol;
                     memHandles[i] = protocol.Pin();
-                    protocolData[i] = new ApplicationProtocolData
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Data = (byte*)memHandles[i].Pointer,
-                        Length = protocol.Length
-                    };
+                        protocolData[i] = new ApplicationProtocolData
+                        {
+                            Data = (byte*)memHandles[i].Pointer,
+                            Length = protocol.Length
+                        };
+                    }
                 }
-                int ret = SSLStreamSetApplicationProtocols(sslHandle, protocolData, count);
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = SSLStreamSetApplicationProtocols(sslHandle, protocolData, count);
+                }
                 if (ret != SUCCESS)
                 {
                     throw new SslException();
@@ -176,28 +220,42 @@ internal static partial class Interop
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamSetEnabledProtocols")]
-        private static partial int SSLStreamSetEnabledProtocols(SafeSslHandle sslHandle, ref SslProtocols protocols, int length);
+        private static unsafe partial int SSLStreamSetEnabledProtocols(SafeSslHandle sslHandle, ref SslProtocols protocols, int length);
         internal static void SSLStreamSetEnabledProtocols(SafeSslHandle sslHandle, ReadOnlySpan<SslProtocols> protocols)
         {
-            int ret = SSLStreamSetEnabledProtocols(sslHandle, ref MemoryMarshal.GetReference(protocols), protocols.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamSetEnabledProtocols(sslHandle, ref MemoryMarshal.GetReference(protocols), protocols.Length);
+            }
             if (ret != SUCCESS)
                 throw new SslException();
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamHandshake")]
-        internal static partial PAL_SSLStreamStatus SSLStreamHandshake(SafeSslHandle sslHandle);
+        internal static unsafe partial PAL_SSLStreamStatus SSLStreamHandshake(SafeSslHandle sslHandle);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamGetApplicationProtocol")]
-        private static partial int SSLStreamGetApplicationProtocol(SafeSslHandle ssl, byte[]? buf, ref int len);
+        private static unsafe partial int SSLStreamGetApplicationProtocol(SafeSslHandle ssl, byte[]? buf, ref int len);
         internal static byte[]? SSLStreamGetApplicationProtocol(SafeSslHandle ssl)
         {
             int len = 0;
-            int ret = SSLStreamGetApplicationProtocol(ssl, null, ref len);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamGetApplicationProtocol(ssl, null, ref len);
+            }
             if (ret != INSUFFICIENT_BUFFER)
                 return null;
 
             byte[] bytes = new byte[len];
-            ret = SSLStreamGetApplicationProtocol(ssl, bytes, ref len);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamGetApplicationProtocol(ssl, bytes, ref len);
+            }
             if (ret != SUCCESS)
                 return null;
 
@@ -210,14 +268,18 @@ internal static partial class Interop
             byte* buffer,
             int length,
             out int bytesRead);
-        internal static unsafe PAL_SSLStreamStatus SSLStreamRead(
+        internal static PAL_SSLStreamStatus SSLStreamRead(
             SafeSslHandle sslHandle,
             ReadOnlySpan<byte> buffer,
             out int bytesRead)
         {
             fixed (byte* bufferPtr = buffer)
             {
-                return SSLStreamRead(sslHandle, bufferPtr, buffer.Length, out bytesRead);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SSLStreamRead(sslHandle, bufferPtr, buffer.Length, out bytesRead);
+                }
             }
         }
 
@@ -226,18 +288,22 @@ internal static partial class Interop
             SafeSslHandle sslHandle,
             byte* buffer,
             int length);
-        internal static unsafe PAL_SSLStreamStatus SSLStreamWrite(
+        internal static PAL_SSLStreamStatus SSLStreamWrite(
             SafeSslHandle sslHandle,
             ReadOnlyMemory<byte> buffer)
         {
             using (MemoryHandle memHandle = buffer.Pin())
             {
-                return SSLStreamWrite(sslHandle, (byte*)memHandle.Pointer, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SSLStreamWrite(sslHandle, (byte*)memHandle.Pointer, buffer.Length);
+                }
             }
         }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamRelease")]
-        internal static partial void SSLStreamRelease(IntPtr ptr);
+        internal static unsafe partial void SSLStreamRelease(IntPtr ptr);
 
         internal sealed class SslException : Exception
         {
@@ -252,61 +318,85 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamGetProtocol")]
-        private static partial int SSLStreamGetProtocol(SafeSslHandle ssl, out IntPtr protocol);
+        private static unsafe partial int SSLStreamGetProtocol(SafeSslHandle ssl, out IntPtr protocol);
         internal static string SSLStreamGetProtocol(SafeSslHandle ssl)
         {
             IntPtr protocolPtr;
-            int ret = SSLStreamGetProtocol(ssl, out protocolPtr);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamGetProtocol(ssl, out protocolPtr);
+            }
             if (ret != SUCCESS)
                 throw new SslException();
 
             if (protocolPtr == IntPtr.Zero)
                 return string.Empty;
 
-            string protocol = Marshal.PtrToStringUni(protocolPtr)!;
-            Marshal.FreeHGlobal(protocolPtr);
+            string protocol;
+            // SAFETY: To be audited
+            unsafe
+            {
+                protocol = Marshal.PtrToStringUni(protocolPtr)!;
+                Marshal.FreeHGlobal(protocolPtr);
+            }
             return protocol;
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamGetPeerCertificate")]
-        internal static partial SafeX509Handle SSLStreamGetPeerCertificate(SafeSslHandle ssl);
+        internal static unsafe partial SafeX509Handle SSLStreamGetPeerCertificate(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamGetPeerCertificates")]
-        private static partial void SSLStreamGetPeerCertificates(
+        private static unsafe partial void SSLStreamGetPeerCertificates(
             SafeSslHandle ssl,
             [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] out IntPtr[] certs,
             out int count);
         internal static IntPtr[]? SSLStreamGetPeerCertificates(SafeSslHandle ssl)
         {
             IntPtr[]? ptrs;
-            Interop.AndroidCrypto.SSLStreamGetPeerCertificates(ssl, out ptrs, out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AndroidCrypto.SSLStreamGetPeerCertificates(ssl, out ptrs, out _);
+            }
             return ptrs;
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamGetCipherSuite")]
-        private static partial int SSLStreamGetCipherSuite(SafeSslHandle ssl, out IntPtr cipherSuite);
+        private static unsafe partial int SSLStreamGetCipherSuite(SafeSslHandle ssl, out IntPtr cipherSuite);
         internal static string SSLStreamGetCipherSuite(SafeSslHandle ssl)
         {
             IntPtr cipherSuitePtr;
-            int ret = SSLStreamGetCipherSuite(ssl, out cipherSuitePtr);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = SSLStreamGetCipherSuite(ssl, out cipherSuitePtr);
+            }
             if (ret != SUCCESS)
                 throw new SslException();
 
             if (cipherSuitePtr == IntPtr.Zero)
                 return string.Empty;
 
-            string cipherSuite = Marshal.PtrToStringUni(cipherSuitePtr)!;
-            Marshal.FreeHGlobal(cipherSuitePtr);
+            string cipherSuite;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cipherSuite = Marshal.PtrToStringUni(cipherSuitePtr)!;
+                Marshal.FreeHGlobal(cipherSuitePtr);
+            }
             return cipherSuite;
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamShutdown")]
         [return: MarshalAs(UnmanagedType.U1)]
-        internal static partial bool SSLStreamShutdown(SafeSslHandle ssl);
+        internal static unsafe partial bool SSLStreamShutdown(SafeSslHandle ssl);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamVerifyHostname")]
         [return: MarshalAs(UnmanagedType.U1)]
-        internal static partial bool SSLStreamVerifyHostname(
+        internal static unsafe partial bool SSLStreamVerifyHostname(
             SafeSslHandle ssl,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string hostname);
     }
@@ -323,7 +413,11 @@ namespace System.Net
 
         protected override bool ReleaseHandle()
         {
-            Interop.AndroidCrypto.SSLStreamRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AndroidCrypto.SSLStreamRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

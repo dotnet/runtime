@@ -3,6 +3,8 @@
 
 #include "pal_keyagree.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t
 AppleCryptoNative_EcdhKeyAgree(SecKeyRef privateKey, SecKeyRef publicKey, CFDataRef* pAgreeOut, CFErrorRef* pErrorOut)
 {

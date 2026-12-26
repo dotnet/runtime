@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Needed for CLRTestTargetUnsupported, CMakeProjectReference -->
+    <!-- Needed for CLRTestTargetUnsupported, NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <ApplicationManifest>App.manifest</ApplicationManifest>
     <UseManagedCOMServer>true</UseManagedCOMServer>
@@ -21,8 +21,8 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../MockReferenceTrackerRuntime/CMakeLists.txt" />
-    <CMakeProjectReference Include="../../NativeServer/CMakeLists.txt" />
+    <NativeProjectReference Include="../MockReferenceTrackerRuntime/CMakeLists.txt" />
+    <NativeProjectReference Include="../../NativeServer/CMakeLists.txt" />
     <ProjectReference Include="../../NETServer/NETServer.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <OutputItemType>Content</OutputItemType>

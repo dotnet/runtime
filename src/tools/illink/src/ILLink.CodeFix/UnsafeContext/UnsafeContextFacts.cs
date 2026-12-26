@@ -22,7 +22,8 @@ namespace ILLink.CodeFix.UnsafeContext
         internal const string UnsafeMemberOperationId = "CS9362";
         internal const string UnsafeMemberOperationCompatId = "CS9363";
         internal const string UnsafeConstructorConstraintId = "CS9376";
-        internal const string UnassignedAddressOfId = "CS9402";
+        // ERR_UnsafeUnassignedAddressOf (dotnet/roslyn#86017); CS9402 is now WRN_DeprecatedFeatureFlag.
+        internal const string UnassignedAddressOfId = "CS9403";
 
         internal static readonly ImmutableArray<string> FixableDiagnosticIds =
         [

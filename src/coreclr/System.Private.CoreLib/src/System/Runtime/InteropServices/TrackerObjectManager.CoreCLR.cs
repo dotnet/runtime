@@ -13,10 +13,11 @@ namespace System.Runtime.InteropServices
         private static bool HasReferenceTrackerManager
             => HasReferenceTrackerManagerInternal();
 
+        // SAFETY: Reads global interop state.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_HasReferenceTrackerManager")]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]
-        private static partial bool HasReferenceTrackerManagerInternal();
+        private static safe partial bool HasReferenceTrackerManagerInternal();
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_TryRegisterReferenceTrackerManager")]
         [SuppressGCTransition]
@@ -26,10 +27,11 @@ namespace System.Runtime.InteropServices
         internal static bool IsGlobalPeggingEnabled
             => IsGlobalPeggingEnabledInternal();
 
+        // SAFETY: Reads global interop state.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_IsGlobalPeggingEnabled")]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]
-        private static partial bool IsGlobalPeggingEnabledInternal();
+        private static safe partial bool IsGlobalPeggingEnabledInternal();
 
         private static void RegisterGCCallbacks()
         {

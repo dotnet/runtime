@@ -21,11 +21,17 @@ internal static partial class Interop
             SafeBCryptKeyHandle hPrivKey,
             SafeBCryptKeyHandle hPubKey)
         {
-            NTSTATUS status = BCryptSecretAgreement(
-                hPrivKey,
-                hPubKey,
-                out SafeBCryptSecretHandle agreedSecret,
-                0);
+            SafeBCryptSecretHandle agreedSecret;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptSecretAgreement(
+                    hPrivKey,
+                    hPubKey,
+                    out agreedSecret,
+                    0);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {

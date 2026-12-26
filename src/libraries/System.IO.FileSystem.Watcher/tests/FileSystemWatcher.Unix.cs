@@ -21,7 +21,12 @@ namespace System.IO.Tests
         [OuterLoop("Slow test with significant resource usage.")]
         public void FileSystemWatcher_Unix_DoesNotLeak()
         {
-            Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out Interop.Sys.RLimit limits);
+            Interop.Sys.RLimit limits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limits);
+            }
             _output.WriteLine("File descriptor limit is {0}", limits.CurrentLimit);
             _output.WriteLine($"Starting 100/200 test on {TestDirectory}");
 
@@ -33,8 +38,12 @@ namespace System.IO.Tests
                 Interop.Sys.RLimit limits = new Interop.Sys.RLimit { CurrentLimit = maxFd, MaximumLimit = maxFd};
 
                 // Set open file limit to given value.
-                Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
-                Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limits));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
+                    Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limits));
+                }
                 Assert.Equal(maxFd, limits.CurrentLimit);
 
                 try

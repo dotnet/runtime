@@ -7,15 +7,15 @@ export function getExitStatus(): new (exitCode: number) => any {
     return _ems_.ExitStatus as any;
 }
 
-export function abortPosix(exitCode: number, reason: any, nativeReady: boolean): void {
+export function abortPosix(exitCode: number, reason: any, nativeReady: boolean, orderly = false): void {
     try {
         _ems_.EXITSTATUS = exitCode;
         _ems_.DOTNET.isAborting = true;
         if (_ems_.dotnetBrowserUtilsExports.abortBackgroundTimers) {
             _ems_.dotnetBrowserUtilsExports.abortBackgroundTimers();
         }
-        if (exitCode === 0 && nativeReady) {
-            _ems_._exit(0);
+        if (nativeReady && (exitCode === 0 || orderly)) {
+            _ems_._exit(exitCode);
             _ems_.ABORT = true;
             return;
         } else if (nativeReady) {

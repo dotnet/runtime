@@ -825,6 +825,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     : m_pModule(pModule),
     m_pHeader(pHeader),
     m_pNativeImage(pModule != NULL ? pNativeImage: NULL), // m_pNativeImage is only set for composite image components, not the composite R2R info itself
+    m_ilAssemblyRefCount((pModule != NULL && pNativeImage == NULL) ? pModule->GetMDImport()->GetCountWithTokenKind(mdtAssemblyRef) : 0),
     m_readyToRunCodeDisabled(FALSE),
     m_Crst(CrstReadyToRunEntryPointToMethodDescMap),
 #ifdef FEATURE_INLINE_TRACKING
@@ -923,6 +924,22 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     }
 
 #ifdef TARGET_WASMARCH
+    if (pRuntimeFunctionsDir != nullptr &&
+        ((pRuntimeFunctionsDir->Size % 128) != 0 || (dac_cast<TADDR>(m_pRuntimeFunctions) & 127) != 0))
+    {
+        ThrowHR(COR_E_BADIMAGEFORMAT);
+    }
+    m_gcInfoBase = 0;
+    if (m_nRuntimeFunctions > 0)
+    {
+        IMAGE_DATA_DIRECTORY* pGCInfoDir = m_pComposite->FindSection(ReadyToRunSectionType::WasmGCInfo);
+        if (pGCInfoDir == nullptr)
+        {
+            ThrowHR(COR_E_BADIMAGEFORMAT);
+        }
+        m_gcInfoBase = dac_cast<TADDR>(m_pComposite->GetLayout()->GetDirectoryData(pGCInfoDir));
+    }
+
     // For WASM, the min function table index is stored as a u32 immediately after the
     // sentinel entry (0xFFFFFFFF) at the end of the RUNTIME_FUNCTION table.
     if (m_nRuntimeFunctions > 0)
@@ -1086,31 +1103,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
         m_pAuxiliaryModuleMetadata = m_pCompositeInfo->GetAuxiliaryModuleMetadata();
 
     IMAGE_DATA_DIRECTORY *auxiliaryModuleMetadata = m_component.FindSection(ReadyToRunSectionType::AuxiliaryModuleMetadata);
-    if (auxiliaryModuleMetadata == NULL && m_pAuxiliaryModuleMetadata == nullptr)
-    {
-        // Fake an AuxiliaryModuleMetadata for now.
-        size_t metadataSize = sizeof(ReadyToRun_AuxiliaryModuleMetadata) + sizeof(ReadyToRun_AuxiliaryModuleMetadataEntry);
-        BYTE* metadata = static_cast<BYTE*>(pamTracker->Track(
-            pLoaderAllocator->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(metadataSize))));
-        m_pAuxiliaryModuleMetadata = new (metadata) ReadyToRun_AuxiliaryModuleMetadata
-            {
-                0, // EntryPointsFilenameRVA
-                0, // InstanceMethodEntryPointsRVA
-                0, // MethodDefEntryPointsInfoRVA
-                1, // EntryPointsModuleActivationStatus
-                0, // PrimaryModuleMethodCount
-                1  // AuxiliaryModuleCount
-            };
-        new (m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries())
-            ReadyToRun_AuxiliaryModuleMetadataEntry
-            {
-                0,                   // FileNameRVA
-                0,                   // RelativeTableBase
-                m_nRuntimeFunctions, // MethodCount
-                1                    // ActivationStatus
-            };
-    }
-    else if (m_pAuxiliaryModuleMetadata == nullptr)
+    if (m_pAuxiliaryModuleMetadata == nullptr && auxiliaryModuleMetadata != NULL)
     {
         m_pAuxiliaryModuleMetadata = (ReadyToRun_AuxiliaryModuleMetadata*)m_pComposite->GetImage()->GetDirectoryData(auxiliaryModuleMetadata);
     }
@@ -1523,7 +1516,7 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
 #endif
 #ifdef TARGET_WASMARCH
     void* actualEntryPoint;
-    actualEntryPoint = (void*)(GetMinFunctionTableIndex() + id);
+    actualEntryPoint = reinterpret_cast<void *>(static_cast<uintptr_t>(GetMinFunctionTableIndex()) + id);
     PCODE virtualEntrypointIP;
     virtualEntrypointIP = R2RRelativeFunctionIndexToVirtualIP(id);
     pEntryPoint = pMD->GetTemporaryEntryPoint();
@@ -2985,7 +2978,7 @@ static void ProcessWasmAsyncResumeInfoFixups(
     TADDR imageBase,
     SIZE_T imageSize,
     IMAGE_DATA_DIRECTORY* pFixupSection,
-    DWORD virtualIPBase,
+    TADDR virtualIPBase,
     bool applyFixups)
 {
     SIZE_T sectionRva = pFixupSection->VirtualAddress;
@@ -3021,27 +3014,34 @@ static void ProcessWasmAsyncResumeInfoFixups(
 
         currentFixupRva += delta;
         if ((currentFixupRva > imageSize) ||
-            (sizeof(DWORD) > imageSize - currentFixupRva))
+            (sizeof(TADDR) > imageSize - currentFixupRva))
         {
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
         }
 
         SIZE_T maximumFixupCount =
-            1 + (imageSize - currentFixupRva - sizeof(DWORD)) / fixupStride;
+            1 + (imageSize - currentFixupRva - sizeof(TADDR)) / fixupStride;
         if (fixupCount > maximumFixupCount)
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
 
         for (UINT32 fixupIndex = 0; fixupIndex < fixupCount; fixupIndex++)
         {
             SIZE_T diagnosticIPRva = currentFixupRva + (SIZE_T)fixupIndex * fixupStride;
-            PTR_DWORD pDiagnosticIP = dac_cast<PTR_DWORD>(imageBase + diagnosticIPRva);
-            if (*pDiagnosticIP > UINT32_MAX - virtualIPBase)
+            // The image stores a 32-bit method-relative virtual IP in the low half of the
+            // pointer-sized DiagnosticIP; the upper half, present on Wasm64, is zero.
+            PTR_TADDR pDiagnosticIP = dac_cast<PTR_TADDR>(imageBase + diagnosticIPRva);
+            TADDR relativeVirtualIP = *dac_cast<PTR_DWORD>(pDiagnosticIP);
+            if ((*pDiagnosticIP != relativeVirtualIP) ||
+                (relativeVirtualIP > static_cast<TADDR>(-1) - virtualIPBase))
+            {
                 COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            }
 
             if (applyFixups)
-                *pDiagnosticIP += virtualIPBase;
+                *pDiagnosticIP = virtualIPBase + relativeVirtualIP;
         }
 
+        // Chunk deltas are measured from the end of the 32-bit relative value, as crossgen2 encodes them.
         currentFixupRva += (SIZE_T)(fixupCount - 1) * fixupStride + sizeof(DWORD);
     }
 }
@@ -3064,11 +3064,15 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
         // The last RUNTIME_FUNCTION entry's BeginAddress is the virtual IP index of that entry.
         // Total virtual IPs = lastEntry.BeginAddress + virtualIPCount(lastEntry)
         T_RUNTIME_FUNCTION* pLastEntry = &m_pRuntimeFunctions[m_nRuntimeFunctions - 1];
+        while (RUNTIME_FUNCTION__Skip(pLastEntry))
+        {
+            pLastEntry--;
+        }
         UINT32 lastEntryVirtualIPIndex = RUNTIME_FUNCTION__BeginAddress(pLastEntry);
 
         // Decode the virtual IP count from the last entry's unwind data.
         // Unwind format: ULEB128(frameSize) ULEB128(virtualIPCount)
-        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(imageBase + pLastEntry->UnwindData);
+        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pLastEntry));
         DecodeULEB128AsU32(&pUnwindData); // skip frame size
         UINT32 lastEntryVIPCount = DecodeULEB128AsU32(&pUnwindData) * 2; // Multiply by 2 to force all virtual IPs to be an even number.
 
@@ -3083,7 +3087,7 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
             m_pComposite->FindSection(ReadyToRunSectionType::WasmAsyncResumeInfo);
         if (pAsyncResumeInfoFixups != nullptr)
         {
-            DWORD virtualIPBase = static_cast<DWORD>(m_pComposite->GetMinVirtualIP());
+            TADDR virtualIPBase = m_pComposite->GetMinVirtualIP();
             SIZE_T imageSize = m_pComposite->GetLayout()->GetVirtualSize();
             ProcessWasmAsyncResumeInfoFixups(
                 imageBase, imageSize, pAsyncResumeInfoFixups, virtualIPBase, false);

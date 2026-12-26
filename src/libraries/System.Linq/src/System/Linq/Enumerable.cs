@@ -53,11 +53,19 @@ namespace System.Linq
             bool result = true;
             if (source.GetType() == typeof(TSource[]))
             {
-                span = Unsafe.As<TSource[]>(source);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    span = Unsafe.As<TSource[]>(source);
+                }
             }
             else if (source.GetType() == typeof(List<TSource>))
             {
-                span = CollectionsMarshal.AsSpan(Unsafe.As<List<TSource>>(source));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    span = CollectionsMarshal.AsSpan(Unsafe.As<List<TSource>>(source));
+                }
             }
             else
             {

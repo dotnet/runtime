@@ -74,19 +74,23 @@ namespace System.Security.Cryptography.X509Certificates.Tests
                     Assert.True(coll.Collection.Count >= 0);
                 }
 
-                using (X509Store store2 = new X509Store(store1.StoreHandle))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    using (var coll = new ImportedCollection(store2.Certificates))
+                    using (X509Store store2 = new X509Store(store1.StoreHandle))
                     {
-                        if (hadCerts)
+                        using (var coll = new ImportedCollection(store2.Certificates))
                         {
-                            // Use InRange here instead of True >= 0 so that the error message
-                            // is different, and we can diagnose a bit of what state we might have been in.
-                            Assert.InRange(coll.Collection.Count, 1, int.MaxValue);
-                        }
-                        else
-                        {
-                            Assert.True(coll.Collection.Count >= 0);
+                            if (hadCerts)
+                            {
+                                // Use InRange here instead of True >= 0 so that the error message
+                                // is different, and we can diagnose a bit of what state we might have been in.
+                                Assert.InRange(coll.Collection.Count, 1, int.MaxValue);
+                            }
+                            else
+                            {
+                                Assert.True(coll.Collection.Count >= 0);
+                            }
                         }
                     }
                 }
@@ -103,7 +107,14 @@ namespace System.Security.Cryptography.X509Certificates.Tests
                 Assert.Equal(IntPtr.Zero, store.StoreHandle);
             }
 
-            Assert.Throws<PlatformNotSupportedException>(() => new X509Chain(IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new X509Chain(IntPtr.Zero);
+                }
+            });
         }
 
 #if HAVE_STORE_ISOPEN
