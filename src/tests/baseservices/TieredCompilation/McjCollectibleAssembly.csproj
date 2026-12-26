@@ -7,6 +7,8 @@
     <Optimize>true</Optimize>
     <!-- Starts corerun -->
     <CLRTestTargetUnsupported Condition="'$(TargetsMobile)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- Counts the methods that the JIT compiles -->
+    <CrossGenTest>false</CrossGenTest>
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <!-- Starts several processes, which takes too long with GC stress -->
     <GCStressIncompatible>true</GCStressIncompatible>
