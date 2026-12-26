@@ -18,6 +18,8 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
             Assert.Equal(ExpectedConstantStride(n), SumConstantStrideInductionVariable(n));
             Assert.Equal(ExpectedNonZeroStart(n), SumNonZeroStartInductionVariables(n));
+            Assert.Equal(ExpectedNotEqualExit(n), SumNotEqualExit(n));
+            Assert.Equal(ExpectedEqualExit(n), SumEqualExit(n));
         }
 
         int[] values = new int[512];
@@ -63,6 +65,28 @@ public class ScevAddRecCombine
             // Both affine recurrences share a non-zero start. Their steps
             // have a common divisor, allowing one IV to be rephrased.
             sum += i + j;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNotEqualExit(int n)
+    {
+        int sum = 0;
+        for (int i = 0; i != n; i++)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumEqualExit(int n)
+    {
+        int sum = 0;
+        for (int i = 0; i == n; i++)
+        {
+            sum += 17 + i;
         }
         return sum;
     }
@@ -146,6 +170,10 @@ public class ScevAddRecCombine
         }
         return sum;
     }
+
+    private static int ExpectedNotEqualExit(int n) => n * (n - 1) / 2;
+
+    private static int ExpectedEqualExit(int n) => n == 0 ? 17 : 0;
 
     private static int ExpectedConstantStride(int n)
     {
