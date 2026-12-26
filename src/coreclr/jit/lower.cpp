@@ -408,7 +408,7 @@ GenTree* Lowering::LowerNode(GenTree* node)
                 ((node->gtFlags & GTF_SET_FLAGS) == 0))
             {
                 GenTree* neg = node->gtGetOp2();
-                if (neg->OperIs(GT_NEG) && !neg->gtOverflow() &&
+                if (neg->OperIs(GT_NEG) &&
                     ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
                     (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
                     (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
@@ -8375,7 +8375,7 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
             ((node->gtFlags & GTF_SET_FLAGS) == 0))
         {
             GenTree* neg = op1->OperIs(GT_NEG) ? op1 : (op2->OperIs(GT_NEG) ? op2 : nullptr);
-            if ((neg != nullptr) && !neg->gtOverflow() &&
+            if ((neg != nullptr) &&
                 ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
                 (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
                 (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
@@ -8564,7 +8564,7 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
             base   = node->gtGetOp2();
         }
 
-        if (scaled->OperIs(GT_MUL, GT_LSH) && !scaled->gtOverflow())
+        if (scaled->OperIs(GT_MUL, GT_LSH) && (!scaled->OperIs(GT_MUL) || !scaled->gtOverflow()))
         {
             GenTree*     index = scaled->gtGetOp1();
             unsigned int scale = scaled->GetScaledIndex();
