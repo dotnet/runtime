@@ -231,7 +231,6 @@ class ScalarEvolutionContext
     Scev* MakeAddRecFromRecursiveScev(Scev* start, Scev* scev, Scev* recursiveScev);
     Scev* CreateSimpleInvariantScev(GenTree* tree);
     Scev* CreateScevForConstant(GenTreeIntConCommon* tree);
-    void  ExtractAddOperands(ScevBinop* add, ArrayStack<Scev*>& operands);
 
     VNFunc MapRelopToVNFunc(genTreeOps oper, bool isUnsigned);
     bool   MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp);
