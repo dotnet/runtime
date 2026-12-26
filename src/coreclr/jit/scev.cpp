@@ -880,88 +880,66 @@ void ScalarEvolutionContext::ExtractAddOperands(ScevBinop* binop, ArrayStack<Sce
 //
 Scev* ScalarEvolutionContext::MakeAddRecFromRecursiveScev(Scev* startScev, Scev* scev, Scev* recursiveScev)
 {
-    if (!scev->OperIs(ScevOper::Add))
+    if (!scev->OperIs(ScevOper::Add, ScevOper::Sub))
     {
         return nullptr;
     }
 
-    ArrayStack<Scev*> addOperands(m_compiler->getAllocator(CMK_LoopIVOpts));
-    ExtractAddOperands(static_cast<ScevBinop*>(scev), addOperands);
+    // Flatten a linear chain of additions and subtractions. The recursive
+    // value must occur exactly once with a positive coefficient; all other
+    // terms contribute to the recurrence step.
+    Scev* step                 = NewConstant(startScev->Type, 0);
+    int   numRecursiveUses     = 0;
+    int   recursiveCoefficient = 0;
+    bool  invalid              = false;
 
-    assert(addOperands.Height() >= 2);
-
-    int numAppearances = 0;
-    for (Scev* const addOperand : addOperands.BottomUpOrder())
-    {
-        if (addOperand == recursiveScev)
+    auto collectTerms = [&](auto&& self, Scev* node, int sign) -> void {
+        if (invalid)
         {
-            numAppearances++;
+            return;
         }
-        else
+
+        if (node == recursiveScev)
         {
-            ScevVisit result = addOperand->Visit([=](Scev* node) {
-                if (node == recursiveScev)
-                {
-                    return ScevVisit::Abort;
-                }
-
-                return ScevVisit::Continue;
-            });
-
-            if (result == ScevVisit::Abort)
+            numRecursiveUses++;
+            recursiveCoefficient += sign;
+            if (numRecursiveUses > 1)
             {
-                // We do not handle nested occurrences. Some of these may be representable, some won't.
-                return nullptr;
+                invalid = true;
             }
+            return;
         }
-    }
 
-    if (numAppearances == 0)
+        if (node->OperIs(ScevOper::Add, ScevOper::Sub))
+        {
+            ScevBinop* binop = static_cast<ScevBinop*>(node);
+            self(self, binop->Op1, sign);
+            self(self, binop->Op2, binop->OperIs(ScevOper::Add) ? sign : -sign);
+            return;
+        }
+
+        // Do not accept a nested occurrence or another loop-variant value as
+        // a step: neither is representable by a first-order AddRec.
+        ScevVisit containsRecursive = node->Visit([=](Scev* child) {
+            return child == recursiveScev ? ScevVisit::Abort : ScevVisit::Continue;
+        });
+        if ((containsRecursive == ScevVisit::Abort) || !node->IsInvariant())
+        {
+            invalid = true;
+            return;
+        }
+
+        step = NewBinop(sign > 0 ? ScevOper::Add : ScevOper::Sub, step, node);
+    };
+
+    collectTerms(collectTerms, scev, 1);
+
+    if (invalid || (numRecursiveUses != 1) || (recursiveCoefficient != 1))
     {
-        // TODO-CQ: We currently cannot handle cases like
-        // i = arr.Length;
-        // j = i - 1;
-        // i = j;
-        // while (true) { ...; j = i - 1; i = j; }
-        //
-        // These cases can arise from loop structures like "for (int i =
-        // arr.Length; --i >= 0;)" when Roslyn emits a "sub; dup; stloc"
-        // sequence, and local prop + loop inversion converts the duplicated
-        // local into a fully fledged IV.
-        // In this case we see that i = <L, [i from outside loop], -1>, but for
-        // j we will see <L, [i from outside loop], -1> + (-1) in this function
-        // as the value coming around the backedge, and we cannot reconcile
-        // this.
-        //
         return nullptr;
     }
 
-    if (numAppearances > 1)
-    {
-        // Multiple occurrences -- cannot be represented as an addrec
-        // (corresponds to a geometric progression).
-        return nullptr;
-    }
-
-    Scev* step = nullptr;
-    for (Scev* const addOperand : addOperands.BottomUpOrder())
-    {
-        if (addOperand == recursiveScev)
-        {
-            continue;
-        }
-
-        if (step == nullptr)
-        {
-            step = addOperand;
-        }
-        else
-        {
-            step = NewBinop(ScevOper::Add, step, addOperand);
-        }
-    }
-
-    return NewAddRec(startScev, step);
+    return NewAddRec(startScev, Simplify(step));
 }
 
 //------------------------------------------------------------------------
