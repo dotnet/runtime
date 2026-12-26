@@ -1127,19 +1127,13 @@ int LinearScan::BuildShiftRotate(GenTree* tree)
              m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2) && !tree->gtSetFlags())
     {
         // BMI2 provides a three-operand form, so we do not need to reserve RCX.
-        // Prefer the result to reuse the source register when the source is dying.
-        // This is a soft coalescing preference; a still-live source is not overwritten.
-        if (!source->isContained())
-        {
-            tgtPrefUse = BuildUse(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
-            srcCount++;
-        }
-        else
-        {
-            srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
-        }
-
-        srcCount += BuildOperandUses(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
+        // Prefer the result to reuse the shift-count register when that value is dying.
+        // This is a soft coalescing preference; a still-live shift count is not overwritten.
+        // Reusing the data source unconditionally can keep the shift-count register live
+        // and force a later copy when that register would otherwise hold the result.
+        srcCount += BuildOperandUses(source, ForceLowGprForApxIfNeeded(source, srcCandidates, getEvexIsSupported()));
+        tgtPrefUse = BuildUse(shiftBy, ForceLowGprForApxIfNeeded(shiftBy, dstCandidates, getEvexIsSupported()));
+        srcCount++;
         BuildDef(tree, ForceLowGprForApxIfNeeded(tree, dstCandidates, getEvexIsSupported()));
         return srcCount;
     }
