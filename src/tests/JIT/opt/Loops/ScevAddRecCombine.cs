@@ -32,6 +32,8 @@ public class ScevAddRecCombine
         Assert.Equal(ExpectedNestedOffsetArray(5, 100), SumNestedOffsetArray(values, 5, 100));
         Assert.Equal(57, SumEqualStrideIncreasing());
         Assert.Equal(75, SumEqualStrideDecreasing());
+        Assert.Equal(0xFFFFFFFDu, SumUnsignedAcrossSignBit());
+        Assert.Throws<OverflowException>(CheckedIncrementPastMax);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -113,6 +115,28 @@ public class ScevAddRecCombine
             sum += i;
         }
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint SumUnsignedAcrossSignBit()
+    {
+        uint sum = 0;
+        for (uint i = 0x7FFFFFFEu; i != 0x80000000u; i++)
+        {
+            sum += i;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckedIncrementPastMax()
+    {
+        checked
+        {
+            for (int i = int.MaxValue; i <= int.MaxValue; i++)
+            {
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
