@@ -1781,7 +1781,7 @@ RelopEvaluationResult ScalarEvolutionContext::EvaluateRelop(ValueNum vn)
 // Remarks:
 //   May return true conservatively.
 //
-bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp)
+bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp, bool isUnsigned)
 {
     int64_t stepCns;
     if (!lhs->Step->GetConstantValue(m_compiler, &stepCns))
@@ -1826,11 +1826,11 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
             VNFunc directionFunc;
             if (stepCns > 0)
             {
-                directionFunc = ValueNumStore::VNFuncIsSignedComparison(exitOp) ? VNF_LE : VNF_LE_UN;
+                directionFunc = isUnsigned ? VNF_LE_UN : VNF_LE;
             }
             else
             {
-                directionFunc = ValueNumStore::VNFuncIsSignedComparison(exitOp) ? VNF_GE : VNF_GE_UN;
+                directionFunc = isUnsigned ? VNF_GE_UN : VNF_GE;
             }
 
             ValueNum direction = m_compiler->vnStore->VNForFunc(
@@ -2174,6 +2174,12 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
             case GT_GE:
                 exitOpStr = ">=";
                 break;
+            case GT_EQ:
+                exitOpStr = "==";
+                break;
+            case GT_NE:
+                exitOpStr = "!=";
+                break;
             default:
                 unreached();
         }
@@ -2184,7 +2190,7 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
 #endif
 
     VNFunc exitOpVNF = MapRelopToVNFunc(exitOp, cond->IsUnsigned());
-    if (MayOverflowBeforeExit((ScevAddRec*)lhs, rhs, exitOpVNF))
+    if (MayOverflowBeforeExit((ScevAddRec*)lhs, rhs, exitOpVNF, cond->IsUnsigned()))
     {
         JITDUMP("  May overflow, cannot determine backedge count\n");
         return nullptr;
@@ -2215,10 +2221,10 @@ Scev* ScalarEvolutionContext::ComputeExitNotTakenCount(BasicBlock* exiting)
             int64_t stepValue;
             if (!lhsAddRec->Step->GetConstantValue(m_compiler, &stepValue) || (stepValue == 0))
             {
-                return initiallyEqual == RelopEvaluationResult::False ? NewConstant(TYP_INT, 0) : nullptr;
+                return initiallyEqual == RelopEvaluationResult::False ? NewConstant(lhsAddRec->Type, 0) : nullptr;
             }
 
-            return NewConstant(TYP_INT, initiallyEqual == RelopEvaluationResult::True ? 1 : 0);
+            return NewConstant(lhsAddRec->Type, initiallyEqual == RelopEvaluationResult::True ? 1 : 0);
         }
 
         int64_t stepValue;
