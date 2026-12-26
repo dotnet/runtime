@@ -1819,7 +1819,7 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
             {
                 int64_t startValue;
                 int64_t rhsValue;
-                if (isUnsigned || !lhs->TypeIs(TYP_INT) ||
+                if (!lhs->TypeIs(TYP_INT) ||
                     !lhs->Start->GetConstantValue(m_compiler, &startValue) ||
                     !rhs->GetConstantValue(m_compiler, &rhsValue) ||
                     (stepCns < INT32_MIN) || (stepCns > INT32_MAX) || (stepCns == 0) ||
@@ -1840,31 +1840,34 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
                 return true;
             }
 
-            VNFunc directionFunc;
-            if (stepCns > 0)
-            {
-                directionFunc = isUnsigned ? VNF_LE_UN : VNF_LE;
-            }
-            else
-            {
-                directionFunc = isUnsigned ? VNF_GE_UN : VNF_GE;
-            }
-
-            ValueNum direction = m_compiler->vnStore->VNForFunc(
-                TYP_INT, directionFunc, startVNP.GetLiberal(), rhsVNP.GetLiberal());
-            if (EvaluateRelop(direction) != RelopEvaluationResult::True)
+            VNFunc signedDirectionFunc = (stepCns > 0) ? VNF_LE : VNF_GE;
+            ValueNum signedDirection = m_compiler->vnStore->VNForFunc(
+                TYP_INT, signedDirectionFunc, startVNP.GetLiberal(), rhsVNP.GetLiberal());
+            if (EvaluateRelop(signedDirection) != RelopEvaluationResult::True)
             {
                 return true;
+            }
+
+            // Equality branches may carry the IL unsigned flag even though
+            // equality itself is sign-agnostic. When that flag is present,
+            // require both signed and unsigned orderings to prove the same
+            // monotonic path; this avoids treating an unsigned wrap as signed
+            // progress.
+            if (isUnsigned)
+            {
+                VNFunc unsignedDirectionFunc = (stepCns > 0) ? VNF_LE_UN : VNF_GE_UN;
+                ValueNum unsignedDirection = m_compiler->vnStore->VNForFunc(
+                    TYP_INT, unsignedDirectionFunc, startVNP.GetLiberal(), rhsVNP.GetLiberal());
+                if (EvaluateRelop(unsignedDirection) != RelopEvaluationResult::True)
+                {
+                    return true;
+                }
             }
 
             // The trip count itself is represented in the induction
             // variable's type. Prove that the distance fits before building
             // rhs - start (or start - rhs), otherwise the SCEV subtraction
             // could wrap even though the recurrence reaches the equality.
-            if (isUnsigned)
-            {
-                return true;
-            }
 
             int64_t startValue;
             int64_t rhsValue;
