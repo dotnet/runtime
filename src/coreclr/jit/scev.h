@@ -48,10 +48,12 @@ struct Scev
 {
     const ScevOper  Oper;
     const var_types Type;
+    mutable unsigned m_hashCode;
 
     Scev(ScevOper oper, var_types type)
         : Oper(oper)
         , Type(type)
+        , m_hashCode(0)
     {
     }
 
@@ -66,7 +68,8 @@ struct Scev
         return Type == type;
     }
 
-    bool GetConstantValue(Compiler* comp, int64_t* cns);
+    bool     GetConstantValue(Compiler* comp, int64_t* cns);
+    unsigned GetHashCode() const;
 
 #ifdef DEBUG
     void Dump(Compiler* comp);
@@ -201,7 +204,21 @@ enum class RelopEvaluationResult
     False,
 };
 
+struct ScevStructuralKeyFuncs
+{
+    static unsigned GetHashCode(Scev* scev)
+    {
+        return scev->GetHashCode();
+    }
+
+    static bool Equals(Scev* left, Scev* right)
+    {
+        return Scev::Equals(left, right);
+    }
+};
+
 typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Scev*> ScalarEvolutionMap;
+typedef JitHashTable<Scev*, ScevStructuralKeyFuncs, Scev*> ScalarEvolutionNodeMap;
 typedef JitHashTable<Scev*, JitPtrKeyFuncs<Scev>, Scev*> ScalarEvolutionSimplificationMap;
 
 struct SimplificationAssumptions
@@ -220,6 +237,7 @@ class ScalarEvolutionContext
     Compiler*             m_compiler;
     FlowGraphNaturalLoop* m_loop = nullptr;
     ScalarEvolutionMap    m_cache;
+    ScalarEvolutionNodeMap m_nodeCache;
     // Cache context-independent simplifications for the lifetime of one loop.
     // Assumption-dependent and ephemeral-symbolic expressions are never cached.
     ScalarEvolutionSimplificationMap m_simplifyCache;
@@ -230,6 +248,7 @@ class ScalarEvolutionContext
     ScalarEvolutionMap m_ephemeralCache;
     bool               m_usingEphemeralCache = false;
 
+    Scev* Intern(Scev* scev);
     Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
     Scev* AnalyzeNew(BasicBlock* block, GenTree* tree, int depth);
     Scev* SimplifyNew(Scev* scev, const SimplificationAssumptions& assumptions);
