@@ -1778,7 +1778,8 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
         const uint32_t stepBits = static_cast<uint32_t>(stepCns);
         if (!unsignedCompare)
         {
-            stepCns = static_cast<int32_t>(stepBits);
+            stepCns = (stepBits <= INT32_MAX) ? static_cast<int64_t>(stepBits)
+                                               : static_cast<int64_t>(stepBits) - (int64_t{1} << 32);
         }
         else if (stepBits == UINT32_MAX)
         {
