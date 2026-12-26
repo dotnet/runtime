@@ -21,6 +21,7 @@ enum class ScevOper
     ZeroExtend,
     SignExtend,
     Add,
+    Sub,
     Mul,
     Lsh,
     AddRec,
