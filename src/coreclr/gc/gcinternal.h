@@ -2245,16 +2245,18 @@ extern uint8_t*(*initial_regions)[total_generation_count][2];
 extern const size_t uninitialized_end_gen0_region_space;
 size_t size_region_to_generation_table_of (uint8_t* from, uint8_t* end);
 
-// For the basic regions of a large region other than the first one, the allocated field holds the negative
-// offset (in basic regions) to the first one instead of an address.
-inline bool is_basic_region_offset (ptrdiff_t first_field)
+// For the basic regions of a large region other than the first one, the allocated field holds the distance
+// (in basic regions) to the first one instead of an address. The lowest bit is set to tell it apart from an
+// address, which is always aligned.
+inline uint8_t* encode_basic_region_distance (size_t distance)
 {
-#ifdef TARGET_SUNOS
-    // User addresses can be in the upper half of the address space, so they can be negative too.
-    return (first_field < 0) && (first_field > -((ptrdiff_t)1 << 32));
-#else
-    return first_field < 0;
-#endif // TARGET_SUNOS
+    return (uint8_t*)((distance << 1) | 1);
+}
+
+// Returns 0 if the allocated field holds an address.
+inline size_t decode_basic_region_distance (uint8_t* allocated)
+{
+    return (((size_t)allocated & 1) != 0) ? ((size_t)allocated >> 1) : 0;
 }
 
 inline
@@ -2262,11 +2264,7 @@ heap_segment* get_region_info_for_address (uint8_t* address)
 {
     size_t basic_region_index = (size_t)address >> gc_heap::min_segment_size_shr;
     heap_segment* basic_region_info_entry = (heap_segment*)&seg_mapping_table[basic_region_index];
-    ptrdiff_t first_field = (ptrdiff_t)heap_segment_allocated (basic_region_info_entry);
-    if (is_basic_region_offset (first_field))
-    {
-        basic_region_index += first_field;
-    }
+    basic_region_index -= decode_basic_region_distance (heap_segment_allocated (basic_region_info_entry));
 
     return ((heap_segment*)(&seg_mapping_table[basic_region_index]));
 }

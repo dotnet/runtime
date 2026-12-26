@@ -6214,7 +6214,8 @@ class heap_segment
 public:
     // For regions allocated is used to indicate whether this is a valid segment
     // or not, ie, if it's 0 it means it's freed; else it's either a valid value
-    // or a negative value which means it's in a large region.
+    // or an encoded distance (see encode_basic_region_distance) which means it's
+    // in a large region.
     uint8_t*        allocated;
     uint8_t*        committed;
     // For regions This could be obtained from region_allocator as each

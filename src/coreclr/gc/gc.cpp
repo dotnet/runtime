@@ -1818,7 +1818,7 @@ heap_segment* seg_mapping_table_segment_of (uint8_t* o)
     // REGIONS TODO: I think we could simplify this to having the same info for each
     // basic entry in a large region so we can get it right away instead of having to go
     // back some entries.
-    ptrdiff_t first_field = (ptrdiff_t)heap_segment_allocated ((heap_segment*)entry);
+    uint8_t* first_field = heap_segment_allocated ((heap_segment*)entry);
     if (first_field == 0)
     {
         dprintf (REGIONS_LOG, ("asked for seg for %p, in a freed region mem: %p, committed %p",
@@ -1828,11 +1828,8 @@ heap_segment* seg_mapping_table_segment_of (uint8_t* o)
     }
     // Regions are never going to intersect an ro seg, so this can never be ro_in_entry.
     assert (first_field != 0);
-    assert (first_field != ro_in_entry);
-    if (is_basic_region_offset (first_field))
-    {
-        index += first_field;
-    }
+    assert (first_field != (uint8_t*)ro_in_entry);
+    index -= decode_basic_region_distance (first_field);
     heap_segment* seg = (heap_segment*)&seg_mapping_table[index];
 #else //USE_REGIONS
     dprintf (2, ("checking obj %p, index is %zd, entry: boundary: %p, seg0: %p, seg1: %p",
