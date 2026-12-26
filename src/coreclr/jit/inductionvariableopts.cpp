@@ -1701,7 +1701,7 @@ void StrengthReductionContext::InitializeSimplificationAssumptions()
     // upper bound, so their minimum is the strongest constant bound. SCEV
     // queries can then avoid rescanning every exit for each AddRec.
     uint64_t minConstantBackEdgeCount = UINT64_MAX;
-    for (unsigned i = 0; i < m_backEdgeBounds.Height(); i++)
+    for (int i = 0; i < m_backEdgeBounds.Height(); i++)
     {
         Scev* bound = m_backEdgeBounds.Data()[i];
         if (bound->TypeIs(TYP_INT))
