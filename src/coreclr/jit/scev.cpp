@@ -740,7 +740,7 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
     ScevBinop probe(oper, resultType, op1, op2);
     if (Scev* existing = FindInterned(&probe))
     {
-        return static_cast<ScevBinop*>(existing);
+        return existing;
     }
 
     return static_cast<ScevBinop*>(Intern(new (m_compiler, CMK_LoopIVOpts) ScevBinop(oper, resultType, op1, op2)));
