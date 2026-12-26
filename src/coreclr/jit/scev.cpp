@@ -1767,6 +1767,42 @@ bool ScalarEvolutionContext::MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, V
         return true;
     }
 
+    // SCEV constants preserve the operation's fixed-width bit pattern. Interpret
+    // that pattern according to the comparison signedness before reasoning
+    // about the recurrence direction. In particular, folding "0 - 1" for a
+    // 32-bit value produces 0xffffffff, which is -1 for signed comparisons.
+    const bool unsignedCompare =
+        (exitOp == VNF_GE_UN) || (exitOp == VNF_GT_UN) || (exitOp == VNF_LE_UN) || (exitOp == VNF_LT_UN);
+    if (genTypeSize(lhs->Type) == 4)
+    {
+        const uint32_t stepBits = static_cast<uint32_t>(stepCns);
+        if (!unsignedCompare)
+        {
+            stepCns = static_cast<int32_t>(stepBits);
+        }
+        else if (stepBits == UINT32_MAX)
+        {
+            // The all-ones step is the common unsigned decrement-by-one case.
+            stepCns = -1;
+        }
+        else if (stepBits > INT32_MAX)
+        {
+            // Other high-bit unsigned steps are not monotonic in the unsigned
+            // ordering without additional range information.
+            return true;
+        }
+        else
+        {
+            stepCns = stepBits;
+        }
+    }
+    else if (unsignedCompare && (stepCns < 0) && (stepCns != -1))
+    {
+        // Conservatively reject unsigned 64-bit steps with the high bit set,
+        // except for the decrement-by-one recurrence handled below.
+        return true;
+    }
+
     // Handle odd cases, where we count in the other direction of the test, and
     // thus only exit after overflow (or immediately).
     //
