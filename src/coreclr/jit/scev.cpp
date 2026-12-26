@@ -1476,7 +1476,8 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                 // For zext: we must guarantee that 0 <= start + step * i < 2^32.
                 // For sext: we must guarantee that -2^31 <= start + step * i < 2^31.
                 //
-                if (!AddRecMayOverflow(addRec, unop->OperIs(ScevOper::SignExtend), assumptions))
+                if ((addRec->Loop == m_loop) &&
+                    !AddRecMayOverflow(addRec, unop->OperIs(ScevOper::SignExtend), assumptions))
                 {
                     Scev* newStart = Simplify(NewExtension(unop->Oper, TYP_LONG, addRec->Start), assumptions);
                     Scev* newStep  = Simplify(NewExtension(unop->Oper, TYP_LONG, addRec->Step), assumptions);
@@ -1528,7 +1529,9 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
             }
 
             if (binop->OperIs(ScevOper::Add, ScevOper::Sub) && op1->OperIs(ScevOper::AddRec) &&
-                op2->OperIs(ScevOper::AddRec))
+                op2->OperIs(ScevOper::AddRec) &&
+                (static_cast<ScevAddRec*>(op1)->Loop == static_cast<ScevAddRec*>(op2)->Loop) &&
+                (static_cast<ScevAddRec*>(op1)->Loop == m_loop))
             {
                 // <L, a, da> +/- <L, b, db> => <L, a +/- b, da +/- db>.
                 //
@@ -1545,7 +1548,7 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                 return NewAddRec(newStart, newStep);
             }
 
-            if (op1->OperIs(ScevOper::AddRec))
+            if (op1->OperIs(ScevOper::AddRec) && (static_cast<ScevAddRec*>(op1)->Loop == m_loop))
             {
                 // <L, start, step> +/- x => <L, start +/- x, step>
                 // <L, start, step> * x => <L, start * x, step * x>
@@ -1559,7 +1562,8 @@ Scev* ScalarEvolutionContext::SimplifyNew(Scev* scev, const SimplificationAssump
                 return NewAddRec(newStart, newStep);
             }
 
-            if (binop->OperIs(ScevOper::Sub) && op2->OperIs(ScevOper::AddRec))
+            if (binop->OperIs(ScevOper::Sub) && op2->OperIs(ScevOper::AddRec) &&
+                (static_cast<ScevAddRec*>(op2)->Loop == m_loop))
             {
                 // x - <L, start, step> => <L, x - start, -step>.
                 ScevAddRec* addRec   = (ScevAddRec*)op2;
@@ -2232,8 +2236,10 @@ bool ScalarEvolutionContext::AddRecMayOverflow(ScevAddRec*                      
                                                bool                             signedBound,
                                                const SimplificationAssumptions& assumptions)
 {
-    if (assumptions.NumBackEdgeTakenBound == 0)
+    if ((addRec->Loop != m_loop) || (assumptions.NumBackEdgeTakenBound == 0))
     {
+        // Bounds and exit information belong to the current loop. Never use
+        // them to prove properties of a recurrence from a different loop.
         return true;
     }
 
