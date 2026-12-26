@@ -677,8 +677,9 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
 
             if (size == 4)
             {
-                int32_t foldedValue;
-                memcpy(&foldedValue, &bits, sizeof(foldedValue));
+                const uint32_t lowBits = static_cast<uint32_t>(bits);
+                int32_t          foldedValue;
+                memcpy(&foldedValue, &lowBits, sizeof(foldedValue));
                 return NewConstant(resultType, foldedValue);
             }
 
