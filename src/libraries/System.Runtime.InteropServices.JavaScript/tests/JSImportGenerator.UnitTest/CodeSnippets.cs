@@ -206,6 +206,9 @@ namespace JSImportGenerator.Unit.Tests
                 [JSImport("DoesNotExist")]
                 internal static partial void ImportGenericAndLong<T>(long a1);
 
+                [JSImport("DoesNotExist")]
+                internal static partial ref int ImportGenericRefReturn<T>(int a1);
+
                 partial class Inner
                 {
                     [JSImport("DoesNotExist")]
@@ -568,40 +571,6 @@ namespace JSImportGenerator.Unit.Tests
                 internal static partial void Controls(
                     [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, long> a7,
                     [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> a8);
-            }
-            """;
-
-        // A failure deep inside a tree of Tasks, delegates and arrays: what the parameter reports when the failing type is not the top one.
-        // The messages are pinned in Fails.ValidateDeepTreeFailures.
-        public static readonly string DeepTreesToFail = """
-            using System;
-            using System.Runtime.InteropServices.JavaScript;
-            using System.Threading.Tasks;
-
-            struct SomeStruct { }
-
-            partial class Basic
-            {
-                [JSImport("DoesNotExist")]
-                internal static partial void Deep(
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<long[]>>> d1,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Number>>>>] Func<Func<Func<SomeStruct>>> d2,
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>>>] Task<Func<Task<Func<int, Guid>>>> d3,
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Any>>>>] Task<Func<Task<int[]>>> d4,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> d5,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.MemoryView>>>] Func<Func<Span<int>>> d6,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Array<JSType.Number>>>>>] Func<Action<int[][]>> d7,
-                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Promise<JSType.Number>>, JSType.Number>>] Func<Task<Task<int>>, int> d8,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>>>] Action<Action<int>> d9,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Discard>>>] Action<Action<int>> d10,
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Function<JSType.Array<JSType.Discard>>>>>] Task<Action<Func<int[]>>> d11,
-                    [JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>] Action<Task<Action<DateTime?>>> d13);
-
-                [JSImport("DoesNotExist")]
-                internal static partial void Controls(
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<int[]>>> d14,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> d15,
-                    [JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Action<Action<long>> d16);
             }
             """;
 

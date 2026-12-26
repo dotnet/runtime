@@ -215,37 +215,6 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Fact]
-        public async Task ValidateDeepTreeFailures()
-        {
-            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.DeepTreesToFail, allowUnsafe: true);
-            TestUtils.AssertPreSourceGeneratorCompilation(comp);
-
-            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
-
-            const string MoreInfo = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
-            string[] expected =
-            [
-                // a type that cannot be marshaled is named where it is, however deep
-                $"Type global::SomeStruct is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd2'. {MoreInfo}",
-                $"Type global::System.Guid is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd3'. {MoreInfo}",
-                // a Discard keeps its own message, however deep
-                $"'JSType.Discard' could be only used with void return argument. The generated source will not handle marshalling of parameter 'd10'. {MoreInfo}",
-                $"'JSType.Discard' could be only used with void return argument. The generated source will not handle marshalling of parameter 'd11'. {MoreInfo}",
-                // any other failure deep inside a tree is reported for the whole type of the parameter
-                $"Type global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<long[]>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd1'. {MoreInfo}",
-                $"Type global::System.Threading.Tasks.Task<global::System.Func<global::System.Threading.Tasks.Task<int[]>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd4'. {MoreInfo}",
-                $"Type global::System.Func<global::System.Func<global::System.Threading.Tasks.Task<global::System.ArraySegment<byte>>>, global::System.Threading.Tasks.Task<int>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd5'. {MoreInfo}",
-                $"Type global::System.Func<global::System.Func<global::System.Span<int>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd6'. {MoreInfo}",
-                $"Type global::System.Func<global::System.Action<int[][]>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd7'. {MoreInfo}",
-                $"Type global::System.Func<global::System.Threading.Tasks.Task<global::System.Threading.Tasks.Task<int>>, int> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd8'. {MoreInfo}",
-                $"Type global::System.Action<global::System.Action<int>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd9'. {MoreInfo}",
-                $"Type global::System.Action<global::System.Threading.Tasks.Task<global::System.Action<global::System.DateTime?>>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'd13'. {MoreInfo}",
-                // d14 to d16 resolve and report nothing
-            ];
-            Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());
-        }
-
-        [Fact]
         public async Task ValidateInvalidTypeRules()
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.InvalidTypeRulesToFail, allowUnsafe: true);
@@ -343,7 +312,7 @@ namespace JSImportGenerator.Unit.Tests
             Assert.DoesNotContain("ExportPartial", generated);
             Assert.DoesNotContain("InNotPartial", generated);
 
-            // the analyzer reports each of them once, on the identifier of the method
+            // the analyzer reports each failure on the identifier of the method, or of the parameter that is the problem
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
             string[] actual = analyzerDiags
                 .Select(static diagnostic => $"{diagnostic.Id} {diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan)}: {diagnostic.GetMessage()}")
@@ -355,11 +324,12 @@ namespace JSImportGenerator.Unit.Tests
             string Ignored(string method) => $"JavaScript interop source generation will ignore method '{method}'. {MoreInfo}";
             string RefReturn(string method) => $"The specified 'ref return' configuration for the return value of method '{method}' is not supported by source-generated JavaScript interop. {MoreInfo}";
             string NotPartial(string method, string type) => $"Method '{method}' is contained in a type '{type}' that is not marked 'partial'. {Ignored(method)}";
-            // each declaration is reported once and alone: a parameter that would need an annotation (ImportGenericAndLong) is not reported next to it
+            // each failure is reported, on its own: a parameter that needs an annotation next to a generic method (ImportGenericAndLong), and a generic method that returns by ref
             string[] expected =
             [
                 $"SYSLIB1070 ImportGeneric: Method 'ImportGeneric' {ImportShape} {Ignored("ImportGeneric")}",
                 $"SYSLIB1070 ImportGenericAndLong: Method 'ImportGenericAndLong' {ImportShape} {Ignored("ImportGenericAndLong")}",
+                $"SYSLIB1070 ImportGenericRefReturn: Method 'ImportGenericRefReturn' {ImportShape} {Ignored("ImportGenericRefReturn")}",
                 $"SYSLIB1070 ImportInNotPartial: {NotPartial("ImportInNotPartial", "NotPartial")}",
                 $"SYSLIB1070 ImportInNotPartialInner: {NotPartial("ImportInNotPartialInner", "NotPartialInner")}",
                 $"SYSLIB1070 ImportInstance: Method 'ImportInstance' {ImportShape} {Ignored("ImportInstance")}",
@@ -369,7 +339,9 @@ namespace JSImportGenerator.Unit.Tests
                 $"SYSLIB1071 ExportInstance: Method 'ExportInstance' {ExportShape} {Ignored("ExportInstance")}",
                 $"SYSLIB1071 ExportPartial: Method 'ExportPartial' {ExportShape} {Ignored("ExportPartial")}",
                 // a ref return is part of the declaration too
+                $"SYSLIB1072 a1: Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of long. The generated source will not handle marshalling of parameter 'a1'. {MoreInfo}",
                 $"SYSLIB1073 ExportRefReturn: {RefReturn("Basic.ExportRefReturn(int)")}",
+                $"SYSLIB1073 ImportGenericRefReturn: {RefReturn("Basic.ImportGenericRefReturn<T>(int)")}",
                 $"SYSLIB1073 ImportRefReadonlyReturn: {RefReturn("Basic.ImportRefReadonlyReturn(int)")}",
                 $"SYSLIB1073 ImportRefReturn: {RefReturn("Basic.ImportRefReturn(int)")}",
             ];

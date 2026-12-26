@@ -40,7 +40,8 @@ namespace Microsoft.Interop.JavaScript
                 return generatorDiagnostics.Diagnostics.ToImmutableArray();
             }
 
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
+            var declaration = JSMethodDeclaration.From(symbol, originalSyntax, isExport: false);
+            var signatureContext = JSSignatureContext.Create(declaration, symbol, environment, generatorDiagnostics, ct);
 
             _ = new ManagedToNativeStubGenerator(
                 signatureContext.SignatureContext.ElementTypeInformation,

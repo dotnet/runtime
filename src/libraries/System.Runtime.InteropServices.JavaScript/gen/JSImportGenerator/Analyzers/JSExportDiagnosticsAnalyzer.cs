@@ -33,7 +33,8 @@ namespace Microsoft.Interop.JavaScript
             var locations = new MethodSignatureDiagnosticLocations(originalSyntax);
             var generatorDiagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), locations, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
 
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
+            var declaration = JSMethodDeclaration.From(symbol, originalSyntax, isExport: true);
+            var signatureContext = JSSignatureContext.Create(declaration, symbol, environment, generatorDiagnostics, ct);
 
             _ = new UnmanagedToManagedStubGenerator(
                 signatureContext.SignatureContext.ElementTypeInformation,

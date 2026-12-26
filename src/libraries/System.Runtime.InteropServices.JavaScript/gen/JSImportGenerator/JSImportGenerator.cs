@@ -36,13 +36,7 @@ namespace Microsoft.Interop.JavaScript
             var methodsToGenerate = context.SyntaxProvider
                 .ForAttributeWithMetadataName(Constants.JSImportAttribute,
                     static (node, ct) => node is MethodDeclarationSyntax,
-                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol })
-                .Where(static data =>
-                    JSInteropDiagnosticsAnalyzer.GetDiagnosticIfInvalidMethodForGeneration(
-                        data.Syntax, data.Symbol,
-                        GeneratorDiagnostics.InvalidImportAttributedMethodSignature,
-                        GeneratorDiagnostics.InvalidImportAttributedMethodContainingTypeMissingModifiers,
-                        requiresImplementation: false) is null);
+                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol });
 
             IncrementalValueProvider<StubEnvironment> stubEnvironment = context.CreateStubEnvironmentProvider();
 
@@ -50,6 +44,7 @@ namespace Microsoft.Interop.JavaScript
                 .Combine(stubEnvironment)
                 .Select(static (data, ct) => CalculateStubInformation(data.Left.Syntax, data.Left.Symbol, data.Right, ct))
                 .WithTrackingName(StepNames.CalculateStubInformation)
+                .Where(static data => !data.SignatureContext.HasInvalidDeclaration)
                 .Select(static (data, ct) => GenerateSource(data))
                 .WithComparer(StringComparer.Ordinal)
                 .WithTrackingName(StepNames.GenerateSingleStub);
@@ -98,7 +93,8 @@ namespace Microsoft.Interop.JavaScript
             var locations = new MethodSignatureDiagnosticLocations(originalSyntax);
             var generatorDiagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), locations, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
             JSImportData jsImportData = ProcessJSImportAttribute(jsImportAttr!) ?? new JSImportData("INVALID_CSHARP_SYNTAX", null);
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
+            var declaration = JSMethodDeclaration.From(symbol, originalSyntax, isExport: false);
+            var signatureContext = JSSignatureContext.Create(declaration, symbol, environment, generatorDiagnostics, ct);
             ContainingSyntaxContext containingTypeContext = originalSyntax.GetContainingSyntaxContext();
             DeclarationHeader methodTemplate = ContainingTypeUtilities.GetDeclarationHeader(originalSyntax);
 

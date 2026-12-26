@@ -33,19 +33,14 @@ namespace Microsoft.Interop.JavaScript
             var methodsToGenerate = context.SyntaxProvider
                 .ForAttributeWithMetadataName(Constants.JSExportAttribute,
                     static (node, ct) => node is MethodDeclarationSyntax,
-                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol })
-                .Where(static data =>
-                    JSInteropDiagnosticsAnalyzer.GetDiagnosticIfInvalidMethodForGeneration(
-                        data.Syntax, data.Symbol,
-                        GeneratorDiagnostics.InvalidExportAttributedMethodSignature,
-                        GeneratorDiagnostics.InvalidExportAttributedMethodContainingTypeMissingModifiers,
-                        requiresImplementation: true) is null);
+                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol });
 
             IncrementalValueProvider<StubEnvironment> stubEnvironment = context.CreateStubEnvironmentProvider();
             IncrementalValuesProvider<(string Source, string Registration, string Attribute)> generateSingleStub = methodsToGenerate
                 .Combine(stubEnvironment)
                 .Select(static (data, ct) => CalculateStubInformation(data.Left.Syntax, data.Left.Symbol, data.Right, ct))
                 .WithTrackingName(StepNames.CalculateStubInformation)
+                .Where(static data => !data.SignatureContext.HasInvalidDeclaration)
                 .Select(static (data, ct) => GenerateSource(data))
                 .WithTrackingName(StepNames.GenerateSingleStub);
 
@@ -99,7 +94,8 @@ namespace Microsoft.Interop.JavaScript
             var locations = new MethodSignatureDiagnosticLocations(originalSyntax);
             var generatorDiagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), locations, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
             JSExportData jsExportData = ProcessJSExportAttribute(jsExportAttr!) ?? new JSExportData();
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
+            var declaration = JSMethodDeclaration.From(symbol, originalSyntax, isExport: true);
+            var signatureContext = JSSignatureContext.Create(declaration, symbol, environment, generatorDiagnostics, ct);
             ContainingSyntaxContext containingTypeContext = originalSyntax.GetContainingSyntaxContext();
 
             return new IncrementalStubGenerationContext(signatureContext, containingTypeContext, locations, jsExportData);

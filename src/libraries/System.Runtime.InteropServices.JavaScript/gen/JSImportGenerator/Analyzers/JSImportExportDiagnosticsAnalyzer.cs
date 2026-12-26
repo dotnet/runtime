@@ -53,7 +53,7 @@ namespace Microsoft.Interop.JavaScript
         protected abstract bool RequiresImplementation { get; }
 
         /// <summary>
-        /// Calculate marshalling-related diagnostics for a validated method.
+        /// Calculate the diagnostics of a method: about its declaration and about its marshalling.
         /// </summary>
         protected abstract ImmutableArray<DiagnosticInfo> CalculateDiagnostics(
             MethodDeclarationSyntax methodSyntax,
@@ -115,17 +115,6 @@ namespace Microsoft.Interop.JavaScript
             {
                 if (syntaxRef.GetSyntax(context.CancellationToken) is MethodDeclarationSyntax methodSyntax)
                 {
-                    DiagnosticInfo? invalidMethodDiagnostic = GetDiagnosticIfInvalidMethodForGeneration(
-                        methodSyntax, method,
-                        InvalidSignatureDescriptor,
-                        ContainingTypeMissingModifiersDescriptor,
-                        RequiresImplementation);
-                    if (invalidMethodDiagnostic is not null)
-                    {
-                        context.ReportDiagnostic(invalidMethodDiagnostic.ToDiagnostic());
-                        return true;
-                    }
-
                     foreach (DiagnosticInfo diagnostic in CalculateDiagnostics(methodSyntax, method, attr, env, context.CancellationToken))
                     {
                         context.ReportDiagnostic(diagnostic.ToDiagnostic());
@@ -134,51 +123,6 @@ namespace Microsoft.Interop.JavaScript
                 }
             }
             return true;
-        }
-
-        /// <summary>
-        /// Checks if a JSImport or JSExport method is invalid for generation and returns a diagnostic if so.
-        /// </summary>
-        /// <param name="invalidSignatureDescriptor">Descriptor for an invalid method signature.</param>
-        /// <param name="containingTypeMissingModifiersDescriptor">Descriptor for a containing type missing modifiers.</param>
-        /// <param name="requiresImplementation">
-        /// When <see langword="true"/>, the method must have a body and must not be partial.
-        /// When <see langword="false"/>, the method must not have a body and must be partial.
-        /// </param>
-        /// <returns>A diagnostic if the method is invalid, null otherwise.</returns>
-        internal static DiagnosticInfo? GetDiagnosticIfInvalidMethodForGeneration(
-            MethodDeclarationSyntax methodSyntax,
-            IMethodSymbol method,
-            DiagnosticDescriptor invalidSignatureDescriptor,
-            DiagnosticDescriptor containingTypeMissingModifiersDescriptor,
-            bool requiresImplementation)
-        {
-            bool hasImplementation = methodSyntax.Body is not null || methodSyntax.ExpressionBody is not null;
-            bool isPartial = methodSyntax.Modifiers.Any(SyntaxKind.PartialKeyword);
-
-            // requiresImplementation=false: must have no body, must be partial.
-            // requiresImplementation=true: must have a body, must not be partial.
-            if (methodSyntax.TypeParameterList is not null
-                || hasImplementation != requiresImplementation
-                || !methodSyntax.Modifiers.Any(SyntaxKind.StaticKeyword)
-                || isPartial == requiresImplementation)
-            {
-                return DiagnosticInfo.Create(invalidSignatureDescriptor, methodSyntax.Identifier.GetLocation(), method.Name);
-            }
-
-            // Verify that the types the method is declared in are marked partial.
-            if (methodSyntax.Parent is TypeDeclarationSyntax typeDecl && !typeDecl.IsInPartialContext(out var nonPartialIdentifier))
-            {
-                return DiagnosticInfo.Create(containingTypeMissingModifiersDescriptor, methodSyntax.Identifier.GetLocation(), method.Name, nonPartialIdentifier);
-            }
-
-            // Verify the method does not have a ref return
-            if (method.ReturnsByRef || method.ReturnsByRefReadonly)
-            {
-                return DiagnosticInfo.Create(GeneratorDiagnostics.ReturnConfigurationNotSupported, methodSyntax.Identifier.GetLocation(), "ref return", method.ToDisplayString());
-            }
-
-            return null;
         }
     }
 }

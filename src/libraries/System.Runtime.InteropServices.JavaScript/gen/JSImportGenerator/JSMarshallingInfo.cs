@@ -8,7 +8,7 @@ using System.Runtime.InteropServices.JavaScript;
 namespace Microsoft.Interop.JavaScript
 {
     // What the parser knows about a parameter or a return value: its type and its JSMarshalAs annotation, Missing for a type without the attribute.
-    // The parser sees one parameter at a time, so it cannot resolve them: JSMethodResolver does, with the whole signature in view, and replaces this with a JSMarshallingInfo.
+    // The parser sees one parameter at a time, so it cannot resolve them: JSMethodResolver does, with the whole method in view, and replaces this with a JSMarshallingInfo.
     internal sealed record JSUnresolvedMarshallingInfo(JSTypeInfo TypeInfo, JSTypeAnnotation Annotation) : MarshallingInfo
     {
         public static JSUnresolvedMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => new(typeInfo, JSMissingAnnotation.Instance);
