@@ -2280,13 +2280,16 @@ GenTree* StrengthReductionContext::RephraseIV(ScevAddRec* iv, ScevAddRec* source
 
     assert(iv->Type == sourceIV->Type);
 
-    GenTree* startTree = m_scevContext.Materialize(iv->Start);
-    if (startTree == nullptr)
+    // Materialize the invariant start twice: GenTree nodes have a single
+    // parent, while the start participates in both the delta and final add.
+    GenTree* deltaStartTree = m_scevContext.Materialize(iv->Start);
+    GenTree* resultStartTree = m_scevContext.Materialize(iv->Start);
+    if ((deltaStartTree == nullptr) || (resultStartTree == nullptr))
     {
         return nullptr;
     }
 
-    GenTree* deltaTree = m_compiler->gtNewOperNode(GT_SUB, iv->Type, sourceTree, startTree);
+    GenTree* deltaTree = m_compiler->gtNewOperNode(GT_SUB, iv->Type, sourceTree, deltaStartTree);
     GenTree* scaledDelta = nullptr;
 
     if (iv->Type == TYP_INT)
@@ -2334,7 +2337,7 @@ GenTree* StrengthReductionContext::RephraseIV(ScevAddRec* iv, ScevAddRec* source
         unreached();
     }
 
-    return m_compiler->gtNewOperNode(GT_ADD, iv->Type, startTree, scaledDelta);
+    return m_compiler->gtNewOperNode(GT_ADD, iv->Type, resultStartTree, scaledDelta);
 
     unreached();
 }
