@@ -1043,20 +1043,10 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
     // be the same local.
     else if (op2reg == targetReg)
     {
-        if (GenTree::OperIsCommutative(oper) || genIsSameLocalVar(op1, op2))
-        {
-            dst = op2;
-            src = op1;
-        }
-        else
-        {
-            // APX NDD can write the result back to the second source register while
-            // preserving the original SUB operand order.
-            noway_assert(emit->DoJitUseApxNDD(ins));
-            eligibleForNDD = true;
-            dst            = op1;
-            src            = op2;
-        }
+        assert(GenTree::OperIsCommutative(oper) || genIsSameLocalVar(op1, op2));
+
+        dst = op2;
+        src = op1;
     }
     // now we know there are 3 different operands so attempt to use LEA
     else if (oper == GT_ADD && !varTypeIsFloating(treeNode) && !treeNode->gtOverflowEx() // LEA does not set flags
@@ -1126,6 +1116,7 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
         // operands should be already formatted above
         assert(dst->isUsedFromReg());
         assert(op1reg != targetReg);
+        assert(op2reg != targetReg);
         r = emit->emitIns_BASE_R_R_RM(ins, emitTypeSize(treeNode), targetReg, treeNode, dst, src);
     }
     else
