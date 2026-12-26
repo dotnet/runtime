@@ -158,6 +158,7 @@ void Scev::Dump(Compiler* comp)
             break;
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -169,6 +170,9 @@ void Scev::Dump(Compiler* comp)
             {
                 case ScevOper::Add:
                     op = "+";
+                    break;
+                case ScevOper::Sub:
+                    op = "-";
                     break;
                 case ScevOper::Mul:
                     op = "*";
@@ -297,6 +301,7 @@ bool Scev::Equals(Scev* left, Scev* right)
         case ScevOper::SignExtend:
             return Scev::Equals(static_cast<ScevUnop*>(left)->Op1, static_cast<ScevUnop*>(right)->Op1);
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -723,15 +728,12 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                 case GT_SUB:
                     if (varTypeIsGC(op2->Type))
                     {
-                        // We represent x - y as x + (-1)*y, which does not
-                        // work if y is a GC type. If we wanted to support this
-                        // we would need to add an explicit ScevOper::Sub
-                        // operator.
+                        // Subtracting GC values is not representable by the
+                        // integral scalar evolution model.
                         return nullptr;
                     }
 
-                    oper = ScevOper::Add;
-                    op2  = NewBinop(ScevOper::Mul, op2, NewConstant(op2->Type, -1));
+                    oper = ScevOper::Sub;
                     break;
                 case GT_MUL:
                     oper = ScevOper::Mul;
@@ -1047,6 +1049,8 @@ static T FoldBinop(ScevOper oper, T op1, T op2)
     {
         case ScevOper::Add:
             return op1 + op2;
+        case ScevOper::Sub:
+            return op1 - op2;
         case ScevOper::Mul:
             return op1 * op2;
         case ScevOper::Lsh:
@@ -1140,6 +1144,7 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             return (op1 == unop->Op1) ? unop : NewExtension(unop->Oper, unop->Type, op1);
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -1161,7 +1166,7 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
                 }
             }
 
-            if (binop->OperIs(ScevOper::Add) && op1->OperIs(ScevOper::AddRec) &&
+            if (binop->OperIs(ScevOper::Add, ScevOper::Sub) && op1->OperIs(ScevOper::AddRec) &&
                 op2->OperIs(ScevOper::AddRec))
             {
                 // <L, a, da> + <L, b, db> => <L, a + b, da + db>.
@@ -1174,20 +1179,32 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
 #ifdef DEBUG
                 assert(addRec1->Loop == addRec2->Loop);
 #endif
-                Scev* newStart = Simplify(NewBinop(ScevOper::Add, addRec1->Start, addRec2->Start), assumptions);
-                Scev* newStep  = Simplify(NewBinop(ScevOper::Add, addRec1->Step, addRec2->Step), assumptions);
+                Scev* newStart = Simplify(NewBinop(binop->Oper, addRec1->Start, addRec2->Start), assumptions);
+                Scev* newStep  = Simplify(NewBinop(binop->Oper, addRec1->Step, addRec2->Step), assumptions);
                 return NewAddRec(newStart, newStep);
             }
 
             if (op1->OperIs(ScevOper::AddRec))
             {
-                // <L, start, step> + x => <L, start + x, step>
+                // <L, start, step> +/- x => <L, start +/- x, step>
                 // <L, start, step> * x => <L, start * x, step * x>
                 ScevAddRec* addRec   = (ScevAddRec*)op1;
                 Scev*       newStart = Simplify(NewBinop(binop->Oper, addRec->Start, op2), assumptions);
-                Scev*       newStep  = scev->OperIs(ScevOper::Mul, ScevOper::Lsh)
-                                           ? Simplify(NewBinop(binop->Oper, addRec->Step, op2), assumptions)
-                                           : addRec->Step;
+                Scev*       newStep  = addRec->Step;
+                if (binop->OperIs(ScevOper::Mul, ScevOper::Lsh))
+                {
+                    newStep = Simplify(NewBinop(binop->Oper, addRec->Step, op2), assumptions);
+                }
+                return NewAddRec(newStart, newStep);
+            }
+
+            if (binop->OperIs(ScevOper::Sub) && op2->OperIs(ScevOper::AddRec))
+            {
+                // x - <L, start, step> => <L, x - start, -step>.
+                ScevAddRec* addRec   = (ScevAddRec*)op2;
+                Scev*       newStart = Simplify(NewBinop(ScevOper::Sub, op1, addRec->Start), assumptions);
+                Scev*       negOne   = NewConstant(addRec->Step->Type, -1);
+                Scev*       newStep  = Simplify(NewBinop(ScevOper::Mul, addRec->Step, negOne), assumptions);
                 return NewAddRec(newStart, newStep);
             }
 
@@ -1213,18 +1230,18 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
             else if (op2->OperIs(ScevOper::Constant))
             {
                 ScevConstant* cns2 = (ScevConstant*)op2;
-                // a +/<< 0 => a
-                if (binop->OperIs(ScevOper::Add, ScevOper::Lsh) && (cns2->Value == 0))
+                // a +/ -/<< 0 => a
+                if (binop->OperIs(ScevOper::Add, ScevOper::Sub, ScevOper::Lsh) && (cns2->Value == 0))
                 {
                     return op1;
                 }
 
-                if (binop->OperIs(ScevOper::Add))
+                if (binop->OperIs(ScevOper::Add, ScevOper::Sub))
                 {
-                    // (a + c1) + c2 => a + (c1 + c2)
+                    // (a + c1) +/- c2 => a + (c1 +/- c2)
                     if (op1->OperIs(ScevOper::Add) && (((ScevBinop*)op1)->Op2->OperIs(ScevOper::Constant)))
                     {
-                        ScevBinop* newOp2 = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op2, cns2);
+                        ScevBinop* newOp2 = NewBinop(binop->Oper, ((ScevBinop*)op1)->Op2, cns2);
                         ScevBinop* newAdd = NewBinop(ScevOper::Add, ((ScevBinop*)op1)->Op1, newOp2);
                         return Simplify(newAdd, assumptions);
                     }
@@ -1391,6 +1408,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             break;
         }
         case ScevOper::Add:
+        case ScevOper::Sub:
         case ScevOper::Mul:
         case ScevOper::Lsh:
         {
@@ -1409,6 +1427,9 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             {
                 case ScevOper::Add:
                     oper = GT_ADD;
+                    break;
+                case ScevOper::Sub:
+                    oper = GT_SUB;
                     break;
                 case ScevOper::Mul:
                     oper = GT_MUL;
