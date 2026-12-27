@@ -2709,7 +2709,9 @@ emit_float_to_int (MonoCompile *cfg, guchar *code, int dreg, int sreg, int size,
 #endif
 	{
 		ppc_fctiwz (code, ppc_f0, sreg);
-		sub_offset = 4;
+		/* fctiwz stores the result in the low word. Its byte offset after
+		 * stfd depends on the target byte order. */
+		sub_offset = G_BYTE_ORDER == G_BIG_ENDIAN ? 4 : 0;
 	}
 	if (ppc_is_imm16 (offset + sub_offset)) {
 		ppc_stfd (code, ppc_f0, offset, cfg->frame_reg);

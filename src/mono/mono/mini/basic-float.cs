@@ -83,6 +83,37 @@ class Tests
 		return 0;
 	}
 
+	// Keep the conversions out of line so constant folding cannot hide JIT bugs.
+	[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static int DoubleToInt32 (double value) {
+		return (int)value;
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static int SingleToInt32 (float value) {
+		return (int)value;
+	}
+
+	public static int test_0_double_to_int32_runtime_values () {
+		double[] values = { 0.0, 0.5, -0.5, 2.16, -2.16, 26.64, -26.64, 2147483647.0, -2147483648.0 };
+		int[] expected = { 0, 0, 0, 2, -2, 26, -26, int.MaxValue, int.MinValue };
+		for (int i = 0; i < values.Length; i++) {
+			if (DoubleToInt32 (values [i]) != expected [i])
+				return i + 1;
+		}
+		return 0;
+	}
+
+	public static int test_0_single_to_int32_runtime_values () {
+		float[] values = { 0.0f, 0.5f, -0.5f, 2.16f, -2.16f, 26.64f, -26.64f, 16777215.0f, -16777216.0f };
+		int[] expected = { 0, 0, 0, 2, -2, 26, -26, 16777215, -16777216 };
+		for (int i = 0; i < values.Length; i++) {
+			if (SingleToInt32 (values [i]) != expected [i])
+				return i + 1;
+		}
+		return 0;
+	}
+
 	public static int test_0_fconv_u8 () {
 		double d = Double.NaN;
 		ulong ui;
