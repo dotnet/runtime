@@ -3804,7 +3804,9 @@ void CodeGen::genCheckUseBlockInit()
             continue;
         }
 
-        if (varDsc->lvHasExplicitInit)
+        // For GC locals, lvHasExplicitInit only guarantees that no GC safepoint call precedes the init.
+        // Fully interruptible code can GC before the explicit init, so the prolog must still zero these locals.
+        if (varDsc->lvHasExplicitInit && (!GetInterruptible() || !varDsc->HasGCPtr()))
         {
             varDsc->lvMustInit = 0;
             continue;

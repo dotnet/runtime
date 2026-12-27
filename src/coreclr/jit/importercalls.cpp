@@ -353,6 +353,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         callRetTyp = JITtype2varType(calliSig.retType);
 
         call = impImportIndirectCall(&calliSig, di);
+        // Managed callees and unsuppressed unmanaged transitions give GC a chance to run.
+        call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
 
         // We don't know the target method, so we have to infer the flags, or
         // assume the worst-case.
@@ -626,6 +628,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                 // OK, We've been told to call via LDVIRTFTN, so just
                 // take the call now....
                 call = gtNewIndCallNode(nullptr, callRetTyp, di);
+                // Set this here because the ldvirtftn path skips the shared flag setup below.
+                call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
 
                 if (sig->isAsyncCall())
                 {
@@ -806,9 +810,11 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
         assert(call != nullptr);
 
-        if (mflags & CORINFO_FLG_NOGCCHECK)
+        // GenTreeCall::HasSideEffects treats Type.GetTypeFromHandle as side-effect-free, so the JIT may delete the call
+        // when its result is unused. A call that can disappear must not be counted as a GC safepoint.
+        if (((mflags & CORINFO_FLG_NOGCCHECK) == 0) && (ni != NI_System_Type_GetTypeFromHandle))
         {
-            call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_NOGCCHECK;
+            call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
         }
 
         // Mark call if it's one of the ones we will maybe treat as an intrinsic
@@ -4474,7 +4480,6 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             case NI_System_Threading_Thread_FastPollGC:
             {
                 optMethodFlags |= OMF_NEEDS_GCPOLLS;
-                compCurBB->SetFlags(BBF_NEEDS_GCPOLL);
 
                 GenTree* gcpoll = new (this, GT_GCPOLL) GenTree(GT_GCPOLL, TYP_VOID);
                 // Prevent both reordering and removal. Invalid optimizations of Thread.FastPollGC are
@@ -9244,6 +9249,12 @@ void Compiler::impConvertToUserCallAndMarkForInlining(GenTreeCall* call)
         hCallInfo.hMethod           = managedCallHnd;
         hCallInfo.methodFlags       = info.compCompHnd->getMethodAttribs(hCallInfo.hMethod);
         impMarkInlineCandidate(call, nullptr, &hCallInfo, compInlineContext);
+
+        // Classify the managed callee, since helpers are not generally counted as GC safepoints.
+        if ((hCallInfo.methodFlags & CORINFO_FLG_NOGCCHECK) == 0)
+        {
+            call->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
+        }
 
 #if DEBUG
         CORINFO_METHOD_HANDLE existingValue = NO_METHOD_HANDLE;

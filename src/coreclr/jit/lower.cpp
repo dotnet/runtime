@@ -2871,6 +2871,12 @@ GenTree* Lowering::LowerCall(GenTree* node)
     }
 #endif
 
+    // Record the safepoint before transformations below can turn the call into a helper call (e.g. CFG dispatch).
+    if (Compiler::IsGcSafePoint(call))
+    {
+        m_block->SetFlags(BBF_GC_SAFE_POINT);
+    }
+
     call->gtDirectCallAddress = nullptr; // Clear out any stale data from the union.
     call->ClearOtherRegs();
 
@@ -9443,6 +9449,9 @@ PhaseStatus Lowering::DoPhase()
     // Remove dead blocks before stack level setting analyzes throw helper usage.
     //
     m_compiler->fgRemoveBlocksOutsideDfsTree();
+
+    // Decide interruptibility after lowering, when safepoint flags and the DFS tree reflect the optimized flow.
+    m_compiler->DetermineInterruptibility();
 
     return PhaseStatus::MODIFIED_EVERYTHING;
 }

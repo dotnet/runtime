@@ -3860,34 +3860,28 @@ inline bool Compiler::IsSharedStaticHelper(GenTree* tree)
     return result1;
 }
 
+//------------------------------------------------------------------------------
+// IsGcSafePoint: Determine whether a call is a GC safepoint.
+//
+// Arguments:
+//    call - The call to check.
+//
+// Returns:
+//    True if the call is treated as a GC safepoint.
+//
 inline bool Compiler::IsGcSafePoint(GenTreeCall* call)
 {
-    // Special intrinsics may be removed or expanded into code without calls after morph.
-    if (!call->IsFastTailCall() && !call->IsSpecialIntrinsic())
+    if (call->IsHelperCall())
     {
-        if (call->IsUnmanaged() && call->IsSuppressGCTransition())
-        {
-            // Both an indirect and user calls can be unmanaged
-            // and have a request to suppress the GC transition so
-            // the check is done prior to the separate handling of
-            // indirect and user calls.
-            return false;
-        }
-        else if (call->gtCallType == CT_INDIRECT)
-        {
-            return true;
-        }
-        else if (call->gtCallType == CT_USER_FUNC)
-        {
-            if ((call->gtCallMoreFlags & GTF_CALL_M_NOGCCHECK) == 0)
-            {
-                return true;
-            }
-        }
-        // otherwise we have a CT_HELPER
+        return call->IsHelperCall(CORINFO_HELP_POLL_GC);
     }
 
-    return false;
+    if (call->IsTailCall() || ((call->gtCallMoreFlags & GTF_CALL_M_GC_SAFEPOINT) == 0))
+    {
+        return false;
+    }
+
+    return !call->IsUnmanaged() || !call->IsSuppressGCTransition();
 }
 
 //

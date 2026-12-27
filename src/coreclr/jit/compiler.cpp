@@ -4692,7 +4692,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 
     fgNodeThreading = NodeThreading::AllTrees;
 
-    // At this point we know if we are fully interruptible or not
     if (opts.OptimizationEnabled())
     {
         bool doSsa                     = true;
@@ -9796,9 +9795,9 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                     {
                         chars += printf("[CALL_M_DELEGATE_INV]");
                     }
-                    if (call->gtCallMoreFlags & GTF_CALL_M_NOGCCHECK)
+                    if (call->gtCallMoreFlags & GTF_CALL_M_GC_SAFEPOINT)
                     {
-                        chars += printf("[CALL_M_NOGCCHECK]");
+                        chars += printf("[CALL_M_GC_SAFEPOINT]");
                     }
                     if (call->IsSpecialIntrinsic())
                     {

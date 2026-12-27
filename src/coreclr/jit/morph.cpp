@@ -5130,37 +5130,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Force re-evaluating the argInfo. fgMorphTailCallViaJitHelper will modify the
             // argument list, invalidating the argInfo.
             call->gtArgs.ResetFinalArgsAndABIInfo();
-        }
 
-        // Tail call via JIT helper: The VM can't use return address hijacking
-        // if we're not going to return and the helper doesn't have enough info
-        // to safely poll, so we poll before the tail call, if the block isn't
-        // already safe. Since tail call via helper is a slow mechanism it
-        // doesn't matter whether we emit GC poll. This is done to be in parity
-        // with Jit64. Also this avoids GC info size increase if all most all
-        // methods are expected to be tail calls (e.g. F#).
-        //
-        // Note that we can avoid emitting GC-poll if we know that the current
-        // BB is dominated by a Gc-SafePoint block. But we don't have dominator
-        // info at this point. One option is to just add a place holder node for
-        // GC-poll (e.g. GT_GCPOLL) here and remove it in lowering if the block
-        // is dominated by a GC-SafePoint. For now it not clear whether
-        // optimizing slow tail calls is worth the effort. As a low cost check,
-        // we check whether the first and current basic blocks are
-        // GC-SafePoints.
-        //
-        // Fast Tail call as epilog+jmp - No need to insert GC-poll. Instead,
-        // fgSetBlockOrder() is going to mark the method as fully interruptible
-        // if the block containing this tail call is reachable without executing
-        // any call.
-        if (canFastTailCall || fgFirstBB->HasFlag(BBF_GC_SAFE_POINT) || compCurBB->HasFlag(BBF_GC_SAFE_POINT))
-        {
-            // No gc poll needed
-        }
-        else
-        {
-            JITDUMP("Marking " FMT_BB " as needs gc poll\n", compCurBB->bbNum);
-            compCurBB->SetFlags(BBF_NEEDS_GCPOLL);
             optMethodFlags |= OMF_NEEDS_GCPOLLS;
         }
 
@@ -6590,12 +6560,10 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
 
     // Couldn't inline - remember that this BB contains method calls
 
-    // Regardless of the state of the basic block with respect to GC safe point,
-    // we will always insert a GC Poll for scenarios involving a suppressed GC
-    // transition. Only mark the block for GC Poll insertion on the first morph.
+    // We always insert a GC poll for calls with a suppressed GC transition.
+    // Only mark the method for GC poll insertion on the first morph.
     if (fgGlobalMorph && call->IsUnmanaged() && call->IsSuppressGCTransition())
     {
-        compCurBB->SetFlags(BBF_GC_SAFE_POINT);
         optMethodFlags |= OMF_NEEDS_GCPOLLS;
     }
 
@@ -6747,13 +6715,6 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
 
             return result;
         }
-    }
-
-    // Mark the block as a GC safe point for the call if possible. This is done after the
-    // stelem.ref handling above, which may remove the call or convert it to a helper call.
-    if (IsGcSafePoint(call))
-    {
-        compCurBB->SetFlags(BBF_GC_SAFE_POINT);
     }
 
     if (call->IsNoReturn())
@@ -14981,11 +14942,6 @@ bool Compiler::fgExpandQmarkStmt(BasicBlock* block, Statement* stmt, bool onlyEa
     // Create remainder, cond and "else" blocks. After this, the blocks are in this order:
     //     block ... condBlock ... elseBlock ... remainderBlock
     //
-    // We need to remember flags that exist on 'block' that we want to propagate to 'remainderBlock',
-    // if they are going to be cleared by fgSplitBlockAfterStatement(). We currently only do this only
-    // for the GC safe point bit, the logic being that if 'block' was marked gcsafe, then surely
-    // remainderBlock will still be GC safe.
-    BasicBlockFlags propagateFlagsToRemainder = block->GetFlagsRaw() & BBF_GC_SAFE_POINT;
     // Conservatively propagate BBF_COPY_PROPAGATE flags to all blocks
     BasicBlockFlags propagateFlagsToAll = block->GetFlagsRaw() & BBF_COPY_PROPAGATE;
     BasicBlock*     remainderBlock      = fgSplitBlockAfterStatement(block, stmt);
@@ -15012,8 +14968,7 @@ bool Compiler::fgExpandQmarkStmt(BasicBlock* block, Statement* stmt, bool onlyEa
         elseBlock->SetFlags(BBF_IMPORTED);
     }
 
-    block->RemoveFlags(BBF_NEEDS_GCPOLL);
-    remainderBlock->SetFlags(propagateFlagsToRemainder | propagateFlagsToAll);
+    remainderBlock->SetFlags(propagateFlagsToAll);
 
     condBlock->SetFlags(propagateFlagsToAll);
     elseBlock->SetFlags(propagateFlagsToAll);

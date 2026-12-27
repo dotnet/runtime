@@ -27,7 +27,7 @@
 //
 static bool blockNeedsGCPoll(BasicBlock* block)
 {
-    bool blockMayNeedGCPoll = block->HasFlag(BBF_NEEDS_GCPOLL);
+    bool blockMayNeedGCPoll = false;
     for (Statement* const stmt : block->NonPhiStatements())
     {
         if ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0)
@@ -46,6 +46,10 @@ static bool blockNeedsGCPoll(BasicBlock* block)
                             return false;
                         }
 
+                        blockMayNeedGCPoll = true;
+                    }
+                    else if (call->IsTailCallViaJitHelper())
+                    {
                         blockMayNeedGCPoll = true;
                     }
                 }
@@ -196,13 +200,7 @@ BasicBlock* Compiler::fgCreateGCPoll(GCPollType pollType, BasicBlock* block)
 
         Statement* newStmt = nullptr;
 
-        if (block->HasFlag(BBF_NEEDS_GCPOLL))
-        {
-            // This is a block that ends in a tail call; gc probe early.
-            //
-            newStmt = fgNewStmtAtBeg(block, call);
-        }
-        else if (block->KindIs(BBJ_ALWAYS, BBJ_CALLFINALLY))
+        if (block->KindIs(BBJ_ALWAYS, BBJ_CALLFINALLY))
         {
             // For BBJ_ALWAYS and BBJ_CALLFINALLY, we don't need to insert it before the condition.
             // Just append it.
@@ -244,7 +242,6 @@ BasicBlock* Compiler::fgCreateGCPoll(GCPollType pollType, BasicBlock* block)
             fgSetStmtSeq(newStmt);
         }
 
-        block->SetFlags(BBF_GC_SAFE_POINT);
 #ifdef DEBUG
         if (verbose)
         {
@@ -269,19 +266,21 @@ BasicBlock* Compiler::fgCreateGCPoll(GCPollType pollType, BasicBlock* block)
         bottom           = fgNewBBafter(top->GetKind(), poll, true);
 
         // Update block flags
-        const BasicBlockFlags originalFlags = top->GetFlagsRaw() | BBF_GC_SAFE_POINT;
+        const BasicBlockFlags originalFlags = top->GetFlagsRaw();
 
         // We need to keep a few flags...
         //
         noway_assert((originalFlags & (BBF_SPLIT_NONEXIST & ~BBF_RETLESS_CALL)) == 0);
-        top->SetFlagsRaw(originalFlags & (~(BBF_SPLIT_LOST | BBF_RETLESS_CALL) | BBF_GC_SAFE_POINT));
-        bottom->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT | BBF_RETLESS_CALL));
+        // Every path through the poll executes the inline trap check in top, which lowering cannot
+        // recognize as a safepoint. The poll call is in a rarely run block that is usually bypassed.
+        top->SetFlagsRaw((originalFlags & ~(BBF_SPLIT_LOST | BBF_RETLESS_CALL)) | BBF_GC_SAFE_POINT);
+        bottom->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_RETLESS_CALL));
         if (bottom->KindIs(BBJ_EHFILTERRET))
         {
             bottom->SetFlags(BBF_DONT_REMOVE);
         }
         bottom->inheritWeight(top);
-        poll->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT));
+        poll->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED));
 
         // Mark Poll as rarely run.
         poll->bbSetRunRarely();
@@ -4180,8 +4179,10 @@ GenTree* Compiler::fgSetTreeSeq(GenTree* tree, bool isLIR)
 }
 
 //------------------------------------------------------------------------------
-// fgSetBlockOrder: Determine the interruptibility model of the method and
-// thread the IR.
+// fgSetBlockOrder: Thread the IR.
+//
+// Returns:
+//   Suitable phase status.
 //
 PhaseStatus Compiler::fgSetBlockOrder()
 {
@@ -4190,21 +4191,6 @@ PhaseStatus Compiler::fgSetBlockOrder()
 #ifdef DEBUG
     BasicBlock::s_nMaxTrees = 0;
 #endif
-
-    if (fgHasCycleWithoutGCSafePoint())
-    {
-#if defined(TARGET_WASMARCH)
-        // TODO-WASM: insert GC polls for loops, and arrange it so the
-        // polling overhead is tolerable.
-        //
-        JITDUMP("NOTE: Method requires GC polls -- Wasm does not insert these yet\n");
-#else
-
-        JITDUMP("Marking method as fully interruptible\n");
-        SetInterruptible(true);
-
-#endif // defined(TARGET_WASMARCH)
-    }
 
     for (BasicBlock* const block : Blocks())
     {
@@ -4304,15 +4290,27 @@ public:
 };
 
 //------------------------------------------------------------------------------
-// fgHasCycleWithoutGCSafePoint: Check if the flow graph has a cycle in it that
+// HasCycleWithoutGCSafePoint: Check if the flow graph has a cycle in it that
 // does not go through a BBF_GC_SAFE_POINT block.
 //
 // Returns:
 //   True if a cycle exists, in which case the function needs to be marked
 //   fully interruptible.
 //
-bool Compiler::fgHasCycleWithoutGCSafePoint()
+// Notes:
+//   Requires up-to-date BBF_GC_SAFE_POINT flags and a valid DFS tree, so only use after lowering.
+//
+bool Compiler::HasCycleWithoutGCSafePoint()
 {
+    assert(m_dfsTree != nullptr);
+
+    // The DFS tree excludes pseudo edges from tail calls and GT_JMP to the entry.
+    // Without real cycles, every cycle in the augmented graph goes through the entry.
+    if (!m_dfsTree->HasCycle() && ((!compTailCallUsed && !compJmpOpUsed) || fgFirstBB->HasFlag(BBF_GC_SAFE_POINT)))
+    {
+        return false;
+    }
+
     ArrayStack<GCSafePointSuccessorEnumerator> stack(getAllocator(CMK_ArrayStack));
     BitVecTraits                               traits(fgBBNumMax + 1, this);
     BitVec                                     visited(BitVecOps::MakeEmpty(&traits));
@@ -4385,6 +4383,30 @@ bool Compiler::fgHasCycleWithoutGCSafePoint()
     }
 
     return false;
+}
+
+//------------------------------------------------------------------------------
+// DetermineInterruptibility: Determine whether the method requires fully interruptible GC reporting.
+//
+// Notes:
+//   Run after lowering, when GC safepoints and flow are known.
+//   fgSetOptions may already have marked the method fully interruptible.
+//   StackLevelSetter may later revert to partially interruptible for the JIT32 GC encoder's limits.
+//
+void Compiler::DetermineInterruptibility()
+{
+#if defined(TARGET_WASMARCH)
+    // TODO-WASM: insert GC polls for loops, and arrange it so the
+    // polling overhead is tolerable.
+#else
+    assert(!codeGen->isGCTypeFixed());
+
+    if (!GetInterruptible() && HasCycleWithoutGCSafePoint())
+    {
+        JITDUMP("Marking method as fully interruptible\n");
+        SetInterruptible(true);
+    }
+#endif // defined(TARGET_WASMARCH)
 }
 
 /*****************************************************************************/

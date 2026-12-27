@@ -7113,7 +7113,8 @@ public:
 #endif // TARGET_WASMARCH
 
     PhaseStatus fgSetBlockOrder();
-    bool fgHasCycleWithoutGCSafePoint();
+    bool HasCycleWithoutGCSafePoint();
+    void DetermineInterruptibility();
 
     template <typename SuccessorEnumerator, typename VisitPreorder, typename VisitPostorder, typename VisitEdge, const bool useProfile = false>
     unsigned fgRunDfs(VisitPreorder assignPreorder, VisitPostorder assignPostorder, VisitEdge visitEdge, jitstd::vector<BasicBlock*>& entries);

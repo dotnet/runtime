@@ -10556,6 +10556,23 @@ GenTreeLclFld* Compiler::gtNewStoreLclFldNode(
     return store;
 }
 
+//------------------------------------------------------------------------
+// gtNewIndCallNode: Create a new indirect (CT_INDIRECT) call node.
+//
+// Arguments:
+//   addr - The target address of the call.
+//   type - The return type of the call.
+//   di   - Debug info to associate with the call.
+//
+// Return Value:
+//   The new call node.
+//
+// Remarks:
+//   The call is not counted as a GC safepoint when deciding full interruptibility
+//   unless the caller sets GTF_CALL_M_GC_SAFEPOINT. Set this only if the callee is
+//   known to give the GC a chance to run. Leaving it unset is always safe; it can
+//   only make the method fully interruptible unnecessarily.
+//
 GenTreeCall* Compiler::gtNewIndCallNode(GenTree* addr, var_types type, const DebugInfo& di)
 {
     return gtNewCallNode(CT_INDIRECT, (CORINFO_METHOD_HANDLE)addr, type, di);
@@ -10669,6 +10686,11 @@ GenTreeCall* Compiler::gtNewCallNode(gtCallTypes           callType,
 //   call so that it is marked R2R-relative-indirect. This is required for
 //   JIT-synthesized calls that do not otherwise get an entrypoint assigned
 //   through the importer. It is a no-op when not compiling for Ready-to-Run.
+//
+//   The call is not counted as a GC safepoint when deciding full interruptibility
+//   unless the caller sets GTF_CALL_M_GC_SAFEPOINT. Set this only if the callee is
+//   known to give the GC a chance to run. Leaving it unset is always safe; it can
+//   only make the method fully interruptible unnecessarily.
 //
 GenTreeCall* Compiler::gtNewUserCallNode(CORINFO_METHOD_HANDLE handle, var_types type, const DebugInfo& di)
 {

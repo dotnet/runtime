@@ -12175,6 +12175,7 @@ bool Compiler::impWrapTopOfStackInAwait()
     var_types callRetType = JITtype2varType(awaitSig.retType);
 
     GenTreeCall* awaitCall = gtNewUserCallNode(awaitMethod, callRetType);
+    awaitCall->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
 
     CORINFO_CLASS_HANDLE taskTypeHnd;
     CorInfoType          taskType = strip(info.compCompHnd->getArgType(&awaitSig, awaitSig.args, &taskTypeHnd));

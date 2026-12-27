@@ -2345,6 +2345,8 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                 {
                     JITDUMP("Removing dead call:\n");
                     DISPNODE(call);
+                    // Removing a safepoint counted by lowering would invalidate its interruptibility decision.
+                    assert(!Compiler::IsGcSafePoint(call));
 
                     node->VisitOperands([](GenTree* operand) -> GenTree::VisitResult {
                         if (operand->IsValue())
