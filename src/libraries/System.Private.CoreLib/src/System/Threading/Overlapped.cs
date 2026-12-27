@@ -221,14 +221,11 @@ namespace System.Threading
                 return;
             }
 
-
             // We got here because of Pack
             Debug.Assert(callback is IOCompletionCallbackHelper);
             var helper = (IOCompletionCallbackHelper)callback;
-            ExecutionContext.RunForThreadPoolUnsafe(helper.ExecutionContext, static (state) =>
-            {
-                state.IOCompletionCallback(state.errorCode, state.numBytes, (NativeOverlapped*)state.Item4);
-            }, (helper.IOCompletionCallback, errorCode, numBytes, (nint)_pNativeOverlapped));
+            ExecutionContext.RestoreForThreadPoolUnsafe(helper.ExecutionContext);
+            helper.IOCompletionCallback(errorCode, numBytes, _pNativeOverlapped);
         }
 
         /// <summary>
