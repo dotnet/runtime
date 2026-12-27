@@ -1638,6 +1638,31 @@ namespace System.ComponentModel.DataAnnotations.Tests
             }
         }
 
+        [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter, AllowMultiple = false)]
+        public class AsyncWaitsForCancellationAttribute : AsyncValidationAttribute
+        {
+            public static volatile bool Canceled;
+
+            protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+                => throw new InvalidOperationException("Use async validation");
+
+            protected override async Task<ValidationResult?> IsValidAsync(
+                object? value, ValidationContext validationContext, CancellationToken cancellationToken)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Canceled = true;
+                    throw;
+                }
+
+                return ValidationResult.Success;
+            }
+        }
+
         public class HasMultipleAsyncProperties
         {
             [AsyncDelayedSucceeds]
@@ -1663,6 +1688,18 @@ namespace System.ComponentModel.DataAnnotations.Tests
 
             [AsyncDelayedFails]
             public string Prop2 { get; set; } = "value";
+        }
+
+        public class HasFailingAndWaitingAsyncProperties
+        {
+            [AsyncAlwaysFails]
+            public string Failing { get; set; } = "value";
+
+            [AsyncAlwaysSucceeds]
+            public string Succeeding { get; set; } = "value";
+
+            [AsyncWaitsForCancellation]
+            public string Waiting { get; set; } = "value";
         }
 
         public class AsyncValidatableSuccess : IAsyncValidatableObject
@@ -2696,6 +2733,17 @@ namespace System.ComponentModel.DataAnnotations.Tests
         }
 
         [Fact]
+        public static async Task TryValidateObjectAsync_StopsOnFirstError_CancelsAndAwaitsOtherProperties()
+        {
+            AsyncWaitsForCancellationAttribute.Canceled = false;
+            var obj = new HasFailingAndWaitingAsyncProperties();
+            var ctx = new ValidationContext(obj);
+
+            Assert.False(await Validator.TryValidateObjectAsync(obj, ctx, null, true));
+            Assert.True(AsyncWaitsForCancellationAttribute.Canceled);
+        }
+
+        [Fact]
         public static async Task TryValidateValueAsync_MultipleAsyncAttrs_RunInParallel()
         {
             AsyncConcurrencyProbeAttribute.Reset(expectedCount: 2);
@@ -2714,6 +2762,17 @@ namespace System.ComponentModel.DataAnnotations.Tests
             var attrs = new ValidationAttribute[] { new AsyncAlwaysFailsAttribute(), new AsyncAlwaysFailsAttribute() };
             Assert.False(await Validator.TryValidateValueAsync("anything", ctx, results, attrs));
             Assert.Equal(2, results.Count);
+        }
+
+        [Fact]
+        public static async Task TryValidateValueAsync_StopsOnFirstError_CancelsAndAwaitsOtherAttributes()
+        {
+            AsyncWaitsForCancellationAttribute.Canceled = false;
+            var ctx = new ValidationContext(new object()) { MemberName = "TestProp" };
+            var attrs = new ValidationAttribute[] { new AsyncAlwaysFailsAttribute(), new AsyncAlwaysSucceedsAttribute(), new AsyncWaitsForCancellationAttribute() };
+
+            Assert.False(await Validator.TryValidateValueAsync("value", ctx, null, attrs));
+            Assert.True(AsyncWaitsForCancellationAttribute.Canceled);
         }
 
         [Fact]
