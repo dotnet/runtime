@@ -381,22 +381,27 @@ namespace JSImportGenerator.Unit.Tests
         public async Task ValidateMalformedAnnotations()
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.MalformedAnnotations, allowUnsafe: true);
-            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0311");
+            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0311", "CS0315");
 
             // a generator that throws reports CS8785 and generates nothing, not even the stubs it could have generated
-            TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+            // a method with an annotation that cannot be read is skipped, and the rest is generated
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
             Assert.DoesNotContain(generatorDiags, static diagnostic => diagnostic.Id == "CS8785");
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+            Assert.Contains("Import2", generated);
+            Assert.DoesNotContain("Import1", generated);
 
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
 
             const string MoreInfo = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
             string[] expected =
             [
-                $"Type global::System.Threading.Tasks.Task<string[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a1'. {MoreInfo}",
-                $"Type global::System.Threading.Tasks.Task<int> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a2'. {MoreInfo}",
-                $"Type global::System.Threading.Tasks.Task<global::System.Action<global::System.DateTime>> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a3'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a1'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a2'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a3'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a4'. {MoreInfo}",
             ];
             Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());
         }

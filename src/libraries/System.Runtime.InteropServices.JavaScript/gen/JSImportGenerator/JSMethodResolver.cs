@@ -15,6 +15,13 @@ namespace Microsoft.Interop.JavaScript
         {
             ImmutableArray<TypePositionInfo> resolved = ImmutableArray.CreateRange(elements, ResolveElement);
             ImmutableArray<JSMethodResolutionFailure> failures = FindDeclarationFailures(declaration);
+            foreach (TypePositionInfo element in elements)
+            {
+                if (HasInvalidAnnotation(element))
+                {
+                    failures = failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.InvalidAnnotation, element));
+                }
+            }
             if (FindSpanAndTaskFailure(resolved) is { } spanAndTask)
             {
                 failures = failures.Add(spanAndTask);
@@ -52,11 +59,19 @@ namespace Microsoft.Interop.JavaScript
                 return element;
             }
 
-            // a rule about where the element is, not about its type: it is decided before the type, and instead of it
-            JSTypeResolution resolution = HasInOutRef(element)
-                ? new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Reason, SR.InOutRefNotSupported)
-                : JSTypeResolver.Resolve(unresolved.TypeInfo, unresolved.Annotation);
+            // An annotation that cannot be read is decided first: it is not known what the element should be.
+            // A rule about where the element is, not about its type, is decided before the type, and instead of it.
+            JSTypeResolution resolution = HasInvalidAnnotation(element)
+                ? new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Reason, SR.AnnotationNotJSType)
+                : HasInOutRef(element)
+                    ? new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Reason, SR.InOutRefNotSupported)
+                    : JSTypeResolver.Resolve(unresolved.TypeInfo, unresolved.Annotation);
             return element with { MarshallingAttributeInfo = new JSMarshallingInfo(resolution) };
+        }
+
+        private static bool HasInvalidAnnotation(TypePositionInfo element)
+        {
+            return element.MarshallingAttributeInfo is JSUnresolvedMarshallingInfo { Annotation: JSInvalidAnnotation };
         }
 
         // out of scope for Net7.0

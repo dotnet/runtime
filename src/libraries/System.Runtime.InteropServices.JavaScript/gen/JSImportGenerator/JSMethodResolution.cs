@@ -10,6 +10,7 @@ namespace Microsoft.Interop.JavaScript
         InvalidShape,
         ContainingTypeNotPartial,
         RefReturn,
+        InvalidAnnotation,
         SpanAndTask,
     }
 
@@ -17,7 +18,7 @@ namespace Microsoft.Interop.JavaScript
     {
         public bool IsDeclarationFailure => Kind switch
         {
-            JSMethodResolutionFailureKind.InvalidShape or JSMethodResolutionFailureKind.ContainingTypeNotPartial or JSMethodResolutionFailureKind.RefReturn => true,
+            JSMethodResolutionFailureKind.InvalidShape or JSMethodResolutionFailureKind.ContainingTypeNotPartial or JSMethodResolutionFailureKind.RefReturn or JSMethodResolutionFailureKind.InvalidAnnotation => true,
             JSMethodResolutionFailureKind.SpanAndTask => false,
             _ => throw new UnreachableException(),
         };

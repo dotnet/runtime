@@ -18,6 +18,17 @@ namespace Microsoft.Interop.JavaScript
         public JSTypeFlags Type { get; }
     }
 
+    // An annotation with a part where a JSType belongs but something else is written: a C# type such as int, or a type that does not exist, or a Promise or an Array with the wrong number of type arguments.
+    // It stands for the whole annotation. The method resolver reports it, so the type resolver never sees one.
+    internal sealed record JSInvalidAnnotation : JSTypeAnnotation
+    {
+        public static readonly JSInvalidAnnotation Instance = new();
+
+        private JSInvalidAnnotation() : base(JSTypeFlags.None)
+        {
+        }
+    }
+
     // A JS type without type arguments. A Promise, an Array or a Function is never simple: the parser builds the case for it.
     internal sealed record JSSimpleAnnotation : JSTypeAnnotation
     {

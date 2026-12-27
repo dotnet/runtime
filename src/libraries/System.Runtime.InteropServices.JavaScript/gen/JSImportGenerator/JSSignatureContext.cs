@@ -111,6 +111,9 @@ namespace Microsoft.Interop.JavaScript
                 case JSMethodResolutionFailureKind.RefReturn:
                     diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ReturnConfigurationNotSupported, declaration.Location, "ref return", declaration.DisplayName));
                     break;
+                case JSMethodResolutionFailureKind.InvalidAnnotation:
+                    // reported for its element, where the resolver made it a failure with its message
+                    break;
                 case JSMethodResolutionFailureKind.SpanAndTask:
                     diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
                     {

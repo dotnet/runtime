@@ -202,7 +202,7 @@ namespace Microsoft.Interop.JavaScript
             return (simpleTypeInfo.KnownType, jsType) switch
             {
                 (KnownManagedType.Void, JSTypeFlags.Void) => new JSSimpleNode(MarshalerKind.Void, name),
-                (KnownManagedType.Void, JSTypeFlags.None or JSTypeFlags.Discard or JSTypeFlags.Missing) => new JSSimpleNode(MarshalerKind.Discard, name),
+                (KnownManagedType.Void, JSTypeFlags.Discard or JSTypeFlags.Missing) => new JSSimpleNode(MarshalerKind.Discard, name),
                 (KnownManagedType.Void, JSTypeFlags.DiscardNoWait) => new JSSimpleNode(MarshalerKind.DiscardNoWait, name),
 
                 (KnownManagedType.Boolean, JSTypeFlags.Boolean or JSTypeFlags.Missing) => new JSSimpleNode(MarshalerKind.Boolean, name),

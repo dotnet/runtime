@@ -480,8 +480,13 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Promise<int[]>>] Task<int> a2,
                     // a type that doesn't exist (CS0246), with the name of a JS type
                     [JSMarshalAs<JSType.Promise<JSType.Function<Date>>>] Task<Action<DateTime>> a3,
+                    // a C# type where a JS type belongs, at the top (CS0311)
+                    [JSMarshalAs<int>] int a4,
                     // valid
-                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> a4);
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> a5);
+
+                [JSImport("valid")]
+                public static partial int Import2(int a1);
             }
             """;
 

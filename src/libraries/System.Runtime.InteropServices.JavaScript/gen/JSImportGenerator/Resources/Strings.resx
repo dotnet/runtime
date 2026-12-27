@@ -197,6 +197,9 @@
   <data name="FuncWrongArgumentCount" xml:space="preserve">
     <value>'JSType.Function' should have same number of generic arguments as the marshaled managed type.</value>
   </data>
+  <data name="AnnotationNotJSType" xml:space="preserve">
+    <value>The 'JSMarshalAs' annotation is not made of 'JSType' types.</value>
+  </data>
   <data name="InOutRefNotSupported" xml:space="preserve">
     <value>Parameters with 'in', 'out' and 'ref' modifiers are not supported by source-generated JavaScript interop.</value>
   </data>

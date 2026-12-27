@@ -47,6 +47,7 @@ namespace JSImportGenerator.Unit.Tests
                 {
                     "JSArrayAnnotation",
                     "JSFunctionAnnotation",
+                    "JSInvalidAnnotation",
                     "JSMissingAnnotation",
                     "JSPromiseAnnotation",
                     "JSSimpleAnnotation",
