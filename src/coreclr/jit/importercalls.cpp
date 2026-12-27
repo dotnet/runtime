@@ -468,6 +468,18 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                                 opcode == CEE_CALLVIRT, pConstrainedResolvedToken,
                                 callInfo->thisTransform R2RARG(&entryPoint), &ni, &isSpecialIntrinsic);
 
+            if (fgInstrumentationAddsNoProbes && isIntrinsic)
+            {
+                // Instrumentation would treat these as special and add a value probe (see DONE_CALL).
+                const NamedIntrinsic probeNi = lookupNamedIntrinsic(methHnd);
+                if ((probeNi == NI_System_SpanHelpers_Memmove) || (probeNi == NI_System_SpanHelpers_SequenceEqual) ||
+                    (probeNi == NI_System_Buffer_Memmove))
+                {
+                    JITDUMP("\nCall would get a value probe if instrumented\n");
+                    fgInstrumentationAddsNoProbes = false;
+                }
+            }
+
             if (compDonotInline())
             {
                 return TYP_UNDEF;
@@ -10756,6 +10768,12 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
     //
     if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
+        if (fgInstrumentationAddsNoProbes &&
+            (compClassifyGDVProbeType(call, /* assumeInstrumented */ true) != GDVProbeType::None))
+        {
+            JITDUMP("\n[%06u] would get a method/class probe if instrumented\n", dspTreeID(call));
+            fgInstrumentationAddsNoProbes = false;
+        }
         return;
     }
 
@@ -10792,13 +10810,14 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 //
 // Arguments:
 //     call - The call
+//     assumeInstrumented - classify as if this method were being instrumented
 //
 // Returns:
 //     The type of probe to use.
 //
-Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
+Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call, bool assumeInstrumented)
 {
-    if (!opts.IsInstrumented())
+    if (!opts.IsInstrumented() && !assumeInstrumented)
     {
         return GDVProbeType::None;
     }

@@ -1367,13 +1367,15 @@ GenTree* Compiler::impLookupToTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleF
 //
 // Arguments:
 //    tree - the tree object to check
+//    assumeInstrumented - check as if this method were being instrumented
 //
 // Returns:
 //    true if the tree is a cast helper eligible to be profiled
 //
-bool Compiler::impIsCastHelperEligibleForClassProbe(GenTree* tree)
+bool Compiler::impIsCastHelperEligibleForClassProbe(GenTree* tree, bool assumeInstrumented)
 {
-    if (!opts.IsInstrumented() || (IsAot() && !fgR2RCastProfiling) || (JitConfig.JitProfileCasts() != 1))
+    if ((!opts.IsInstrumented() && !assumeInstrumented) || (IsAot() && !fgR2RCastProfiling) ||
+        (JitConfig.JitProfileCasts() != 1))
     {
         return false;
     }
@@ -5776,6 +5778,13 @@ GenTree* Compiler::impCastClassOrIsInstToTree(GenTree*                op1,
         op2->gtFlags |= GTF_DONT_CSE;
         GenTreeCall* call          = gtNewHelperCallNode(helper, TYP_REF, op2, op1);
         call->gtCastHelperILOffset = ilOffset;
+
+        if (fgInstrumentationAddsNoProbes && (JitConfig.JitClassProfiling() > 0) && !isClassExact &&
+            impIsCastHelperEligibleForClassProbe(call, /* assumeInstrumented */ true))
+        {
+            JITDUMP("\nCast would get a class probe if instrumented\n");
+            fgInstrumentationAddsNoProbes = false;
+        }
 
         // Instrument this castclass/isinst
         if ((JitConfig.JitClassProfiling() > 0) && impIsCastHelperEligibleForClassProbe(call) && !isClassExact &&

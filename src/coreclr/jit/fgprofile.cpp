@@ -2610,6 +2610,160 @@ bool Compiler::fgShouldWriteSynthesizedCounts() const
 #endif // DEBUG
 
 //------------------------------------------------------------------------
+// fgIsIntrinsicExcludedFromMinimalProfiling: check if this method is an
+//   intrinsic that minimal profiling leaves uninstrumented
+//
+// Returns:
+//   true if the method should not be instrumented
+//
+// Notes:
+//   Intrinsic recognition must not prevent ordinary managed implementations from
+//   benefiting from profiles. Exclude compiler primitives and explicit SIMD APIs,
+//   rather than requiring every managed fallback to be recognized here.
+//
+bool Compiler::fgIsIntrinsicExcludedFromMinimalProfiling()
+{
+    if ((info.compFlags & CORINFO_FLG_INTRINSIC) == 0)
+    {
+        return false;
+    }
+
+    bool           shouldBeInstrumented = true;
+    NamedIntrinsic ni                   = lookupNamedIntrinsic(info.compMethodHnd);
+    switch (ni)
+    {
+        case NI_System_Runtime_Intrinsics_Intrinsic:
+        case NI_System_Runtime_Intrinsics_PlatformIntrinsic:
+        case NI_IsSupported:
+        case NI_IsHardwareAccelerated:
+        case NI_IsSupported_Type:
+        case NI_Vector_GetCount:
+        case NI_System_GC_KeepAlive:
+        case NI_System_Threading_Thread_FastPollGC:
+        case NI_System_Threading_Interlocked_MemoryBarrier:
+        case NI_System_Threading_Volatile_ReadBarrier:
+        case NI_System_Threading_Volatile_WriteBarrier:
+        case NI_System_StubHelpers_NextCallReturnAddress:
+        case NI_System_Activator_AllocatorOf:
+        case NI_System_Activator_DefaultConstructorOf:
+        case NI_Internal_Runtime_MethodTable_Of:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownConstant:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsRuntimeAsync:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsReferenceOrContainsReferences:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_GetMethodTable:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_WriteBarrier:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_SetNextCallGenericContext:
+        case NI_System_Runtime_CompilerServices_RuntimeHelpers_SetNextCallAsyncContinuation:
+        case NI_System_Runtime_CompilerServices_AsyncHelpers_AsyncSuspend:
+        case NI_System_Runtime_CompilerServices_AsyncHelpers_AsyncCallContinuation:
+        case NI_System_Runtime_CompilerServices_AsyncHelpers_TailAwait:
+        case NI_System_Runtime_CompilerServices_StaticsHelpers_VolatileReadAsByref:
+            shouldBeInstrumented = false;
+            break;
+
+        case NI_System_Numerics_Intrinsic:
+        {
+            // Fixed-size numerics are ordinary managed APIs. Only Vector and Vector<T>
+            // belong to the explicit SIMD policy.
+            const char* namespaceName = nullptr;
+            const char* className     = getClassNameFromMetadata(info.compClassHnd, &namespaceName);
+            shouldBeInstrumented      = (strcmp(className, "Vector") != 0) && (strcmp(className, "Vector`1") != 0);
+            break;
+        }
+
+        default:
+            assert(ni != NI_Throw_PlatformNotSupportedException);
+#ifdef FEATURE_HW_INTRINSICS
+            if ((ni > NI_HW_INTRINSIC_START) && (ni < NI_HW_INTRINSIC_END))
+            {
+                shouldBeInstrumented = false;
+                break;
+            }
+#endif
+            shouldBeInstrumented = !((ni > NI_SRCS_UNSAFE_START) && (ni < NI_SRCS_UNSAFE_END));
+            break;
+    }
+
+    return !shouldBeInstrumented;
+}
+
+//------------------------------------------------------------------------
+// fgPredictInstrumentationProbes: for an uninstrumented Tier0 method, predict
+//   whether instrumenting it would add any probes.
+//
+// Notes:
+//   With hot-only instrumentation the runtime recompiles hot IL-only Tier0
+//   methods as instrumented Tier0. If that version would have no probes, the
+//   recompile just duplicates this code, so we let the runtime know and it can
+//   promote the method directly to Tier1.
+//
+//   Runs where fgPrepareToInstrumentMethod would, and mirrors its choices.
+//   Count probes come from the non-tree edges of the same spanning tree (later
+//   steps only remove probes), and minimal profiling suppresses a lone count.
+//   The importer then clears the prediction if it sees a call or cast that
+//   instrumentation would probe.
+//
+void Compiler::fgPredictInstrumentationProbes()
+{
+    assert(!compIsForInlining() && !opts.IsInstrumented() && !IsAot());
+
+    // Without minimal profiling every method gets at least one count probe.
+    //
+    if (JitConfig.JitMinimalJitProfiling() == 0)
+    {
+        return;
+    }
+
+    if (fgBBcount < 2)
+    {
+        JITDUMP("Single-block method: instrumentation would add no count probes\n");
+        fgInstrumentationAddsNoProbes = true;
+        return;
+    }
+
+    // Block profiling would add a probe per block.
+    //
+    if (JitConfig.JitEdgeProfiling() == 0)
+    {
+        return;
+    }
+
+    class NonTreeEdgeCounter : public SpanningTreeVisitor
+    {
+    public:
+        unsigned m_count   = 0;
+        bool     m_badcode = false;
+
+        void Badcode() override
+        {
+            m_badcode = true;
+        }
+
+        void VisitBlock(BasicBlock* block) override
+        {
+        }
+
+        void VisitTreeEdge(BasicBlock* source, BasicBlock* target) override
+        {
+        }
+
+        void VisitNonTreeEdge(BasicBlock* source, BasicBlock* target, EdgeKind kind) override
+        {
+            m_count++;
+        }
+    };
+
+    NonTreeEdgeCounter counter;
+    WalkSpanningTree(&counter);
+
+    if (!counter.m_badcode && (counter.m_count <= 1))
+    {
+        JITDUMP("%u non-tree edges: instrumentation would add no count probes\n", counter.m_count);
+        fgInstrumentationAddsNoProbes = true;
+    }
+}
+
+//------------------------------------------------------------------------
 // fgPrepareToInstrumentMethod: prepare for instrumentation
 //
 // Notes:
@@ -2653,75 +2807,13 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
     const bool useEdgeProfiles  = edgesEnabled && (!prejit || r2rPgo);
     const bool minimalProfiling = opts.compPgoMinimal;
 
-    // Intrinsic recognition must not prevent ordinary managed implementations from
-    // benefiting from profiles. Exclude compiler primitives and explicit SIMD APIs,
-    // rather than requiring every managed fallback to be recognized here.
-    if (minimalProfiling && (info.compFlags & CORINFO_FLG_INTRINSIC) != 0)
+    if (minimalProfiling && fgIsIntrinsicExcludedFromMinimalProfiling())
     {
-        bool           shouldBeInstrumented = true;
-        NamedIntrinsic ni                   = lookupNamedIntrinsic(info.compMethodHnd);
-        switch (ni)
-        {
-            case NI_System_Runtime_Intrinsics_Intrinsic:
-            case NI_System_Runtime_Intrinsics_PlatformIntrinsic:
-            case NI_IsSupported:
-            case NI_IsHardwareAccelerated:
-            case NI_IsSupported_Type:
-            case NI_Vector_GetCount:
-            case NI_System_GC_KeepAlive:
-            case NI_System_Threading_Thread_FastPollGC:
-            case NI_System_Threading_Interlocked_MemoryBarrier:
-            case NI_System_Threading_Volatile_ReadBarrier:
-            case NI_System_Threading_Volatile_WriteBarrier:
-            case NI_System_StubHelpers_NextCallReturnAddress:
-            case NI_System_Activator_AllocatorOf:
-            case NI_System_Activator_DefaultConstructorOf:
-            case NI_Internal_Runtime_MethodTable_Of:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownConstant:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsRuntimeAsync:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsReferenceOrContainsReferences:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_GetMethodTable:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_WriteBarrier:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_SetNextCallGenericContext:
-            case NI_System_Runtime_CompilerServices_RuntimeHelpers_SetNextCallAsyncContinuation:
-            case NI_System_Runtime_CompilerServices_AsyncHelpers_AsyncSuspend:
-            case NI_System_Runtime_CompilerServices_AsyncHelpers_AsyncCallContinuation:
-            case NI_System_Runtime_CompilerServices_AsyncHelpers_TailAwait:
-            case NI_System_Runtime_CompilerServices_StaticsHelpers_VolatileReadAsByref:
-                shouldBeInstrumented = false;
-                break;
-
-            case NI_System_Numerics_Intrinsic:
-            {
-                // Fixed-size numerics are ordinary managed APIs. Only Vector and Vector<T>
-                // belong to the explicit SIMD policy.
-                const char* namespaceName = nullptr;
-                const char* className     = getClassNameFromMetadata(info.compClassHnd, &namespaceName);
-                shouldBeInstrumented      = (strcmp(className, "Vector") != 0) && (strcmp(className, "Vector`1") != 0);
-                break;
-            }
-
-            default:
-                assert(ni != NI_Throw_PlatformNotSupportedException);
-#ifdef FEATURE_HW_INTRINSICS
-                if ((ni > NI_HW_INTRINSIC_START) && (ni < NI_HW_INTRINSIC_END))
-                {
-                    shouldBeInstrumented = false;
-                    break;
-                }
-#endif
-                shouldBeInstrumented = !((ni > NI_SRCS_UNSAFE_START) && (ni < NI_SRCS_UNSAFE_END));
-                break;
-        }
-
-        if (!shouldBeInstrumented)
-        {
-            JITDUMP("Not instrumenting intrinsic excluded by minimal profiling\n");
-            fgCountInstrumentor     = new (this, CMK_Pgo) NonInstrumentor(this);
-            fgHistogramInstrumentor = new (this, CMK_Pgo) NonInstrumentor(this);
-            fgValueInstrumentor     = new (this, CMK_Pgo) NonInstrumentor(this);
-            return PhaseStatus::MODIFIED_NOTHING;
-        }
+        JITDUMP("Not instrumenting intrinsic excluded by minimal profiling\n");
+        fgCountInstrumentor     = new (this, CMK_Pgo) NonInstrumentor(this);
+        fgHistogramInstrumentor = new (this, CMK_Pgo) NonInstrumentor(this);
+        fgValueInstrumentor     = new (this, CMK_Pgo) NonInstrumentor(this);
+        return PhaseStatus::MODIFIED_NOTHING;
     }
 
     if (minimalProfiling && (fgBBcount < 2))

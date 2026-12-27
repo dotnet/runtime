@@ -4326,6 +4326,10 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     {
         DoPhase(this, PHASE_IBCPREP, &Compiler::fgPrepareToInstrumentMethod);
     }
+    else if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR_IF_LOOPS) && opts.IsTier0() && !compIsForInlining())
+    {
+        fgPredictInstrumentationProbes();
+    }
 
     // Incorporate profile data.
     //
@@ -4370,6 +4374,20 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 #endif
 
         return;
+    }
+
+    // Let the runtime know if instrumenting this Tier0 method would add no probes,
+    // so it can skip the instrumented Tier0 recompile.
+    //
+    if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR_IF_LOOPS) && opts.IsTier0() && !opts.IsInstrumented() &&
+        !compIsForInlining())
+    {
+        if (fgInstrumentationAddsNoProbes ||
+            ((JitConfig.JitMinimalJitProfiling() > 0) && fgIsIntrinsicExcludedFromMinimalProfiling()))
+        {
+            JITDUMP("\nInstrumenting this method would add no probes\n");
+            info.compCompHnd->setMethodAttribs(info.compMethodHnd, CORINFO_FLG_INSTRUMENTATION_ADDS_NO_PROBES);
+        }
     }
 
     DoPhase(this, PHASE_EARLY_QMARK_EXPANSION, [this]() {
