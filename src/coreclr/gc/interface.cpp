@@ -26,6 +26,24 @@ public:
     }
 };
 
+// Other threads wait for the thread that triggers a GC until the GC is done. Keep that thread
+// at no less than normal priority until then, so that it cannot be starved while they wait.
+class GCTriggerPriorityBoostHolder
+{
+    uint32_t m_state;
+
+public:
+    GCTriggerPriorityBoostHolder()
+        : m_state(minipal_boost_current_thread_priority())
+    {
+    }
+
+    ~GCTriggerPriorityBoostHolder()
+    {
+        minipal_restore_current_thread_priority(m_state);
+    }
+};
+
 inline
 CObjectHeader* gc_heap::allocate (size_t jsize, alloc_context* acontext, uint32_t flags)
 {
@@ -1812,6 +1830,8 @@ GCHeap::GarbageCollectGeneration (unsigned int gen, gc_reason reason)
     bool cooperative_mode = true;
     dynamic_data* dd = hpt->dynamic_data_of (gen);
     size_t localCount = dd_collection_count (dd);
+
+    GCTriggerPriorityBoostHolder priorityBoost;
 
     enter_spin_lock (&gc_heap::gc_lock);
     dprintf (SPINLOCK_LOG, ("GC Egc"));

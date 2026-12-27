@@ -6,6 +6,11 @@
 #include "thread.h"
 #include <windows.h>
 
+// Flags of the state returned by minipal_boost_current_thread_priority.
+// The low 16 bits of the state hold the priority to restore.
+#define MINIPAL_RESTORE_THREAD_PRIORITY 0x10000u
+#define MINIPAL_RESTORE_THREAD_BACKGROUND_MODE 0x20000u
+
 size_t minipal_get_current_thread_id(void)
 {
     return GetCurrentThreadId();
@@ -14,6 +19,54 @@ size_t minipal_get_current_thread_id(void)
 uint32_t minipal_get_current_process_id(void)
 {
     return GetCurrentProcessId();
+}
+
+uint32_t minipal_boost_current_thread_priority(void)
+{
+    HANDLE thread = GetCurrentThread();
+    int priority = GetThreadPriority(thread);
+    if (priority >= THREAD_PRIORITY_NORMAL) // includes THREAD_PRIORITY_ERROR_RETURN
+    {
+        return 0;
+    }
+
+    uint32_t state = 0;
+
+    // A thread in background processing mode reports a priority that SetThreadPriority does not
+    // accept, so leave that mode first. This fails if the thread is not in that mode.
+    if (SetThreadPriority(thread, THREAD_MODE_BACKGROUND_END))
+    {
+        state = MINIPAL_RESTORE_THREAD_BACKGROUND_MODE;
+        priority = GetThreadPriority(thread);
+    }
+
+    // Change the priority only if it can be set back. A process in background processing mode reports
+    // priorities that cannot.
+    if (priority < THREAD_PRIORITY_NORMAL
+        && SetThreadPriority(thread, priority)
+        && SetThreadPriority(thread, THREAD_PRIORITY_NORMAL))
+    {
+        state |= MINIPAL_RESTORE_THREAD_PRIORITY | (uint16_t)priority;
+    }
+
+    return state;
+}
+
+void minipal_restore_current_thread_priority(uint32_t state)
+{
+    HANDLE thread = GetCurrentThread();
+
+    // Restore the priority before reentering background processing mode, which returns to it on exit.
+    // A priority other than normal means that someone else has changed it in the meantime.
+    if ((state & MINIPAL_RESTORE_THREAD_PRIORITY) != 0 && GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL)
+    {
+        SetThreadPriority(thread, (int16_t)state);
+    }
+
+    if ((state & MINIPAL_RESTORE_THREAD_BACKGROUND_MODE) != 0)
+    {
+        SetThreadPriority(thread, THREAD_MODE_BACKGROUND_BEGIN);
+    }
 }
 
 #else // HOST_WINDOWS
@@ -82,6 +135,16 @@ uint32_t minipal_get_current_process_id(void)
 #else
     return (uint32_t)getpid();
 #endif
+}
+
+uint32_t minipal_boost_current_thread_priority(void)
+{
+    return 0;
+}
+
+void minipal_restore_current_thread_priority(uint32_t state)
+{
+    (void)state;
 }
 
 size_t minipal_get_current_thread_id_no_cache(void)

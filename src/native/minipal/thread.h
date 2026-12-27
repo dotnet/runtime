@@ -102,6 +102,22 @@ extern "C" {
  */
 uint32_t minipal_get_current_process_id(void);
 
+/**
+ * Raise the priority of the current thread to normal if it is lower, for example while other threads
+ * wait for this one. A thread in background processing mode leaves that mode until it is restored.
+ * Does nothing on platforms other than Windows.
+ *
+ * @return The state to pass to minipal_restore_current_thread_priority, or 0 if nothing was changed.
+ */
+uint32_t minipal_boost_current_thread_priority(void);
+
+/**
+ * Undo minipal_boost_current_thread_priority. Must be called on the same thread.
+ *
+ * @param state The value returned by minipal_boost_current_thread_priority.
+ */
+void minipal_restore_current_thread_priority(uint32_t state);
+
 #ifdef __cplusplus
 }
 #endif // extern "C"

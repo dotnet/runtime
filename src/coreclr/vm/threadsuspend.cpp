@@ -16,6 +16,7 @@
 #include "finalizerthread.h"
 #include "dbginterface.h"
 #include <minipal/memorybarrierprocesswide.h>
+#include <minipal/thread.h>
 #include <minipal/time.h>
 
 #include "exinfo.h"
@@ -5479,11 +5480,16 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
     //
     if (pCurThread)
     {
+#ifdef TARGET_WINDOWS
+        minipal_restore_current_thread_priority(pCurThread->m_PriorityBoost);
+        pCurThread->m_PriorityBoost = 0;
+#else
         if (pCurThread->m_Priority != INVALID_THREAD_PRIORITY)
         {
             pCurThread->SetThreadPriority(pCurThread->m_Priority);
             pCurThread->m_Priority = INVALID_THREAD_PRIORITY;
         }
+#endif // TARGET_WINDOWS
     }
 #endif // FEATURE_MULTITHREADING
 
@@ -5604,6 +5610,10 @@ retry_for_debugger:
     //
     if (pCurThread)     // concurrent GC occurs on threads we don't know about
     {
+#ifdef TARGET_WINDOWS
+        _ASSERTE(pCurThread->m_PriorityBoost == 0);
+        pCurThread->m_PriorityBoost = minipal_boost_current_thread_priority();
+#else
         _ASSERTE(pCurThread->m_Priority == INVALID_THREAD_PRIORITY);
         int priority = pCurThread->GetThreadPriority();
         if (priority < THREAD_PRIORITY_NORMAL)
@@ -5611,6 +5621,7 @@ retry_for_debugger:
             pCurThread->m_Priority = priority;
             pCurThread->SetThreadPriority(THREAD_PRIORITY_NORMAL);
         }
+#endif // TARGET_WINDOWS
     }
 #endif // FEATURE_MULTITHREADING
 

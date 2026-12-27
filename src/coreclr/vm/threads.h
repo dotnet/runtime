@@ -2716,8 +2716,12 @@ private:
     OBJECTHANDLE    m_ExposedObject;
     OBJECTHANDLE    m_StrongHndToExposedObject;
 
+#ifdef TARGET_WINDOWS
+    uint32_t        m_PriorityBoost; // state to restore the priority raised in SuspendEE, 0 if not raised
+#else
     DWORD           m_Priority;     // initialized to INVALID_THREAD_PRIORITY, set to actual priority when a
                                     // thread does a busy wait for GC, reset to INVALID_THREAD_PRIORITY after wait is over
+#endif
 
 #ifdef HAVE_GCCOVER
     friend void DoGcStress (PT_CONTEXT regs, NativeCodeVersion nativeCodeVersion);  // Needs to call UnhijackThread

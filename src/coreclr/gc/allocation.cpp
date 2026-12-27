@@ -11,6 +11,32 @@ namespace WKS
 {
 #endif // SERVER_GC
 
+// An allocation that triggers a GC can hold the more space lock until it completes, and other threads
+// wait for that lock. The thread stays at no less than normal priority from the trigger until
+// try_allocate_more_space returns. This is the state to restore its priority, 0 if it was not raised.
+static PLATFORM_THREAD_LOCAL uint32_t t_alloc_priority_boost;
+
+static void boost_priority_for_alloc_gc()
+{
+    if (t_alloc_priority_boost == 0)
+    {
+        t_alloc_priority_boost = minipal_boost_current_thread_priority();
+    }
+}
+
+class AllocPriorityRestoreHolder
+{
+public:
+    ~AllocPriorityRestoreHolder()
+    {
+        if (t_alloc_priority_boost != 0)
+        {
+            minipal_restore_current_thread_priority(t_alloc_priority_boost);
+            t_alloc_priority_boost = 0;
+        }
+    }
+};
+
 allocator::allocator (unsigned int num_b, int fbb, alloc_list* b, int gen)
 {
     assert (num_b < MAX_BUCKET_COUNT);
@@ -2857,6 +2883,8 @@ bool gc_heap::wait_for_bgc_high_memory (alloc_wait_reason awr, bool loh_p, enter
 // return TRUE if that's the case.
 BOOL gc_heap::trigger_ephemeral_gc (gc_reason gr, enter_msl_status* msl_status)
 {
+    boost_priority_for_alloc_gc();
+
 #ifdef BACKGROUND_GC
     wait_for_bgc_high_memory (awr_loh_oos_bgc, false, msl_status);
     if (*msl_status == msl_retry_different_heap) return FALSE;
@@ -3848,6 +3876,8 @@ enter_msl_status gc_heap::trigger_gc_for_alloc (int gen_number, gc_reason gr,
 {
     enter_msl_status msl_status = msl_entered;
 
+    boost_priority_for_alloc_gc();
+
 #ifdef BACKGROUND_GC
     if (loh_p)
     {
@@ -3929,6 +3959,8 @@ allocation_state gc_heap::try_allocate_more_space (alloc_context* acontext, size
 #ifdef SYNCHRONIZATION_STATS
     int64_t msl_acquire_start = minipal_hires_ticks();
 #endif //SYNCHRONIZATION_STATS
+
+    AllocPriorityRestoreHolder priorityRestore;
 
     msl_status = enter_spin_lock_msl (msl);
     check_msl_status ("TAMS", size);

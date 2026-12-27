@@ -1391,7 +1391,11 @@ Thread::Thread()
     m_hijackLock = FALSE;
 
     m_OSThreadId = 0;
+#ifdef TARGET_WINDOWS
+    m_PriorityBoost = 0;
+#else
     m_Priority = INVALID_THREAD_PRIORITY;
+#endif
     m_ExternalRefCount = 1;
     m_State = TS_Unstarted;
     m_StateNC = TSNC_Unknown;

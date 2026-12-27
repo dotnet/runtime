@@ -16,6 +16,7 @@
 #include "gcenv.inl"
 #include "gceventstatus.h"
 #include <minipal/memorybarrierprocesswide.h>
+#include <minipal/thread.h>
 
 // If FEATURE_INTERPRETER is set, always enable the GC side of FEATURE_CONSERVATIVE_GC
 #ifdef FEATURE_INTERPRETER
