@@ -7,13 +7,14 @@ using System;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using Xunit;
 
 public static class BackgroundCompilation
 {
-    private static volatile bool s_osrMethodLoaded;
-    private static long s_osrMethodLoadThreadId;
+    private static volatile bool s_osrMethodLoadedInBackground;
+    private static long s_loopThreadId;
 
     [Fact]
     public static void OSRMethodIsCompiledInBackground()
@@ -23,11 +24,16 @@ public static class BackgroundCompilation
         for (int i = 0; i < values.Length; i++)
             values[i] = i;
 
-        long sum = Loop(values, out int passes);
+        // Use a new thread. If a thread still waits for an OSR method that it requested earlier, it may compile the next one itself.
+        long sum = 0;
+        int passes = 0;
+        var thread = new Thread(() => sum = Loop(values, out passes));
+        thread.Start();
+        thread.Join();
 
-        Assert.True(s_osrMethodLoaded, "The OSR method was not created");
+        Assert.NotEqual(0, s_loopThreadId);
+        Assert.True(s_osrMethodLoadedInBackground, "No OSR method was compiled in the background");
         Assert.Equal(passes * 499500L, sum);
-        Assert.NotEqual(listener.LoopThreadId, s_osrMethodLoadThreadId);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -43,7 +49,7 @@ public static class BackgroundCompilation
             for (int i = 0; i < values.Length; i++)
                 sum += values[i];
 
-            if (s_osrMethodLoaded)
+            if (s_osrMethodLoadedInBackground)
                 passesAfterLoad++;
             else if (Stopwatch.GetElapsedTime(startTimestamp).TotalMinutes > 5) // Long enough for GC stress
                 break;
@@ -56,9 +62,6 @@ public static class BackgroundCompilation
     {
         private const EventKeywords JitKeyword = (EventKeywords)0x10;
         private const uint OptimizedTier1OSR = 5;
-
-        // The thread that runs the loop also loads the tier 0 code of the loop
-        public long LoopThreadId { get; private set; }
 
         protected override void OnEventSourceCreated(EventSource source)
         {
@@ -77,12 +80,14 @@ public static class BackgroundCompilation
             uint flags = (uint)data.Payload[data.PayloadNames.IndexOf("MethodFlags")];
             if (((flags >> 7) & 7) != OptimizedTier1OSR)
             {
-                LoopThreadId = data.OSThreadId;
-                return;
+                // The thread that runs the loop loads its tier 0 code first
+                if (s_loopThreadId == 0)
+                    s_loopThreadId = data.OSThreadId;
             }
-
-            s_osrMethodLoadThreadId = data.OSThreadId;
-            s_osrMethodLoaded = true;
+            else if (data.OSThreadId != s_loopThreadId)
+            {
+                s_osrMethodLoadedInBackground = true;
+            }
         }
     }
 }

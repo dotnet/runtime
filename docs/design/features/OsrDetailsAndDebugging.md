@@ -231,8 +231,9 @@ Eventually it may come back.
 Once the method is ready, active frames transition to it as they hit the
 patchpoint again.
 
-By default in debug and checked runtime builds, and always for partial
-compilation patchpoints, the OSR method is created synchronously on the
+By default in debug and checked runtime builds, always for partial
+compilation patchpoints, and when a thread reaches the limit in a loop
+while its last request is still pending, the OSR method is created synchronously on the
 thread that triggers it, and that thread transitions to it immediately.
 `DOTNET_OSR_BackgroundCompilation` overrides the default.
 

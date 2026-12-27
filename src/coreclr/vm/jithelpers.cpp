@@ -1177,6 +1177,14 @@ PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOff
     return osrVariant;
 }
 
+// The patchpoint for which the current thread last requested an OSR method from the background worker. Requests are not made for
+// methods whose code may be unloaded, so the patchpoint info stays valid.
+static thread_local PerPatchpointInfo* t_lastRequestedPatchpoint = nullptr;
+
+// The patchpoint that the current thread hit last without an OSR method, and the number of hits in a row up to the hit limit
+static thread_local PerPatchpointInfo* t_lastHitPatchpoint = nullptr;
+static thread_local int t_consecutiveHits = 0;
+
 static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int* counter, int ilOffset, PerPatchpointInfo * ppInfo, const EECodeInfo& codeInfo, bool *pIsNewMethod)
 {
     STATIC_CONTRACT_NOTHROW;
@@ -1277,6 +1285,16 @@ static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int
         LOG((LF_TIEREDCOMPILATION, hitLogLevel, "PatchpointOptimizationPolicy: patchpoint [%d] (0x%p) hit %d in Method=0x%pM (%s::%s) [il offset %d] (limit %d)\n",
             ppId, (void*)ip, hitCount, pMD, pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName, ilOffset, hitLimit));
 
+        if (t_lastHitPatchpoint != ppInfo)
+        {
+            t_lastHitPatchpoint = ppInfo;
+            t_consecutiveHits = 0;
+        }
+        if (t_consecutiveHits < hitLimit)
+        {
+            t_consecutiveHits++;
+        }
+
         // Defer, if we haven't yet reached the limit
         if (hitCount < hitLimit)
         {
@@ -1330,14 +1348,29 @@ static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int
             // used (just like there is a chance that Tier1 methods are
             // never called).
             //
+            // A thread that runs several long loops one after another may
+            // leave each loop before its OSR method is ready, and the OSR
+            // method for the current loop would have to wait for the ones
+            // for the earlier loops. So if the last request of this thread
+            // is still pending, and this thread has hit only the current
+            // patchpoint since then often enough to reach the limit, it
+            // creates the OSR method synchronously.
+            //
             // Checked builds create the OSR method synchronously by default
             // to expose bugs in the jitted code for OSR methods.
             LOG((LF_TIEREDCOMPILATION, LL_INFO10, "PatchpointOptimizationPolicy: patchpoint [%d] (0x%p) TRIGGER at count %d\n", ppId, (void*)ip, hitCount));
 
+            const bool isLastRequestPending =
+                t_lastRequestedPatchpoint != nullptr &&
+                t_lastRequestedPatchpoint->m_osrMethodCode == (PCODE)NULL &&
+                (t_lastRequestedPatchpoint->m_flags & PerPatchpointInfo::patchpoint_invalid) == 0;
+
             if (g_pConfig->OSR_BackgroundCompilation() &&
+                !(isLastRequestPending && t_consecutiveHits >= hitLimit) &&
                 GetAppDomain()->GetTieredCompilationManager()->TryAsyncCompileOSRMethod(ip, ilOffset, ppInfo))
             {
                 // The background worker will update the patchpoint info
+                t_lastRequestedPatchpoint = ppInfo;
             }
             else
             {

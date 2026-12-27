@@ -352,7 +352,7 @@ profile.
 
 #### 3.2.5 Trigger Implementation
 
-In the current OSR implementation there is one local patchpoint counter per frame shared by all patchpoints; patchpoint IDs are IL offsets. When a patchpoint has been hit often enough, the runtime requests the OSR method from the tiering background worker, and the thread continues in the Tier0 method until it hits the patchpoint again after the OSR method is ready. OSR methods are created and transitioned to synchronously for partial compilation patchpoints, where the Tier0 method can't continue, and by default in debug and checked runtime builds, so that tests reliably run OSR methods. `DOTNET_OSR_BackgroundCompilation` overrides the default.
+In the current OSR implementation there is one local patchpoint counter per frame shared by all patchpoints; patchpoint IDs are IL offsets. When a patchpoint has been hit often enough, the runtime requests the OSR method from the tiering background worker, and the thread continues in the Tier0 method until it hits the patchpoint again after the OSR method is ready. If a thread runs several long loops one after another, and its last request is still pending when the next loop triggers, the OSR method for that loop is created synchronously, as otherwise the thread may leave each loop before the OSR method is ready. OSR methods are also created and transitioned to synchronously for partial compilation patchpoints, where the Tier0 method can't continue, and by default in debug and checked runtime builds, so that tests reliably run OSR methods. `DOTNET_OSR_BackgroundCompilation` overrides the default.
 
 ### 3.3 OSR Methods
 
