@@ -65,7 +65,7 @@ namespace Microsoft.Interop.JavaScript
                 ? new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Reason, SR.AnnotationNotJSType)
                 : HasInOutRef(element)
                     ? new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Reason, SR.InOutRefNotSupported)
-                    : JSTypeResolver.Resolve(unresolved.TypeInfo, unresolved.Annotation);
+                    : JSTypeResolver.Create(unresolved.TypeInfo, unresolved.Annotation).Resolve();
             return element with { MarshallingAttributeInfo = new JSMarshallingInfo(resolution) };
         }
 

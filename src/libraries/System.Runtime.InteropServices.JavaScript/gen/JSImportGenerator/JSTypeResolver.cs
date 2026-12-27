@@ -9,9 +9,22 @@ using System.Runtime.InteropServices.JavaScript;
 namespace Microsoft.Interop.JavaScript
 {
     // Resolves a type and its JSMarshalAs annotation to the node that describes how it is marshaled, or to the failure when it cannot be.
-    internal static class JSTypeResolver
+    internal sealed class JSTypeResolver
     {
-        public static JSTypeResolution Resolve(JSTypeInfo typeInfo, JSTypeAnnotation annotation)
+        private readonly JSTypeInfo _typeInfo;
+        private readonly JSTypeAnnotation _annotation;
+
+        private JSTypeResolver(JSTypeInfo typeInfo, JSTypeAnnotation annotation)
+        {
+            _typeInfo = typeInfo;
+            _annotation = annotation;
+        }
+
+        public static JSTypeResolver Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(typeInfo, annotation);
+
+        public JSTypeResolution Resolve() => Resolve(_typeInfo, _annotation);
+
+        private JSTypeResolution Resolve(JSTypeInfo typeInfo, JSTypeAnnotation annotation)
         {
             return typeInfo switch
             {
@@ -27,7 +40,7 @@ namespace Microsoft.Interop.JavaScript
             };
         }
 
-        private static JSTypeResolution ResolveNullable(JSNullableTypeInfo nullableTypeInfo, JSTypeAnnotation annotation)
+        private JSTypeResolution ResolveNullable(JSNullableTypeInfo nullableTypeInfo, JSTypeAnnotation annotation)
         {
             // the rules for T would say that Discard is only for void; a nullable has always been unsupported with it
             if (annotation.Type is JSTypeFlags.Discard or JSTypeFlags.DiscardNoWait)
@@ -35,7 +48,7 @@ namespace Microsoft.Interop.JavaScript
                 return FailUnsupported();
             }
 
-            if (nullableTypeInfo.ResultTypeInfo is not (JSSimpleTypeInfo or JSInvalidTypeInfo))
+            if (nullableTypeInfo.ResultTypeInfo is not JSSimpleTypeInfo)
             {
                 return FailUnsupported();
             }
@@ -48,7 +61,7 @@ namespace Microsoft.Interop.JavaScript
             return new JSNullableNode(underlyingNode, nullableTypeInfo.FullTypeName);
         }
 
-        private static JSTypeResolution ResolveArray(JSArrayTypeInfo arrayTypeInfo, JSTypeAnnotation annotation)
+        private JSTypeResolution ResolveArray(JSArrayTypeInfo arrayTypeInfo, JSTypeAnnotation annotation)
         {
             JSTypeAnnotation elementAnnotation;
             if (annotation is JSArrayAnnotation arrayAnnotation)
@@ -64,7 +77,7 @@ namespace Microsoft.Interop.JavaScript
                 return FailBadAnnotation(annotation.Type);
             }
 
-            if (arrayTypeInfo.ElementTypeInfo is not (JSInvalidTypeInfo or JSSimpleTypeInfo { KnownType: KnownManagedType.Byte or KnownManagedType.String or KnownManagedType.Double or KnownManagedType.Single or KnownManagedType.Int32 or KnownManagedType.JSObject or KnownManagedType.Object }))
+            if (arrayTypeInfo.ElementTypeInfo is not (JSSimpleTypeInfo { KnownType: KnownManagedType.Byte or KnownManagedType.String or KnownManagedType.Double or KnownManagedType.Single or KnownManagedType.Int32 or KnownManagedType.JSObject or KnownManagedType.Object }))
             {
                 return FailUnsupported();
             }
@@ -77,16 +90,11 @@ namespace Microsoft.Interop.JavaScript
             return new JSArrayNode(elementNode, arrayTypeInfo.FullTypeName);
         }
 
-        private static JSTypeResolution ResolveMemoryView(MarshalerKind viewKind, JSTypeInfo elementTypeInfo, string managedTypeName, JSTypeAnnotation annotation)
+        private JSTypeResolution ResolveMemoryView(MarshalerKind viewKind, JSTypeInfo elementTypeInfo, string managedTypeName, JSTypeAnnotation annotation)
         {
             if (annotation.Type is not (JSTypeFlags.MemoryView or JSTypeFlags.Missing))
             {
                 return FailBadAnnotation(annotation.Type);
-            }
-
-            if (elementTypeInfo is JSInvalidTypeInfo)
-            {
-                return Resolve(elementTypeInfo, annotation);
             }
 
             MarshalerKind? elementKind = (elementTypeInfo as JSSimpleTypeInfo)?.KnownType switch
@@ -109,7 +117,7 @@ namespace Microsoft.Interop.JavaScript
             return new JSViewNode(viewKind, new JSSimpleNode(element, elementTypeInfo.FullTypeName), managedTypeName);
         }
 
-        private static JSTypeResolution ResolveTask(JSTaskTypeInfo taskTypeInfo, JSTypeAnnotation annotation)
+        private JSTypeResolution ResolveTask(JSTaskTypeInfo taskTypeInfo, JSTypeAnnotation annotation)
         {
             JSTypeInfo resultTypeInfo = taskTypeInfo.ResultTypeInfo;
             if (resultTypeInfo is JSTaskTypeInfo or JSSpanTypeInfo)
@@ -135,7 +143,7 @@ namespace Microsoft.Interop.JavaScript
             {
                 if (resultAnnotation.Type is not (JSTypeFlags.Void or JSTypeFlags.Missing))
                 {
-                    return FailUnsupported();
+                    return FailAnnotationMismatch();
                 }
                 return new JSTaskNode(null, taskTypeInfo.FullTypeName);
             }
@@ -152,7 +160,7 @@ namespace Microsoft.Interop.JavaScript
             return new JSTaskNode(resultNode, taskTypeInfo.FullTypeName);
         }
 
-        private static JSTypeResolution ResolveFunction(JSFunctionTypeInfo functionTypeInfo, JSTypeAnnotation annotation)
+        private JSTypeResolution ResolveFunction(JSFunctionTypeInfo functionTypeInfo, JSTypeAnnotation annotation)
         {
             if (functionTypeInfo.ArgsTypeInfo.Array.Any(argument => argument is JSSpanTypeInfo))
             {
@@ -164,7 +172,7 @@ namespace Microsoft.Interop.JavaScript
             {
                 if (functionAnnotation.Arguments.Length != functionTypeInfo.ArgsTypeInfo.Length)
                 {
-                    return FailUnsupported();
+                    return FailBadAnnotation(annotation.Type);
                 }
                 if (functionTypeInfo.ArgsTypeInfo.Length > (functionTypeInfo.IsAction ? 3 : 4))
                 {
@@ -196,7 +204,7 @@ namespace Microsoft.Interop.JavaScript
             return new JSDelegateNode(functionTypeInfo.IsAction, arguments.ToSequenceEqualImmutableArray(), functionTypeInfo.FullTypeName);
         }
 
-        private static JSTypeResolution ResolveSimple(JSSimpleTypeInfo simpleTypeInfo, JSTypeFlags jsType)
+        private JSTypeResolution ResolveSimple(JSSimpleTypeInfo simpleTypeInfo, JSTypeFlags jsType)
         {
             string name = simpleTypeInfo.FullTypeName;
             return (simpleTypeInfo.KnownType, jsType) switch
@@ -228,15 +236,17 @@ namespace Microsoft.Interop.JavaScript
             };
         }
 
-        private static JSTypeResolution FailBadAnnotation(JSTypeFlags jsType)
+        private JSTypeResolutionFailure FailBadAnnotation(JSTypeFlags jsType)
         {
             return jsType switch
             {
                 JSTypeFlags.Discard => FailWithReason(SR.DiscardOnlyVoid),
                 JSTypeFlags.DiscardNoWait => FailWithReason(SR.DiscardNoWaitOnlyVoid),
-                _ => FailUnsupported(),
+                _ => FailAnnotationMismatch(),
             };
         }
+
+        private JSTypeResolutionFailure FailAnnotationMismatch() => FailWithReason(SR.Format(SR.TypeNotSupportedWithAnnotation, _typeInfo.FullTypeName, _annotation.DisplayString));
 
         private static JSTypeResolutionFailure FailUnsupported() => new(JSTypeResolutionFailureKind.Unsupported);
 

@@ -550,7 +550,11 @@ namespace JSImportGenerator.Unit.Tests
                     Task<long> a20,
                     [JSMarshalAs<JSType.Promise<JSType.Void>>] Task<int> a21,
                     [JSMarshalAs<JSType.Array<JSType.Number>>] long[] a22,
-                    [JSMarshalAs<JSType.Number>] Task<int> a23);
+                    [JSMarshalAs<JSType.Number>] Task<int> a23,
+                    [JSMarshalAs<JSType.String>] double a24,
+                    [JSMarshalAs<JSType.Number>] decimal a25,
+                    [JSMarshalAs<JSType.String>] int[] a26,
+                    [JSMarshalAs<JSType.Number>] Span<byte> a27);
             }
             """;
 

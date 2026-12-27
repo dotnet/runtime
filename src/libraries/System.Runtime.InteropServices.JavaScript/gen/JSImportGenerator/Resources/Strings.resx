@@ -210,6 +210,10 @@
     <value>Type {0} is not supported by source-generated JavaScript interop.</value>
     <comment>{0} is a type of the argument</comment>
   </data>
+  <data name="TypeNotSupportedWithAnnotation" xml:space="preserve">
+    <value>Type {0} cannot be marshaled as {1} by source-generated JavaScript interop.</value>
+    <comment>{0} is a type of the argument, {1} is its JSMarshalAs annotation</comment>
+  </data>
   <data name="UseJSMarshalAsAttribute" xml:space="preserve">
     <value>Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of {0}.</value>
     <comment>{0} is a type of the argument</comment>

@@ -18,7 +18,7 @@ namespace Microsoft.Interop.JavaScript
     internal record JSMarshallingInfo(JSTypeResolution Resolution) : MarshallingInfo
     {
         // For an element that is made after the signature is resolved. The annotation is Missing for a type without a JSMarshalAs attribute.
-        public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(JSTypeResolver.Resolve(typeInfo, annotation));
+        public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(JSTypeResolver.Create(typeInfo, annotation).Resolve());
 
         public static JSMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => Create(typeInfo, JSMissingAnnotation.Instance);
 
