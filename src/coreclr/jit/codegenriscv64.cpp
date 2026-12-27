@@ -1003,9 +1003,10 @@ void CodeGen::genCodeForMulHi(GenTreeOp* treeNode)
     else
     {
         assert(EA_SIZE(attr) == EA_4BYTE);
+        regNumber tempReg = internalRegisters.GetSingle(treeNode);
+        assert(tempReg != targetReg);
         if (isUnsigned)
         {
-            regNumber tempReg = internalRegisters.GetSingle(treeNode);
             emit->emitIns_R_R_I(INS_slli, EA_8BYTE, tempReg, op1->GetRegNum(), 32);
             emit->emitIns_R_R_I(INS_slli, EA_8BYTE, targetReg, op2->GetRegNum(), 32);
             emit->emitIns_R_R_R(INS_mulhu, EA_8BYTE, targetReg, tempReg, targetReg);
@@ -1013,7 +1014,20 @@ void CodeGen::genCodeForMulHi(GenTreeOp* treeNode)
         }
         else
         {
-            emit->emitIns_R_R_R(INS_mul, EA_8BYTE, targetReg, op1->GetRegNum(), op2->GetRegNum());
+            // The upper 32 bits of an int operand are not guaranteed to be sign-extended (e.g. an int field of a struct
+            // passed in a register shares it with the next field), so normalize the operands first
+            if (op1->IsCnsIntOrI())
+            {
+                // The magic number of a division by a constant is sign-extended already
+                emit->emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg, op2->GetRegNum());
+                emit->emitIns_R_R_R(INS_mul, EA_8BYTE, targetReg, op1->GetRegNum(), tempReg);
+            }
+            else
+            {
+                emit->emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg, op1->GetRegNum());
+                emit->emitIns_R_R(INS_sext_w, EA_4BYTE, targetReg, op2->GetRegNum());
+                emit->emitIns_R_R_R(INS_mul, EA_8BYTE, targetReg, tempReg, targetReg);
+            }
             emit->emitIns_R_R_I(INS_srai, attr, targetReg, targetReg, 32);
         }
     }
@@ -1723,6 +1737,14 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
         assert(!dividendOp->isContained() && !dividendOp->isContainedIntOrIImmed());
         assert(!divisorOp->isContained() || divisorOp->isContainedIntOrIImmed());
 
+        emitAttr size = EA_ATTR(genTypeSize(genActualType(tree)));
+        bool     is4  = (size == EA_4BYTE);
+        assert(is4 || (size == EA_8BYTE));
+
+        // The upper 32 bits of an (u)int operand are not guaranteed to be sign-extended (e.g. an int field of a struct
+        // passed in a register shares it with the next field), so the checks below must only look at the lower half
+        regNumber tempReg = REG_NA;
+
         ExceptionSetFlags exceptions = tree->OperExceptions(m_compiler);
         if ((exceptions & ExceptionSetFlags::DivideByZeroException) != ExceptionSetFlags::None)
         {
@@ -1737,14 +1759,21 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
             {
                 assert(emitter::isGeneralRegister(divisorReg));
 
+                regNumber checkReg = divisorReg;
+                if (is4)
+                {
+                    tempReg = internalRegisters.GetSingle(tree);
+                    emit->emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg, divisorReg);
+                    checkReg = tempReg;
+                }
+
                 // Check if the divisor is zero throw a DivideByZeroException
-                genJumpToThrowHlpBlk_la(SCK_DIV_BY_ZERO, INS_beq, divisorReg);
+                genJumpToThrowHlpBlk_la(SCK_DIV_BY_ZERO, INS_beq, checkReg);
             }
         }
 
         assert(!divisorOp->IsIntegralConst(0));
 
-        regNumber   tempReg = REG_NA;
         instruction ins;
 
         // Check divisorOp first as we can always allow it to be a contained immediate
@@ -1753,6 +1782,7 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
             ssize_t intConst = (int)(divisorOp->AsIntCon()->IconValue());
             if (!emitter::isGeneralRegister(divisorReg))
             {
+                assert(tempReg == REG_NA);
                 tempReg    = internalRegisters.GetSingle(tree);
                 divisorReg = tempReg;
             }
@@ -1766,10 +1796,6 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
             assert(emitter::isGeneralRegister(divisorReg));
         }
 
-        emitAttr size = EA_ATTR(genTypeSize(genActualType(tree)));
-        bool     is4  = (size == EA_4BYTE);
-        assert(is4 || (size == EA_8BYTE));
-
         // check (MinInt / -1) => ArithmeticException
         if (tree->OperIs(GT_DIV, GT_MOD))
         {
@@ -1778,21 +1804,31 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
                 if (tempReg == REG_NA)
                     tempReg = internalRegisters.GetSingle(tree);
 
-                // Check if the divisor is not -1 branch to 'sdivLabel'
-                emit->emitIns_R_R_I(INS_addi, EA_PTRSIZE, tempReg, REG_ZERO, -1);
                 BasicBlock* sdivLabel = genCreateTempLabel(); // can optimize for riscv64.
-                emit->emitIns_J_cond_la(INS_bne, sdivLabel, tempReg, divisorReg);
+                if (is4)
+                {
+                    // Check if the divisor is not -1 branch to 'sdivLabel'
+                    emit->emitIns_R_R_I(INS_addiw, EA_4BYTE, tempReg, divisorReg, 1);
+                    emit->emitIns_J_cond_la(INS_bne, sdivLabel, tempReg, REG_ZERO);
 
-                // If control flow continues past here the 'divisorReg' is known to be -1
-                regNumber dividendReg = tree->gtGetOp1()->GetRegNum();
+                    // Check whether dividendReg is MinInt=0x80000000 or not
+                    emit->emitLoadImmediate<true>(EA_PTRSIZE, tempReg, INT32_MIN);
+                    emit->emitIns_R_R_R(INS_subw, EA_4BYTE, tempReg, tempReg, dividendReg);
+                    genJumpToThrowHlpBlk_la(SCK_ARITH_EXCPN, INS_beq, tempReg);
+                }
+                else
+                {
+                    // Check if the divisor is not -1 branch to 'sdivLabel'
+                    emit->emitIns_R_R_I(INS_addi, EA_PTRSIZE, tempReg, REG_ZERO, -1);
+                    emit->emitIns_J_cond_la(INS_bne, sdivLabel, tempReg, divisorReg);
 
-                // Build MinInt=0x80000000(00000000) in tempReg from -1
-                instruction shiftIns = is4 ? INS_slliw : INS_slli;
-                int         shiftBy  = is4 ? 31 : 63;
-                emit->emitIns_R_R_I(shiftIns, size, tempReg, tempReg, shiftBy);
+                    // If control flow continues past here the 'divisorReg' is known to be -1
+                    // Build MinInt=0x8000000000000000 in tempReg from -1
+                    emit->emitIns_R_R_I(INS_slli, EA_8BYTE, tempReg, tempReg, 63);
 
-                // Check whether dividendReg is MinInt or not
-                genJumpToThrowHlpBlk_la(SCK_ARITH_EXCPN, INS_beq, tempReg, nullptr, dividendReg);
+                    // Check whether dividendReg is MinInt or not
+                    genJumpToThrowHlpBlk_la(SCK_ARITH_EXCPN, INS_beq, tempReg, nullptr, dividendReg);
+                }
                 genDefineTempLabel(sdivLabel);
             }
 
