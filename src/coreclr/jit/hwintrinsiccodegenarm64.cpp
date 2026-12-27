@@ -530,6 +530,18 @@ void CodeGen::genEmbeddedMaskedHWIntrinsic(GenTreeHWIntrinsic* cndSelNode, regNu
                 break;
             }
 
+            case NI_Sve_CompareEqual:
+            case NI_Sve_CompareGreaterThan:
+            case NI_Sve_CompareGreaterThanOrEqual:
+            case NI_Sve_CompareLessThan:
+            case NI_Sve_CompareLessThanOrEqual:
+            case NI_Sve_CompareNotEqualTo:
+                if (embMaskOp->AsHWIntrinsic()->GetAuxiliaryType() != TYP_UNKNOWN)
+                {
+                    sopt = INS_SCALABLE_OPTS_WIDE;
+                }
+                break;
+
             case NI_Sve_ShiftLeftLogical:
             case NI_Sve_ShiftRightArithmetic:
             case NI_Sve_ShiftRightLogical:
@@ -564,7 +576,7 @@ void CodeGen::genEmbeddedMaskedHWIntrinsic(GenTreeHWIntrinsic* cndSelNode, regNu
             }
 
             GetEmitter()->emitIns_R_R_R_R(insEmbMask, emitSize, targetReg, maskReg, embMaskOp1Reg, embMaskOp2Reg,
-                                          embOpt);
+                                          embOpt, sopt);
             return;
         }
         else if (isOptionalEmbMask)
