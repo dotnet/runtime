@@ -244,15 +244,16 @@ namespace System.Text.Json.Nodes
         {
             value?.AssignParent(this);
 
-            List<JsonNode?> list = List;
+            List<JsonNode?> list;
             JsonNode? existing;
             try
             {
+                list = List;
                 existing = list[index];
             }
             catch
             {
-                // The index is invalid, so detach the node again to leave it unchanged.
+                // Getting the list or the existing item failed, so detach the node again to leave it unchanged.
                 DetachParent(value);
                 throw;
             }

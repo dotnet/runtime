@@ -443,6 +443,25 @@ namespace System.Text.Json.Nodes.Tests
         }
 
         [Fact]
+        public static void JsonArray_Indexer_DisposedDocument_LeavesNodeUnchanged()
+        {
+            JsonDocument document = JsonDocument.Parse("[1]");
+            JsonArray array = JsonArray.Create(document.RootElement)!;
+            document.Dispose();
+            JsonNode value = JsonValue.Create(42);
+
+            Assert.Throws<ObjectDisposedException>(() => array[0] = value);
+
+            Assert.Null(value.Parent);
+
+            JsonNode listValue = JsonValue.Create(43);
+
+            Assert.Throws<ObjectDisposedException>(() => ((IList<JsonNode?>)array)[0] = listValue);
+
+            Assert.Null(listValue.Parent);
+        }
+
+        [Fact]
         public static void JsonArray_Indexer_InvalidIndex_NullNode_Throws()
         {
             var array = new JsonArray { 1 };
