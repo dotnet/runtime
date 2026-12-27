@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
+using Microsoft.CodeAnalysis.Testing;
+using Microsoft.Interop;
 using Xunit;
 
 using static Microsoft.Interop.Analyzers.ConvertToLibraryImportAnalyzer;
@@ -220,6 +222,128 @@ namespace LibraryImportGenerator.UnitTests
                 }
                 """;
             await VerifyCS.VerifyAnalyzerAsync(source);
+        }
+
+        public static IEnumerable<object[]> MarshallingRequiredTypesForScopeOption() => new[]
+        {
+            new object[] { typeof(bool) },
+            new object[] { typeof(string) },
+            new object[] { typeof(int[]) },
+            new object[] { typeof(ConsoleKeyInfo) }, // struct with non-blittable fields
+        };
+
+        private static string ScopeEditorConfig(string value) => $"""
+            root = true
+
+            [*]
+            {OptionsHelper.ConvertToLibraryImportScopeOption} = {value}
+            """;
+
+        private static async Task VerifyAnalyzerWithEditorConfigAsync(string source, string editorconfig, params DiagnosticResult[] expected)
+        {
+            var test = new VerifyCS.Test
+            {
+                TestCode = source,
+            };
+            test.TestState.AnalyzerConfigFiles.Add(("/.editorconfig", editorconfig));
+            test.ExpectedDiagnostics.AddRange(expected);
+            await test.RunAsync();
+        }
+
+        [Theory]
+        [MemberData(nameof(NoMarshallingRequiredTypes))]
+        public async Task ScopeWhenMarshallingRequired_NoMarshallingRequired_NoDiagnostic(Type type)
+        {
+            string source = DllImportWithType(type.FullName!);
+            await VerifyAnalyzerWithEditorConfigAsync(
+                source,
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired));
+        }
+
+        [Theory]
+        [MemberData(nameof(MarshallingRequiredTypesForScopeOption))]
+        public async Task ScopeWhenMarshallingRequired_MarshallingRequired_ReportsDiagnostic(Type type)
+        {
+            string source = DllImportWithType(type.FullName!);
+            await VerifyAnalyzerWithEditorConfigAsync(
+                source,
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(0)
+                    .WithArguments("Method_Parameter"),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(1)
+                    .WithArguments("Method_Return"));
+        }
+
+        [Fact]
+        public async Task ScopeWhenMarshallingRequired_ByRefBlittable_ReportsDiagnostic()
+        {
+            string source = """
+                using System.Runtime.InteropServices;
+                partial class Test
+                {
+                    [DllImport("DoesNotExist")]
+                    public static extern void {|#0:Method_Ref|}(ref int p);
+
+                    [DllImport("DoesNotExist")]
+                    public static extern void {|#1:Method_Out|}(out int p);
+                }
+                """;
+            await VerifyAnalyzerWithEditorConfigAsync(
+                source,
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(0)
+                    .WithArguments("Method_Ref"),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(1)
+                    .WithArguments("Method_Out"));
+        }
+
+        [Fact]
+        public async Task ScopeWhenMarshallingRequired_SetLastErrorOrPreserveSigFalse_ReportsDiagnostic()
+        {
+            string source = """
+                using System.Runtime.InteropServices;
+                partial class Test
+                {
+                    [DllImport("DoesNotExist")]
+                    public static extern int Method1(int p);
+
+                    [DllImport("DoesNotExist", SetLastError = true)]
+                    public static extern int {|#0:Method2|}(int p);
+
+                    [DllImport("DoesNotExist", PreserveSig = false)]
+                    public static extern int {|#1:Method3|}(int p);
+                }
+                """;
+            await VerifyAnalyzerWithEditorConfigAsync(
+                source,
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(0)
+                    .WithArguments("Method2"),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(1)
+                    .WithArguments("Method3"));
+        }
+
+        [Theory]
+        [InlineData("always")]
+        [InlineData("not_a_valid_value")]
+        public async Task ScopeAlwaysOrUnrecognized_NoMarshallingRequired_ReportsDiagnostic(string value)
+        {
+            string source = DllImportWithType("int");
+            await VerifyAnalyzerWithEditorConfigAsync(
+                source,
+                ScopeEditorConfig(value),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(0)
+                    .WithArguments("Method_Parameter"),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(1)
+                    .WithArguments("Method_Return"));
         }
 
         private static string DllImportWithType(string typeName) => $$"""
