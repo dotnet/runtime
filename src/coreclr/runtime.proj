@@ -151,9 +151,9 @@
   <Target Name="BuildBrowserProductionRuntime"
           DependsOnTargets="_PrepareRuntimeBuild"
           Condition="'$(TargetsBrowser)' == 'true'">
-    <!-- Keep the Hot Reload-capable archive in its existing location for Development and app relinking. -->
+    <!-- The standard Browser runtime build configures this component in the same native build tree. -->
     <PropertyGroup>
-      <_CoreClrBrowserProductionBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; -cmakeargs &quot;-DFEATURE_METADATA_UPDATER=0&quot; @(_CoreClrBuildArg, ' ') -subdir browser-production -component runtime @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
+      <_CoreClrBrowserProductionBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') -skipconfigure -component browser-production @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
     </PropertyGroup>
     <Message Text="Executing $(_CoreClrBrowserProductionBuildCommand)" Importance="High" />
     <Exec Command="$(_CoreClrBrowserProductionBuildCommand)"

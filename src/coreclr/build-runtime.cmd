@@ -345,6 +345,9 @@ for /f "delims=" %%a in ("-%__RequestedBuildComponents%-") do (
     if not "!string:-runtime-=!"=="!string!" (
         set __CMakeTarget=!__CMakeTarget! runtime
     )
+    if not "!string:-browser-production-=!"=="!string!" (
+        set __CMakeTarget=!__CMakeTarget! browser-production
+    )
     if not "!string:-paltests-=!"=="!string!" (
         set __CMakeTarget=!__CMakeTarget! paltests_install
     )

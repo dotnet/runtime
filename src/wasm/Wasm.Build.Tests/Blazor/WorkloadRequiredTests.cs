@@ -232,7 +232,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     [Theory, TestCategory("no-workload")]
     [InlineData(false, "EnableDiagnostics=false")]
     [InlineData(true, "WasmNativeFlavor=Production")]
-    public void CoreClrPrelinkedHotReloadRejectsProduction(bool publish, string disableDiagnostics)
+    public void CoreClrPrelinkedMetadataUpdaterRejectsProduction(bool publish, string disableDiagnostics)
     {
         const Configuration config = Configuration.Release;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_hotreload_conflict",
@@ -254,32 +254,38 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 ExtraMSBuildArgs: args));
         }
 
-        Assert.Contains("Hot Reload requires the Development native prelink.", output);
+        Assert.Contains("MetadataUpdater requires the Development native prelink.", output);
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CoreClrPrelinkedTrimmedPublishHonorsMetadataUpdaterHostOption(bool forceProduction)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CoreClrPrelinkedTrimmedPublishValidatesMetadataUpdaterHostOption(bool metadataUpdaterSupport, bool hostOption)
     {
         const Configuration config = Configuration.Release;
-        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_hotreload_host_option_{forceProduction}",
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"metadata_updater_{metadataUpdaterSupport}_{hostOption}",
             extraProperties: """
                 <PublishTrimmed>true</PublishTrimmed>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 <WasmBuildNative>false</WasmBuildNative>
                 <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
                 """,
-            extraItems: """<RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported" Value="true" Trim="true" />""");
+            extraItems: """
+                <RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported"
+                                                Value="$(TestMetadataUpdaterHostOption)" Trim="true"
+                                                Condition="'$(TestMetadataUpdaterHostOption)' != ''" />
+                """);
 
+        bool expectSuccess = metadataUpdaterSupport == hostOption;
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false,
-            ExpectSuccess: !forceProduction, UseCache: false,
-            ExtraMSBuildArgs: forceProduction ? "--no-build -p:WasmNativeFlavor=Production" : "--no-build"));
+            ExpectSuccess: expectSuccess, UseCache: false,
+            ExtraMSBuildArgs: $"--no-build -p:MetadataUpdaterSupport={metadataUpdaterSupport} -p:TestMetadataUpdaterHostOption={hostOption}"));
 
-        if (forceProduction)
+        if (!expectSuccess)
         {
-            Assert.Contains("Hot Reload requires the Development native prelink.", publishOutput);
+            Assert.Contains("runtime option conflicts with MetadataUpdaterSupport.", publishOutput);
         }
         else
         {
