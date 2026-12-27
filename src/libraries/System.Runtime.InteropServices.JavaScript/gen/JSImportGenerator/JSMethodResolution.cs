@@ -8,7 +8,7 @@ namespace Microsoft.Interop.JavaScript
         InvalidShape,
         ContainingTypeNotPartial,
         RefReturn,
-        InvalidAnnotation,
+        ElementNotResolved,
         SpanAndTask,
     }
 

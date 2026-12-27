@@ -22,7 +22,7 @@ namespace Microsoft.Interop.JavaScript
             MethodSignatureDiagnosticLocations DiagnosticLocation,
             TAttributeData AttributeData);
 
-        // The methods that can have a stub: those whose declaration is valid. The invalid ones are only reported by the analyzer.
+        // The methods that can have a stub: those that resolve without a failure. The others are only reported by the analyzer.
         public static IncrementalValuesProvider<StubGenerationContext<TAttributeData>> GetStubContexts<TAttributeData>(
             IncrementalGeneratorInitializationContext context,
             string attributeName,
@@ -40,7 +40,7 @@ namespace Microsoft.Interop.JavaScript
                 .Combine(stubEnvironment)
                 .Select((data, ct) => CalculateStubInformation(data.Left.Syntax, data.Left.Symbol, data.Right, attributeName, isExport, getAttributeData, ct))
                 .WithTrackingName(CalculateStubInformationStep)
-                .Where(static data => !data.SignatureContext.HasInvalidDeclaration);
+                .Where(static data => !data.SignatureContext.HasFailures);
         }
 
         private static StubGenerationContext<TAttributeData> CalculateStubInformation<TAttributeData>(

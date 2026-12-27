@@ -582,6 +582,42 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // One method for each kind of element that cannot be marshaled, as an import and as an export, next to a method that can. None of them is generated.
+        // They are pinned in Fails.ValidateFailedMethodsAreNotGenerated.
+        public static readonly string FailingElementsToSkip = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            struct SomeStruct { }
+
+            partial class Imports
+            {
+                [JSImport("x")] internal static partial void UnsupportedParameter(SomeStruct a1);
+                [JSImport("x")] internal static partial void NeedsAnnotation(object a1);
+                [JSImport("x")] internal static partial void WrongAnnotation([JSMarshalAs<JSType.String>] double a1);
+                [JSImport("x")] internal static partial void DiscardOfNonVoid([JSMarshalAs<JSType.Discard>] int a1);
+                [JSImport("x")] internal static partial void RefParameter(ref int a1);
+                [JSImport("x")] internal static partial void OutParameter(out int a1);
+                [JSImport("x")] internal static partial void InAttribute([System.Runtime.InteropServices.In] int a1);
+                [JSImport("x")] internal static partial void DelegateWrongAnnotation([JSMarshalAs<JSType.Function<JSType.String>>] Action<long> a1);
+                [JSImport("x")] internal static partial void NestedUnsupported(Task<long[]> a1);
+                [JSImport("x")] internal static partial object ReturnNeedsAnnotation();
+                [JSImport("x")] [return: JSMarshalAs<JSType.String>] internal static partial double ReturnWrongAnnotation();
+                [JSImport("x")] internal static partial SomeStruct ReturnUnsupported();
+                [JSImport("x")] internal static partial int Valid(int a1);
+            }
+
+            partial class Exports
+            {
+                [JSExport] internal static void ExportUnsupportedParameter(SomeStruct e1) { }
+                [JSExport] internal static void ExportNeedsAnnotation(object e1) { }
+                [JSExport] internal static void ExportRefParameter(ref int e1) { }
+                [JSExport] internal static object ExportReturnNeedsAnnotation() => null;
+                [JSExport] internal static int ExportValid(int e1) => e1;
+            }
+            """;
+
         // The failures of a bad annotation, a nested type and a Discard in the positions the other snippets do not use: the return value and the export.
         // The messages are pinned in Fails.ValidatePositions.
         public static readonly string PositionsToFail = """

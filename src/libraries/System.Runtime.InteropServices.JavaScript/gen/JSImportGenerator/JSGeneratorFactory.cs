@@ -30,10 +30,10 @@ namespace Microsoft.Interop.JavaScript
             return ResolvedGenerator.Resolved(CreateGenerator(info, context, node));
         }
 
-        // The marshaler type that the signature names for a parameter or a return value; None for one that cannot be marshaled, which is reported where the generator is created.
+        // The marshaler type that the signature names for a parameter or a return value. A method with one that cannot be marshaled is not generated.
         public static JSMarshalerTypeNode GetMarshallerTypeForBinding(TypePositionInfo info)
         {
-            return Resolve(info).Node ?? new JSSimpleNode(MarshalerKind.None, "");
+            return Resolve(info).Node ?? throw new UnreachableException();
         }
 
         private static JSTypeResolution Resolve(TypePositionInfo info)

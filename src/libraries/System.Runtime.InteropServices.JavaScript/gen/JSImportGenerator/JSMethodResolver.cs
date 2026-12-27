@@ -15,11 +15,11 @@ namespace Microsoft.Interop.JavaScript
         {
             ImmutableArray<TypePositionInfo> resolved = ImmutableArray.CreateRange(elements, ResolveElement);
             ImmutableArray<JSMethodResolutionFailure> failures = FindDeclarationFailures(declaration);
-            foreach (TypePositionInfo element in elements)
+            foreach (TypePositionInfo element in resolved)
             {
-                if (HasInvalidAnnotation(element))
+                if (element.MarshallingAttributeInfo is JSMarshallingInfo { Resolution.Node: null })
                 {
-                    failures = failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.InvalidAnnotation, element));
+                    failures = failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.ElementNotResolved, element));
                 }
             }
             if (FindSpanAndTaskFailure(resolved) is { } spanAndTask)

@@ -86,7 +86,7 @@ namespace Microsoft.Interop.JavaScript
                 BindingName = "__signature_" + method.Name + "_" + typesHashString,
                 WrapperName = "__Wrapper_" + method.Name + "_" + typesHashString,
                 AssemblyName = env.Compilation.AssemblyName,
-                HasInvalidDeclaration = !resolution.Failures.Array.IsEmpty,
+                HasFailures = !resolution.Failures.Array.IsEmpty,
             };
         }
 
@@ -110,8 +110,8 @@ namespace Microsoft.Interop.JavaScript
                 case JSMethodResolutionFailureKind.RefReturn:
                     diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ReturnConfigurationNotSupported, declaration.Location, "ref return", declaration.DisplayName));
                     break;
-                case JSMethodResolutionFailureKind.InvalidAnnotation:
-                    // reported for its element, where the resolver made it a failure with its message
+                case JSMethodResolutionFailureKind.ElementNotResolved:
+                    // reported for its element, with the message of the failure of its type
                     break;
                 case JSMethodResolutionFailureKind.SpanAndTask:
                     diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
@@ -142,7 +142,7 @@ namespace Microsoft.Interop.JavaScript
         public string BindingName { get; init; }
         public string WrapperName { get; init; }
         public string AssemblyName { get; init; }
-        public bool HasInvalidDeclaration { get; init; }
+        public bool HasFailures { get; init; }
 
         public override int GetHashCode()
         {

@@ -203,6 +203,42 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Fact]
+        public void ValidateFailedMethodsAreNotGenerated()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.FailingElementsToSkip, allowUnsafe: true);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp);
+
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+
+            // a method with an element that cannot be marshaled is skipped, whatever the element is and wherever it is, and the method next to them is generated
+            string[] skippedImports =
+            [
+                "UnsupportedParameter", "NeedsAnnotation", "WrongAnnotation", "DiscardOfNonVoid", "RefParameter", "OutParameter", "InAttribute",
+                "DelegateWrongAnnotation", "NestedUnsupported", "ReturnNeedsAnnotation", "ReturnWrongAnnotation", "ReturnUnsupported",
+            ];
+            string[] skippedExports = ["ExportUnsupportedParameter", "ExportNeedsAnnotation", "ExportRefParameter", "ExportReturnNeedsAnnotation"];
+            // an import is the partial method itself, an export is a wrapper that is named after the method
+            foreach (string name in skippedImports)
+            {
+                Assert.DoesNotContain(" " + name + "(", generated);
+            }
+            foreach (string name in skippedExports)
+            {
+                Assert.DoesNotContain("__Wrapper_" + name + "_", generated);
+            }
+            Assert.Contains(" Valid(", generated);
+            Assert.Contains("__Wrapper_ExportValid_", generated);
+
+            // so the user sees the diagnostics and, for an import, that it has no implementation; and no error in code that the user did not write
+            string[] errors = newComp.GetDiagnostics().Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static diagnostic => diagnostic.Id).ToArray();
+            Assert.Equal(Enumerable.Repeat("CS8795", skippedImports.Length), errors);
+        }
+
+        [Fact]
         public async Task ValidatePositions()
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.PositionsToFail, allowUnsafe: true);
@@ -411,18 +447,17 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.SpanAndTaskMixingToFail, allowUnsafe: true);
             TestUtils.AssertPreSourceGeneratorCompilation(comp);
 
-            // a method that mixes a Span with a Task return is skipped: there is nothing valid to generate for it.
-            // A Span that fails for its own reason is an element that is not marshaled, like any other, and the method is generated
+            // a method with any failure is skipped: there is nothing valid to generate for it, and that includes a Span that fails for its own reason
             Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
             Assert.Empty(generatorDiags);
             string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
-            foreach (string skipped in new[] { "AnnotatedSpan", "SpanWithOtherParameter", "ExportedSpan", "SpanWithUnsupported" })
+            foreach (string skipped in new[] { "AnnotatedSpan", "UnannotatedSpan", "UndescribedSpan", "ByRefSpan", "SpanWithOtherParameter", "ExportedSpan", "SpanWithUnsupported" })
             {
                 Assert.DoesNotContain(" " + skipped + "(", generated);
             }
-            foreach (string kept in new[] { "UnannotatedSpan", "UndescribedSpan", "ByRefSpan", "SegmentWithTask", "SpanWithoutTask", "TaskWithoutSpan" })
+            foreach (string kept in new[] { "SegmentWithTask", "SpanWithoutTask", "TaskWithoutSpan" })
             {
                 Assert.Contains(" " + kept + "(", generated);
             }
