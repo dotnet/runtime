@@ -185,6 +185,38 @@ namespace System.IO
             bool endsWithSeparator = end < span.Length;
             span = span.Slice(start, end - start);
 
+            if (span.Length >= 16)
+            {
+                char[]? rental = null;
+                Span<char> buffer = path.Length < 256
+                    ? stackalloc char[256]
+                    : (rental = ArrayPool<char>.Shared.Rent(path.Length + 1)).AsSpan(0, path.Length + 1);
+                try
+                {
+                    int length = UnixRedundantSegmentsInfo.RemoveRedundantSegmentsUnixSimd32(span, startsWithSeparator, endsWithSeparator, buffer);
+                    if (length == 1 && buffer[0] == '/')
+                    {
+                        return PathInternal.DirectorySeparatorCharAsString;
+                    }
+
+                    if (length == path.Length && buffer.Slice(0, length).SequenceEqual(path.AsSpan()))
+                    {
+                        return path;
+                    }
+
+                    string result = string.FastAllocateString(length);
+                    buffer.Slice(0, length).CopyTo(new Span<char>(ref result.GetRawStringData(), length));
+                    return result;
+                }
+                finally
+                {
+                    if (rental is not null)
+                    {
+                        ArrayPool<char>.Shared.Return(rental);
+                    }
+                }
+            }
+
             int segmentCapacity = UnixRedundantSegmentsInfo.CalculateMaxSegmentCount(span.Length);
             Span<(int, int)> stackBuffer = stackalloc ValueTuple<int, int>[segmentCapacity < 32 ? segmentCapacity : 32];
             var info = new UnixRedundantSegmentsInfo(span, stackBuffer, startsWithSeparator, endsWithSeparator);
@@ -249,6 +281,33 @@ namespace System.IO
             bool startsWithSeparator = start > 0;
             bool endsWithSeparator = end < path.Length;
             ReadOnlySpan<char> span = path.Slice(start, end - start);
+
+            if (span.Length >= 16)
+            {
+                char[]? rental = null;
+                Span<char> buffer = path.Length < 256
+                    ? stackalloc char[256]
+                    : (rental = ArrayPool<char>.Shared.Rent(path.Length + 1)).AsSpan(0, path.Length + 1);
+                try
+                {
+                    int length = UnixRedundantSegmentsInfo.RemoveRedundantSegmentsUnixSimd32(span, startsWithSeparator, endsWithSeparator, buffer);
+                    if (length == 1 && buffer[0] == '/')
+                    {
+                        return PathInternal.DirectorySeparatorCharAsString;
+                    }
+
+                    string result = string.FastAllocateString(length);
+                    buffer.Slice(0, length).CopyTo(new Span<char>(ref result.GetRawStringData(), length));
+                    return result;
+                }
+                finally
+                {
+                    if (rental is not null)
+                    {
+                        ArrayPool<char>.Shared.Return(rental);
+                    }
+                }
+            }
 
             int segmentCapacity = UnixRedundantSegmentsInfo.CalculateMaxSegmentCount(span.Length);
             Span<(int, int)> stackBuffer = stackalloc ValueTuple<int, int>[segmentCapacity < 32 ? segmentCapacity : 32];
@@ -339,6 +398,43 @@ namespace System.IO
             bool startsWithSeparator = start > 0;
             bool endsWithSeparator = end < path.Length;
             ReadOnlySpan<char> span = path.Slice(start, end - start);
+
+            if (span.Length >= 16)
+            {
+                bool useDestination = !path.Overlaps(destination) && destination.Length > path.Length;
+                char[]? rental = null;
+                Span<char> buffer = useDestination
+                    ? destination.Slice(0, path.Length + 1)
+                    : path.Length < 256
+                        ? stackalloc char[256]
+                        : (rental = ArrayPool<char>.Shared.Rent(path.Length + 1)).AsSpan(0, path.Length + 1);
+                try
+                {
+                    int length = UnixRedundantSegmentsInfo.RemoveRedundantSegmentsUnixSimd32(span, startsWithSeparator, endsWithSeparator, buffer);
+                    if (useDestination)
+                    {
+                        charsWritten = length;
+                        return true;
+                    }
+
+                    if (length > destination.Length)
+                    {
+                        charsWritten = 0;
+                        return false;
+                    }
+
+                    buffer.Slice(0, length).CopyTo(destination);
+                    charsWritten = length;
+                    return true;
+                }
+                finally
+                {
+                    if (rental is not null)
+                    {
+                        ArrayPool<char>.Shared.Return(rental);
+                    }
+                }
+            }
 
             int segmentCapacity = UnixRedundantSegmentsInfo.CalculateMaxSegmentCount(span.Length);
             Span<(int, int)> stackBuffer = stackalloc ValueTuple<int, int>[segmentCapacity < 32 ? segmentCapacity : 32];
@@ -1135,6 +1231,9 @@ namespace System.IO
             private static bool GetBit(uint array, int bitOffset) => ((array >>> bitOffset) & 1u) != default;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static bool GetBit(ulong array, int bitOffset) => ((array >>> bitOffset) & 1ul) != default;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private static uint CalculateSeparatorWall(uint separator, int length) => (separator >>> 1) | ((uint.MaxValue >>> length) << length);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1157,6 +1256,233 @@ namespace System.IO
                 }
 
                 return value & (value - 1);
+            }
+
+            /// <summary>
+            /// Scans text backward in 32-character batches and writes the
+            /// result backward into buffer, then moves it to the front of
+            /// buffer and returns its length. Every redundant segment
+            /// (empty, "." or "..") is represented by the separator that
+            /// precedes it, so only those separators have to be visited and
+            /// everything between two of them is copied as one run. While
+            /// ".." segments are pending every separator is visited, because
+            /// each normal segment cancels one of them.
+            /// </summary>
+            public static int RemoveRedundantSegmentsUnixSimd32(ReadOnlySpan<char> text, bool startsWithSeparator, bool endsWithSeparator, Span<char> buffer)
+            {
+                const int BitCount = 32;
+                int textLength = text.Length;
+                Debug.Assert(textLength > 0 && text[0] != '/');
+                ref ushort textRef = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(text));
+                int batchOffset = (textLength - 1) & -BitCount;
+                int batchLength = textLength - batchOffset;
+                uint separator, dot;
+                if (batchLength == BitCount)
+                {
+                    separator = BitScanUnix(ref Unsafe.Add(ref textRef, batchOffset), out dot);
+                }
+                else if (batchOffset != 0)
+                {
+                    separator = BitScanUnix(ref Unsafe.Add(ref textRef, textLength - BitCount), out dot) >>> (BitCount - batchLength);
+                    dot >>>= BitCount - batchLength;
+                }
+                else
+                {
+                    separator = BitScanUnix(ref textRef, out dot, batchLength);
+                }
+
+                ulong separators = separator | (1ul << batchLength);
+                ulong dots = dot;
+
+                uint redundant;
+                while ((redundant = CalculateRedundant(separators, dots)) == 0 && batchOffset != 0)
+                {
+                    batchOffset -= BitCount;
+                    separator = BitScanUnix(ref Unsafe.Add(ref textRef, batchOffset), out dot);
+                    separators = (separators << BitCount) | separator;
+                    dots = (dots << BitCount) | dot;
+                }
+
+                int firstLength = 0;
+                if (textRef == '.')
+                {
+                    if (textLength == 1 || Unsafe.Add(ref textRef, 1) == '/')
+                    {
+                        firstLength = 1;
+                    }
+                    else if (Unsafe.Add(ref textRef, 1) == '.' && (textLength == 2 || Unsafe.Add(ref textRef, 2) == '/'))
+                    {
+                        firstLength = 2;
+                    }
+                }
+
+                int bufferLength = buffer.Length;
+                ref ushort bufferRef = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(buffer));
+                int head = bufferLength;
+                if (endsWithSeparator)
+                {
+                    Unsafe.Add(ref bufferRef, --head) = '/';
+                }
+
+                int bodyEnd = head;
+                int runEnd = textLength;
+                int parentCount = 0;
+                bool hasLeadingCurrent = false;
+                while (true)
+                {
+                    uint remaining = separator;
+                    while (true)
+                    {
+                        uint candidates = parentCount == 0 ? remaining & redundant : remaining;
+                        if (candidates == 0)
+                        {
+                            break;
+                        }
+
+                        int index = BitOperations.Log2(candidates);
+                        int position = batchOffset + index;
+                        remaining = ZeroHighBits(remaining, index);
+                        if (!GetBit(redundant, index))
+                        {
+                            --parentCount;
+                            runEnd = position;
+                            continue;
+                        }
+
+                        int redundantLength = GetBit(separators, index + 1) ? 0 : GetBit(separators, index + 2) ? 1 : 2;
+                        int runStart = position + redundantLength + 2;
+                        if (runStart < runEnd)
+                        {
+                            Debug.Assert(parentCount == 0);
+                            head = PrependRun(ref bufferRef, head, ref textRef, runStart, runEnd - runStart);
+                            hasLeadingCurrent = false;
+                        }
+
+                        runEnd = position;
+                        if (redundantLength == 1)
+                        {
+                            hasLeadingCurrent = parentCount == 0;
+                        }
+                        else if (redundantLength == 2)
+                        {
+                            ++parentCount;
+                        }
+                    }
+
+                    if (batchOffset == 0)
+                    {
+                        break;
+                    }
+
+                    batchOffset -= BitCount;
+                    separator = BitScanUnix(ref Unsafe.Add(ref textRef, batchOffset), out dot);
+                    separators = (separators << BitCount) | separator;
+                    dots = (dots << BitCount) | dot;
+                    redundant = CalculateRedundant(separators, dots);
+                }
+
+                if (firstLength == 0 && parentCount > 0)
+                {
+                    --parentCount;
+                }
+                else
+                {
+                    int runStart = firstLength == 0 ? 0 : firstLength + 1;
+                    if (runStart < runEnd)
+                    {
+                        head = PrependRun(ref bufferRef, head, ref textRef, runStart, runEnd - runStart);
+                        hasLeadingCurrent = false;
+                    }
+
+                    if (firstLength == 1)
+                    {
+                        hasLeadingCurrent = parentCount == 0;
+                    }
+                    else if (firstLength == 2)
+                    {
+                        ++parentCount;
+                    }
+                }
+
+                if (startsWithSeparator)
+                {
+                    if (head == bodyEnd)
+                    {
+                        head = bufferLength - 1;
+                        Unsafe.Add(ref bufferRef, head) = '/';
+                    }
+                }
+                else if (parentCount > 0)
+                {
+                    head -= 2;
+                    Unsafe.Add(ref bufferRef, head) = '.';
+                    Unsafe.Add(ref bufferRef, head + 1) = '.';
+                    while (--parentCount > 0)
+                    {
+                        head -= 3;
+                        Unsafe.Add(ref bufferRef, head) = '.';
+                        Unsafe.Add(ref bufferRef, head + 1) = '.';
+                        Unsafe.Add(ref bufferRef, head + 2) = '/';
+                    }
+                }
+                else if (hasLeadingCurrent)
+                {
+                    Unsafe.Add(ref bufferRef, --head) = '.';
+                }
+                else
+                {
+                    head = head == bodyEnd ? bufferLength : head + 1;
+                }
+
+                int length = bufferLength - head;
+                Debug.Assert(head >= 0 && length <= bufferLength);
+                buffer.Slice(head, length).CopyTo(buffer);
+                return length;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static uint CalculateRedundant(ulong separators, ulong dots)
+            {
+                return (uint)(separators & ((separators >>> 1) | ((dots >>> 1) & ((separators >>> 2) | ((dots >>> 2) & (separators >>> 3))))));
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static int PrependRun(ref ushort buffer, int head, ref ushort text, int runStart, int length)
+            {
+                head -= length;
+                CopyRun(ref Unsafe.Add(ref buffer, head), ref Unsafe.Add(ref text, runStart), (nuint)length);
+                Unsafe.Add(ref buffer, --head) = '/';
+                return head;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static void CopyRun(ref ushort destination, ref ushort source, nuint length)
+            {
+                if (length > 16)
+                {
+                    Unsafe.CopyBlockUnaligned(ref Unsafe.As<ushort, byte>(ref destination), ref Unsafe.As<ushort, byte>(ref source), (uint)length << 1);
+                }
+                else if (length >= 8)
+                {
+                    var first = Vector128.LoadUnsafe(ref source);
+                    var last = Vector128.LoadUnsafe(ref source, length - 8);
+                    first.StoreUnsafe(ref destination);
+                    last.StoreUnsafe(ref destination, length - 8);
+                }
+                else if (length >= 4)
+                {
+                    var first = Vector64.LoadUnsafe(ref source);
+                    var last = Vector64.LoadUnsafe(ref source, length - 4);
+                    first.StoreUnsafe(ref destination);
+                    last.StoreUnsafe(ref destination, length - 4);
+                }
+                else
+                {
+                    for (nuint i = 0; i < length; ++i)
+                    {
+                        Unsafe.Add(ref destination, i) = Unsafe.Add(ref source, i);
+                    }
+                }
             }
 
             private static uint BitScanUnix(ReadOnlySpan<char> source, out uint dot)
