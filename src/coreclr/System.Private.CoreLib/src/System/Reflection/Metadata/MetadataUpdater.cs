@@ -19,8 +19,6 @@ namespace System.Reflection.Metadata
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool IsApplyUpdateSupported();
 
-        private static bool IsHotReloadAvailable() => true;
-
         /// <summary>
         /// Updates the specified assembly using the provided metadata, IL and PDB deltas.
         /// </summary>
@@ -46,19 +44,20 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
-            if (!IsHotReloadAvailable())
+            if (!TryApplyUpdateCore(runtimeAssembly, metadataDelta, ilDelta, pdbDelta))
             {
                 throw new PlatformNotSupportedException();
             }
+        }
 
-            unsafe
+        private static unsafe bool TryApplyUpdateCore(RuntimeAssembly assembly, ReadOnlySpan<byte> metadataDelta, ReadOnlySpan<byte> ilDelta, ReadOnlySpan<byte> pdbDelta)
+        {
+            fixed (byte* metadataDeltaPtr = metadataDelta, ilDeltaPtr = ilDelta, pdbDeltaPtr = pdbDelta)
             {
-                RuntimeAssembly rtAsm = runtimeAssembly;
-                fixed (byte* metadataDeltaPtr = metadataDelta, ilDeltaPtr = ilDelta, pdbDeltaPtr = pdbDelta)
-                {
-                    ApplyUpdate(new QCallAssembly(ref rtAsm), metadataDeltaPtr, metadataDelta.Length, ilDeltaPtr, ilDelta.Length, pdbDeltaPtr, pdbDelta.Length);
-                }
+                ApplyUpdate(new QCallAssembly(ref assembly), metadataDeltaPtr, metadataDelta.Length, ilDeltaPtr, ilDelta.Length, pdbDeltaPtr, pdbDelta.Length);
             }
+
+            return true;
         }
 
         /// <summary>
@@ -70,6 +69,11 @@ namespace System.Reflection.Metadata
         /// Returns true if the apply assembly update is enabled and available.
         /// </summary>
         [FeatureSwitchDefinition("System.Reflection.Metadata.MetadataUpdater.IsSupported")]
-        public static bool IsSupported { get; } = IsHotReloadAvailable() && IsApplyUpdateSupported();
+        public static bool IsSupported => SupportCache.Value;
+
+        private static class SupportCache
+        {
+            internal static readonly bool Value = IsApplyUpdateSupported();
+        }
     }
 }
