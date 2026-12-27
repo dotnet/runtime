@@ -18,8 +18,7 @@ namespace Microsoft.Interop.JavaScript
     {
         public bool IsDeclarationFailure => Kind switch
         {
-            JSMethodResolutionFailureKind.InvalidShape or JSMethodResolutionFailureKind.ContainingTypeNotPartial or JSMethodResolutionFailureKind.RefReturn or JSMethodResolutionFailureKind.InvalidAnnotation => true,
-            JSMethodResolutionFailureKind.SpanAndTask => false,
+            JSMethodResolutionFailureKind.InvalidShape or JSMethodResolutionFailureKind.ContainingTypeNotPartial or JSMethodResolutionFailureKind.RefReturn or JSMethodResolutionFailureKind.InvalidAnnotation or JSMethodResolutionFailureKind.SpanAndTask => true,
             _ => throw new UnreachableException(),
         };
     }

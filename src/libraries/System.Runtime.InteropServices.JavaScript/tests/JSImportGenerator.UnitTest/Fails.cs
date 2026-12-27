@@ -411,11 +411,21 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.SpanAndTaskMixingToFail, allowUnsafe: true);
             TestUtils.AssertPreSourceGeneratorCompilation(comp);
 
-            // the generators emit these methods too, and the analyzer reports them
-            TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+            // a method that mixes a Span with a Task return is skipped: there is nothing valid to generate for it.
+            // A Span that fails for its own reason is an element that is not marshaled, like any other, and the method is generated
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
             Assert.Empty(generatorDiags);
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+            foreach (string skipped in new[] { "AnnotatedSpan", "SpanWithOtherParameter", "ExportedSpan", "SpanWithUnsupported" })
+            {
+                Assert.DoesNotContain(" " + skipped + "(", generated);
+            }
+            foreach (string kept in new[] { "UnannotatedSpan", "UndescribedSpan", "ByRefSpan", "SegmentWithTask", "SpanWithoutTask", "TaskWithoutSpan" })
+            {
+                Assert.Contains(" " + kept + "(", generated);
+            }
 
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
 
