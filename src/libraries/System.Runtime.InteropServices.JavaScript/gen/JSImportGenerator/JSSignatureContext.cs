@@ -5,7 +5,6 @@ using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
 using System.Threading;
 
 using Microsoft.CodeAnalysis;
@@ -87,7 +86,7 @@ namespace Microsoft.Interop.JavaScript
                 BindingName = "__signature_" + method.Name + "_" + typesHashString,
                 WrapperName = "__Wrapper_" + method.Name + "_" + typesHashString,
                 AssemblyName = env.Compilation.AssemblyName,
-                HasInvalidDeclaration = resolution.Failures.Array.Any(static failure => failure.IsDeclarationFailure),
+                HasInvalidDeclaration = !resolution.Failures.Array.IsEmpty,
             };
         }
 
