@@ -209,6 +209,13 @@ namespace JSImportGenerator.Unit.Tests
                 [JSImport("DoesNotExist")]
                 internal static partial ref int ImportGenericRefReturn<T>(int a1);
 
+                // an annotation that is not made of JSTypes, and a parameter that cannot be marshaled, in a method whose declaration is invalid
+                [JSImport("DoesNotExist")]
+                internal static partial void ImportGenericMalformed<T>([JSMarshalAs<int>] int a2);
+
+                [JSImport("DoesNotExist")]
+                internal static partial ref int ImportRefReturnUnsupported(object a3);
+
                 partial class Inner
                 {
                     [JSImport("DoesNotExist")]
@@ -487,6 +494,23 @@ namespace JSImportGenerator.Unit.Tests
 
                 [JSImport("valid")]
                 public static partial int Import2(int a1);
+
+                [JSImport("malformed")]
+                [return: JSMarshalAs<int>]
+                public static partial int Import3();
+
+                [JSExport]
+                public static void Export1([JSMarshalAs<int>] int e1) { }
+
+                // next to a parameter that fails for another reason
+                [JSImport("malformed")]
+                public static partial void Import4([JSMarshalAs<int>] int b1, object b2);
+
+                // inside a function and inside an array
+                [JSImport("malformed")]
+                public static partial void Import5(
+                    [JSMarshalAs<JSType.Function<int>>] Action<int> c1,
+                    [JSMarshalAs<JSType.Array<int>>] int[] c2);
             }
             """;
 
@@ -558,6 +582,44 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // The failures of a bad annotation, a nested type and a Discard in the positions the other snippets do not use: the return value and the export.
+        // The messages are pinned in Fails.ValidatePositions.
+        public static readonly string PositionsToFail = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            partial class Basic
+            {
+                [JSImport("DoesNotExist")]
+                [return: JSMarshalAs<JSType.String>]
+                internal static partial double ImportReturnMismatch();
+
+                [JSExport]
+                [return: JSMarshalAs<JSType.String>]
+                internal static double ExportReturnMismatch() => 0;
+
+                [JSExport]
+                internal static void ExportArgumentMismatch([JSMarshalAs<JSType.String>] double e1) { }
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task<long[]> ImportReturnNested();
+
+                [JSExport]
+                internal static Task<long[]> ExportReturnNested() => throw null;
+
+                [JSExport]
+                internal static void ExportArgumentNested(Task<long[]> e2) { }
+
+                [JSImport("DoesNotExist")]
+                [return: JSMarshalAs<JSType.Discard>]
+                internal static partial int ImportReturnDiscard();
+
+                [JSExport]
+                internal static void ExportArgumentDiscard([JSMarshalAs<JSType.Discard>] int e3) { }
+            }
+            """;
+
         // A delegate whose argument or result cannot be bound must not resolve: the failure is the delegate's.
         // The messages are pinned in Fails.ValidateDelegateBindingFailures.
         public static readonly string DelegateBindingToFail = """
@@ -574,7 +636,17 @@ namespace JSImportGenerator.Unit.Tests
                     [JSMarshalAs<JSType.Function<JSType.String, JSType.Number>>] Func<long, int> a3,
                     [JSMarshalAs<JSType.Function<JSType.Discard>>] Action<int> a4,
                     [JSMarshalAs<JSType.Function<JSType.Number>>] Action<DateTime> a5,
-                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.String>>>] Task<Func<int, long>> a6);
+                    [JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.String>>>] Task<Func<int, long>> a6,
+                    [JSMarshalAs<JSType.Function<JSType.Number>>] Action<bool> a9,
+                    [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, bool> a10,
+                    Func<int, long> a11);
+
+                [JSImport("DoesNotExist")]
+                [return: JSMarshalAs<JSType.Function<JSType.String>>]
+                internal static partial Action<long> ReturnedDelegate();
+
+                [JSExport]
+                internal static void ExportedDelegate([JSMarshalAs<JSType.Function<JSType.String>>] Action<long> e1) { }
 
                 [JSImport("DoesNotExist")]
                 internal static partial void Controls(
@@ -664,6 +736,9 @@ namespace JSImportGenerator.Unit.Tests
 
                 [JSImport("DoesNotExist")]
                 internal static partial Task TaskWithoutSpan(int m8);
+
+                [JSImport("DoesNotExist")]
+                internal static partial Task SpanWithUnsupported([JSMarshalAs<JSType.MemoryView>] Span<byte> m10, object other);
 
                 [JSExport]
                 internal static Task ExportedSpan([JSMarshalAs<JSType.MemoryView>] Span<byte> m9) => Task.CompletedTask;

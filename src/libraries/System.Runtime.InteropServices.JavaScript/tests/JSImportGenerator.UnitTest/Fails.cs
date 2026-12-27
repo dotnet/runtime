@@ -20,15 +20,30 @@ namespace JSImportGenerator.Unit.Tests
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of long. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of long. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
             },null };
-            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler<object>(), null, null };
-            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Func<string>"), null, null };
+            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler<object>(), new string[] {
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+            },null };
+            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Func<string>"), new string[] {
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Func<string>. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Func<string>. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+            },null };
             yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Action"), new string[] {
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Action. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Action. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
             },null };
-            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Span<byte>"), null, null };
-            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Span<long>"), null, null };
-            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.ArraySegment<byte>"), null, null };
+            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Span<byte>"), new string[] {
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Span<byte>. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Span<byte>. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+            },null };
+            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.Span<long>"), new string[] {
+                "Type global::System.Span<long> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "Type global::System.Span<long> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+            },null };
+            yield return new object?[] { CodeSnippets.DefaultReturnMarshaler("System.ArraySegment<byte>"), new string[] {
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.ArraySegment<byte>. The generated source will not handle marshalling of the return value of method 'Import1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.ArraySegment<byte>. The generated source will not handle marshalling of the return value of method 'Export1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+            },null };
             yield return new object?[] { CodeSnippets.AllMissing, new string[] {
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'a1'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
                 "Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of long. The generated source will not handle marshalling of parameter 'a2'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
@@ -188,6 +203,29 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Fact]
+        public async Task ValidatePositions()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.PositionsToFail, allowUnsafe: true);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp);
+
+            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
+
+            const string MoreInfo = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
+            string[] expected =
+            [
+$"Type double cannot be marshaled as JSType.String by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'ImportReturnMismatch'. {MoreInfo}",
+                $"Type double cannot be marshaled as JSType.String by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'ExportReturnMismatch'. {MoreInfo}",
+                $"Type double cannot be marshaled as JSType.String by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'e1'. {MoreInfo}",
+                $"Type global::System.Threading.Tasks.Task<long[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'ImportReturnNested'. {MoreInfo}",
+                $"Type global::System.Threading.Tasks.Task<long[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'ExportReturnNested'. {MoreInfo}",
+                $"Type global::System.Threading.Tasks.Task<long[]> is not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'e2'. {MoreInfo}",
+                $"'JSType.Discard' could be only used with void return argument. The generated source will not handle marshalling of the return value of method 'ImportReturnDiscard'. {MoreInfo}",
+                $"'JSType.Discard' could be only used with void return argument. The generated source will not handle marshalling of parameter 'e3'. {MoreInfo}",
+            ];
+            Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());
+        }
+
+        [Fact]
         public async Task ValidateDelegateBindingFailures()
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.DelegateBindingToFail, allowUnsafe: true);
@@ -214,6 +252,14 @@ namespace JSImportGenerator.Unit.Tests
                 $"Type global::System.Action<global::System.DateTime> cannot be marshaled as JSType.Function<JSType.Number> by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a5'. {MoreInfo}",
                 // the same delegate as the result of a Task, which has always failed
                 $"Type global::System.Threading.Tasks.Task<global::System.Func<int, long>> cannot be marshaled as JSType.Promise<JSType.Function<JSType.Number, JSType.String>> by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a6'. {MoreInfo}",
+                // a type that is supported on its own, with the JavaScript type of another: used to bind the argument as None without a diagnostic
+                $"Type global::System.Action<bool> cannot be marshaled as JSType.Function<JSType.Number> by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a9'. {MoreInfo}",
+                $"Type global::System.Func<int, bool> cannot be marshaled as JSType.Function<JSType.Number, JSType.Number> by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'a10'. {MoreInfo}",
+                // a delegate with arguments needs an annotation, like any other type
+                $"Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of global::System.Func<int, long>. The generated source will not handle marshalling of parameter 'a11'. {MoreInfo}",
+                // the same failures for the return value and for an export
+                $"Type global::System.Action<long> cannot be marshaled as JSType.Function<JSType.String> by source-generated JavaScript interop. The generated source will not handle marshalling of the return value of method 'ReturnedDelegate'. {MoreInfo}",
+                $"Type global::System.Action<long> cannot be marshaled as JSType.Function<JSType.String> by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'e1'. {MoreInfo}",
             ];
             Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());
 
@@ -296,7 +342,7 @@ namespace JSImportGenerator.Unit.Tests
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.InvalidDeclarationsToFail, allowUnsafe: true);
             // the compiler objects to the partial methods in classes that are not partial, and to a partial method without an implementation
-            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0751", "CS0260", "CS0759");
+            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0751", "CS0260", "CS0759", "CS0311", "CS0315");
 
             // the generators skip a method whose declaration is invalid and generate the rest
             Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
@@ -308,6 +354,7 @@ namespace JSImportGenerator.Unit.Tests
             Assert.Contains("ExportValid", generated);
             Assert.Contains("ImportInNestedPartial", generated);
             Assert.DoesNotContain("ImportGeneric", generated);
+            Assert.DoesNotContain("ImportRefReturnUnsupported", generated);
             Assert.DoesNotContain("ImportInstance", generated);
             Assert.DoesNotContain("ImportWithBody", generated);
             Assert.DoesNotContain("RefReturn", generated);
@@ -334,6 +381,7 @@ namespace JSImportGenerator.Unit.Tests
             [
                 $"SYSLIB1070 ImportGeneric: Method 'ImportGeneric' {ImportShape} {Ignored("ImportGeneric")}",
                 $"SYSLIB1070 ImportGenericAndLong: Method 'ImportGenericAndLong' {ImportShape} {Ignored("ImportGenericAndLong")}",
+                $"SYSLIB1070 ImportGenericMalformed: Method 'ImportGenericMalformed' {ImportShape} {Ignored("ImportGenericMalformed")}",
                 $"SYSLIB1070 ImportGenericRefReturn: Method 'ImportGenericRefReturn' {ImportShape} {Ignored("ImportGenericRefReturn")}",
                 $"SYSLIB1070 ImportInNotPartial: {NotPartial("ImportInNotPartial", "NotPartial")}",
                 $"SYSLIB1070 ImportInNotPartialInner: {NotPartial("ImportInNotPartialInner", "NotPartialInner")}",
@@ -345,10 +393,14 @@ namespace JSImportGenerator.Unit.Tests
                 $"SYSLIB1071 ExportPartial: Method 'ExportPartial' {ExportShape} {Ignored("ExportPartial")}",
                 // a ref return is part of the declaration too
                 $"SYSLIB1072 a1: Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of long. The generated source will not handle marshalling of parameter 'a1'. {MoreInfo}",
+                // the failures of the elements are reported next to the invalid declaration, whatever the declaration is
+                $"SYSLIB1072 a2: The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a2'. {MoreInfo}",
+                $"SYSLIB1072 a3: Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'a3'. {MoreInfo}",
                 $"SYSLIB1073 ExportRefReturn: {RefReturn("Basic.ExportRefReturn(int)")}",
                 $"SYSLIB1073 ImportGenericRefReturn: {RefReturn("Basic.ImportGenericRefReturn<T>(int)")}",
                 $"SYSLIB1073 ImportRefReadonlyReturn: {RefReturn("Basic.ImportRefReadonlyReturn(int)")}",
                 $"SYSLIB1073 ImportRefReturn: {RefReturn("Basic.ImportRefReturn(int)")}",
+                $"SYSLIB1073 ImportRefReturnUnsupported: {RefReturn("Basic.ImportRefReturnUnsupported(object)")}",
             ];
             Assert.Equal(expected, actual);
         }
@@ -379,6 +431,9 @@ namespace JSImportGenerator.Unit.Tests
                 $"Parameters with 'in', 'out' and 'ref' modifiers are not supported by source-generated JavaScript interop. The generated source will not handle marshalling of parameter 'm4'. {MoreInfo}",
                 $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'SpanWithOtherParameter'. {MoreInfo}",
                 $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'ExportedSpan'. {MoreInfo}",
+                // the rule and a parameter that fails for another reason are both reported
+                $"Marshaling 'Span' on method which returns 'Task' is not supported. The generated source will not handle marshalling of the return value of method 'SpanWithUnsupported'. {MoreInfo}",
+                $"Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'other'. {MoreInfo}",
             ];
             Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());        }
 
@@ -397,6 +452,10 @@ namespace JSImportGenerator.Unit.Tests
             string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
             Assert.Contains("Import2", generated);
             Assert.DoesNotContain("Import1", generated);
+            Assert.DoesNotContain("Import3", generated);
+            Assert.DoesNotContain("Import4", generated);
+            Assert.DoesNotContain("Import5", generated);
+            Assert.DoesNotContain("Export1", generated);
 
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
 
@@ -407,6 +466,14 @@ namespace JSImportGenerator.Unit.Tests
                 $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a2'. {MoreInfo}",
                 $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a3'. {MoreInfo}",
                 $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'a4'. {MoreInfo}",
+                // the return value, an export, inside a function and inside an array
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of the return value of method 'Import3'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'e1'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'c1'. {MoreInfo}",
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'c2'. {MoreInfo}",
+                // next to a parameter that fails for another reason: both are reported
+                $"The 'JSMarshalAs' annotation is not made of 'JSType' types. The generated source will not handle marshalling of parameter 'b1'. {MoreInfo}",
+                $"Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'b2'. {MoreInfo}",
             ];
             Assert.Equal(expected.Order(), analyzerDiags.Select(static diagnostic => diagnostic.GetMessage()).Order());
         }
