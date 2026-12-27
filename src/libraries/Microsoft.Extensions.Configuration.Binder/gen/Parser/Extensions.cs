@@ -69,7 +69,10 @@ namespace Microsoft.Extensions.Configuration.Binder.SourceGeneration
             globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
             typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
             genericsOptions: SymbolDisplayGenericsOptions.None,
-            miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes );
+            // Expand 'T?' and '(T1, T2)' to 'System.Nullable' and 'System.ValueTuple'; the short forms are not valid in identifiers.
+            miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
+                SymbolDisplayMiscellaneousOptions.ExpandNullable |
+                SymbolDisplayMiscellaneousOptions.ExpandValueTuple);
 
         private static readonly SymbolDisplayFormat s_minimalDisplayFormat = new SymbolDisplayFormat(
             globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
@@ -106,7 +109,7 @@ namespace Microsoft.Extensions.Configuration.Binder.SourceGeneration
             ToIdentifierCompatibleSubstringBuilder(type, sb);
 
             //Replace . with __; remove invalid characters
-            sb.Replace(".", "__").Replace("[", "").Replace("]", "");
+            sb.Replace(".", "__").Replace("[", "").Replace("]", "").Replace(",", "");
 
             // string.GetHashCode uses randomized string hashing.
             // Causes false negatives in Baseline tests if threshold is too small
