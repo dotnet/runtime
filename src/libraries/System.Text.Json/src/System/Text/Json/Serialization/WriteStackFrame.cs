@@ -135,7 +135,8 @@ namespace System.Text.Json
             // completed polymorphic dispatch overwrites it with the derived JsonTypeInfo. When the cached
             // entry is such a derived type, map it back to the polymorphic base contract so that the
             // type discriminator is still emitted for repeated instances of the same runtime type.
-            return PolymorphicTypeInfo.AncestorPolymorphicType ?? PolymorphicTypeInfo;
+            PolymorphicTypeInfo = PolymorphicTypeInfo.AncestorPolymorphicType ?? PolymorphicTypeInfo;
+            return PolymorphicTypeInfo;
         }
 
         /// <summary>
