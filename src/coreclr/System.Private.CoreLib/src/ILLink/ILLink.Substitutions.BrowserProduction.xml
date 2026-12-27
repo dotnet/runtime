@@ -4,5 +4,8 @@
       <method signature="System.Boolean get_IsSupported()" body="stub" value="false" />
       <method signature="System.Boolean TryApplyUpdateCore(System.Reflection.RuntimeAssembly,System.ReadOnlySpan`1&lt;System.Byte&gt;,System.ReadOnlySpan`1&lt;System.Byte&gt;,System.ReadOnlySpan`1&lt;System.Byte&gt;)" body="stub" value="false" />
     </type>
+    <type fullname="System.Diagnostics.Tracing.EventPipeInternal">
+      <method signature="System.Boolean IsSupported()" body="stub" value="false" />
+    </type>
   </assembly>
 </linker>

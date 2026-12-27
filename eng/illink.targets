@@ -22,6 +22,7 @@
     <ILLinkTrimInputAssembly>$(ILLinkTrimInputPath)$(TargetName)$(TargetExt)</ILLinkTrimInputAssembly>
     <ILLinkTrimInputSymbols>$(ILLinkTrimInputPath)$(TargetName).pdb</ILLinkTrimInputSymbols>
     <ILLinkTrimOutputPath>$(IntermediateOutputPath)ILLinkTrimOutput/</ILLinkTrimOutputPath>
+    <ILLinkTrimDestinationDirectory Condition="'$(ILLinkTrimDestinationDirectory)' == ''">$(IntermediateOutputPath)</ILLinkTrimDestinationDirectory>
 
     <ILLinkDescriptorsXml Condition="'$(ILLinkDescriptorsXml)' == '' and Exists('$(ILLinkDirectory)ILLink.Descriptors.xml')">$(ILLinkDirectory)ILLink.Descriptors.xml</ILLinkDescriptorsXml>
     <ILLinkDescriptorsXmlIntermediatePath>$(IntermediateOutputPath)ILLink.Descriptors.xml</ILLinkDescriptorsXmlIntermediatePath>
@@ -314,7 +315,7 @@
           Condition="'$(ILLinkTrimAssembly)' == 'true' and '$(DesignTimeBuild)' != 'true'"
           DependsOnTargets="PrepareForAssembliesTrim;_PrepareILLinkTrimAssembly"
           Inputs="$(ILLinkTrimInputAssembly);$(ILLinkSubstitutionsLibraryBuildXml);@(_ILLinkReferencedImplementation)"
-          Outputs="$(ILLinkTrimAssemblyPath)">
+          Outputs="$(ILLinkTrimDestinationDirectory)$(TargetName)$(TargetExt)">
     <PropertyGroup>
       <!-- suppress warnings with the following codes:
            IL2008: Could not find type A specified in resource B
@@ -417,7 +418,7 @@
     </ItemGroup>
 
     <Move SourceFiles="@(_ILLinkTrimOutput)"
-          DestinationFiles="@(_ILLinkTrimOutput->'$(IntermediateOutputPath)%(RecursiveDir)%(Filename)%(Extension)')">
+          DestinationFiles="@(_ILLinkTrimOutput->'$(ILLinkTrimDestinationDirectory)%(RecursiveDir)%(Filename)%(Extension)')">
       <Output TaskParameter="MovedFiles" ItemName="FileWrites" />
     </Move>
   </Target>

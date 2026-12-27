@@ -85,13 +85,6 @@
   <Import Project="$(CoreClrProjectRoot)targetdefines.props" />
   <Import Project="$(CoreClrProjectRoot)clr.featuredefines.props" />
 
-  <PropertyGroup Condition="'$(BrowserProductionCoreLib)' == 'true'">
-    <DefineConstants>$(DefineConstants);BROWSER_PRODUCTION_CORELIB</DefineConstants>
-    <IntermediateOutputPath>$(IntermediateOutputPath)browser-production\</IntermediateOutputPath>
-    <OutputPath>$(OutputPath)browser-production\</OutputPath>
-    <ILLinkSubstitutionsLibraryBuildXml>$(ILLinkDirectory)ILLink.Substitutions.BrowserProduction.xml</ILLinkSubstitutionsLibraryBuildXml>
-  </PropertyGroup>
-
   <!-- Sources -->
   <ItemGroup>
     <Compile Include="$(BclSourcesRoot)\Internal\VersionResilientHashCode.CoreCLR.cs" />
@@ -319,4 +312,18 @@
   <ItemGroup Condition="'$(FeaturePerfTracing)' == 'true'">
     <AdditionalFiles Include="$(CoreClrProjectRoot)vm/ClrEtwAll.man" />
   </ItemGroup>
+
+  <Target Name="BuildBrowserProductionCoreLib" DependsOnTargets="Build" Returns="@(_BrowserProductionCoreLib)">
+    <Error Condition="'$(TargetsBrowser)' != 'true'" Text="The trimmed Production CoreLib requires a Browser build." />
+    <PropertyGroup>
+      <_BrowserProductionCoreLibDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'production-trimmed'))</_BrowserProductionCoreLibDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)"
+             Targets="ILLinkTrimAssembly"
+             Properties="ILLinkTrimDestinationDirectory=$(_BrowserProductionCoreLibDir);ILLinkTrimOutputPath=$(_BrowserProductionCoreLibDir)link\;ILLinkSubstitutionsLibraryBuildXml=$(ILLinkDirectory)ILLink.Substitutions.BrowserProduction.xml" />
+    <ItemGroup>
+      <_BrowserProductionCoreLib Include="$(_BrowserProductionCoreLibDir)$(TargetName)$(TargetExt)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -98,7 +98,7 @@ namespace System.Diagnostics.Tracing
                 EventProviderType.ETW => new EtwEventProvider(this),
 #endif
 #if FEATURE_PERFTRACING
-                EventProviderType.EventPipe => new EventPipeEventProvider(this),
+                EventProviderType.EventPipe when EventPipeInternal.IsSupported() => new EventPipeEventProvider(this),
 #endif
                 _ => new EventProviderImpl(),
             };
