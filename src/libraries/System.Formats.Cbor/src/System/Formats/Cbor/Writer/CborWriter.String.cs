@@ -1,6 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#if NET
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Unicode;
+#endif
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
@@ -122,6 +128,54 @@ namespace System.Formats.Cbor
         /// <para>The written data is not accepted under the current conformance mode.</para></exception>
         public void WriteTextString(ReadOnlySpan<char> value)
         {
+#if NET
+            if (_definiteLength == _itemsWritten || _currentMajorType == CborMajorType.ByteString)
+            {
+                ThrowInvalidWriteTextStringState(value);
+            }
+
+            if (value.IsEmpty)
+            {
+                EnsureWriteCapacity(1);
+                _buffer[_offset++] = new CborInitialByte(CborMajorType.TextString, 0).InitialByte;
+                RecordIndefiniteLengthTextStringChunk(0);
+                AdvanceDataItemCounters();
+                return;
+            }
+
+            if (value.Length <= 256)
+            {
+                int predictedHeaderLength = value.Length < (byte)CborAdditionalInfo.Additional8BitData
+                    ? 1
+                    : (value.Length <= byte.MaxValue ? 2 : 3);
+                int maxByteCount = value.Length * 3;
+                EnsureWriteCapacity(3 + maxByteCount);
+
+                int payloadStart = _offset + predictedHeaderLength;
+                OperationStatus status = Ascii.FromUtf16(value, _buffer.AsSpan(payloadStart, value.Length), out int asciiBytesWritten);
+                if (status == OperationStatus.Done)
+                {
+                    if (value.Length < (byte)CborAdditionalInfo.Additional8BitData)
+                    {
+                        _buffer[_offset++] = (byte)(((int)CborMajorType.TextString << 5) | value.Length);
+                    }
+                    else
+                    {
+                        WriteTextStringHeader(value.Length);
+                    }
+
+                    RecordIndefiniteLengthTextStringChunk(value.Length);
+                    _offset += value.Length;
+                    AdvanceDataItemCounters();
+                    return;
+                }
+
+                WriteNonAsciiSmallTextString(value, asciiBytesWritten, predictedHeaderLength, maxByteCount);
+                return;
+            }
+
+            WriteLargeTextString(value);
+#else
             Encoding utf8Encoding = _encoding;
 
             int length;
@@ -149,7 +203,175 @@ namespace System.Formats.Cbor
             utf8Encoding.GetBytes(value, _buffer.AsSpan(_offset, length));
             _offset += length;
             AdvanceDataItemCounters();
+#endif
         }
+
+#if NET
+        private void WriteNonAsciiSmallTextString(ReadOnlySpan<char> value, int asciiBytesWritten, int predictedHeaderLength, int maxByteCount)
+        {
+            int payloadStart = _offset + predictedHeaderLength;
+            OperationStatus utf8Status = Utf8.FromUtf16(
+                value.Slice(asciiBytesWritten),
+                _buffer.AsSpan(payloadStart + asciiBytesWritten, maxByteCount - asciiBytesWritten),
+                out _,
+                out int remainingBytesWritten,
+                replaceInvalidSequences: !_requiresUtf8Validation,
+                isFinalBlock: true);
+
+            if (utf8Status == OperationStatus.InvalidData)
+            {
+                _buffer.AsSpan(payloadStart, asciiBytesWritten + remainingBytesWritten).Clear();
+                ThrowInvalidUtf8String(value);
+            }
+
+            Debug.Assert(utf8Status == OperationStatus.Done);
+            int totalLength = asciiBytesWritten + remainingBytesWritten;
+            int actualHeaderLength = totalLength < (byte)CborAdditionalInfo.Additional8BitData
+                ? 1
+                : (totalLength <= byte.MaxValue ? 2 : 3);
+            if (actualHeaderLength != predictedHeaderLength)
+            {
+                _buffer.AsSpan(payloadStart, totalLength).CopyTo(_buffer.AsSpan(_offset + actualHeaderLength));
+            }
+
+            WriteTextStringHeader(totalLength);
+            RecordIndefiniteLengthTextStringChunk(totalLength);
+            _offset += totalLength;
+            AdvanceDataItemCounters();
+        }
+
+        private void WriteLargeTextString(ReadOnlySpan<char> value)
+        {
+            int predictedHeaderLength = GetIntegerEncodingLength((ulong)value.Length);
+            EnsureWriteCapacity(checked(predictedHeaderLength + value.Length));
+
+            int payloadStart = _offset + predictedHeaderLength;
+            OperationStatus status = Ascii.FromUtf16(value, _buffer.AsSpan(payloadStart, value.Length), out int asciiBytesWritten);
+            if (status == OperationStatus.Done)
+            {
+                WriteTextStringHeader(value.Length);
+                RecordIndefiniteLengthTextStringChunk(value.Length);
+                _offset += value.Length;
+                AdvanceDataItemCounters();
+                return;
+            }
+
+            ReadOnlySpan<char> remaining = value.Slice(asciiBytesWritten);
+            Encoding utf8Encoding = _encoding;
+            int remainingLength;
+            try
+            {
+                remainingLength = utf8Encoding.GetByteCount(remaining);
+            }
+            catch (EncoderFallbackException e)
+            {
+                _buffer.AsSpan(payloadStart, asciiBytesWritten).Clear();
+                throw new ArgumentException(SR.Cbor_Writer_InvalidUtf8String, e);
+            }
+
+            int totalLength = checked(asciiBytesWritten + remainingLength);
+            int actualHeaderLength = GetIntegerEncodingLength((ulong)totalLength);
+            EnsureWriteCapacityAndRelocatePrefix(
+                checked(actualHeaderLength + totalLength),
+                payloadStart,
+                _offset + actualHeaderLength,
+                asciiBytesWritten);
+
+            utf8Encoding.GetBytes(remaining, _buffer.AsSpan(_offset + actualHeaderLength + asciiBytesWritten, remainingLength));
+            WriteTextStringHeader(totalLength);
+            RecordIndefiniteLengthTextStringChunk(totalLength);
+            _offset += totalLength;
+            AdvanceDataItemCounters();
+        }
+
+        private void EnsureWriteCapacityAndRelocatePrefix(int pendingCount, int sourceOffset, int targetOffset, int length)
+        {
+            if (pendingCount < 0)
+            {
+                throw new OverflowException();
+            }
+
+            byte[] oldBuffer = _buffer;
+            EnsureWriteCapacity(pendingCount);
+
+            if (length > 0 && (!ReferenceEquals(oldBuffer, _buffer) || sourceOffset != targetOffset))
+            {
+                oldBuffer.AsSpan(sourceOffset, length).CopyTo(_buffer.AsSpan(targetOffset));
+            }
+        }
+
+        private void WriteTextStringHeader(int length)
+        {
+            Debug.Assert(length >= 0);
+
+            if (length < (byte)CborAdditionalInfo.Additional8BitData)
+            {
+                _buffer[_offset++] = new CborInitialByte(CborMajorType.TextString, (CborAdditionalInfo)length).InitialByte;
+            }
+            else if (length <= byte.MaxValue)
+            {
+                _buffer[_offset++] = new CborInitialByte(CborMajorType.TextString, CborAdditionalInfo.Additional8BitData).InitialByte;
+                _buffer[_offset++] = (byte)length;
+            }
+            else if (length <= ushort.MaxValue)
+            {
+                _buffer[_offset++] = new CborInitialByte(CborMajorType.TextString, CborAdditionalInfo.Additional16BitData).InitialByte;
+                BinaryPrimitives.WriteUInt16BigEndian(_buffer.AsSpan(_offset), (ushort)length);
+                _offset += sizeof(ushort);
+            }
+            else
+            {
+                _buffer[_offset++] = new CborInitialByte(CborMajorType.TextString, CborAdditionalInfo.Additional32BitData).InitialByte;
+                BinaryPrimitives.WriteUInt32BigEndian(_buffer.AsSpan(_offset), (uint)length);
+                _offset += sizeof(uint);
+            }
+        }
+
+        private void RecordIndefiniteLengthTextStringChunk(int length)
+        {
+            if (ConvertIndefiniteLengthEncodings && _currentMajorType == CborMajorType.TextString)
+            {
+                // operation is writing chunk of an indefinite-length string
+                // the string will be converted to a definite-length encoding later,
+                // so we need to record the ranges of each chunk
+                Debug.Assert(_currentIndefiniteLengthStringRanges != null);
+                _currentIndefiniteLengthStringRanges.Add((_offset, length));
+            }
+        }
+
+        [DoesNotReturn]
+        private void ThrowInvalidWriteTextStringState(ReadOnlySpan<char> value)
+        {
+            try
+            {
+                _ = _encoding.GetByteCount(value);
+            }
+            catch (EncoderFallbackException e)
+            {
+                throw new ArgumentException(SR.Cbor_Writer_InvalidUtf8String, e);
+            }
+
+            WriteInitialByte(new CborInitialByte(CborMajorType.TextString, 0));
+            Debug.Fail("Expected WriteInitialByte to throw for invalid text string state.");
+            throw new InvalidOperationException();
+        }
+
+        [DoesNotReturn]
+        private void ThrowInvalidUtf8String(ReadOnlySpan<char> value)
+        {
+            try
+            {
+                _ = _encoding.GetByteCount(value);
+            }
+            catch (EncoderFallbackException e)
+            {
+                throw new ArgumentException(SR.Cbor_Writer_InvalidUtf8String, e);
+            }
+
+            Debug.Fail("Expected _encoding.GetByteCount to throw EncoderFallbackException for invalid UTF-16 input.");
+            throw new ArgumentException(SR.Cbor_Writer_InvalidUtf8String);
+        }
+#endif
 
         /// <summary>Writes the start of an indefinite-length UTF-8 string (major type 3).</summary>
         /// <exception cref="InvalidOperationException"><para>Writing a new value exceeds the definite length of the parent data item.</para>

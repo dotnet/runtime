@@ -120,5 +120,170 @@ namespace System.Formats.Cbor.Tests
             var writer = new CborWriter(conformanceMode, convertIndefiniteLengthEncodings: false);
             Assert.Throws<InvalidOperationException>(() => writer.WriteStartIndefiniteLengthTextString());
         }
+
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(1, 1)]
+        [InlineData(23, 1)]
+        [InlineData(24, 2)]
+        [InlineData(255, 2)]
+        [InlineData(256, 3)]
+        [InlineData(65535, 3)]
+        [InlineData(65536, 5)]
+        public static void WriteTextString_AsciiHeaderBoundaries_RoundTrips(int charCount, int expectedHeaderLength)
+        {
+            string input = new string('a', charCount);
+            var writer = new CborWriter();
+            writer.WriteTextString(input);
+            byte[] encoded = writer.Encode();
+
+            Assert.Equal(expectedHeaderLength + charCount, encoded.Length);
+
+            var reader = new CborReader(encoded);
+            Assert.Equal(input, reader.ReadTextString());
+            Assert.Equal(0, reader.BytesRemaining);
+        }
+
+        [Theory]
+        [InlineData(23, 0, '\u00e9', 2)]    // 23 * 2 = 46 bytes: header 1 -> 2
+        [InlineData(12, 11, '\u00e9', 2)]   // 11 + 24 = 35 bytes: header 1 -> 2
+        [InlineData(255, 0, '\u00e9', 3)]   // 255 * 2 = 510 bytes: header 2 -> 3
+        [InlineData(250, 5, '\u6c34', 3)]   // 5 + 750 = 755 bytes: header 2 -> 3
+        [InlineData(300, 10, '\u00e9', 3)]  // >256 remaining non-ASCII chars: header 2 -> 3
+        [InlineData(10, 300, '\u00e9', 3)]  // >256 ASCII prefix + short non-ASCII suffix
+        [InlineData(300, 300, '\u6c34', 3)] // >256 ASCII prefix + >256 non-ASCII suffix
+        public static void WriteTextString_NonAsciiHeaderBoundaryCrossing_RoundTrips(int nonAsciiCount, int asciiPrefixCount, char ch, int expectedHeaderLength)
+        {
+            string input = new string('a', asciiPrefixCount) + new string(ch, nonAsciiCount);
+            byte[] expectedUtf8 = System.Text.Encoding.UTF8.GetBytes(input);
+
+            var writer = new CborWriter();
+            writer.WriteTextString(input);
+            byte[] encoded = writer.Encode();
+
+            Assert.Equal(expectedHeaderLength + expectedUtf8.Length, encoded.Length);
+
+            var reader = new CborReader(encoded);
+            Assert.Equal(input, reader.ReadTextString());
+            Assert.Equal(0, reader.BytesRemaining);
+        }
+
+        [Theory]
+        [InlineData(CborConformanceMode.Strict, 0)]
+        [InlineData(CborConformanceMode.Strict, 10)]
+        [InlineData(CborConformanceMode.Strict, 300)]
+        [InlineData(CborConformanceMode.Canonical, 10)]
+        [InlineData(CborConformanceMode.Ctap2Canonical, 10)]
+        public static void WriteTextString_InvalidSurrogateAfterAsciiPrefix_ThrowsAndLeavesWriterReusable(CborConformanceMode mode, int asciiPrefixCount)
+        {
+            string invalid = new string('x', asciiPrefixCount) + "\ud800";
+            var writer = new CborWriter(mode, allowMultipleRootLevelValues: true);
+
+            ArgumentException exn = Assert.Throws<ArgumentException>(() => writer.WriteTextString(invalid));
+            Assert.NotNull(exn.InnerException);
+            Assert.IsType<System.Text.EncoderFallbackException>(exn.InnerException);
+            Assert.Equal(0, writer.BytesWritten);
+
+            writer.WriteTextString("ok");
+            var reader = new CborReader(writer.Encode());
+            Assert.Equal("ok", reader.ReadTextString());
+        }
+
+        [Fact]
+        public static void WriteTextString_InvalidSurrogateLargeRemaining_ThrowsAndLeavesWriterReusable()
+        {
+            string invalid = new string('a', 10) + new string('\u00e9', 300) + "\ud800";
+            var writer = new CborWriter(CborConformanceMode.Strict, allowMultipleRootLevelValues: true);
+
+            ArgumentException exn = Assert.Throws<ArgumentException>(() => writer.WriteTextString(invalid));
+            Assert.NotNull(exn.InnerException);
+            Assert.IsType<System.Text.EncoderFallbackException>(exn.InnerException);
+            Assert.Equal(0, writer.BytesWritten);
+
+            writer.WriteTextString("recovered");
+            var reader = new CborReader(writer.Encode());
+            Assert.Equal("recovered", reader.ReadTextString());
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(21)]  // 21 + 3 (EF BF BD) = 24 bytes: header 1 -> 2
+        [InlineData(300)] // >256 ASCII prefix
+        public static void WriteTextString_InvalidSurrogate_LaxConformance_ReplacesWithReplacementChar(int asciiPrefixCount)
+        {
+            string invalid = new string('a', asciiPrefixCount) + "\ud800";
+            byte[] expectedPayload = new byte[asciiPrefixCount + 3];
+            expectedPayload.AsSpan(0, asciiPrefixCount).Fill((byte)'a');
+            expectedPayload[asciiPrefixCount] = 0xef;
+            expectedPayload[asciiPrefixCount + 1] = 0xbf;
+            expectedPayload[asciiPrefixCount + 2] = 0xbd;
+
+            var writer = new CborWriter(CborConformanceMode.Lax);
+            writer.WriteTextString(invalid);
+            byte[] encoded = writer.Encode();
+
+            var reader = new CborReader(encoded, CborConformanceMode.Lax);
+            Assert.Equal(new string('a', asciiPrefixCount) + "\ufffd", reader.ReadTextString());
+            Assert.True(encoded.AsSpan().EndsWith(expectedPayload));
+        }
+
+        [Fact]
+        public static void WriteTextString_InvalidSurrogateWhenCompleted_ThrowsArgumentExceptionBeforeInvalidOperationException()
+        {
+            var writer = new CborWriter();
+            writer.WriteInt32(1);
+
+            ArgumentException exn = Assert.Throws<ArgumentException>(() => writer.WriteTextString("\ud800"));
+            Assert.NotNull(exn.InnerException);
+            Assert.IsType<System.Text.EncoderFallbackException>(exn.InnerException);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void WriteTextString_IndefiniteLength_HeaderCrossingChunks_RoundTrips(bool convertIndefiniteLengthEncodings)
+        {
+            string chunk1 = new string('a', 11) + new string('\u00e9', 12); // 35 bytes (1 -> 2 header shift)
+            string chunk2 = new string('b', 20) + new string('\u6c34', 90); // 290 bytes (2 -> 3 header shift)
+            string expected = chunk1 + chunk2;
+
+            var writer = new CborWriter(convertIndefiniteLengthEncodings: convertIndefiniteLengthEncodings);
+            Helpers.WriteChunkedTextString(writer, new[] { chunk1, chunk2 });
+
+            var reader = new CborReader(writer.Encode());
+            if (convertIndefiniteLengthEncodings)
+            {
+                Assert.Equal(expected, reader.ReadTextString());
+            }
+            else
+            {
+                reader.ReadStartIndefiniteLengthTextString();
+                Assert.Equal(chunk1, reader.ReadTextString());
+                Assert.Equal(chunk2, reader.ReadTextString());
+                reader.ReadEndIndefiniteLengthTextString();
+            }
+            Assert.Equal(0, reader.BytesRemaining);
+        }
+
+        [Theory]
+        [InlineData(24, 0, 23, '\u6c34')]    // 23 * 3 = 69 bytes; header 1 -> 2, initial resize before Utf8.FromUtf16
+        [InlineData(70, 0, 23, '\u6c34')]    // 1 + 69 = 70 fits maxRemaining, 2 + 69 = 71 forces resize at header shift
+        [InlineData(70, 10, 13, '\u6c34')]   // mixed ASCII prefix + non-ASCII suffix hitting exact boundary
+        [InlineData(302, 300, 10, '\u6c34')] // >256 ASCII prefix + short suffix hitting resize
+        [InlineData(302, 300, 300, '\u6c34')] // >256 ASCII prefix + >256 suffix hitting resize
+        public static void WriteTextString_NonAsciiExactBufferBoundaryReallocation_RoundTrips(
+            int initialCapacity,
+            int asciiPrefixCount,
+            int nonAsciiCount,
+            char ch)
+        {
+            string input = new string('a', asciiPrefixCount) + new string(ch, nonAsciiCount);
+            var writer = new CborWriter(initialCapacity: initialCapacity);
+            writer.WriteTextString(input);
+
+            var reader = new CborReader(writer.Encode());
+            Assert.Equal(input, reader.ReadTextString());
+            Assert.Equal(0, reader.BytesRemaining);
+        }
     }
 }

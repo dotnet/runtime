@@ -24,6 +24,9 @@ namespace System.Formats.Cbor
         private readonly bool _requiresUniqueKeys;
         private readonly bool _requiresSortedKeys;
         private readonly bool _requiresDefiniteLengthItems;
+#if NET
+        private readonly bool _requiresUtf8Validation;
+#endif
         private readonly bool _tracksMapKeys; // map key and value offsets are only needed by the unique and sorted key checks
         private readonly Encoding _encoding;
 
@@ -99,6 +102,9 @@ namespace System.Formats.Cbor
             _requiresUniqueKeys = CborConformanceModeHelpers.RequiresUniqueKeys(conformanceMode);
             _requiresSortedKeys = CborConformanceModeHelpers.RequiresSortedKeys(conformanceMode);
             _requiresDefiniteLengthItems = CborConformanceModeHelpers.RequiresDefiniteLengthItems(conformanceMode);
+#if NET
+            _requiresUtf8Validation = CborConformanceModeHelpers.RequiresUtf8Validation(conformanceMode);
+#endif
             _tracksMapKeys = _requiresUniqueKeys || _requiresSortedKeys;
             _encoding = CborConformanceModeHelpers.GetUtf8Encoding(conformanceMode);
             ConvertIndefiniteLengthEncodings = convertIndefiniteLengthEncodings;
@@ -144,6 +150,9 @@ namespace System.Formats.Cbor
             _requiresUniqueKeys = CborConformanceModeHelpers.RequiresUniqueKeys(conformanceMode);
             _requiresSortedKeys = CborConformanceModeHelpers.RequiresSortedKeys(conformanceMode);
             _requiresDefiniteLengthItems = CborConformanceModeHelpers.RequiresDefiniteLengthItems(conformanceMode);
+#if NET
+            _requiresUtf8Validation = CborConformanceModeHelpers.RequiresUtf8Validation(conformanceMode);
+#endif
             _tracksMapKeys = _requiresUniqueKeys || _requiresSortedKeys;
             _encoding = CborConformanceModeHelpers.GetUtf8Encoding(conformanceMode);
             ConvertIndefiniteLengthEncodings = convertIndefiniteLengthEncodings;
