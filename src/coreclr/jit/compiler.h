@@ -7309,6 +7309,7 @@ public:
     bool                                   fgPgoDynamic;
     bool                                   fgPgoConsistent;
     bool                                   fgPgoSingleEdge = false;
+    bool                                   fgPgoMeasuredLikelihoods; // edge likelihoods derive from measured data
 
 #ifdef DEBUG
     bool                                   fgPgoDeferredInconsistency;

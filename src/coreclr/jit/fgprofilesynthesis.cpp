@@ -166,6 +166,26 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
     //
     weight_t entryBlockWeight = m_entryBlock->bbWeight;
 
+    // When repairing measured data, loops that need capping are capped at their
+    // measured iteration counts, and retries do not blend in heuristic likelihoods
+    // (unless there are improper loops).
+    //
+    bool const repairMeasured =
+        (option == ProfileSynthesisOption::RepairLikelihoods) && (JitConfig.JitSynthesisRepairMeasured() != 0);
+
+    if (repairMeasured)
+    {
+        ComputeMeasuredLoopCaps();
+    }
+
+    // When re-solving with likelihoods that came from measured data, those likelihoods
+    // already reflect the measured loop iteration counts, so only cap extreme cases.
+    //
+    if ((option == ProfileSynthesisOption::RetainLikelihoods) && m_comp->fgPgoMeasuredLikelihoods)
+    {
+        m_cappedLikelihood = maxRepairCap;
+    }
+
     // Determine cyclic probabilities
     //
     ComputeCyclicProbabilities();
@@ -192,14 +212,21 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
     // profile data itself may be a bit suspect, and so we adjust based on a "prior"
     // belief that the profile should be somewhat flatter.
     //
-    unsigned retries = 0;
+    // When repairing measured data without improper loops, the only source of
+    // approximation is capping, which also adjusted the loop exit likelihoods. So
+    // we just recompute weights using those, without blending.
+    //
+    bool const blend   = !repairMeasured || (m_improperLoopHeaders > 0);
+    unsigned   retries = 0;
     while ((option != ProfileSynthesisOption::RetainLikelihoods) && m_approximate && (retries < maxRepairRetries))
     {
-        JITDUMP("\n\n[%d] Retrying reconstruction with blend factor " FMT_WT ", because %s\n", retries, m_blendFactor,
+        JITDUMP("\n\n[%d] Retrying reconstruction with blend factor " FMT_WT ", because %s\n", retries,
+                blend ? m_blendFactor : 0.0,
                 m_cappedCyclicProbabilities ? "capped cyclic probabilities" : "solver failed to converge");
 
         // Reset
         //
+        m_isRetry                   = true;
         m_approximate               = false;
         m_overflow                  = false;
         m_cappedCyclicProbabilities = 0;
@@ -207,7 +234,11 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
 
         // Regularize the edge likelihoods...
         //
-        BlendLikelihoods();
+        if (blend)
+        {
+            BlendLikelihoods();
+        }
+
         ComputeCyclicProbabilities();
         AssignInputWeights(entryBlockWeight);
         ComputeBlockWeights();
@@ -241,6 +272,13 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
     m_comp->fgPgoSource      = newSource;
     m_comp->fgPgoSynthesized = true;
     m_comp->fgPgoConsistent  = !m_approximate;
+
+    // Track whether the likelihoods (still) reflect measured data, for use by later re-solves.
+    //
+    if (option != ProfileSynthesisOption::RetainLikelihoods)
+    {
+        m_comp->fgPgoMeasuredLikelihoods = repairMeasured && HasMeasuredLikelihoods();
+    }
 
     // We don't normally instrument single-edge methods, so treat their synthetic profiles as trusted.
     // For roots, require observed hotness or an explicit speed preference to avoid over-inlining.
@@ -781,6 +819,85 @@ void ProfileSynthesis::ComputeCyclicProbabilities()
 }
 
 //------------------------------------------------------------------------
+// HasMeasuredLikelihoods: determine if the current edge likelihoods
+//   were derived from measured profile data.
+//
+// Returns:
+//   true if the method has profile weights from an actual profile
+//   (possibly repaired), rather than from synthesis.
+//
+bool ProfileSynthesis::HasMeasuredLikelihoods() const
+{
+    if (!m_comp->fgPgoHaveWeights)
+    {
+        return false;
+    }
+
+    switch (m_comp->fgPgoSource)
+    {
+        case ICorJitInfo::PgoSource::Static:
+        case ICorJitInfo::PgoSource::Dynamic:
+        case ICorJitInfo::PgoSource::Blend:
+        case ICorJitInfo::PgoSource::Text:
+        case ICorJitInfo::PgoSource::Sampling:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+//------------------------------------------------------------------------
+// ComputeMeasuredLoopCaps: when repairing measured profile data, determine
+//   the cyclic weight cap for each loop from its measured iteration count.
+//
+// Notes:
+//   Loops are capped only if their cyclic weight exceeds cappedLikelihood.
+//   This happens either for loops that genuinely iterate many times, or for
+//   loops whose exits were never counted (e.g. a Tier0 method that switched
+//   to OSR while in the loop). In both cases the measured iteration count
+//   (header weight per unit of flow entering the loop) is the best estimate,
+//   so use it as the cap instead of the default.
+//
+//   Must be called before ComputeCyclicProbabilities, while the block weights
+//   still reflect the measured data.
+//
+void ProfileSynthesis::ComputeMeasuredLoopCaps()
+{
+    if (m_loops->NumLoops() == 0)
+    {
+        return;
+    }
+
+    m_measuredLoopCaps = new (m_comp, CMK_Pgo) weight_t[m_loops->NumLoops()];
+
+    for (FlowGraphNaturalLoop* const loop : m_loops->InPostOrder())
+    {
+        weight_t entryWeight = 0;
+        for (FlowEdge* const edge : loop->EntryEdges())
+        {
+            entryWeight += edge->getLikelyWeight();
+        }
+
+        weight_t const headerWeight = loop->GetHeader()->bbWeight;
+        weight_t       cap          = cappedLikelihood;
+
+        // A cap of zero (no measured iterations) cannot be achieved by adjusting
+        // loop exits, so assume at least minRepairCap.
+        //
+        if ((entryWeight > 0) && (headerWeight >= entryWeight))
+        {
+            cap = max(minRepairCap, min(1.0 - (entryWeight / headerWeight), maxRepairCap));
+        }
+
+        JITDUMP("Measured cap for loop at " FMT_BB " is " FMT_WT " (measured iterations " FMT_WT ")\n",
+                loop->GetHeader()->bbNum, cap, (entryWeight > 0) ? (headerWeight / entryWeight) : 0.0);
+
+        m_measuredLoopCaps[loop->GetIndex()] = cap;
+    }
+}
+
+//------------------------------------------------------------------------
 // ComputeCyclicProbabilities: for a given loop, compute how much flow returns
 //   to the loop head given one external count.
 //
@@ -904,12 +1021,45 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
     // (todo: decrease loop gain if we are in a deep nest?)
     // assert(cyclicWeight <= 1.01);
     //
-    if (cyclicWeight > cappedLikelihood)
+    // When repairing measured data, a loop that would be capped is instead capped at its
+    // measured iteration count, which may be above or below the default cap. On retries,
+    // allow for a bit of rounding error after the capped loop exit likelihood was adjusted.
+    //
+    // When re-solving measured likelihoods, the cap is raised, except for loops with
+    // essentially no exit flow, as there is no measured iteration count to preserve.
+    //
+    weight_t cap   = m_cappedLikelihood;
+    weight_t slack = 0.0;
+
+    if ((m_cappedLikelihood > cappedLikelihood) && (cyclicWeight >= m_cappedLikelihood))
     {
-        JITDUMP("Cyclic weight " FMT_WT " > " FMT_WT "(cap) -- will reduce to cap\n", cyclicWeight, cappedLikelihood);
+        cap = cappedLikelihood;
+    }
+
+    if (m_measuredLoopCaps != nullptr)
+    {
+        if (cyclicWeight > cap)
+        {
+            cap = m_measuredLoopCaps[loop->GetIndex()];
+        }
+
+        if (m_isRetry)
+        {
+            slack = (1.0 - cap) * repairCapTolerance;
+        }
+    }
+
+    if (cyclicWeight > (cap + slack))
+    {
+        JITDUMP("Cyclic weight " FMT_WT " > " FMT_WT "(cap) -- will reduce to cap\n", cyclicWeight, cap);
         capped       = true;
-        cyclicWeight = cappedLikelihood;
+        cyclicWeight = cap;
         m_cappedCyclicProbabilities++;
+    }
+    else if (cyclicWeight > cap)
+    {
+        JITDUMP("Cyclic weight " FMT_WT " is within tolerance of " FMT_WT "(cap)\n", cyclicWeight, cap);
+        cyclicWeight = cap;
     }
 
     // Note this value is not actually a probability; it is the expected
@@ -960,52 +1110,75 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
 
             bool adjustedExit = false;
 
-            for (FlowEdge* const exitEdge : loop->ExitEdges())
-            {
-                // Does this block have enough weight that it can supply all the missing weight?
-                //
-                BasicBlock* const exitBlock          = exitEdge->getSourceBlock();
-                weight_t const    exitBlockFrequency = exitBlock->bbWeight;
-                weight_t const    exitBlockWeight    = exitBlockFrequency * cyclicProbability;
-                weight_t const    currentExitWeight  = exitEdge->getLikelihood() * exitBlockWeight;
-
-                // TODO: we might also want to exclude edges that are exiting from child loops here,
-                // or think harder about what might be appropriate in those cases. Seems like we ought
-                // to adjust an edge's likelihoods at most once.
-                //
-                // Currently we don't know which edges do this.
-                //
-                if (exitBlock->KindIs(BBJ_COND) && (exitBlockWeight > (missingExitWeight + currentExitWeight)))
+            // When repairing measured data, prefer exits that are not also exits from child loops,
+            // since adjusting those also reduces the child loop's iteration count, so that less
+            // flow reaches the exit than we planned for, and retries converge slowly.
+            //
+            auto isInChildLoop = [loop](BasicBlock* block) {
+                for (FlowGraphNaturalLoop* child = loop->GetChild(); child != nullptr; child = child->GetSibling())
                 {
-                    JITDUMP("Will adjust likelihood of the exit edge from loop exit block " FMT_BB
-                            " to reflect capping; current likelihood is " FMT_WT "\n",
-                            exitBlock->bbNum, exitEdge->getLikelihood());
+                    if (child->ContainsBlock(block))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
 
-                    FlowEdge* const trueEdge           = exitBlock->GetTrueEdge();
-                    FlowEdge* const falseEdge          = exitBlock->GetFalseEdge();
-                    weight_t const  exitLikelihood     = (missingExitWeight + currentExitWeight) / exitBlockWeight;
-                    weight_t const  continueLikelihood = 1.0 - exitLikelihood;
+            bool const preferOuterExits = (m_measuredLoopCaps != nullptr) && (loop->GetChild() != nullptr);
 
-                    // We are making it more likely that the loop exits, so the new exit likelihood
-                    // should be greater than the old.
+            for (unsigned pass = preferOuterExits ? 0 : 1; (pass < 2) && !adjustedExit; pass++)
+            {
+                for (FlowEdge* const exitEdge : loop->ExitEdges())
+                {
+                    // Does this block have enough weight that it can supply all the missing weight?
                     //
-                    assert(exitLikelihood > exitEdge->getLikelihood());
+                    BasicBlock* const exitBlock          = exitEdge->getSourceBlock();
+                    weight_t const    exitBlockFrequency = exitBlock->bbWeight;
+                    weight_t const    exitBlockWeight    = exitBlockFrequency * cyclicProbability;
+                    weight_t const    currentExitWeight  = exitEdge->getLikelihood() * exitBlockWeight;
 
-                    if (trueEdge == exitEdge)
+                    if ((pass == 0) && isInChildLoop(exitBlock))
                     {
-                        trueEdge->setLikelihood(exitLikelihood);
-                        falseEdge->setLikelihood(continueLikelihood);
+                        continue;
                     }
-                    else
-                    {
-                        assert(falseEdge == exitEdge);
-                        trueEdge->setLikelihood(continueLikelihood);
-                        falseEdge->setLikelihood(exitLikelihood);
-                    }
-                    adjustedExit = true;
 
-                    JITDUMP("New likelihood is  " FMT_WT "\n", exitEdge->getLikelihood());
-                    break;
+                    // TODO: consider preferring exits that do not also exit child loops in all cases
+                    // (currently only done when repairing measured data). Seems like we ought
+                    // to adjust an edge's likelihoods at most once.
+                    //
+                    if (exitBlock->KindIs(BBJ_COND) && (exitBlockWeight > (missingExitWeight + currentExitWeight)))
+                    {
+                        JITDUMP("Will adjust likelihood of the exit edge from loop exit block " FMT_BB
+                                " to reflect capping; current likelihood is " FMT_WT "\n",
+                                exitBlock->bbNum, exitEdge->getLikelihood());
+
+                        FlowEdge* const trueEdge           = exitBlock->GetTrueEdge();
+                        FlowEdge* const falseEdge          = exitBlock->GetFalseEdge();
+                        weight_t const  exitLikelihood     = (missingExitWeight + currentExitWeight) / exitBlockWeight;
+                        weight_t const  continueLikelihood = 1.0 - exitLikelihood;
+
+                        // We are making it more likely that the loop exits, so the new exit likelihood
+                        // should be greater than the old.
+                        //
+                        assert(exitLikelihood > exitEdge->getLikelihood());
+
+                        if (trueEdge == exitEdge)
+                        {
+                            trueEdge->setLikelihood(exitLikelihood);
+                            falseEdge->setLikelihood(continueLikelihood);
+                        }
+                        else
+                        {
+                            assert(falseEdge == exitEdge);
+                            trueEdge->setLikelihood(continueLikelihood);
+                            falseEdge->setLikelihood(exitLikelihood);
+                        }
+                        adjustedExit = true;
+
+                        JITDUMP("New likelihood is  " FMT_WT "\n", exitEdge->getLikelihood());
+                        break;
+                    }
                 }
             }
 
