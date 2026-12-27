@@ -208,6 +208,12 @@ namespace System.Threading
         internal virtual void PerformCallbackUnsafe(uint errorCode, uint numBytes)
         {
             object? callback = _callback;
+            if (callback == null)
+            {
+                // A callback was not provided
+                return;
+            }
+
             if (callback is IOCompletionCallback iocb)
             {
                 // We got here because of UnsafePack (or) Pack with EC flow suppressed
@@ -215,11 +221,6 @@ namespace System.Threading
                 return;
             }
 
-            if (callback == null)
-            {
-                // A callback was not provided
-                return;
-            }
 
             // We got here because of Pack
             Debug.Assert(callback is IOCompletionCallbackHelper);
