@@ -4222,6 +4222,13 @@ void CodeGen::genCodeForDivModOverflowCheck(GenTreeOp* tree)
     regNumber divisorReg  = tree->gtGetOp2()->GetRegNum();
     regNumber dividendReg = tree->gtGetOp1()->GetRegNum();
 
+#ifdef TARGET_ARM64
+    // Check if divisorReg == -1; if so (EQ), compute 'dividendReg - 1' which sets V iff
+    // dividendReg == MinInt. Otherwise clear NZCV (V = 0) so the branch is not taken.
+    emit->emitIns_R_I(INS_cmp, size, divisorReg, -1);
+    emit->emitIns_R_I_FLAGS_COND(INS_ccmp, size, dividendReg, 1, INS_FLAGS_NONE, INS_COND_EQ);
+    genJumpToThrowHlpBlk(EJ_vs, SCK_ARITH_EXCPN);
+#else
     BasicBlock* sdivLabel = genCreateTempLabel();
 
     // Check if the divisor is not -1; if so branch to 'sdivLabel'.
@@ -4236,6 +4243,7 @@ void CodeGen::genCodeForDivModOverflowCheck(GenTreeOp* tree)
     genJumpToThrowHlpBlk(EJ_vs, SCK_ARITH_EXCPN); // if the V flag is set throw ArithmeticException
 
     genDefineTempLabel(sdivLabel);
+#endif
 }
 
 //------------------------------------------------------------------------
