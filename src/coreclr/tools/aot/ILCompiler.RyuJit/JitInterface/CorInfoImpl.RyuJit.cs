@@ -2322,6 +2322,12 @@ namespace Internal.JitInterface
                     TypePreinit.ISerializableValue value = preinitManager
                         .GetPreinitializationInfo(owningType).GetFieldValue(field);
 
+                    while (value is TypePreinit.ISerializableStruct structValue)
+                    {
+                        if (!structValue.TryGetFieldValue(ref valueOffset, bufferSize, out value))
+                            return false;
+                    }
+
                     int targetPtrSize = _compilation.TypeSystemContext.Target.PointerSize;
 
                     if (value == null)

@@ -87,6 +87,7 @@ internal class Program
         TestSpanAssignmentAliases.Run();
         TestRvaSpanIdentity.Run();
         TestFrozenStructArrayElementCopy.Run();
+        TestStructWithReferences.Run();
 #else
         Console.WriteLine("Preinitialization is disabled in multimodule builds for now. Skipping test.");
 #endif
@@ -745,6 +746,82 @@ class TestDelegate
         Assert.AreEqual(2020, s_lambda());
         Assert.AreEqual(nameof(Object), s_objectTypeName());
         Assert.AreEqual(nameof(String), s_stringTypeName());
+    }
+}
+
+class TestStructWithReferences
+{
+    readonly struct Named
+    {
+        public readonly byte Tag;
+        public readonly string Name;
+        public readonly int Value;
+        public Named(byte tag, string name, int value) => (Tag, Name, Value) = (tag, name, value);
+    }
+
+    struct Outer
+    {
+        public int Before;
+        public Named Inner;
+        public object Null;
+    }
+
+    class Simple
+    {
+        public static readonly Named First = new Named(1, "First", 100);
+        public static readonly Named Copy = First;
+        public static readonly string Name = First.Name;
+        public static Named Mutable = new Named(2, "Mutable", 200);
+    }
+
+    class Nested
+    {
+        public static readonly Outer Value = Create();
+        static Outer Create()
+        {
+            Outer o = default;
+            o.Before = 5;
+            o.Inner = new Named(3, "Inner", 300);
+            Outer copy = o;
+            o.Inner = default;
+            return copy;
+        }
+    }
+
+    class FromOtherClass
+    {
+        public static readonly Named Value = Simple.First;
+        public static readonly int[] Array = new int[] { 1, 2, 3 };
+        public static readonly (int[], string) Tuple = (Array, "Tuple");
+    }
+
+    public static void Run()
+    {
+        Assert.IsPreinitialized(typeof(Simple));
+        Check(Simple.First, 1, "First", 100);
+        Check(Simple.Copy, 1, "First", 100);
+        Assert.AreSame(Simple.First.Name, Simple.Name);
+
+        Simple.Mutable = new Named(4, new string('x', 3), 400);
+        GC.Collect();
+        Check(Simple.Mutable, 4, "xxx", 400);
+
+        Assert.IsPreinitialized(typeof(Nested));
+        Assert.AreEqual(5, Nested.Value.Before);
+        Check(Nested.Value.Inner, 3, "Inner", 300);
+        Assert.AreSame(null, Nested.Value.Null);
+
+        Assert.IsPreinitialized(typeof(FromOtherClass));
+        Check(FromOtherClass.Value, 1, "First", 100);
+        Assert.AreSame(FromOtherClass.Array, FromOtherClass.Tuple.Item1);
+        Assert.AreSame("Tuple", FromOtherClass.Tuple.Item2);
+
+        static void Check(Named actual, int tag, string name, int value)
+        {
+            Assert.AreEqual(tag, actual.Tag);
+            Assert.AreEqual(name, actual.Name);
+            Assert.AreEqual(value, actual.Value);
+        }
     }
 }
 
