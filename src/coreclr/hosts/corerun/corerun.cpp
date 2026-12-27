@@ -1064,6 +1064,11 @@ int MAIN(const int argc, const char_t* argv[])
     // Returning from main only reports success/failure through wasi:cli/run.
     // exit() reports the actual code through wasi:cli/exit's exit-with-code.
     exit(exit_code);
+#elif defined(TARGET_WINDOWS)
+    // Threads of the runtime can call back into the host contract until the process exits. Do not return, since
+    // exit() destroys the locks of the statically linked debug C runtime before those threads end.
+    ::fflush(nullptr);
+    ::ExitProcess(static_cast<UINT>(exit_code));
 #else
     return exit_code;
 #endif
