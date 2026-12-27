@@ -1179,7 +1179,7 @@ protected:
     void genCodeForLclFld(GenTreeLclFld* tree);
     void genCodeForStoreLclFld(GenTreeLclFld* tree);
     void genCodeForStoreLclVar(GenTreeLclVar* tree);
-    void genCodeForReturnTrap(GenTreeOp* tree);
+    void genCodeForGCPoll(GenTreeOp* tree);
     void genCodeForStoreInd(GenTreeStoreInd* tree);
     void genCodeForSwap(GenTreeOp* tree);
     void genCodeForCpBlkUnroll(GenTreeBlk* cpBlkNode);

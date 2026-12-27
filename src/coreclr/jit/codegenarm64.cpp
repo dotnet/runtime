@@ -3629,17 +3629,14 @@ instruction CodeGen::genGetInsForOper(genTreeOps oper, var_types type)
 }
 
 //------------------------------------------------------------------------
-// genCodeForReturnTrap: Produce code for a GT_RETURNTRAP node.
+// genCodeForGCPoll: Produce code for a GT_RETURNTRAP or GT_GCPOLL node.
 //
 // Arguments:
-//    tree - the GT_RETURNTRAP node
+//    tree - the node
 //
-void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
+void CodeGen::genCodeForGCPoll(GenTreeOp* tree)
 {
-    assert(tree->OperIs(GT_RETURNTRAP));
-
-    // this is nothing but a conditional call to CORINFO_HELP_STOP_FOR_GC
-    // based on the contents of 'data'
+    assert(tree->OperIs(GT_RETURNTRAP, GT_GCPOLL));
 
     GenTree* data = tree->gtOp1;
     genConsumeRegs(data);
@@ -3648,9 +3645,7 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
     BasicBlock* skipLabel = genCreateTempLabel();
 
     inst_JMP(EJ_eq, skipLabel);
-    // emit the call to the EE-helper that stops for GC (or other reasons)
-
-    genEmitHelperCall(CORINFO_HELP_STOP_FOR_GC, 0, EA_UNKNOWN);
+    genEmitHelperCall(tree->GetGCPollHelper(), 0, EA_UNKNOWN);
     genDefineTempLabel(skipLabel);
 }
 

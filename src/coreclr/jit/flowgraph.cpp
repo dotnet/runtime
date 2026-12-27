@@ -13,417 +13,6 @@
 // Flowgraph Miscellany
 
 //------------------------------------------------------------------------
-// blockNeedsGCPoll: Determine whether the block needs GC poll inserted
-//
-// Arguments:
-//   block         - the block to check
-//
-// Notes:
-//    The GC poll may not be required because of optimizations applied earlier
-//    or because of GC poll done implicitly by regular unmanaged calls.
-//
-// Returns:
-//    Whether the GC poll needs to be inserted after the block
-//
-static bool blockNeedsGCPoll(BasicBlock* block)
-{
-    bool blockMayNeedGCPoll = false;
-    for (Statement* const stmt : block->NonPhiStatements())
-    {
-        if ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0)
-        {
-            for (GenTree* const tree : stmt->TreeList())
-            {
-                if (tree->OperIs(GT_CALL))
-                {
-                    GenTreeCall* call = tree->AsCall();
-                    if (call->IsUnmanaged())
-                    {
-                        if (!call->IsSuppressGCTransition())
-                        {
-                            // If the block contains regular unmanaged call, we can depend on it
-                            // to poll for GC. No need to scan further.
-                            return false;
-                        }
-
-                        blockMayNeedGCPoll = true;
-                    }
-                    else if (call->IsTailCallViaJitHelper())
-                    {
-                        blockMayNeedGCPoll = true;
-                    }
-                }
-                else if (tree->OperIs(GT_GCPOLL))
-                {
-                    blockMayNeedGCPoll = true;
-                }
-            }
-        }
-    }
-    return blockMayNeedGCPoll;
-}
-
-//------------------------------------------------------------------------------
-// fgInsertGCPolls : Insert GC polls for basic blocks containing calls to methods
-//                   with SuppressGCTransitionAttribute.
-//
-// Notes:
-//    The tree nodes are scanned to find calls to methods with SuppressGCTransitionAttribute.
-//
-//    This must be done after any transformations that would add control flow between
-//    calls.
-//
-// Returns:
-//    PhaseStatus indicating what, if anything, was changed.
-//
-PhaseStatus Compiler::fgInsertGCPolls()
-{
-    PhaseStatus result = PhaseStatus::MODIFIED_NOTHING;
-
-    if ((optMethodFlags & OMF_NEEDS_GCPOLLS) == 0)
-    {
-        return result;
-    }
-
-    bool createdPollBlocks = false;
-
-    // Walk through the blocks and hunt for a block that needs a GC Poll
-    //
-    for (BasicBlock* block = fgFirstBB; block != nullptr; block = block->Next())
-    {
-        compCurBB = block;
-
-        if (!blockNeedsGCPoll(block))
-        {
-            continue;
-        }
-
-        result = PhaseStatus::MODIFIED_EVERYTHING;
-
-        // This block needs a GC poll. We either just insert a callout or we split the block and inline part of
-        // the test.
-
-        // If we're doing GCPOLL_CALL, just insert a GT_CALL node before the last node in the block.
-
-        assert(block->KindIs(BBJ_RETURN, BBJ_ALWAYS, BBJ_COND, BBJ_SWITCH, BBJ_THROW, BBJ_CALLFINALLY) ||
-               block->hasEHBoundaryOut());
-
-        GCPollType pollType = GCPOLL_INLINE;
-
-        // We'd like to insert an inline poll. Below is the list of places where we
-        // can't or don't want to emit an inline poll. Check all of those. If after all of that we still
-        // have INLINE, then emit an inline check.
-
-        if (opts.OptimizationDisabled())
-        {
-            // Don't split blocks and create inlined polls unless we're optimizing.
-            //
-            JITDUMP("Selecting CALL poll in block " FMT_BB " because of debug/minopts\n", block->bbNum);
-            pollType = GCPOLL_CALL;
-        }
-        else if (genReturnBB == block)
-        {
-            // we don't want to split the single return block
-            //
-            JITDUMP("Selecting CALL poll in block " FMT_BB " because it is the single return block\n", block->bbNum);
-            pollType = GCPOLL_CALL;
-        }
-        else if (block->KindIs(BBJ_SWITCH))
-        {
-            // We don't want to deal with all the outgoing edges of a switch block.
-            //
-            JITDUMP("Selecting CALL poll in block " FMT_BB " because it is a SWITCH block\n", block->bbNum);
-            pollType = GCPOLL_CALL;
-        }
-        else if (block->hasEHBoundaryOut())
-        {
-            // We can't split a block that leaves an EH region: fgCreateGCPoll does not know how to
-            // move its outgoing flow onto the new bottom block.
-            //
-            JITDUMP("Selecting CALL poll in block " FMT_BB " because it ends an EH region\n", block->bbNum);
-            pollType = GCPOLL_CALL;
-        }
-        else if (block->HasFlag(BBF_COLD))
-        {
-            // We don't want to split a cold block.
-            //
-            JITDUMP("Selecting CALL poll in block " FMT_BB " because it is a cold block\n", block->bbNum);
-            pollType = GCPOLL_CALL;
-        }
-
-        BasicBlock* curBasicBlock = fgCreateGCPoll(pollType, block);
-        createdPollBlocks |= (block != curBasicBlock);
-        block = curBasicBlock;
-    }
-
-    // We should never split blocks unless we're optimizing.
-    assert(!createdPollBlocks || opts.OptimizationEnabled());
-
-    return result;
-}
-
-//------------------------------------------------------------------------------
-// fgCreateGCPoll : Insert a GC poll of the specified type for the given basic block.
-//
-// Arguments:
-//    pollType  - The type of GC poll to insert
-//    block     - Basic block to insert the poll for
-//
-// Return Value:
-//    If new basic blocks are inserted, the last inserted block; otherwise, the input block.
-//
-BasicBlock* Compiler::fgCreateGCPoll(GCPollType pollType, BasicBlock* block)
-{
-    bool createdPollBlocks;
-
-    void* addrTrap;
-    void* pAddrOfCaptureThreadGlobal;
-
-    addrTrap = info.compCompHnd->getAddrOfCaptureThreadGlobal(&pAddrOfCaptureThreadGlobal);
-
-    // If the trap and address of thread global are null, make the call.
-    if (addrTrap == nullptr && pAddrOfCaptureThreadGlobal == nullptr)
-    {
-        pollType = GCPOLL_CALL;
-    }
-
-    // Create the GC_CALL node
-    GenTree* call = gtNewHelperCallNode(CORINFO_HELP_POLL_GC, TYP_VOID);
-    call          = fgMorphCall(call->AsCall());
-    gtSetEvalOrder(call);
-
-    BasicBlock* bottom = nullptr;
-
-    if (pollType == GCPOLL_CALL)
-    {
-        createdPollBlocks = false;
-
-        Statement* newStmt = nullptr;
-
-        if (block->KindIs(BBJ_ALWAYS, BBJ_CALLFINALLY))
-        {
-            // For BBJ_ALWAYS and BBJ_CALLFINALLY, we don't need to insert it before the condition.
-            // Just append it.
-            newStmt = fgNewStmtAtEnd(block, call);
-        }
-        else
-        {
-            newStmt = fgNewStmtNearEnd(block, call);
-            // For DDB156656, we need to associate the GC Poll with the IL offset (and therefore sequence
-            // point) of the tree before which we inserted the poll.  One example of when this is a
-            // problem:
-            //  if (...) {  //1
-            //      ...
-            //  } //2
-            //  else { //3
-            //      ...
-            //  }
-            //  (gcpoll) //4
-            //  return. //5
-            //
-            //  If we take the if statement at 1, we encounter a jump at 2.  This jumps over the else
-            //  and lands at 4.  4 is where we inserted the gcpoll.  However, that is associated with
-            //  the sequence point a 3.  Therefore, the debugger displays the wrong source line at the
-            //  gc poll location.
-            //
-            //  More formally, if control flow targets an instruction, that instruction must be the
-            //  start of a new sequence point.
-            Statement* nextStmt = newStmt->GetNextStmt();
-            if (nextStmt != nullptr)
-            {
-                // Is it possible for gtNextStmt to be NULL?
-                newStmt->SetDebugInfo(nextStmt->GetDebugInfo());
-            }
-        }
-
-        if (fgNodeThreading != NodeThreading::None)
-        {
-            gtSetStmtInfo(newStmt);
-            fgSetStmtSeq(newStmt);
-        }
-
-#ifdef DEBUG
-        if (verbose)
-        {
-            printf("*** creating GC Poll in block " FMT_BB "\n", block->bbNum);
-            gtDispBlockStmts(block);
-        }
-#endif // DEBUG
-    }
-    else // GCPOLL_INLINE
-    {
-        assert(pollType == GCPOLL_INLINE);
-        createdPollBlocks = true;
-        // if we're doing GCPOLL_INLINE, then:
-        //  1) Create two new blocks: Poll and Bottom.  The original block is called Top.
-
-        // I want to create:
-        // top -> poll -> bottom (lexically)
-        // so that we jump over poll to get to bottom.
-        BasicBlock* top = block;
-
-        BasicBlock* poll = fgNewBBafter(BBJ_ALWAYS, top, true);
-        bottom           = fgNewBBafter(top->GetKind(), poll, true);
-
-        // Update block flags
-        const BasicBlockFlags originalFlags = top->GetFlagsRaw();
-
-        // We need to keep a few flags...
-        //
-        noway_assert((originalFlags & (BBF_SPLIT_NONEXIST & ~BBF_RETLESS_CALL)) == 0);
-        // Every path through the poll executes the inline trap check in top, which lowering cannot
-        // recognize as a safepoint. The poll call is in a rarely run block that is usually bypassed.
-        top->SetFlagsRaw((originalFlags & ~(BBF_SPLIT_LOST | BBF_RETLESS_CALL)) | BBF_GC_SAFE_POINT);
-        bottom->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_RETLESS_CALL));
-        if (bottom->KindIs(BBJ_EHFILTERRET))
-        {
-            bottom->SetFlags(BBF_DONT_REMOVE);
-        }
-        bottom->inheritWeight(top);
-        poll->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED));
-
-        // Mark Poll as rarely run.
-        poll->bbSetRunRarely();
-
-        // Add the GC_CALL node to Poll.
-        Statement* pollStmt = fgNewStmtAtEnd(poll, call);
-        if (fgNodeThreading != NodeThreading::None)
-        {
-            gtSetStmtInfo(pollStmt);
-            fgSetStmtSeq(pollStmt);
-        }
-
-        // Remove the last statement from Top and add it to Bottom if necessary.
-        if (top->KindIs(BBJ_COND, BBJ_RETURN, BBJ_THROW))
-        {
-            Statement* stmt = top->firstStmt();
-            while (stmt->GetNextStmt() != nullptr)
-            {
-                stmt = stmt->GetNextStmt();
-            }
-            fgUnlinkStmt(top, stmt);
-            fgInsertStmtAtEnd(bottom, stmt);
-        }
-
-        // for BBJ_ALWAYS blocks, bottom is an empty block.
-
-        // Create a GT_EQ node that checks against g_TrapReturningThreads.  True jumps to Bottom,
-        // false falls through to poll.  Add this to the end of Top.  Top is now BBJ_COND.  Bottom is
-        // now a jump target
-
-#ifdef ENABLE_FAST_GCPOLL_HELPER
-        // Prefer the fast gc poll helper over the double indirection
-        noway_assert(pAddrOfCaptureThreadGlobal == nullptr);
-#endif
-
-        GenTree* value; // The value of g_TrapReturningThreads
-        if (pAddrOfCaptureThreadGlobal != nullptr)
-        {
-            // Use a double indirection
-            GenTree* addr =
-                gtNewIndOfIconHandleNode(TYP_I_IMPL, (size_t)pAddrOfCaptureThreadGlobal, GTF_ICON_CONST_PTR);
-            value = gtNewIndir(TYP_INT, addr, GTF_IND_NONFAULTING);
-        }
-        else
-        {
-            // Use a single indirection
-            value = gtNewIndOfIconHandleNode(TYP_INT, (size_t)addrTrap, GTF_ICON_GLOBAL_PTR);
-        }
-
-        // NOTE: in c++ an equivalent load is done via LoadWithoutBarrier() to ensure that the
-        // program order is preserved. (not hoisted out of a loop or cached in a local, for example)
-        //
-        // Here we introduce the read really late after all major optimizations are done, and the location
-        // is formally unknown, so noone could optimize the load, thus no special flags are needed.
-
-        // Compare for equal to zero
-        GenTree* trapRelop = gtNewOperNode(GT_EQ, TYP_INT, value, gtNewIconNode(0, TYP_INT));
-
-        trapRelop->gtFlags |= GTF_RELOP_JMP_USED | GTF_DONT_CSE;
-        GenTree* trapCheck = gtNewOperNode(GT_JTRUE, TYP_VOID, trapRelop);
-        gtSetEvalOrder(trapCheck);
-        Statement* trapCheckStmt = fgNewStmtAtEnd(top, trapCheck);
-        if (fgNodeThreading != NodeThreading::None)
-        {
-            gtSetStmtInfo(trapCheckStmt);
-            fgSetStmtSeq(trapCheckStmt);
-        }
-
-#ifdef DEBUG
-        if (verbose)
-        {
-            printf("Adding trapCheck in " FMT_BB "\n", top->bbNum);
-            gtDispTree(trapCheck);
-        }
-#endif
-
-        // Bottom has Top and Poll as its predecessors.  Poll has just Top as a predecessor.
-        FlowEdge* const trueEdge  = fgAddRefPred(bottom, top);
-        FlowEdge* const falseEdge = fgAddRefPred(poll, top);
-        trueEdge->setLikelihood(1.0);
-        falseEdge->setLikelihood(0.0);
-
-        FlowEdge* const newEdge = fgAddRefPred(bottom, poll);
-        poll->SetTargetEdge(newEdge);
-        assert(poll->JumpsToNext());
-
-        // Replace Top with Bottom in the predecessor list of all outgoing edges from Bottom
-        // (1 for unconditional branches, 2 for conditional branches, N for switches).
-        switch (top->GetKind())
-        {
-            case BBJ_RETURN:
-            case BBJ_THROW:
-                // no successors
-                break;
-
-            case BBJ_COND:
-                // replace predecessor in true/false successors.
-                fgReplacePred(top->GetFalseEdge(), bottom);
-                fgReplacePred(top->GetTrueEdge(), bottom);
-                break;
-
-            case BBJ_ALWAYS:
-            case BBJ_CALLFINALLY:
-                fgReplacePred(top->GetTargetEdge(), bottom);
-                break;
-
-            case BBJ_SWITCH:
-                NO_WAY("SWITCH should be a call rather than an inlined poll.");
-                break;
-
-            default:
-                NO_WAY("Unknown block type for updating predecessor lists.");
-                break;
-        }
-
-        bottom->TransferTarget(top);
-        top->SetCond(trueEdge, falseEdge);
-
-        if (compCurBB == top)
-        {
-            compCurBB = bottom;
-        }
-
-#ifdef DEBUG
-        if (verbose)
-        {
-            printf("*** creating inlined GC Poll in top block " FMT_BB "\n", top->bbNum);
-            gtDispBlockStmts(top);
-            printf(" poll block is " FMT_BB "\n", poll->bbNum);
-            gtDispBlockStmts(poll);
-            printf(" bottom block is " FMT_BB "\n", bottom->bbNum);
-            gtDispBlockStmts(bottom);
-
-            printf("\nAfter this change in fgCreateGCPoll the BB graph is:");
-            fgDispBasicBlocks(false);
-        }
-#endif // DEBUG
-    }
-
-    return createdPollBlocks ? bottom : block;
-}
-
-//------------------------------------------------------------------------
 // fgCanSwitchToOptimized: Determines if conditions are met to allow switching the opt level to optimized
 //
 // Return Value:
@@ -4294,11 +3883,10 @@ public:
 // does not go through a BBF_GC_SAFE_POINT block.
 //
 // Returns:
-//   True if a cycle exists, in which case the function needs to be marked
-//   fully interruptible.
+//   True if such a cycle exists.
 //
 // Notes:
-//   Requires up-to-date BBF_GC_SAFE_POINT flags and a valid DFS tree, so only use after lowering.
+//   Requires a current DFS tree and BBF_GC_SAFE_POINT flags.
 //
 bool Compiler::HasCycleWithoutGCSafePoint()
 {
@@ -4386,14 +3974,12 @@ bool Compiler::HasCycleWithoutGCSafePoint()
 }
 
 //------------------------------------------------------------------------------
-// DetermineInterruptibility: Determine whether the method requires fully interruptible GC reporting.
+// DetermineInterruptibility: Enable full interruptibility if a cycle has no GC safepoint.
 //
-// Notes:
-//   Run after lowering, when GC safepoints and flow are known.
-//   fgSetOptions may already have marked the method fully interruptible.
-//   StackLevelSetter may later revert to partially interruptible for the JIT32 GC encoder's limits.
+// Returns:
+//    Suitable phase status.
 //
-void Compiler::DetermineInterruptibility()
+PhaseStatus Compiler::DetermineInterruptibility()
 {
 #if defined(TARGET_WASMARCH)
     // TODO-WASM: insert GC polls for loops, and arrange it so the
@@ -4407,6 +3993,8 @@ void Compiler::DetermineInterruptibility()
         SetInterruptible(true);
     }
 #endif // defined(TARGET_WASMARCH)
+
+    return PhaseStatus::MODIFIED_NOTHING;
 }
 
 /*****************************************************************************/
@@ -7690,7 +7278,7 @@ BlockReachabilitySets* BlockReachabilitySets::Build(const FlowGraphDfsTree* dfsT
         sets[i] = BitVecOps::MakeSingleton(&postOrderTraits, i);
     }
 
-    // Find the reachable blocks. Also, set BBF_GC_SAFE_POINT.
+    // Propagate reachability through predecessors until the sets converge.
     bool     change;
     unsigned changedIterCount = 1;
     do

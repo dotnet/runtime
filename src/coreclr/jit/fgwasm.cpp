@@ -2567,8 +2567,8 @@ inline bool treeIsNonExceptGCSafePoint(GenTree* tree, Compiler* comp)
 //    determines there is no liveness across a GC safepoint for the local definition itself. A GC safepoint is an
 //    operation whose codegen instructions may trigger a GC. We split safepoints into exceptional and non-exceptional
 //    safepoints. Non exceptional safepoints are:
-//      - Any explicit GC_POLL
-//      - All calls, except helpers marked as NO_GC
+//      - Any explicit GT_GCPOLL
+//      - All calls, except helpers marked as IsNoGC
 //      - Invocations of a finally funclet (the only safepoint not explicitly expressed as an LIR node)
 //    Exceptional safepoints are:
 //       - Any node NOT otherwise in the first category which may throw. In these cases the only possible GC collecting

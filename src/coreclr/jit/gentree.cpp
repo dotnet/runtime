@@ -2912,7 +2912,6 @@ AGAIN:
             case GT_LABEL:
             case GT_FTN_ENTRY:
             case GT_SWIFT_ERROR:
-            case GT_GCPOLL:
             case GT_WASM_THROW_REF:
                 return true;
 
@@ -6626,7 +6625,6 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 break;
 
             case GT_NOP:
-            case GT_GCPOLL:
                 level  = 0;
                 costEx = 0;
                 costSz = 0;
@@ -10557,6 +10555,30 @@ GenTreeLclFld* Compiler::gtNewStoreLclFldNode(
 }
 
 //------------------------------------------------------------------------
+// gtNewGCPollNode: Create a GC poll.
+//
+// Return Value:
+//    The new node.
+//
+GenTree* Compiler::gtNewGCPollNode()
+{
+    void* indirAddr = nullptr;
+    void* addr      = info.compCompHnd->getAddrOfCaptureThreadGlobal(&indirAddr);
+
+    GenTree* flagAddr;
+    if (indirAddr != nullptr)
+    {
+        flagAddr = gtNewIndOfIconHandleNode(TYP_I_IMPL, (size_t)indirAddr, GTF_ICON_CONST_PTR);
+    }
+    else
+    {
+        flagAddr = gtNewIconHandleNode((size_t)addr, GTF_ICON_GLOBAL_PTR);
+    }
+
+    return gtNewOperNode(GT_GCPOLL, TYP_VOID, gtNewIndir(TYP_INT, flagAddr, GTF_IND_NONFAULTING));
+}
+
+//------------------------------------------------------------------------
 // gtNewIndCallNode: Create a new indirect (CT_INDIRECT) call node.
 //
 // Arguments:
@@ -11773,7 +11795,6 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
             case GT_LABEL:
             case GT_FTN_ENTRY:
             case GT_SWIFT_ERROR:
-            case GT_GCPOLL:
             case GT_WASM_THROW_REF:
                 copy = new (this, oper) GenTree(oper, tree->gtType);
                 goto DONE;
@@ -12586,7 +12607,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_RECORD_ASYNC_RESUME:
         case GT_NOP:
         case GT_SWIFT_ERROR:
-        case GT_GCPOLL:
         case GT_WASM_THROW_REF:
         case GT_WASM_JEXCEPT:
             m_state = -1;
@@ -12624,6 +12644,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_KEEPALIVE:
         case GT_INC_SATURATE:
         case GT_RETURNTRAP:
+        case GT_GCPOLL:
         case GT_RETURN_SUSPEND:
         case GT_RETFILT:
         case GT_PATCHPOINT_FORCED:
@@ -14794,7 +14815,6 @@ void Compiler::gtDispLeaf(GenTree* tree, IndentStack* indentStack)
         case GT_MEMORYBARRIER:
         case GT_JMPTABLE:
         case GT_SWIFT_ERROR:
-        case GT_GCPOLL:
         case GT_WASM_THROW_REF:
         case GT_WASM_JEXCEPT:
             break;

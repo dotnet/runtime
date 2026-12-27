@@ -4951,9 +4951,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // Expand stack allocated arrays
     DoPhase(this, PHASE_EXPAND_STACK_ARR, &Compiler::fgExpandStackArrayAllocations);
 
-    // Insert GC Polls
-    DoPhase(this, PHASE_INSERT_GC_POLLS, &Compiler::fgInsertGCPolls);
-
     if (opts.OptimizationEnabled())
     {
         // Conditional to switch conversion, and switch peeling
@@ -5048,6 +5045,8 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     m_pLowering = new (this, CMK_LSRA) Lowering(this, m_regAlloc); // PHASE_LOWERING
     m_pLowering->Run();
+
+    DoPhase(this, PHASE_DETERMINE_INTERRUPTIBILITY, &Compiler::DetermineInterruptibility);
 
     // Set stack levels and analyze throw helper usage.
     // This may create throw helper calls that get lowered.

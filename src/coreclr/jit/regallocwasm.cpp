@@ -509,6 +509,10 @@ void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
             CollectReferencesForCall(node->AsCall());
             break;
 
+        case GT_GCPOLL:
+            AllocateStackPointer();
+            break;
+
         case GT_CAST:
             CollectReferencesForCast(node->AsOp());
             break;

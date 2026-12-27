@@ -2534,17 +2534,14 @@ instruction CodeGen::genGetInsForOper(GenTree* treeNode)
 }
 
 //------------------------------------------------------------------------
-// genCodeForReturnTrap: Produce code for a GT_RETURNTRAP node.
+// genCodeForGCPoll: Produce code for a GT_RETURNTRAP or GT_GCPOLL node.
 //
 // Arguments:
-//    tree - the GT_RETURNTRAP node
+//    tree - the node
 //
-void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
+void CodeGen::genCodeForGCPoll(GenTreeOp* tree)
 {
-    assert(tree->OperIs(GT_RETURNTRAP));
-
-    // this is nothing but a conditional call to CORINFO_HELP_STOP_FOR_GC
-    // based on the contents of 'data'
+    assert(tree->OperIs(GT_RETURNTRAP, GT_GCPOLL));
 
     GenTree* data = tree->gtOp1;
     genConsumeRegs(data);
@@ -2554,7 +2551,7 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 
     EmitCallParams params;
 
-    CORINFO_CONST_LOOKUP helperFunction = m_compiler->compGetHelperFtn(CORINFO_HELP_STOP_FOR_GC);
+    CORINFO_CONST_LOOKUP helperFunction = m_compiler->compGetHelperFtn(tree->GetGCPollHelper());
     if (helperFunction.accessType == IAT_VALUE)
     {
         // If the helper is a value, we need to use the address of the helper.
@@ -2573,11 +2570,11 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 
     // TODO-RISCV64: can optimize further !!!
     // TODO-RISCV64: Why does this not use genEmitHelperCall?
-    params.methHnd = m_compiler->eeFindHelper(CORINFO_HELP_STOP_FOR_GC);
+    params.methHnd = m_compiler->eeFindHelper(tree->GetGCPollHelper());
 
     genEmitCallWithCurrentGC(params);
 
-    regMaskTP killMask = m_compiler->compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC);
+    regMaskTP killMask = m_compiler->compHelperCallKillSet(tree->GetGCPollHelper());
     regSet.verifyRegistersUsed(killMask);
 
     genDefineTempLabel(skipLabel);
@@ -3898,7 +3895,8 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             break;
 
         case GT_RETURNTRAP:
-            genCodeForReturnTrap(treeNode->AsOp());
+        case GT_GCPOLL:
+            genCodeForGCPoll(treeNode->AsOp());
             break;
 
         case GT_STOREIND:

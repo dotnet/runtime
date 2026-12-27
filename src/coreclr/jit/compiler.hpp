@@ -3873,7 +3873,7 @@ inline bool Compiler::IsGcSafePoint(GenTreeCall* call)
 {
     if (call->IsHelperCall())
     {
-        return call->IsHelperCall(CORINFO_HELP_POLL_GC);
+        return false;
     }
 
     if (call->IsTailCall() || ((call->gtCallMoreFlags & GTF_CALL_M_GC_SAFEPOINT) == 0))

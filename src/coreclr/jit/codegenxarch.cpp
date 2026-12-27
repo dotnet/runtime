@@ -1765,17 +1765,14 @@ void CodeGen::inst_JMP(emitJumpKind jmp, BasicBlock* tgtBlock, bool isRemovableJ
 }
 
 //------------------------------------------------------------------------
-// genCodeForReturnTrap: Produce code for a GT_RETURNTRAP node.
+// genCodeForGCPoll: Produce code for a GT_RETURNTRAP or GT_GCPOLL node.
 //
 // Arguments:
-//    tree - the GT_RETURNTRAP node
+//    tree - the node
 //
-void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
+void CodeGen::genCodeForGCPoll(GenTreeOp* tree)
 {
-    assert(tree->OperIs(GT_RETURNTRAP));
-
-    // this is nothing but a conditional call to CORINFO_HELP_STOP_FOR_GC
-    // based on the contents of 'data'
+    assert(tree->OperIs(GT_RETURNTRAP, GT_GCPOLL));
 
     GenTree* data = tree->gtOp1;
     genConsumeRegs(data);
@@ -1787,12 +1784,11 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 
     inst_JMP(EJ_je, skipLabel);
 
-    // emit the call to the EE-helper that stops for GC (or other reasons)
     regNumber tmpReg = internalRegisters.GetSingle(tree, RBM_ALLINT);
 
     assert(genIsValidIntReg(tmpReg));
 
-    genEmitHelperCall(CORINFO_HELP_STOP_FOR_GC, 0, EA_UNKNOWN, tmpReg);
+    genEmitHelperCall(tree->GetGCPollHelper(), 0, EA_UNKNOWN, tmpReg);
     genDefineTempLabel(skipLabel);
 }
 
@@ -2092,7 +2088,8 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             break;
 
         case GT_RETURNTRAP:
-            genCodeForReturnTrap(treeNode->AsOp());
+        case GT_GCPOLL:
+            genCodeForGCPoll(treeNode->AsOp());
             break;
 
         case GT_STOREIND:

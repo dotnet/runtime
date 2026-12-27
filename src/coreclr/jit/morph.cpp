@@ -5130,8 +5130,6 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Force re-evaluating the argInfo. fgMorphTailCallViaJitHelper will modify the
             // argument list, invalidating the argInfo.
             call->gtArgs.ResetFinalArgsAndABIInfo();
-
-            optMethodFlags |= OMF_NEEDS_GCPOLLS;
         }
 
         fgMorphCall(call);
@@ -6559,13 +6557,6 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
     }
 
     // Couldn't inline - remember that this BB contains method calls
-
-    // We always insert a GC poll for calls with a suppressed GC transition.
-    // Only mark the method for GC poll insertion on the first morph.
-    if (fgGlobalMorph && call->IsUnmanaged() && call->IsSuppressGCTransition())
-    {
-        optMethodFlags |= OMF_NEEDS_GCPOLLS;
-    }
 
     if (fgGlobalMorph)
     {
@@ -14582,8 +14573,7 @@ void Compiler::fgMergeBlockReturn(BasicBlock* block)
 void Compiler::fgSetOptions()
 {
 #if defined(TARGET_WASMARCH)
-    // Wasm requires GC polls, and only supports partially interruptible GC reporting.
-    optMethodFlags |= OMF_NEEDS_GCPOLLS;
+    // Wasm only supports partially interruptible GC reporting.
     assert(!GetInterruptible());
 #else
 

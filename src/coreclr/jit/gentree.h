@@ -1813,6 +1813,12 @@ public:
         return OperIs(GT_JTRUE, GT_JCMP, GT_JTEST, GT_JCC, GT_WASM_JEXCEPT);
     }
 
+    CorInfoHelpFunc GetGCPollHelper() const
+    {
+        assert(OperIs(GT_RETURNTRAP, GT_GCPOLL));
+        return OperIs(GT_GCPOLL) ? CORINFO_HELP_POLL_GC : CORINFO_HELP_STOP_FOR_GC;
+    }
+
     bool OperConsumesFlags() const
     {
 #if !defined(TARGET_64BIT)

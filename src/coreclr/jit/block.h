@@ -417,7 +417,7 @@ enum BasicBlockFlags : uint64_t
     BBF_LOOP_ALIGN           = MAKE_BBFLAG(11), // Block is lexically the first block in a loop we intend to align.
     BBF_HAS_ALIGN            = MAKE_BBFLAG(12), // BB ends with 'align' instruction
     BBF_HAS_JMP              = MAKE_BBFLAG(13), // BB executes a JMP instruction (instead of return)
-    BBF_GC_SAFE_POINT        = MAKE_BBFLAG(14), // BB has a GC safe point (e.g. a call)
+    BBF_GC_SAFE_POINT        = MAKE_BBFLAG(14), // BB has a GC safepoint found during lowering
     BBF_HAS_MDARRAYREF       = MAKE_BBFLAG(15), // Block has a multi-dimensional array reference
     BBF_HAS_NEWOBJ           = MAKE_BBFLAG(16), // BB contains 'new' of an object type.
 
@@ -452,7 +452,7 @@ enum BasicBlockFlags : uint64_t
 
     // Flags to update when two blocks are compacted
 
-    BBF_COMPACT_UPD = BBF_GC_SAFE_POINT | BBF_HAS_JMP | BBF_BACKWARD_JUMP | \
+    BBF_COMPACT_UPD = BBF_HAS_JMP | BBF_BACKWARD_JUMP | \
                       BBF_HAS_NEWOBJ | BBF_HAS_NEWARR | BBF_HAS_MDARRAYREF | BBF_MAY_HAVE_BOUNDS_CHECKS | \
                       BBF_RECURSIVE_TAILCALL,
 
@@ -462,10 +462,10 @@ enum BasicBlockFlags : uint64_t
 
     // Flags lost by the top block when a block is split.
     // Note, this is a conservative guess.
-    // For example, the top block might or might not have BBF_GC_SAFE_POINT,
-    // but we assume it does not have BBF_GC_SAFE_POINT any more.
+    // For example, the top block might or might not have BBF_RECURSIVE_TAILCALL,
+    // but we assume it does not have BBF_RECURSIVE_TAILCALL any more.
 
-    BBF_SPLIT_LOST = BBF_GC_SAFE_POINT | BBF_HAS_JMP | BBF_KEEP_BBJ_ALWAYS | BBF_CLONED_FINALLY_END | BBF_RECURSIVE_TAILCALL,
+    BBF_SPLIT_LOST = BBF_HAS_JMP | BBF_KEEP_BBJ_ALWAYS | BBF_CLONED_FINALLY_END | BBF_RECURSIVE_TAILCALL,
 
     // Flags gained by the bottom block when a block is split.
     // Note, this is a conservative guess.

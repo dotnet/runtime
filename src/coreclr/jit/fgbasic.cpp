@@ -4725,10 +4725,6 @@ BasicBlock* Compiler::fgSplitBlockAtEnd(BasicBlock* curr)
         newBlock->RemoveFlags(BBF_DONT_REMOVE);
     }
 
-    // Leave the GC safe bit on 'curr' only, since all code stays there. Clearing it on the new block is
-    // conservative: a missing bit can only cause unnecessary full interruptibility.
-    newBlock->RemoveFlags(BBF_GC_SAFE_POINT);
-
     // The new block has no code, so we leave bbCodeOffs/bbCodeOffsEnd set to BAD_IL_OFFSET. If a caller
     // puts code in the block, then it needs to update these.
 
@@ -4981,12 +4977,6 @@ BasicBlock* Compiler::fgSplitBlockAtBeginning(BasicBlock* curr)
 
     curr->bbCodeOffs    = BAD_IL_OFFSET;
     curr->bbCodeOffsEnd = BAD_IL_OFFSET;
-
-    // fgSplitBlockAtEnd conservatively removes the BBF_GC_SAFE_POINT flag from the new block.
-    // Since we moved all of the code back into the new block, set the flag again, if applicable.
-    // For the same reason as fgSplitBlockAtEnd, we will conservatively remove the flag from 'curr'.
-    newBlock->CopyFlags(curr, BBF_GC_SAFE_POINT);
-    curr->RemoveFlags(BBF_GC_SAFE_POINT);
 
     return newBlock;
 }
