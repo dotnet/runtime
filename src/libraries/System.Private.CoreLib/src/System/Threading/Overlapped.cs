@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Tracing;
 using System.Runtime.InteropServices;
 
@@ -65,33 +66,40 @@ namespace System.Threading
             set => ((_pNativeOverlapped != null) ? ref _pNativeOverlapped->EventHandle : ref _eventHandle) = value;
         }
 
+        [return: NotNullIfNotNull(nameof(callback))]
+        internal static object? GetCallbackWithExecutionContext(IOCompletionCallback? callback)
+        {
+            return callback is not null && ExecutionContext.Capture() is { IsDefault: false } ec
+                ? new IOCompletionCallbackHelper(callback, ec)
+                : callback;
+        }
+
         [Obsolete("This overload is not safe and has been deprecated. Use Pack(IOCompletionCallback?, object?) instead.")]
         [CLSCompliant(false)]
         public NativeOverlapped* Pack(IOCompletionCallback? iocb)
-            => PackCore(iocb, null, flowExecutionContext: true);
+            => PackCore(GetCallbackWithExecutionContext(iocb), null);
 
         [CLSCompliant(false)]
         public NativeOverlapped* Pack(IOCompletionCallback? iocb, object? userData)
-            => PackCore(iocb, userData, flowExecutionContext: true);
+            => PackCore(GetCallbackWithExecutionContext(iocb), userData);
 
         [Obsolete("This overload is not safe and has been deprecated. Use UnsafePack(IOCompletionCallback?, object?) instead.")]
         [CLSCompliant(false)]
         public NativeOverlapped* UnsafePack(IOCompletionCallback? iocb)
-            => PackCore(iocb, null, flowExecutionContext: false);
+            => PackCore(iocb, null);
 
         [CLSCompliant(false)]
         public NativeOverlapped* UnsafePack(IOCompletionCallback? iocb, object? userData)
-            => PackCore(iocb, userData, flowExecutionContext: false);
+            => PackCore(iocb, userData);
 
-        internal NativeOverlapped* PackCore(IOCompletionCallback? iocb, object? userData, bool flowExecutionContext)
+        internal NativeOverlapped* PackCore(object? callback, object? userData)
         {
+            Debug.Assert(callback is null or IOCompletionCallback or IOCompletionCallbackHelper);
             if (_pNativeOverlapped != null)
             {
                 throw new InvalidOperationException(SR.InvalidOperation_Overlapped_Pack);
             }
-            _callback = flowExecutionContext && iocb != null && ExecutionContext.Capture() is { IsDefault: false } ec
-                ? new IOCompletionCallbackHelper(iocb, ec)
-                : iocb;
+            _callback = callback;
             return AllocateNativeOverlapped(userData);
         }
 

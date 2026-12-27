@@ -25,12 +25,12 @@ namespace System.Threading
         internal ThreadPoolBoundHandle? _boundHandle;
         internal bool _completed;
 
-        public ThreadPoolBoundHandleOverlapped(IOCompletionCallback callback, object? state, object? pinData, PreAllocatedOverlapped? preAllocated, bool flowExecutionContext)
+        public ThreadPoolBoundHandleOverlapped(object callback, object? state, object? pinData, PreAllocatedOverlapped? preAllocated)
         {
             _userState = state;
             _preAllocated = preAllocated;
 
-            _ = PackCore(callback, pinData, flowExecutionContext);
+            _ = PackCore(callback, pinData);
             Debug.Assert(_pNativeOverlapped is not null);
         }
 

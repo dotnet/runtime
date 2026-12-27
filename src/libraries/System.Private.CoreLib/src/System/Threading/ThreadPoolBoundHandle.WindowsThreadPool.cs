@@ -49,14 +49,14 @@ namespace System.Threading
             return new ThreadPoolBoundHandle(handle, threadPoolHandle);
         }
 
-        private unsafe NativeOverlapped* AllocateNativeOverlappedWindowsThreadPool(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private unsafe NativeOverlapped* AllocateNativeOverlappedWindowsThreadPool(object callback, object? state, object? pinData)
         {
             ArgumentNullException.ThrowIfNull(callback);
 
             AddRef();
             try
             {
-                ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
+                ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null);
                 overlapped._boundHandle = this;
 
                 if (NativeRuntimeEventSource.Log.IsEnabled())
