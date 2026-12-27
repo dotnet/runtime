@@ -14,8 +14,6 @@
 
 Commonly Used Types:
 System.Security.Cryptography.Pkcs.EnvelopedCms</PackageDescription>
-    <!-- TODO: Add package README file: https://github.com/dotnet/runtime/issues/99358 -->
-    <EnableDefaultPackageReadmeFile>false</EnableDefaultPackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
