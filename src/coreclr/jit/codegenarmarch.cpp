@@ -3662,6 +3662,18 @@ void CodeGen::genIntCastOverflowCheck(GenTreeCast* cast, const GenIntCastDesc& d
             const int castMaxValue = desc.CheckSmallIntMax();
             const int castMinValue = desc.CheckSmallIntMin();
 
+#ifdef TARGET_ARM64
+            if (castMinValue != 0)
+            {
+                assert((castMaxValue == 127) || (castMaxValue == 32767));
+                assert(castMinValue == (-castMaxValue - 1));
+                insOpts extOpt = (castMaxValue == 127) ? INS_OPTS_SXTB : INS_OPTS_SXTH;
+                GetEmitter()->emitIns_R_R(INS_cmp, EA_SIZE(desc.CheckSrcSize()), reg, reg, extOpt);
+                genJumpToThrowHlpBlk(EJ_ne, SCK_OVERFLOW);
+                break;
+            }
+#endif
+
             // Values greater than 255 cannot be encoded in the immediate operand of CMP.
             // Replace (x > max) with (x >= max + 1) where max + 1 (a power of 2) can be
             // encoded. We could do this for all max values but on ARM32 "cmp r0, 255"
