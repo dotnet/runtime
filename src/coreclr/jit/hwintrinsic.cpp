@@ -2774,6 +2774,13 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
                 {
 #if defined(TARGET_ARM64)
                     case NI_Sve_Scatter:
+                    case NI_Sve_Scatter16BitNarrowing:
+                    case NI_Sve_Scatter16BitWithByteOffsetsNarrowing:
+                    case NI_Sve_Scatter32BitNarrowing:
+                    case NI_Sve_Scatter32BitWithByteOffsetsNarrowing:
+                    case NI_Sve_Scatter8BitNarrowing:
+                    case NI_Sve_Scatter8BitWithByteOffsetsNarrowing:
+                    case NI_Sve_ScatterWithByteOffsets:
                         assert(varTypeIsSIMD(op3->TypeGet()));
                         if (numArgs == 4)
                         {
