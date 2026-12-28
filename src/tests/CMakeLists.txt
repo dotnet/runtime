@@ -83,7 +83,6 @@ ENDMACRO()
 if(CLR_CMAKE_TARGET_ARCH_WASMARCH AND NOT _TESTS_WASM_BUILDS_CORERUN)
     # Nothing links the native test libraries here, so walking the whole tree would cost a full
     # compile of every one of them for nothing.
-    add_subdirectory(JIT/interpreter)
 else()
     ADDSUBDIR_REC("${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
