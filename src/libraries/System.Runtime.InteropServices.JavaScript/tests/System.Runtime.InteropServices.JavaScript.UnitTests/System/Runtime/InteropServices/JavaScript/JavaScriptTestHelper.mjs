@@ -419,28 +419,12 @@ export function getAsyncProducer(value, delayed) {
     return () => delayed ? delay(0).then(() => value) : Promise.resolve(value);
 }
 
-export function promiseOfValueMaybeDelayed(value, delayed) {
-    return delayed ? delay(0).then(() => value) : Promise.resolve(value);
-}
-
-// what a JS caller of a hand-bound [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
+// what a JS caller of a [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
 function describeValue(value) {
     if (value === null) return "null";
     if (value === undefined) return "undefined";
     if (Array.isArray(value) || ArrayBuffer.isView(value)) return value.constructor.name + ":" + Array.prototype.join.call(value, ",");
     return typeof value + ":" + value;
-}
-
-function getHandBoundExports() {
-    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports;
-}
-
-export async function callHandBoundExportOfIntArray(pending) {
-    return describeValue(await getHandBoundExports().TaskOfIntArray(pending));
-}
-
-export async function callHandBoundExportOfNullable(value, pending) {
-    return describeValue(await getHandBoundExports().TaskOfNullable(value, pending));
 }
 
 export async function describeExportedTaskOfInt32Array(pending) {
@@ -967,24 +951,12 @@ export async function callActionFromAsyncCallback(callback, value) {
     action(value);
 }
 
-// for the hand-bound JSImports
-
 export function promiseOfValue(value) {
     return Promise.resolve(value);
 }
 
 export function callWithNumbers(callback) {
     callback([1, 2, 3]);
-}
-
-export function mapNumbers(callback, values) {
-    return callback(values);
-}
-
-export function callWithCallback(outer) {
-    let received = null;
-    outer(values => { received = values; });
-    return received;
 }
 
 // Nullable, array and Task children in Tasks and delegates
@@ -1011,10 +983,6 @@ export function callWithNullables(callback) {
 // null maps to 7, 7 to null, anything else to the value minus one
 export function getBigIntMapper() {
     return value => value === null ? 7n : value === 7n ? null : value - 1n;
-}
-
-export function getStringMapper() {
-    return values => values.map(value => value === null ? null : value + "!");
 }
 
 export function callWithNullElementArray(callback) {
