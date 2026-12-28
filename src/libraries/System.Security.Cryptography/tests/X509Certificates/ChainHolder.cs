@@ -18,7 +18,11 @@ namespace System.Security.Cryptography.X509Certificates.Tests
 
         public ChainHolder(IntPtr chainContext)
         {
-            _chain = new X509Chain(chainContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _chain = new X509Chain(chainContext);
+            }
         }
 
         public X509Chain Chain => _chain;

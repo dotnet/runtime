@@ -541,8 +541,14 @@ namespace System.Security.Cryptography.Tests
             yield return () => recipient.Export(ReadOnlySpan<byte>.Empty, new byte[1].AsSpan());
         }
 
-        private static unsafe ReadOnlySpan<byte> SpanOfLength(int length) =>
-            new ReadOnlySpan<byte>((void*)1, length);
+        private static ReadOnlySpan<byte> SpanOfLength(int length)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<byte>((void*)1, length);
+            }
+        }
 
         private static byte[] Data(int length)
         {

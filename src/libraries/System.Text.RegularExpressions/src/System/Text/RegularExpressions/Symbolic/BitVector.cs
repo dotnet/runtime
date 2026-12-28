@@ -175,7 +175,11 @@ namespace System.Text.RegularExpressions.Symbolic
             if (_hashcode == null)
             {
                 HashCode hc = default;
-                hc.AddBytes(MemoryMarshal.AsBytes<ulong>(_blocks));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hc.AddBytes(MemoryMarshal.AsBytes<ulong>(_blocks));
+                }
                 hc.Add(Length);
                 _hashcode = hc.ToHashCode();
             }

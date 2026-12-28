@@ -404,8 +404,9 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe delegate* unmanaged<nuint, void> GetInterruptApcCallback();
 
+        // SAFETY: Reads and clears the current thread's interrupt flag.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool CheckAndClearPendingInterrupt();
+        private static extern safe bool CheckAndClearPendingInterrupt();
 
         internal static unsafe int ReentrantWaitAny(bool alertable, int timeout, int count, IntPtr* handles)
         {

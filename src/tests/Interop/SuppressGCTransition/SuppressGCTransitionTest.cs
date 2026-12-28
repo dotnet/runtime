@@ -304,11 +304,14 @@ public unsafe class SuppressGCTransitionTest
         n = NoInline_GCTransition(n);
         n = Mixed(n);
         n = Mixed_TightLoop(n);
-        n = Inline_NoGCTransition_FunctionPointer(n);
-        n = Inline_GCTransition_FunctionPointer(n);
-        n = NoInline_NoGCTransition_FunctionPointer(n);
-        n = NoInline_GCTransition_FunctionPointer(n);
-        n = CallAsFunctionPointer(n);
+        if (PlatformDetection.SupportsNativeLibraryLoad)
+        {
+            n = Inline_NoGCTransition_FunctionPointer(n);
+            n = Inline_GCTransition_FunctionPointer(n);
+            n = NoInline_NoGCTransition_FunctionPointer(n);
+            n = NoInline_GCTransition_FunctionPointer(n);
+            n = CallAsFunctionPointer(n);
+        }
         n = ILStubCache_NoGCTransition_GCTransition(n);
     }
 }

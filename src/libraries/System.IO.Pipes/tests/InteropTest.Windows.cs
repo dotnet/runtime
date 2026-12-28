@@ -11,33 +11,45 @@ namespace System.IO.Pipes.Tests
     /// </summary>
     internal static partial class InteropTest
     {
-        internal static unsafe bool CancelIoEx(SafeHandle handle)
+        internal static bool CancelIoEx(SafeHandle handle)
         {
-            return Interop.Kernel32.CancelIoEx(handle, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.CancelIoEx(handle, null);
+            }
         }
 
-        internal static unsafe bool TryGetImpersonationUserName(SafePipeHandle handle, out string impersonationUserName)
+        internal static bool TryGetImpersonationUserName(SafePipeHandle handle, out string impersonationUserName)
         {
             const uint UserNameMaxLength = Interop.Kernel32.CREDUI_MAX_USERNAME_LENGTH + 1;
             char* userName = stackalloc char[(int)UserNameMaxLength];
 
-            if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, null, null, null, userName, UserNameMaxLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                impersonationUserName = new string(userName);
-                return true;
-            }
+                if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, null, null, null, userName, UserNameMaxLength))
+                {
+                    impersonationUserName = new string(userName);
+                    return true;
+                }
 
-            return TryHandleGetImpersonationUserNameError(handle, Marshal.GetLastPInvokeError(), UserNameMaxLength, userName, out impersonationUserName);
+                return TryHandleGetImpersonationUserNameError(handle, Marshal.GetLastPInvokeError(), UserNameMaxLength, userName, out impersonationUserName);
+            }
         }
 
-        internal static unsafe bool TryGetNumberOfServerInstances(SafePipeHandle handle, out uint numberOfServerInstances)
+        internal static bool TryGetNumberOfServerInstances(SafePipeHandle handle, out uint numberOfServerInstances)
         {
             uint serverInstances;
 
-            if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, &serverInstances, null, null, null, 0))
+            // SAFETY: To be audited
+            unsafe
             {
-                numberOfServerInstances = serverInstances;
-                return true;
+                if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, &serverInstances, null, null, null, 0))
+                {
+                    numberOfServerInstances = serverInstances;
+                    return true;
+                }
             }
 
             numberOfServerInstances = 0;
@@ -52,12 +64,16 @@ namespace System.IO.Pipes.Tests
         {
             if ((error == Interop.Errors.ERROR_SUCCESS || error == Interop.Errors.ERROR_CANNOT_IMPERSONATE) && Environment.Is64BitProcess)
             {
-                Interop.Kernel32.LoadLibraryEx("sspicli.dll", IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
-
-                if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, null, null, null, userName, userNameMaxLength))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    impersonationUserName = new string(userName);
-                    return true;
+                    Interop.Kernel32.LoadLibraryEx("sspicli.dll", IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+                    if (Interop.Kernel32.GetNamedPipeHandleStateW(handle, null, null, null, null, userName, userNameMaxLength))
+                    {
+                        impersonationUserName = new string(userName);
+                        return true;
+                    }
                 }
             }
 

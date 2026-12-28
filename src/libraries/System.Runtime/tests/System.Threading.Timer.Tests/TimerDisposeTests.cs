@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.Threading.Tests
@@ -21,6 +23,27 @@ namespace System.Threading.Tests
                 Assert.False(t.Dispose(mre));
                 Assert.False(mre.WaitOne(0));
             }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void Dispose_DisposeCompletesOnUnhandledException()
+        {
+            RemoteExecutor.Invoke(() =>
+            {
+                ExceptionHandling.SetUnhandledExceptionHandler(x => x is TestTimerUnhandledException);
+                using var timerEv = new ManualResetEventSlim();
+
+                var t = new Timer(_ =>
+                {
+                    timerEv.Set();
+                    throw new TestTimerUnhandledException();
+                }, null, 1, -1);
+
+                Assert.True(timerEv.Wait(ThreadTestHelpers.UnexpectedTimeoutMilliseconds));
+                using var mre = new ManualResetEvent(false);
+                t.Dispose(mre);
+                Assert.True(mre.WaitOne(ThreadTestHelpers.UnexpectedTimeoutMilliseconds));
+            }).Dispose();
         }
 
         [Fact]
@@ -165,5 +188,7 @@ namespace System.Threading.Tests
                 GC.KeepAlive(t);
             }
         }
+
+        private sealed class TestTimerUnhandledException : Exception;
     }
 }

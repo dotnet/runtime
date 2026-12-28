@@ -8,13 +8,6 @@ namespace SuperPmi;
 // What a compilation produced: code, GC info, relocations, and so on.
 public sealed partial class CompileResult
 {
-    internal static readonly MapInfo[] s_mapByPacket;
-
-    static CompileResult()
-    {
-        s_mapByPacket = MethodContext.BuildPacketTable(s_maps);
-    }
-
     internal LightWeightMapBuffer[] Maps => _maps;
 
     internal void SetMap(int index, LightWeightMapBuffer map) => _maps[index] = map;

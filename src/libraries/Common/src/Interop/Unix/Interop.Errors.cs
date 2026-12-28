@@ -209,10 +209,10 @@ internal static partial class Interop
 
 #if SERIAL_PORTS
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_ConvertErrorPlatformToPal")]
-        internal static partial Error ConvertErrorPlatformToPal(int platformErrno);
+        internal static unsafe partial Error ConvertErrorPlatformToPal(int platformErrno);
 
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_ConvertErrorPalToPlatform")]
-        internal static partial int ConvertErrorPalToPlatform(Error error);
+        internal static unsafe partial int ConvertErrorPalToPlatform(Error error);
 
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_StrErrorR")]
         private static unsafe partial byte* StrErrorR(int platformErrno, byte* buffer, int bufferSize);

@@ -28,7 +28,7 @@ internal static partial class Interop
         /// <param name="timeout">The amount of time to wait; -1 for infinite, 0 for immediate return, and a positive number is the number of milliseconds</param>
         /// <param name="triggered">The events that were returned by the poll call. May be PollEvents.POLLNONE in the case of a timeout.</param>
         /// <returns>An error or Error.SUCCESS.</returns>
-        internal static unsafe Error Poll(SafeHandle fd, PollEvents events, int timeout, out PollEvents triggered)
+        internal static Error Poll(SafeHandle fd, PollEvents events, int timeout, out PollEvents triggered)
         {
             bool gotRef = false;
             try
@@ -42,7 +42,12 @@ internal static partial class Interop
                 };
 
                 uint unused;
-                Error err = Poll(&pollEvent, 1, timeout, &unused);
+                Error err;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Poll(&pollEvent, 1, timeout, &unused);
+                }
                 triggered = pollEvent.TriggeredEvents;
                 return err;
             }

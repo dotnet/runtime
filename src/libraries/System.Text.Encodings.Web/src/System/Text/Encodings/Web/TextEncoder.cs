@@ -39,11 +39,15 @@ namespace System.Text.Encodings.Web
         public abstract unsafe bool TryEncodeUnicodeScalar(int unicodeScalar, char* buffer, int bufferLength, out int numberOfCharactersWritten);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe bool TryEncodeUnicodeScalar(uint unicodeScalar, Span<char> buffer, out int charsWritten)
+        private bool TryEncodeUnicodeScalar(uint unicodeScalar, Span<char> buffer, out int charsWritten)
         {
-            fixed (char* pBuffer = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                return TryEncodeUnicodeScalar((int)unicodeScalar, pBuffer, buffer.Length, out charsWritten);
+                fixed (char* pBuffer = &MemoryMarshal.GetReference(buffer))
+                {
+                    return TryEncodeUnicodeScalar((int)unicodeScalar, pBuffer, buffer.Length, out charsWritten);
+                }
             }
         }
 
@@ -319,7 +323,7 @@ namespace System.Text.Encodings.Web
         }
 
         // skips the call to FindFirstCharacterToEncodeUtf8
-        private protected virtual unsafe OperationStatus EncodeUtf8Core(
+        private protected virtual OperationStatus EncodeUtf8Core(
             ReadOnlySpan<byte> utf8Source,
             Span<byte> utf8Destination,
             out int bytesConsumed,
@@ -536,13 +540,17 @@ namespace System.Text.Encodings.Web
             ArrayPool<char>.Shared.Return(rentedArray);
         }
 
-        private protected virtual unsafe int FindFirstCharacterToEncode(ReadOnlySpan<char> text)
+        private protected virtual int FindFirstCharacterToEncode(ReadOnlySpan<char> text)
         {
             // Default implementation calls the unsafe overload
 
-            fixed (char* pText = &MemoryMarshal.GetReference(text))
+            // SAFETY: To be audited
+            unsafe
             {
-                return FindFirstCharacterToEncode(pText, text.Length);
+                fixed (char* pText = &MemoryMarshal.GetReference(text))
+                {
+                    return FindFirstCharacterToEncode(pText, text.Length);
+                }
             }
         }
 

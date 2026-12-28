@@ -238,6 +238,33 @@ namespace Microsoft.Win32.SafeHandles
             return handle;
         }
 
+        // To minimize thread-static storage, this holds either the handle being disposed
+        // or the boxed errno if closing that handle fails. Storing the errno instead of ErrorInfo
+        // avoids rooting ErrorInfo.ToString and Enum stringification.
+        [ThreadStatic]
+        private static object? t_closeState;
+
+        internal void DisposeAndCheckForError()
+        {
+            object? previousState = t_closeState;
+            t_closeState = this;
+            object? closeState;
+            try
+            {
+                Dispose();
+                closeState = t_closeState;
+            }
+            finally
+            {
+                t_closeState = previousState;
+            }
+
+            if (closeState is int errno)
+            {
+                throw Interop.GetExceptionForIoErrno(new Interop.ErrorInfo(errno), _path);
+            }
+        }
+
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
@@ -273,7 +300,12 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             // Close the descriptor.
-            return Interop.Sys.Close(handle) == 0;
+            int result = Interop.Sys.Close(handle);
+            if (result != 0 && t_closeState == this)
+            {
+                t_closeState = Marshal.GetLastPInvokeError();
+            }
+            return result == 0;
         }
 
         public override bool IsInvalid

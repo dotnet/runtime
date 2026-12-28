@@ -140,8 +140,13 @@ namespace System.IO.Pipes
             try
             {
                 Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = GetSecAttrs(inheritability, pipeSecurity, ref pinningHandle);
-                SafePipeHandle handle = Interop.Kernel32.CreateNamedPipe(fullPipeName, openMode, pipeModes,
-                    maxNumberOfServerInstances, outBufferSize, inBufferSize, 0, ref secAttrs);
+                SafePipeHandle handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = Interop.Kernel32.CreateNamedPipe(fullPipeName, openMode, pipeModes,
+                        maxNumberOfServerInstances, outBufferSize, inBufferSize, 0, ref secAttrs);
+                }
 
                 if (handle.IsInvalid)
                 {
@@ -156,7 +161,11 @@ namespace System.IO.Pipes
             {
                 if (pinningHandle.IsAllocated)
                 {
-                    pinningHandle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pinningHandle.Free();
+                    }
                 }
             }
         }
@@ -176,25 +185,29 @@ namespace System.IO.Pipes
             }
             else
             {
-                if (!Interop.Kernel32.ConnectNamedPipe(InternalHandle!, IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int errorCode = Marshal.GetLastPInvokeError();
-
-                    if (errorCode != Interop.Errors.ERROR_PIPE_CONNECTED)
+                    if (!Interop.Kernel32.ConnectNamedPipe(InternalHandle!, IntPtr.Zero))
                     {
-                        throw Win32Marshal.GetExceptionForWin32Error(errorCode);
-                    }
+                        int errorCode = Marshal.GetLastPInvokeError();
 
-                    // pipe already connected
-                    if (State == PipeState.Connected)
-                    {
-                        throw new InvalidOperationException(SR.InvalidOperation_PipeAlreadyConnected);
-                    }
+                        if (errorCode != Interop.Errors.ERROR_PIPE_CONNECTED)
+                        {
+                            throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                        }
 
-                    // If we reach here then a connection has been established.  This can happen if a client
-                    // connects in the interval between the call to CreateNamedPipe and the call to ConnectNamedPipe.
-                    // In this situation, there is still a good connection between client and server, even though
-                    // ConnectNamedPipe returns zero.
+                        // pipe already connected
+                        if (State == PipeState.Connected)
+                        {
+                            throw new InvalidOperationException(SR.InvalidOperation_PipeAlreadyConnected);
+                        }
+
+                        // If we reach here then a connection has been established.  This can happen if a client
+                        // connects in the interval between the call to CreateNamedPipe and the call to ConnectNamedPipe.
+                        // In this situation, there is still a good connection between client and server, even though
+                        // ConnectNamedPipe returns zero.
+                    }
                 }
 
                 State = PipeState.Connected;
@@ -211,9 +224,13 @@ namespace System.IO.Pipes
             CheckDisconnectOperations();
 
             // Disconnect the pipe.
-            if (!Interop.Kernel32.DisconnectNamedPipe(InternalHandle!))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+                if (!Interop.Kernel32.DisconnectNamedPipe(InternalHandle!))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
             }
 
             State = PipeState.Disconnected;
@@ -222,19 +239,23 @@ namespace System.IO.Pipes
         // Gets the username of the connected client.  Note that we will not have access to the client's
         // username until it has written at least once to the pipe (and has set its impersonationLevel
         // argument appropriately).
-        public unsafe string GetImpersonationUserName()
+        public string GetImpersonationUserName()
         {
             CheckWriteOperations();
 
             const uint UserNameMaxLength = Interop.Kernel32.CREDUI_MAX_USERNAME_LENGTH + 1;
             char* userName = stackalloc char[(int)UserNameMaxLength]; // ~1K
 
-            if (Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, null, null, null, userName, UserNameMaxLength))
+            // SAFETY: To be audited
+            unsafe
             {
-                return new string(userName);
-            }
+                if (Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, null, null, null, userName, UserNameMaxLength))
+                {
+                    return new string(userName);
+                }
 
-            return HandleGetImpersonationUserNameError(Marshal.GetLastPInvokeError(), UserNameMaxLength, userName);
+                return HandleGetImpersonationUserNameError(Marshal.GetLastPInvokeError(), UserNameMaxLength, userName);
+            }
         }
 
         // This method calls a delegate while impersonating the client. Note that we will not have
@@ -269,13 +290,17 @@ namespace System.IO.Pipes
         {
             ExecuteHelper execHelper = (ExecuteHelper)helper!;
 
-            if (Interop.Advapi32.ImpersonateNamedPipeClient(execHelper._handle!))
+            // SAFETY: To be audited
+            unsafe
             {
-                execHelper._mustRevert = true;
-            }
-            else
-            {
-                execHelper._impersonateErrorCode = Marshal.GetLastPInvokeError();
+                if (Interop.Advapi32.ImpersonateNamedPipeClient(execHelper._handle!))
+                {
+                    execHelper._mustRevert = true;
+                }
+                else
+                {
+                    execHelper._impersonateErrorCode = Marshal.GetLastPInvokeError();
+                }
             }
 
             if (execHelper._mustRevert)
@@ -291,9 +316,13 @@ namespace System.IO.Pipes
 
             if (execHelper._mustRevert)
             {
-                if (!Interop.Advapi32.RevertToSelf())
+                // SAFETY: To be audited
+                unsafe
                 {
-                    execHelper._revertImpersonateErrorCode = Marshal.GetLastPInvokeError();
+                    if (!Interop.Advapi32.RevertToSelf())
+                    {
+                        execHelper._revertImpersonateErrorCode = Marshal.GetLastPInvokeError();
+                    }
                 }
             }
         }
@@ -314,7 +343,7 @@ namespace System.IO.Pipes
         }
 
         // Async version of WaitForConnection.  See the comments above for more info.
-        private unsafe ValueTask WaitForConnectionCoreAsync(CancellationToken cancellationToken)
+        private ValueTask WaitForConnectionCoreAsync(CancellationToken cancellationToken)
         {
             CheckConnectOperationsServerWithHandle();
             Debug.Assert(IsAsync);
@@ -324,31 +353,35 @@ namespace System.IO.Pipes
             try
             {
                 vts.PrepareForOperation();
-                if (!Interop.Kernel32.ConnectNamedPipe(InternalHandle!, vts._overlapped))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    switch (errorCode)
+                    if (!Interop.Kernel32.ConnectNamedPipe(InternalHandle!, vts._overlapped))
                     {
-                        case Interop.Errors.ERROR_IO_PENDING:
-                            // Common case: IO was initiated, completion will be handled by callback.
-                            // Register for cancellation now that the operation has been initiated.
-                            vts.RegisterForCancellation(cancellationToken);
-                            break;
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        switch (errorCode)
+                        {
+                            case Interop.Errors.ERROR_IO_PENDING:
+                                // Common case: IO was initiated, completion will be handled by callback.
+                                // Register for cancellation now that the operation has been initiated.
+                                vts.RegisterForCancellation(cancellationToken);
+                                break;
 
-                        case Interop.Errors.ERROR_PIPE_CONNECTED:
-                            // If we are here then the pipe is already connected.
-                            // IOCompletitionCallback will not be called because we completed synchronously.
-                            vts.Dispose();
-                            if (State == PipeState.Connected)
-                            {
-                                return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(new InvalidOperationException(SR.InvalidOperation_PipeAlreadyConnected)));
-                            }
-                            State = PipeState.Connected;
-                            return ValueTask.CompletedTask;
+                            case Interop.Errors.ERROR_PIPE_CONNECTED:
+                                // If we are here then the pipe is already connected.
+                                // IOCompletitionCallback will not be called because we completed synchronously.
+                                vts.Dispose();
+                                if (State == PipeState.Connected)
+                                {
+                                    return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(new InvalidOperationException(SR.InvalidOperation_PipeAlreadyConnected)));
+                                }
+                                State = PipeState.Connected;
+                                return ValueTask.CompletedTask;
 
-                        default:
-                            vts.Dispose();
-                            return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(Win32Marshal.GetExceptionForWin32Error(errorCode)));
+                            default:
+                                vts.Dispose();
+                                return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(Win32Marshal.GetExceptionForWin32Error(errorCode)));
+                        }
                     }
                 }
             }
@@ -381,11 +414,15 @@ namespace System.IO.Pipes
             // ERROR_CANNOT_IMPERSONATE is thrown in Windows 7.
             if ((error == Interop.Errors.ERROR_SUCCESS || error == Interop.Errors.ERROR_CANNOT_IMPERSONATE) && Environment.Is64BitProcess)
             {
-                Interop.Kernel32.LoadLibraryEx("sspicli.dll", IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
-
-                if (Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, null, null, null, userName, userNameMaxLength))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return new string(userName);
+                    Interop.Kernel32.LoadLibraryEx("sspicli.dll", IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+                    if (Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, null, null, null, userName, userNameMaxLength))
+                    {
+                        return new string(userName);
+                    }
                 }
                 error = Marshal.GetLastPInvokeError();
             }

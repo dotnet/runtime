@@ -12,7 +12,11 @@ internal static partial class Interop
         {
             Debug.Assert(count >= 0);
 
-            return CryptoNative_GetRandomBytes(pbBuffer, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CryptoNative_GetRandomBytes(pbBuffer, count);
+            }
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative)]

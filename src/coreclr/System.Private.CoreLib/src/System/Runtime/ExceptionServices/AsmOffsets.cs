@@ -54,7 +54,7 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0xa0;
     public const int OFFSETOF__REGDISPLAY__SP = 0x90;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x98;
-#elif TARGET_WASMARCH
+#elif TARGET_WASM
     public const int SIZEOF__REGDISPLAY = 0x54;
     public const int OFFSETOF__REGDISPLAY__SP = 0x4c;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x50;
@@ -119,7 +119,7 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0x98;
     public const int OFFSETOF__REGDISPLAY__SP = 0x88;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x90;
-#elif TARGET_WASMARCH
+#elif TARGET_WASM
     public const int SIZEOF__REGDISPLAY = 0x50;
     public const int OFFSETOF__REGDISPLAY__SP = 0x48;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x4c;
@@ -166,7 +166,7 @@ class AsmOffsets
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x520;
 #elif TARGET_WASM64
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x28;
-#elif TARGET_WASMARCH
+#elif TARGET_WASM
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x14;
 #endif
 
@@ -191,7 +191,7 @@ class AsmOffsets
 #elif TARGET_WASM64
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x20;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x18;
-#elif TARGET_WASMARCH
+#elif TARGET_WASM
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x10;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x0c;
 #endif

@@ -256,12 +256,6 @@
         $(LibrariesNativeArtifactsPath)*.jar;"
         IsNative="true" />
 
-      <!-- NativeAOT gets its EventPipe archives from CoreCLRAotSdkDir. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(BuildNativeAOTRuntimePack)' != 'true'"
-                             Include="$(CoreCLRSharedFrameworkDir)libeventpipe-disabled.a;
-                                      $(CoreCLRSharedFrameworkDir)libeventpipe-enabled.a"
-                             IsNative="true" />
-
       <!-- These Rollup maps are inputs to Emscripten's JS-library handling, not maps for a served module. -->
       <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser'"
                              Include="
@@ -298,35 +292,9 @@
         $(LibrariesSharedFrameworkDir)dotnet.native.js.symbols;
         $(LibrariesSharedFrameworkDir)dotnet.native.wasm;"
         IsNative="true" />
-      <!-- Headers included by the CoreCLR native relink generated sources (see BrowserWasmApp.CoreCLR.targets).
-           The browserhost CMakeLists installs them into the host sharedFramework. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(HostSharedFrameworkDir)include\callhelpers.hpp"
-                             NativeSubDirectory="include"
-                             IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="
-        $(HostSharedFrameworkDir)include\minipal\entrypoints.h;
-        $(HostSharedFrameworkDir)include\minipal\utils.h;"
-                             NativeSubDirectory="include\minipal"
-                             IsNative="true" />
 
-      <!-- Sources and headers used to relink custom timezone data must match the runtime pack version. -->
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime_time_zone_data.c"
-                             NativeSubDirectory="src\timezone\libs\System.Native"
-                             IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime.h"
-                             NativeSubDirectory="src\timezone\libs\System.Native"
-                             IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(RepoRoot)src\native\libs\Common\pal_compiler.h;$(RepoRoot)src\native\libs\Common\pal_types.h"
-                             NativeSubDirectory="src\timezone\libs\Common"
-                             IsNative="true" />
-      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
-                             Include="$(RepoRoot)src\native\minipal\types.h"
-                             NativeSubDirectory="include\minipal"
+      <LibrariesRuntimeFiles Condition="'$(TargetsWasmArch)' == 'true'"
+                             Include="$(LibrariesNativeArtifactsPath)timezone-data.o"
                              IsNative="true" />
     </ItemGroup>
 

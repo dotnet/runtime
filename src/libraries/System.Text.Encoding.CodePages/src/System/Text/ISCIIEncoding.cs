@@ -118,7 +118,11 @@ namespace System.Text
         public override unsafe int GetByteCount(char* chars, int count, EncoderNLS? baseEncoder)
         {
             // Use null pointer to ask GetBytes for count
-            return GetBytes(chars, count, null, 0, baseEncoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, count, null, 0, baseEncoder);
+            }
         }
 
         // Workhorse
@@ -134,7 +138,12 @@ namespace System.Text
             ISCIIEncoder? encoder = (ISCIIEncoder?)baseEncoder;
 
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
             int currentCodePage = _defaultCodePage;
             bool bLastVirama = false;
@@ -300,7 +309,11 @@ namespace System.Text
         public override unsafe int GetCharCount(byte* bytes, int count, DecoderNLS? baseDecoder)
         {
             // Just call GetChars with null chars saying we want count
-            return GetChars(bytes, count, null, 0, baseDecoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, count, null, 0, baseDecoder);
+            }
         }
 
         // For decoding, the following interesting rules apply:
@@ -323,7 +336,12 @@ namespace System.Text
             ISCIIDecoder? decoder = (ISCIIDecoder?)baseDecoder;
 
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             int currentCodePage = _defaultCodePage;
             bool bLastATR = false;

@@ -37,7 +37,7 @@ GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local
 //   - Destinations are defined in gtDestinations order.
 //   - A later definition of the same local overwrites an earlier one.
 // After lowering:
-//   - The source is a register-producing call or multi-register node.
+//   - The source is a multi-register node.
 //   - gtCount is the source's register count.
 //   - Destination i is defined from source register i.
 //   - Each destination's Offset equals its source register's offset within the source.

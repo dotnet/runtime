@@ -1298,7 +1298,7 @@ namespace
     }
 
     // For a managed method the interp->R2R thunk is emitted into the R2R image by crossgen2
-    // (WasmInterpreterToR2RThunkNode, keyed "M"+signature) for every R2R-compiled method body. Prefer that
+    // (WasmInterpreterToCompiledCodeThunkNode, keyed "M"+signature) for every R2R-compiled method body. Prefer that
     // image (the common case with R2R), then fall back to g_portableCallHelperThunks, which is the only source for managed
     // methods whose native code is not R2R (FCall/QCall/pinvoke/runtime stubs).
     static InterpreterCalliCookie LookupManagedThunk(const char* key)

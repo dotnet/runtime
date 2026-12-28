@@ -20,7 +20,13 @@ namespace System.Text.Encodings.Web.Tests
         public override int MaxOutputCharactersPerInputCharacter => 8; // "[10FFFF]".Length
 
         public override unsafe int FindFirstCharacterToEncode(char* text, int textLength)
-            => FindFirstCharacterToEncode(new ReadOnlySpan<char>(text, textLength));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return FindFirstCharacterToEncode(new ReadOnlySpan<char>(text, textLength));
+            }
+        }
 
         private int FindFirstCharacterToEncode(ReadOnlySpan<char> span)
         {
@@ -80,7 +86,11 @@ namespace System.Text.Encodings.Web.Tests
         {
             string encoded = FormattableString.Invariant($"[{(uint)unicodeScalar:X4}]");
             numberOfCharactersWritten = (encoded.Length <= (uint)bufferLength) ? encoded.Length : 0;
-            return encoded.AsSpan().TryCopyTo(new Span<char>(buffer, bufferLength));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return encoded.AsSpan().TryCopyTo(new Span<char>(buffer, bufferLength));
+            }
         }
     }
 }

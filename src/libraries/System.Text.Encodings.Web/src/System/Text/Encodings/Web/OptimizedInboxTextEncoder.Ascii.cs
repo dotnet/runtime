@@ -19,7 +19,7 @@ namespace System.Text.Encodings.Web
         /// 0x30_00_00_00_00_30_34_25. Iterate over the least significant bytes one-by-one
         /// to reconstruct the escaped representation, stopping when you hit a null byte.
         /// </summary>
-        private unsafe struct AsciiPreescapedData
+        private struct AsciiPreescapedData
         {
 #if NET
             [InlineArray(128)]
@@ -64,7 +64,11 @@ namespace System.Text.Encodings.Web
                         }
                     }
 
-                    Data[i] = thisPreescapedData | ((ulong)(uint)encodedCharCount << 56);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Data[i] = thisPreescapedData | ((ulong)(uint)encodedCharCount << 56);
+                    }
                 }
             }
 
@@ -73,7 +77,11 @@ namespace System.Text.Encodings.Web
             {
                 if (codePoint <= 0x7F)
                 {
-                    preescapedData = Data[(int)codePoint];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        preescapedData = Data[(int)codePoint];
+                    }
                     return true;
                 }
                 else

@@ -17,7 +17,7 @@ At this time no other build dependencies are necessary to start building for Web
 ### CoreCLR QCall and FCall table trimming
 
 CoreCLR browser and WASI native relinking generates one static QCall/FCall
-entrypoint table in `callhelpers-pinvoke.cpp` from the bundled managed closure.
+entrypoint table in `callhelpers.o` from the bundled managed closure.
 Only `System.Private.CoreLib` contributes QCalls and fixed-address FCalls. For
 trimmed apps, the generator scans the surviving declarations in the actual
 post-trim IL, not the runtime-pack CoreLib or ReadyToRun/webcil images.
@@ -29,8 +29,9 @@ remain unchanged; they do not become P/Invokes or acquire a QCall transition.
 The generator rejects conflicting native lookup names and emits a deterministic,
 ordinally sorted table.
 
-The three generated sources (`callhelpers-pinvoke.cpp`, `callhelpers-reverse.cpp`,
-and `callhelpers-interp-to-managed.cpp`) are generated during host, app, and
+The generated relocatable WebAssembly object (`callhelpers.o`), which contains the
+P/Invoke and QCall/FCall tables, reverse thunks, interpreter-to-native thunks, and
+any `WasmImportLinkage` import table, is generated during host, app, and
 runtime-test relinking. The native linker can then discard unused
 static entrypoints and implementations, unless independent native references
 retain them. Prebuilt WASM hosts generate their helpers from the full framework.

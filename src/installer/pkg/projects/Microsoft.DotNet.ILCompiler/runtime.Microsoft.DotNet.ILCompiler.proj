@@ -13,7 +13,7 @@
     <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddILCompilerSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetOS)' == 'linux'">
+  <ItemGroup Condition="'$(TargetsUnix)' == 'true' and '$(TargetsOSX)' != 'true' and '$(TargetsMobile)' != 'true'">
     <None Include="$(SharedNativeRoot)libs\System.Globalization.Native\*" Pack="true" PackagePath="native/src/libs/System.Globalization.Native/" />
     <None Include="$(SharedNativeRoot)libs\System.Security.Cryptography.Native\*" Pack="true" PackagePath="native/src/libs/System.Security.Cryptography.Native/" />
     <None Include="$(SharedNativeRoot)libs\build-local.sh" Pack="true" PackagePath="native/src/libs/" />

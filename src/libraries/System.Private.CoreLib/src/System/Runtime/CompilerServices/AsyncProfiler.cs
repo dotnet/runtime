@@ -54,7 +54,18 @@ namespace System.Runtime.CompilerServices
         // discover the current version of each event id and skip payloads of events they do
         // not understand by reading a fixed-width little-endian length prefix that precedes
         // the payload. A FieldSize of NoPayload indicates the event carries no payload at all
-        // (no prefix written). Bumping an entry's Version signals any schema change.
+        // (no prefix written).
+        //
+        // Schema compatibility contract:
+        // - Appending fields to the end of an event payload is compatible and keeps the entry's
+        //   Version. Older parsers read the fields they know and skip the rest using the length prefix.
+        // - Changing an entry's FieldSize is also compatible, since parsers read it from the metadata.
+        //   For example, a NoPayload event can move to Byte to append its first field.
+        // - Bump an entry's Version only for incompatible changes (reordering, removing, or changing
+        //   the meaning or encoding of existing fields). Parsers skip events with a newer Version
+        //   than they support.
+        // - Incompatible changes to the AsyncProfilerMetadata event itself or to event framing
+        //   (event header, length prefix encoding) require bumping the event buffer header version.
         internal readonly struct EventManifestEntry
         {
             public enum PayloadLengthFieldSize : byte
@@ -1277,22 +1288,27 @@ namespace System.Runtime.CompilerServices
 
             public static void UnwindIndex(ref Info info, uint unwindedFrames)
             {
-                uint oldIndex = info.ContinuationIndex;
+                // An unwind can cross several wrapper boundaries at once. Emit one reset per crossed
+                // boundary so parsers can reconstruct the index as resets * COUNT + slot.
+                ulong crossedBoundaries = ((ulong)(info.ContinuationIndex & COUNT_MASK) + unwindedFrames) / COUNT;
                 info.ContinuationIndex += unwindedFrames;
 
-                if ((oldIndex & ~COUNT_MASK) != (info.ContinuationIndex & ~COUNT_MASK))
+                if (crossedBoundaries != 0)
                 {
-                    ResetIndex(ref info);
+                    ResetIndex(ref info, crossedBoundaries);
                 }
             }
 
-            private static void ResetIndex(ref Info info)
+            private static void ResetIndex(ref Info info, ulong count = 1)
             {
                 AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
 
                 if (IsEnabled.AnyAsyncEvents(context.ActiveEventKeywords))
                 {
-                    EmitEvent(context);
+                    for (ulong i = 0; i < count; i++)
+                    {
+                        EmitEvent(context);
+                    }
                 }
 
                 AsyncThreadContext.Release(context);

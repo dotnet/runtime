@@ -314,7 +314,11 @@ namespace System.Management
                 }
                 else if ((status & 0x80000000) != 0)
                 {
-                    Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                    }
                 }
                 return new ManagementObjectEnumerator(this, enumWbemClone);
             }
@@ -559,7 +563,13 @@ namespace System.Management
                         if ((status & 0xfffff000) == 0x80041000)
                             ManagementException.ThrowWithExtendedInfo((ManagementStatus)status);
                         else
-                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                            }
+                        }
                     }
                     else
                     {
@@ -637,12 +647,22 @@ namespace System.Management
                     }
                     else if ((status & 0x80000000) != 0)
                     {
-                        Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ThrowExceptionForHR(status, WmiNetUtilsHelper.GetErrorInfo_f());
+                        }
                     }
 
                     //Flush the current enumeration cache
                     for (int i = (cacheIndex >= 0 ? cacheIndex : 0); i < cachedCount; i++)
-                        Marshal.ReleaseComObject((IWbemClassObject_DoNotMarshal)(Marshal.GetObjectForIUnknown(cachedObjects[i])));
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.ReleaseComObject((IWbemClassObject_DoNotMarshal)(Marshal.GetObjectForIUnknown(cachedObjects[i])));
+                        }
+                    }
 
                     cachedCount = 0;
                     cacheIndex = -1;

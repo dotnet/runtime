@@ -17,7 +17,7 @@ namespace System.Diagnostics.PerformanceData
         private int _active;
         internal unsafe Interop.PerfCounter.PerfCounterSetInstanceStruct* _nativeInst;
 
-        internal unsafe CounterSetInstance(CounterSet counterSetDefined, string instanceName)
+        internal CounterSetInstance(CounterSet counterSetDefined, string instanceName)
         {
             ArgumentNullException.ThrowIfNull(counterSetDefined);
             ArgumentNullException.ThrowIfNull(instanceName);
@@ -32,40 +32,49 @@ namespace System.Diagnostics.PerformanceData
 
             Debug.Assert(sizeof(Interop.PerfCounter.PerfCounterSetInstanceStruct) == 32);
 
-            _nativeInst = Interop.PerfCounter.PerfCreateInstance(
-                    _counterSet._provider._hProvider, ref _counterSet._counterSet, _instName, 0);
-            int Status = (int)((_nativeInst != null) ? Interop.Errors.ERROR_SUCCESS : Marshal.GetLastWin32Error());
-            if (_nativeInst != null)
+            int Status;
+            // SAFETY: To be audited
+            unsafe
             {
-                Counters = new CounterSetInstanceCounterDataSet(this);
+                _nativeInst = Interop.PerfCounter.PerfCreateInstance(
+                        _counterSet._provider._hProvider, ref _counterSet._counterSet, _instName, 0);
+                Status = (int)((_nativeInst != null) ? Interop.Errors.ERROR_SUCCESS : Marshal.GetLastWin32Error());
             }
-            else
+            // SAFETY: To be audited
+            unsafe
             {
-                // ERROR_INVALID_PARAMETER,
-                // ERROR_NOT_FOUND (cannot find installed CounterSet),
-                // ERROR_ALREADY_EXISTS,
-                // ERROR_NOT_ENOUGH_MEMORY
-
-                switch (Status)
+                if (_nativeInst != null)
                 {
-                    case (int)Interop.Errors.ERROR_ALREADY_EXISTS:
-                        throw new ArgumentException(SR.Format(SR.Perflib_Argument_InstanceAlreadyExists, _instName, _counterSet._counterSet), nameof(instanceName));
+                    Counters = new CounterSetInstanceCounterDataSet(this);
+                }
+                else
+                {
+                    // ERROR_INVALID_PARAMETER,
+                    // ERROR_NOT_FOUND (cannot find installed CounterSet),
+                    // ERROR_ALREADY_EXISTS,
+                    // ERROR_NOT_ENOUGH_MEMORY
 
-                    case (int)Interop.Errors.ERROR_NOT_FOUND:
-                        throw new InvalidOperationException(SR.Format(SR.Perflib_InvalidOperation_CounterSetNotInstalled, _counterSet._counterSet));
+                    switch (Status)
+                    {
+                        case (int)Interop.Errors.ERROR_ALREADY_EXISTS:
+                            throw new ArgumentException(SR.Format(SR.Perflib_Argument_InstanceAlreadyExists, _instName, _counterSet._counterSet), nameof(instanceName));
 
-                    case (int)Interop.Errors.ERROR_INVALID_PARAMETER:
-                        if (_counterSet._instType == CounterSetInstanceType.Single)
-                        {
-                            throw new ArgumentException(SR.Format(SR.Perflib_Argument_InvalidInstance, _counterSet._counterSet), nameof(instanceName));
-                        }
-                        else
-                        {
+                        case (int)Interop.Errors.ERROR_NOT_FOUND:
+                            throw new InvalidOperationException(SR.Format(SR.Perflib_InvalidOperation_CounterSetNotInstalled, _counterSet._counterSet));
+
+                        case (int)Interop.Errors.ERROR_INVALID_PARAMETER:
+                            if (_counterSet._instType == CounterSetInstanceType.Single)
+                            {
+                                throw new ArgumentException(SR.Format(SR.Perflib_Argument_InvalidInstance, _counterSet._counterSet), nameof(instanceName));
+                            }
+                            else
+                            {
+                                throw new Win32Exception(Status);
+                            }
+
+                        default:
                             throw new Win32Exception(Status);
-                        }
-
-                    default:
-                        throw new Win32Exception(Status);
+                    }
                 }
             }
 
@@ -93,6 +102,7 @@ namespace System.Diagnostics.PerformanceData
                     Counters = null;
                 }
             }
+            // SAFETY: To be audited
             unsafe
             {
                 if (_nativeInst != null && Interlocked.Exchange(ref _active, 0) != 0)

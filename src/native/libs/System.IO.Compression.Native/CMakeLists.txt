@@ -118,6 +118,8 @@ if (CLR_CMAKE_TARGET_UNIX OR CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI)
 
     if (NOT CLR_CMAKE_USE_SYSTEM_ZLIB)
         target_link_libraries(System.IO.Compression.Native-Static PRIVATE zlibstatic)
+    elseif (CLR_CMAKE_TARGET_APPLE)
+        target_compile_definitions(System.IO.Compression.Native-Static PRIVATE AUTOLINK_SYSTEM_ZLIB)
     endif()
 
     if (NOT CLR_CMAKE_USE_SYSTEM_ZSTD)

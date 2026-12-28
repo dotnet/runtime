@@ -17,7 +17,7 @@ namespace System.Numerics.Tests
     /// <summary>
     ///  Vector{T} tests that use random number generation and a unified generic test structure
     /// </summary>
-    public unsafe class GenericVectorTests
+    public class GenericVectorTests
     {
         /// <summary>Verifies that two <see cref="Vector{Single}" /> values are equal, within the <paramref name="variance" />.</summary>
         /// <param name="expected">The expected value</param>
@@ -53,7 +53,7 @@ namespace System.Numerics.Tests
         }
 
         [Fact]
-        public unsafe void IsHardwareAcceleratedTest()
+        public void IsHardwareAcceleratedTest()
         {
             MethodInfo methodInfo = typeof(Vector).GetMethod("get_IsHardwareAccelerated");
             Assert.Equal(Vector.IsHardwareAccelerated, methodInfo.Invoke(null, null));
@@ -264,7 +264,11 @@ namespace System.Numerics.Tests
                 });
 
             // ReadOnlySpan<byte> ctor
-            vector = new Vector<T>(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = new Vector<T>(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
+            }
             ValidateVector(vector,
                 (index, val) =>
                 {
@@ -749,7 +753,11 @@ namespace System.Numerics.Tests
             Assert.Throws<ArgumentException>(() => vector.CopyTo(new Span<byte>(new byte[Vector<byte>.Count - 1])));
 
             // CopyTo(Span<byte>) method
-            vector.CopyTo(MemoryMarshal.AsBytes(destination));
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector.CopyTo(MemoryMarshal.AsBytes(destination));
+            }
             for (int g = 0; g < destination.Length; g++)
             {
                 Assert.Equal(initialValues[g], destination[g]);
@@ -790,7 +798,11 @@ namespace System.Numerics.Tests
             // us to check that we didn't overwrite any part of the destination
             // if it was too small to contain the entire output.
 
-            Random.Shared.NextBytes(MemoryMarshal.AsBytes(destination));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Random.Shared.NextBytes(MemoryMarshal.AsBytes(destination));
+            }
             T[] destinationCopy = destination.ToArray();
 
             Assert.False(vector.TryCopyTo(destination.Slice(1)));
@@ -809,7 +821,11 @@ namespace System.Numerics.Tests
             Assert.False(vector.TryCopyTo(new byte[Vector<byte>.Count - 1]));
 
             // CopyTo(Span<byte>) method
-            Assert.True(vector.TryCopyTo(MemoryMarshal.AsBytes(destination)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(vector.TryCopyTo(MemoryMarshal.AsBytes(destination)));
+            }
             for (int g = 0; g < destination.Length; g++)
             {
                 Assert.Equal(initialValues[g], destination[g]);
@@ -3529,7 +3545,7 @@ namespace System.Numerics.Tests
         [Fact]
         public void TestCastDoubleToInt() => TestCastToInt<double>();
 
-        private unsafe void TestCastToInt<T>() where T : unmanaged
+        private void TestCastToInt<T>() where T : unmanaged
         {
             T[] values = GenerateRandomValuesForVector<T>();
             Vector<T> vector1 = new Vector<T>(values);
@@ -3573,7 +3589,7 @@ namespace System.Numerics.Tests
         [Fact]
         public void TestAsIntToDouble() => TestAs<int, double>();
 
-        private unsafe void TestAs<TFrom, TTo>() where TFrom : unmanaged where TTo : unmanaged
+        private void TestAs<TFrom, TTo>() where TFrom : unmanaged where TTo : unmanaged
         {
             TFrom[] values = GenerateRandomValuesForVector<TFrom>();
             Vector<TFrom> vector1 = new Vector<TFrom>(values);
@@ -3710,11 +3726,20 @@ namespace System.Numerics.Tests
         private void TestLoad<T>() where T : unmanaged, INumber<T>
         {
             T[] values = GenerateRandomValuesForVector<T>();
-            Unsafe.SkipInit(out Vector<T> vector);
+            Vector<T> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out vector);
+            }
 
             fixed (T* pValues = values)
             {
-                vector = Vector.Load<T>(pValues);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector.Load<T>(pValues);
+                }
             }
 
             ValidateVector(vector, (index, val) => {
@@ -3755,12 +3780,21 @@ namespace System.Numerics.Tests
         private void TestLoadAligned<T>() where T : unmanaged, INumber<T>
         {
             T[] values = GenerateRandomValuesForVector<T>();
-            Unsafe.SkipInit(out Vector<T> vector);
+            Vector<T> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out vector);
+            }
 
             T* pValues = (T*)NativeMemory.AlignedAlloc((uint)Vector<byte>.Count, (uint)Vector<byte>.Count);
-            values.CopyTo(new Span<T>(pValues, Vector<T>.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                values.CopyTo(new Span<T>(pValues, Vector<T>.Count));
 
-            vector = Vector.LoadAligned<T>(pValues);
+                vector = Vector.LoadAligned<T>(pValues);
+            }
             NativeMemory.AlignedFree(pValues);
 
             ValidateVector(vector, (index, val) => {
@@ -3801,12 +3835,21 @@ namespace System.Numerics.Tests
         private void TestLoadAlignedNonTemporal<T>() where T : unmanaged, INumber<T>
         {
             T[] values = GenerateRandomValuesForVector<T>();
-            Unsafe.SkipInit(out Vector<T> vector);
+            Vector<T> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out vector);
+            }
 
             T* pValues = (T*)NativeMemory.AlignedAlloc((uint)Vector<byte>.Count, (uint)Vector<byte>.Count);
-            values.CopyTo(new Span<T>(pValues, Vector<T>.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                values.CopyTo(new Span<T>(pValues, Vector<T>.Count));
 
-            vector = Vector.LoadAlignedNonTemporal<T>(pValues);
+                vector = Vector.LoadAlignedNonTemporal<T>(pValues);
+            }
             NativeMemory.AlignedFree(pValues);
 
             ValidateVector(vector, (index, val) => {
@@ -3847,7 +3890,12 @@ namespace System.Numerics.Tests
         private void TestLoadUnsafe<T>() where T : unmanaged, INumber<T>
         {
             T[] values = GenerateRandomValuesForVector<T>();
-            Vector<T> vector = Vector.LoadUnsafe<T>(ref values[0]);
+            Vector<T> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector.LoadUnsafe<T>(ref values[0]);
+            }
 
             ValidateVector(vector, (index, val) => {
                 Assert.Equal(values[index], val);
@@ -3887,7 +3935,12 @@ namespace System.Numerics.Tests
         private void TestLoadUnsafeWithIndex<T>() where T : unmanaged, INumber<T>
         {
             T[] values = GenerateRandomValuesForVector<T>(Vector<T>.Count + 1);
-            Vector<T> vector = Vector.LoadUnsafe<T>(ref values[0], 1);
+            Vector<T> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector.LoadUnsafe<T>(ref values[0], 1);
+            }
 
             ValidateVector(vector, (index, val) => {
                 Assert.Equal(values[index + 1], val);
@@ -3935,7 +3988,11 @@ namespace System.Numerics.Tests
 
             fixed (T* pDestination = destination)
             {
-                vector.Store<T>(pDestination);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector.Store<T>(pDestination);
+                }
             }
 
             ValidateVector(vector, (index, val) => {
@@ -3979,10 +4036,18 @@ namespace System.Numerics.Tests
             Vector<T> vector = new Vector<T>(values);
 
             T* pDestination = (T*)NativeMemory.AlignedAlloc((uint)Vector<byte>.Count, (uint)Vector<byte>.Count);
-            vector.StoreAligned<T>(pDestination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector.StoreAligned<T>(pDestination);
+            }
 
             T[] destination = new T[Vector<T>.Count];
-            new Span<T>(pDestination, Vector<T>.Count).CopyTo(destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<T>(pDestination, Vector<T>.Count).CopyTo(destination);
+            }
 
             NativeMemory.AlignedFree(pDestination);
 
@@ -4027,10 +4092,18 @@ namespace System.Numerics.Tests
             Vector<T> vector = new Vector<T>(values);
 
             T* pDestination = (T*)NativeMemory.AlignedAlloc((uint)Vector<byte>.Count, (uint)Vector<byte>.Count);
-            vector.StoreAlignedNonTemporal<T>(pDestination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector.StoreAlignedNonTemporal<T>(pDestination);
+            }
 
             T[] destination = new T[Vector<T>.Count];
-            new Span<T>(pDestination, Vector<T>.Count).CopyTo(destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<T>(pDestination, Vector<T>.Count).CopyTo(destination);
+            }
 
             NativeMemory.AlignedFree(pDestination);
 
@@ -4075,7 +4148,11 @@ namespace System.Numerics.Tests
             Vector<T> vector = new Vector<T>(values);
 
             T[] destination = new T[Vector<T>.Count];
-            vector.StoreUnsafe<T>(ref destination[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector.StoreUnsafe<T>(ref destination[0]);
+            }
 
             ValidateVector(vector, (index, val) => {
                 Assert.Equal(destination[index], val);
@@ -4118,7 +4195,11 @@ namespace System.Numerics.Tests
             Vector<T> vector = new Vector<T>(values);
 
             T[] destination = new T[Vector<T>.Count + 1];
-            vector.StoreUnsafe<T>(ref destination[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector.StoreUnsafe<T>(ref destination[0], 1);
+            }
 
             ValidateVector(vector, (index, val) => {
                 Assert.Equal(destination[index + 1], val);

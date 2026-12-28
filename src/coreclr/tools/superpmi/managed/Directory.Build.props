@@ -5,7 +5,6 @@
     <TargetFramework>$(NetCoreAppToolCurrent)</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CLSCompliant>false</CLSCompliant>
-    <RunAnalyzers>false</RunAnalyzers>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The tools process large collections, so they are optimized even in Debug builds. -->
     <Optimize>true</Optimize>

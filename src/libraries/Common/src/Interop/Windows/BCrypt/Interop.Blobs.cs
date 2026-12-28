@@ -395,17 +395,17 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO
+        internal struct BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO
         {
             private int cbSize;
             private uint dwInfoVersion;
-            internal byte* pbNonce;
+            internal unsafe byte* pbNonce;
             internal int cbNonce;
-            internal byte* pbAuthData;
+            internal unsafe byte* pbAuthData;
             internal int cbAuthData;
-            internal byte* pbTag;
+            internal unsafe byte* pbTag;
             internal int cbTag;
-            internal byte* pbMacContext;
+            internal unsafe byte* pbMacContext;
             internal int cbMacContext;
             internal int cbAAD;
             internal ulong cbData;

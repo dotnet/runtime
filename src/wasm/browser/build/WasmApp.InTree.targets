@@ -3,11 +3,6 @@
   <Import Project="$(RepositoryEngineeringDir)AcquireEmscriptenSdk.targets"
           Condition="'$(TargetOS)' == 'browser' and '$(RepositoryEngineeringDir)' != '' and Exists('$(RepositoryEngineeringDir)AcquireEmscriptenSdk.targets')" />
 
-  <PropertyGroup>
-    <_WasmTimezoneSourceRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'native'))</_WasmTimezoneSourceRoot>
-    <_WasmTimezoneMinipalIncludeRoot>$(_WasmTimezoneSourceRoot)</_WasmTimezoneMinipalIncludeRoot>
-  </PropertyGroup>
-
   <Import Sdk="Microsoft.NET.Sdk.StaticWebAssets" Project="Sdk.targets" Condition="'$(_WasmInTreeImportStaticWebAssets)' == 'true'" />
   <Import Sdk="Microsoft.NET.Sdk.WebAssembly" Project="Sdk.targets" Condition="'$(UsingNativeAOT)' != 'true' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'" />
 

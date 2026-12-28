@@ -15,6 +15,7 @@ namespace System.Net.Sockets
 
         static UnixDomainSocketEndPoint()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (int* pathOffset = &s_nativePathOffset)

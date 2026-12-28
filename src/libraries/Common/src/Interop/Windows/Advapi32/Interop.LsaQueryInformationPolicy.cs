@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32)]
-        internal static partial uint LsaQueryInformationPolicy(
+        internal static unsafe partial uint LsaQueryInformationPolicy(
             IntPtr policyHandle,
             int policyInformationClass,
             ref IntPtr buffer);

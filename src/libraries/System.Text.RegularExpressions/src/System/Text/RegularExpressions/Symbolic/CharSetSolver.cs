@@ -140,7 +140,11 @@ namespace System.Text.RegularExpressions.Symbolic
             {
                 rcc.AddRange((char)range.Item1, (char)range.Item2);
             }
-            return RegexCharClass.DescribeSet(rcc.ToStringClass());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RegexCharClass.DescribeSet(rcc.ToStringClass());
+            }
         }
 #endif
 

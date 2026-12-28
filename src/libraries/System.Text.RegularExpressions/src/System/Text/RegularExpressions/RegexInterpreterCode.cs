@@ -170,7 +170,11 @@ namespace System.Text.RegularExpressions
                 case RegexOpcode.Setloop:
                 case RegexOpcode.Setloopatomic:
                 case RegexOpcode.Setlazy:
-                    sb.Append(Indent()).Append(RegexCharClass.DescribeSet(Strings[Codes[opcodeOffset + 1]]));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sb.Append(Indent()).Append(RegexCharClass.DescribeSet(Strings[Codes[opcodeOffset + 1]]));
+                    }
                     break;
 
                 case RegexOpcode.Multi:

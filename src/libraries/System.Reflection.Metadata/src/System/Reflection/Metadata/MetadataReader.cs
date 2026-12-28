@@ -93,7 +93,11 @@ namespace System.Reflection.Metadata
                 Throw.InvalidArgument(SR.MetadataStringDecoderEncodingMustBeUtf8, nameof(utf8Decoder));
             }
 
-            Block = new MemoryBlock(metadata, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Block = new MemoryBlock(metadata, length);
+            }
 
             _memoryOwnerObj = memoryOwner;
             _options = options;
@@ -110,7 +114,12 @@ namespace System.Reflection.Metadata
             int[]? externalTableRowCountsOpt;
             if (pdbStream.Length > 0)
             {
-                int pdbStreamOffset = (int)(pdbStream.Pointer - metadata);
+                int pdbStreamOffset;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pdbStreamOffset = (int)(pdbStream.Pointer - metadata);
+                }
                 ReadStandalonePortablePdbStream(pdbStream, pdbStreamOffset, out _debugMetadataHeader, out externalTableRowCountsOpt);
             }
             else
@@ -985,7 +994,17 @@ namespace System.Reflection.Metadata
         /// <summary>
         /// Pointer to the underlying data.
         /// </summary>
-        public unsafe byte* MetadataPointer => Block.Pointer;
+        public unsafe byte* MetadataPointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Block.Pointer;
+                }
+            }
+        }
 
         /// <summary>
         /// Length of the underlying data.

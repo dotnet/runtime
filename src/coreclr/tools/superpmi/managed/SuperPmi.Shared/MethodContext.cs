@@ -20,17 +20,9 @@ public sealed partial class MethodContext
     private const int PacketOverhead = 1 /* packet id */ + sizeof(uint) /* size */ + 1 /* canary */;
     private const byte PacketCanary = 0x42;
 
-    private static readonly MapInfo[] s_mapByPacket;
-
     public int index = -1;
     public CompileResult cr = new CompileResult();
     public bool ignoreStoredConfig;
-
-    // Runs after the field initializers of all the partial declarations, including s_maps.
-    static MethodContext()
-    {
-        s_mapByPacket = BuildPacketTable(s_maps);
-    }
 
     internal static MapInfo[] BuildPacketTable(MapInfo[] maps)
     {
