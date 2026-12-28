@@ -608,7 +608,19 @@ namespace System.PrivateUri.Tests
                 Assert.NotNull(uri.AbsoluteUri);
                 Assert.NotNull(uri.Segments);
                 Assert.NotNull(uri.ToString());
-            }
         }
+    }
+
+    [Theory]
+    [InlineData("http://host/café/foo%20", "http://host/caf%C3%A9/foo%20")]
+    [InlineData("http://host/café/foo%20%20", "http://host/caf%C3%A9/foo%20%20")]
+    [InlineData("http://host/café?x=1%20", "http://host/caf%C3%A9?x=1%20")]
+    [InlineData("http://host/café#foo%20", "http://host/caf%C3%A9#foo%20")]
+    [InlineData("http://host/café/foo%20 ", "http://host/caf%C3%A9/foo%20")]
+    [InlineData("http://host/café/foo ", "http://host/caf%C3%A9/foo")]
+    public static void Iri_TrailingEscapedSpace_IsPreserved(string input, string expected)
+    {
+        Assert.Equal(expected, new Uri(input).AbsoluteUri);
+    }
     }
 }
