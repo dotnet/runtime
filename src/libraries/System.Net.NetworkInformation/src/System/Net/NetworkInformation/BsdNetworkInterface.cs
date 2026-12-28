@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -15,14 +14,9 @@ namespace System.Net.NetworkInformation
         private readonly bool _supportsMulticast;
         private readonly long _speed;
 
-        private unsafe BsdNetworkInterface(string name, int index) : base(name)
+        private BsdNetworkInterface(string name, int index, Interop.Sys.NativeIPInterfaceStatistics nativeStats) : base(name)
         {
             _index = index;
-            Interop.Sys.NativeIPInterfaceStatistics nativeStats;
-            if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out nativeStats) == -1)
-            {
-                throw new NetworkInformationException(SR.net_PInvokeError);
-            }
 
             if ((nativeStats.Flags & (ulong)Interop.Sys.InterfaceFlags.InterfaceError) != 0)
             {
@@ -40,26 +34,34 @@ namespace System.Net.NetworkInformation
 
         private struct Context
         {
-            internal Dictionary<string, BsdNetworkInterface> _interfaces;
+            internal Dictionary<string, BsdNetworkInterface?> _interfaces;
+            internal int _interfaceCount;
             internal List<Exception>? _exceptions;
 
-            /// <summary>
-            /// Gets or creates an BsdNetworkInterface, based on whether it already exists in the given Dictionary.
-            /// If created, it is added to the Dictionary.
-            /// </summary>
-            /// <param name="pName">The name of the interface.</param>
-            /// <param name="index">Interface index of the interface.</param>
-            /// <returns>The cached or new BsdNetworkInterface with the given name.</returns>
-            internal unsafe BsdNetworkInterface GetOrCreate(byte* pName, int index)
+            internal unsafe BsdNetworkInterface? GetOrCreate(byte* pName, int index)
             {
                 string name = Utf8StringMarshaller.ConvertToManaged(pName)!;
 
-                BsdNetworkInterface? oni;
-                if (!_interfaces.TryGetValue(name, out oni))
+                if (!_interfaces.TryGetValue(name, out BsdNetworkInterface? oni))
                 {
-                    oni = new BsdNetworkInterface(name, index);
+                    if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out Interop.Sys.NativeIPInterfaceStatistics stats) == -1)
+                    {
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                        if (error.Error is not (Interop.Error.ENXIO or Interop.Error.ENODEV))
+                        {
+                            throw new NetworkInformationException(error.RawErrno);
+                        }
+
+                        // Ignore all remaining addresses for this interface in the snapshot.
+                        _interfaces.Add(name, null);
+                        return null;
+                    }
+
+                    oni = new BsdNetworkInterface(name, index, stats);
                     _interfaces.Add(name, oni);
+                    _interfaceCount++;
                 }
+
                 return oni;
             }
 
@@ -76,7 +78,7 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv4Address(ipAddr);
+                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex)?.ProcessIpv4Address(ipAddr);
             }
             catch (Exception e)
             {
@@ -90,7 +92,7 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv6Address(ipAddr, *scopeId);
+                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex)?.ProcessIpv6Address(ipAddr, *scopeId);
             }
             catch (Exception e)
             {
@@ -104,7 +106,7 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, llAddr->InterfaceIndex).ProcessLinkLayerAddress(llAddr);
+                context->GetOrCreate(ifaceName, llAddr->InterfaceIndex)?.ProcessLinkLayerAddress(llAddr);
             }
             catch (Exception e)
             {
@@ -118,7 +120,8 @@ namespace System.Net.NetworkInformation
             for (int attempt = 0; attempt < MaxTries; attempt++)
             {
                 Context context;
-                context._interfaces = new Dictionary<string, BsdNetworkInterface>();
+                context._interfaces = new Dictionary<string, BsdNetworkInterface?>();
+                context._interfaceCount = 0;
                 context._exceptions = null;
 
                 // Because these callbacks are executed in a reverse-PInvoke, we do not want any exceptions
@@ -131,11 +134,14 @@ namespace System.Net.NetworkInformation
                 }
                 if (result == 0)
                 {
-                    var results = new BsdNetworkInterface[context._interfaces.Count];
+                    var results = new BsdNetworkInterface[context._interfaceCount];
                     int i = 0;
-                    foreach (KeyValuePair<string, BsdNetworkInterface> item in context._interfaces)
+                    foreach (KeyValuePair<string, BsdNetworkInterface?> item in context._interfaces)
                     {
-                        results[i++] = item.Value;
+                        if (item.Value is BsdNetworkInterface networkInterface)
+                        {
+                            results[i++] = networkInterface;
+                        }
                     }
                     return results;
                 }

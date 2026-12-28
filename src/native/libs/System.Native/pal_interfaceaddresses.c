@@ -158,8 +158,8 @@ int32_t SystemNative_EnumerateInterfaceAddresses(void* context,
         {
             int savedErrno = errno;
 
-            // If the device was removed or not a real device (like an 'ip address add' label) errno is ENODEV.
-            if (savedErrno == ENODEV)
+            // A removed or aliased interface can be reported as ENODEV or ENXIO.
+            if (savedErrno == ENODEV || savedErrno == ENXIO)
             {
                 continue;
             }
@@ -175,7 +175,14 @@ int32_t SystemNative_EnumerateInterfaceAddresses(void* context,
         char* result = if_indextoname(interfaceIndex, actualName);
         if (result == NULL)
         {
+            int savedErrno = errno;
+            if (savedErrno == ENXIO || savedErrno == ENODEV)
+            {
+                continue;
+            }
+
             freeifaddrs(headAddr);
+            errno = savedErrno;
             return -1;
         }
 

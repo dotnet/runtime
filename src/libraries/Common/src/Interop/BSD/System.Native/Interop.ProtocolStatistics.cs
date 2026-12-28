@@ -155,7 +155,7 @@ internal static partial class Interop
             public readonly ulong Flags;
         }
 
-        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetNativeIPInterfaceStatistics", StringMarshalling = StringMarshalling.Utf8)]
+        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetNativeIPInterfaceStatistics", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
         public static partial int GetNativeIPInterfaceStatistics(string name, out NativeIPInterfaceStatistics stats);
 
         // SAFETY: Reads the route table into a native-owned buffer.

@@ -286,7 +286,18 @@ namespace System.Net.NetworkInformation
 
             if (availabilityChangedSubscribers != null)
             {
-                bool isAvailable = NetworkInterface.GetIsNetworkAvailable();
+                bool isAvailable;
+                try
+                {
+                    isAvailable = NetworkInterface.GetIsNetworkAvailable();
+                }
+                catch (NetworkInformationException e)
+                {
+                    // An unsuccessful query does not establish that the network is down.
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(e);
+                    return;
+                }
+
                 NetworkAvailabilityEventArgs args = isAvailable ? s_availableEventArgs : s_notAvailableEventArgs;
                 ContextCallback callbackContext = isAvailable ? s_runHandlerAvailable : s_runHandlerNotAvailable;
                 foreach (KeyValuePair<NetworkAvailabilityChangedEventHandler, ExecutionContext?>
