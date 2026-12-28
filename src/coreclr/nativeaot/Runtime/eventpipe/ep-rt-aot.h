@@ -976,8 +976,12 @@ ep_rt_system_time_get (EventPipeSystemTime *system_time)
 
     if (ut_ptr)
       milliseconds = (uint16_t)(tt.tv_nsec / 1000000ul);
-    else
-      memset(&ut, 0, sizeof(ut));
+    else {
+        memset(&ut, 0, sizeof(ut));
+        ut.tm_year = 70;
+        ut.tm_mday = 1;
+        ut.tm_wday = 4;
+    }
 
     ep_system_time_set (
         system_time,
