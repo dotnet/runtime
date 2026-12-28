@@ -83,7 +83,7 @@ namespace Microsoft.Win32.SafeHandles
 
                 nint* stackBuffer = stackalloc nint[DefaultDaclBufferSize / nint.Size];
                 nint* sd = stackalloc nint[Interop.Advapi32.SECURITY_DESCRIPTOR_MIN_LENGTH / nint.Size];
-                nint heapBuffer = 0;
+                void* heapBuffer = null;
                 tempReadHandle = null;
 
                 try
@@ -117,10 +117,7 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 finally
                 {
-                    if (heapBuffer != 0)
-                    {
-                        Marshal.FreeHGlobal(heapBuffer);
-                    }
+                    NativeMemory.Free(heapBuffer);
                 }
             }
 
@@ -133,11 +130,11 @@ namespace Microsoft.Win32.SafeHandles
             uint stackBufferByteLength,
             nint* securityDescriptor,
             ref Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes,
-            out nint heapBuffer)
+            out void* heapBuffer)
         {
             const nint CurrentThreadEffectiveToken = -6; // GetCurrentThreadEffectiveToken() pseudo-handle
 
-            heapBuffer = 0;
+            heapBuffer = null;
 
             void* tokenInfo = stackBuffer;
             bool hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
@@ -149,8 +146,8 @@ namespace Microsoft.Win32.SafeHandles
 
             if (!hasDefaultDacl && Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_INSUFFICIENT_BUFFER && returnLength > 0)
             {
-                heapBuffer = Marshal.AllocHGlobal((nint)returnLength);
-                tokenInfo = (void*)heapBuffer;
+                heapBuffer = NativeMemory.Alloc(returnLength);
+                tokenInfo = heapBuffer;
                 hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
                     CurrentThreadEffectiveToken,
                     (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenDefaultDacl,
