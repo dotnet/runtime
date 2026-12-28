@@ -4062,7 +4062,19 @@ mono_arch_output_basic_block (MonoCompile *cfg, MonoBasicBlock *bb)
 		case OP_START_HANDLER: {
 			MonoInst *spvar = mono_find_spvar_for_region (cfg, bb->region);
 			g_assert (spvar->inst_basereg != ppc_sp);
-			code = emit_reserve_param_area (cfg, code);
+			/*
+			 * Catch handlers are resumed by restore_context, which restores
+			 * throw-time SP and the parameter area already reserved by the
+			 * method or enclosing finally. Finally, filter and fault handlers
+			 * are entered by call_filter, which leaves SP on the trampoline
+			 * frame, so they must reserve a parameter area here. A nested
+			 * filter catch that reserved again would leave SP 64 bytes low
+			 * when OP_ENDFINALLY returns to call_filter.
+			 */
+			if (MONO_BBLOCK_IS_IN_REGION (bb, MONO_REGION_FINALLY) ||
+			    MONO_BBLOCK_IS_IN_REGION (bb, MONO_REGION_FILTER) ||
+			    MONO_BBLOCK_IS_IN_REGION (bb, MONO_REGION_FAULT))
+				code = emit_reserve_param_area (cfg, code);
 			ppc_mflr (code, ppc_r0);
 			if (ppc_is_imm16 (spvar->inst_offset)) {
 				ppc_stptr (code, ppc_r0, spvar->inst_offset, spvar->inst_basereg);
