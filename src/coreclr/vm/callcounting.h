@@ -267,6 +267,7 @@ private:
     public:
         void Reset();
         const CallCountingStub *AllocateStub(CallCount *remainingCallCountCell, PCODE targetForMethod);
+        void FreeStub(const CallCountingStub *stub);
     private:
         InterleavedLoaderHeap *AllocateHeap();
     #endif // !DACCESS_COMPILE
@@ -339,6 +340,7 @@ public:
         return CallCountingInfo::From(pCallCount)->GetCallCountingStub();
     }
 private:
+    static CallCountingStubAllocator *GetStubAllocator();
     static void StopAllCallCounting(TieredCompilationManager *tieredCompilationManager);
     static void DeleteAllCallCountingStubs();
     void TrimCollections();
