@@ -187,8 +187,7 @@ public:
     {
         if (m_host_mode == host_mode_t::libhost)
         {
-            static const pal::string_t s_empty;
-            *app_dir = s_empty;
+            app_dir->clear();
             return;
         }
         *app_dir = m_app_dir;
