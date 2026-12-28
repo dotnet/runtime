@@ -27911,9 +27911,9 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
             op2 = gtNewSimdCreateScalarUnsafeNode(type, op2, simdBaseType, simdSize);
         }
 #elif defined(TARGET_WASMARCH)
-        if (isScalar)
+        if (!isMagnitude && !isNumber)
         {
-            if (!isMagnitude && !isNumber)
+            if (isScalar)
             {
                 // Wasm's scalar min/max implement IEEE 754 minimum/maximum (NaN-propagating, -0 < +0),
                 // which matches Math.Min/Max exactly, so the native intrinsic is precise here.
@@ -27922,17 +27922,17 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
                     GenTreeIntrinsic(type, op1, op2, scalarIntrinsic, nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
             }
 
+            intrinsic = isMax ? NI_PackedSimd_Max : NI_PackedSimd_Min;
+            return gtNewSimdHWIntrinsicNode(type, op1, op2, intrinsic, simdBaseType, simdSize);
+        }
+
+        if (isScalar)
+        {
             simdSize = 16;
             type     = TYP_SIMD16;
 
             op1 = gtNewSimdCreateScalarUnsafeNode(type, op1, simdBaseType, simdSize);
             op2 = gtNewSimdCreateScalarUnsafeNode(type, op2, simdBaseType, simdSize);
-        }
-
-        if (!isMagnitude && !isNumber)
-        {
-            intrinsic = isMax ? NI_PackedSimd_Max : NI_PackedSimd_Min;
-            retNode   = gtNewSimdHWIntrinsicNode(type, op1, op2, intrinsic, simdBaseType, simdSize);
         }
 #else
 #error Unsupported platform
