@@ -1496,6 +1496,10 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
         // The multi-core JIT player can get here before the module is activated. Precompiled code can be used only after
         // the eager fixups have run, which is also when the code range of the module gets registered.
         m_pModule->GetAssembly()->EnsureLoadLevel(FILE_LOAD_EAGER_FIXUPS);
+
+        // The eager fixups may have disabled the code, for example when the CPU doesn't support a required instruction set
+        if (ReadyToRunCodeDisabled())
+            goto done;
     }
 
     if (hasFixups && fFixups)

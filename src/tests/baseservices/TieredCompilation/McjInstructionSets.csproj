@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Needs an explicit Main, the test starts itself with arguments -->
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <OutputType>Exe</OutputType>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+    <Optimize>true</Optimize>
+    <!-- Starts corerun -->
+    <CLRTestTargetUnsupported Condition="'$(TargetsMobile)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- The test knows an instruction set to disable only for these architectures -->
+    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' != 'x64' and '$(TargetArchitecture)' != 'arm64'">true</CLRTestTargetUnsupported>
+    <NativeAotIncompatible>true</NativeAotIncompatible>
+    <!-- Starts several processes, which takes too long with GC stress -->
+    <GCStressIncompatible>true</GCStressIncompatible>
+    <!-- Counts the methods that the main thread compiles, and compiles the library with ReadyToRun itself -->
+    <CrossGenTest>false</CrossGenTest>
+    <LibInstructionSet>avx2</LibInstructionSet>
+    <LibInstructionSet Condition="'$(TargetArchitecture)' == 'arm64'">dotprod</LibInstructionSet>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="McjInstructionSets.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="McjInstructionSetsLib.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <CLRTestBatchPreCommands><![CDATA[
+$(CLRTestBatchPreCommands)
+if not exist r2r mkdir r2r
+copy /y McjInstructionSets.dll r2r
+
+REM Suppress some DOTNET variables for the duration of Crossgen2 execution
+setlocal
+set "DOTNET_GCName="
+set "DOTNET_GCStress="
+set "DOTNET_HeapVerify="
+set "DOTNET_ReadyToRun="
+
+"%CORE_ROOT%\crossgen2\crossgen2.exe" --instruction-set:$(LibInstructionSet) --out r2r\McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r %CORE_ROOT%\*.dll
+
+endlocal
+]]></CLRTestBatchPreCommands>
+    <CLRTestBashPreCommands><![CDATA[
+$(CLRTestBashPreCommands)
+mkdir -p r2r
+cp McjInstructionSets.dll r2r
+
+# Suppress some DOTNET variables for the duration of Crossgen2 execution
+export -n DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun
+
+"$CORE_ROOT/crossgen2/crossgen2" --instruction-set:$(LibInstructionSet) --out r2r/McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r $CORE_ROOT/*.dll
+
+export DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun
+]]></CLRTestBashPreCommands>
+  </PropertyGroup>
+</Project>
