@@ -7,7 +7,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
-using ExportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext<Microsoft.Interop.JavaScript.JSExportData>;
+using ExportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext;
 
 namespace Microsoft.Interop.JavaScript
 {
@@ -24,7 +24,8 @@ namespace Microsoft.Interop.JavaScript
         {
             var assemblyName = context.CompilationProvider.Select(static (compilation, ct) => compilation.AssemblyName);
             IncrementalValuesProvider<(string Source, string Registration, string Attribute)> generateSingleStub = JSMethodStubPipeline
-                .GetStubContexts(context, Constants.JSExportAttribute, isExport: true, static attr => ProcessJSExportAttribute(attr) ?? new JSExportData())
+                .GetStubContexts(context, Constants.JSExportAttribute)
+                .Where(static data => data.CanGenerate)
                 .Select(static (data, ct) => GenerateSource(data))
                 .WithTrackingName(StepNames.GenerateSingleStub);
 
@@ -44,16 +45,6 @@ namespace Microsoft.Interop.JavaScript
                 }
                 context.AddSource("JSExports.g.cs", writer.ToString());
             });
-        }
-
-        private static JSExportData? ProcessJSExportAttribute(AttributeData attrData)
-        {
-            if (attrData.AttributeClass?.TypeKind is null or TypeKind.Error)
-            {
-                return null;
-            }
-
-            return new JSExportData();
         }
 
         private static void WriteRegistrationSource(

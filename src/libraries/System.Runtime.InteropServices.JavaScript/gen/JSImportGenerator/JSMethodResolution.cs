@@ -5,8 +5,11 @@ namespace Microsoft.Interop.JavaScript
 {
     internal enum JSMethodResolutionFailureKind
     {
-        InvalidShape,
-        ContainingTypeNotPartial,
+        InvalidImportShape,
+        ImportContainingTypeNotPartial,
+        UnreadableImportAttribute,
+        InvalidExportShape,
+        ExportContainingTypeNotPartial,
         RefReturn,
         ElementNotResolved,
         SpanAndTask,

@@ -94,24 +94,29 @@ namespace Microsoft.Interop.JavaScript
         {
             switch (failure.Kind)
             {
-                case JSMethodResolutionFailureKind.InvalidShape:
-                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(
-                        declaration.IsExport ? GeneratorDiagnostics.InvalidExportAttributedMethodSignature : GeneratorDiagnostics.InvalidImportAttributedMethodSignature,
-                        declaration.Location,
-                        declaration.Name));
+                case JSMethodResolutionFailureKind.InvalidImportShape:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidImportAttributedMethodSignature, declaration.Location, declaration.Name));
                     break;
-                case JSMethodResolutionFailureKind.ContainingTypeNotPartial:
-                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(
-                        declaration.IsExport ? GeneratorDiagnostics.InvalidExportAttributedMethodContainingTypeMissingModifiers : GeneratorDiagnostics.InvalidImportAttributedMethodContainingTypeMissingModifiers,
-                        declaration.Location,
-                        declaration.Name,
-                        declaration.NonPartialContainingType!));
+                case JSMethodResolutionFailureKind.ImportContainingTypeNotPartial:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidImportAttributedMethodContainingTypeMissingModifiers, declaration.Location, declaration.Name, declaration.NonPartialContainingType!));
+                    break;
+                case JSMethodResolutionFailureKind.UnreadableImportAttribute:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ConfigurationNotSupported, declaration.Import!.Location, "Invalid syntax"));
+                    break;
+                case JSMethodResolutionFailureKind.InvalidExportShape:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidExportAttributedMethodSignature, declaration.Location, declaration.Name));
+                    break;
+                case JSMethodResolutionFailureKind.ExportContainingTypeNotPartial:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidExportAttributedMethodContainingTypeMissingModifiers, declaration.Location, declaration.Name, declaration.NonPartialContainingType!));
                     break;
                 case JSMethodResolutionFailureKind.RefReturn:
                     diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ReturnConfigurationNotSupported, declaration.Location, "ref return", declaration.DisplayName));
                     break;
                 case JSMethodResolutionFailureKind.ElementNotResolved:
-                    // reported for its element, with the message of the failure of its type
+                    diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
+                    {
+                        NotSupportedDetails = GetElementFailureMessage(failure.Element!),
+                    }]);
                     break;
                 case JSMethodResolutionFailureKind.SpanAndTask:
                     diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
@@ -122,6 +127,18 @@ namespace Microsoft.Interop.JavaScript
                 default:
                     throw new UnreachableException();
             }
+        }
+
+        private static string? GetElementFailureMessage(TypePositionInfo element)
+        {
+            JSTypeResolutionFailure failure = ((JSMarshallingInfo)element.MarshallingAttributeInfo).Resolution.Failure;
+            return failure.Kind switch
+            {
+                JSTypeResolutionFailureKind.Unsupported => SR.Format(SR.TypeNotSupportedName, element.ManagedType.FullTypeName),
+                JSTypeResolutionFailureKind.NeedsAnnotation => SR.Format(SR.UseJSMarshalAsAttribute, element.ManagedType.FullTypeName),
+                JSTypeResolutionFailureKind.Reason => failure.Reason,
+                _ => throw new UnreachableException(),
+            };
         }
 
         private static string GetFullyQualifiedMethodName(StubEnvironment env, IMethodSymbol method)

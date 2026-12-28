@@ -203,7 +203,7 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Fact]
-        public void ValidateFailedMethodsAreNotGenerated()
+        public async Task ValidateFailedMethodsHaveNoStub()
         {
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.FailingElementsToSkip, allowUnsafe: true);
             TestUtils.AssertPreSourceGeneratorCompilation(comp);
@@ -214,17 +214,17 @@ namespace JSImportGenerator.Unit.Tests
             Assert.Empty(generatorDiags);
             string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
 
-            // a method with an element that cannot be marshaled is skipped, whatever the element is and wherever it is, and the method next to them is generated
-            string[] skippedImports =
+            // a method with an element that cannot be marshaled has no stub, whatever the element is and wherever it is, and the method next to them is generated
+            string[] failedImports =
             [
                 "UnsupportedParameter", "NeedsAnnotation", "WrongAnnotation", "DiscardOfNonVoid", "RefParameter", "OutParameter", "InAttribute",
                 "DelegateWrongAnnotation", "NestedUnsupported", "ReturnNeedsAnnotation", "ReturnWrongAnnotation", "ReturnUnsupported",
             ];
             string[] skippedExports = ["ExportUnsupportedParameter", "ExportNeedsAnnotation", "ExportRefParameter", "ExportReturnNeedsAnnotation"];
-            // an import is the partial method itself, an export is a wrapper that is named after the method
-            foreach (string name in skippedImports)
+            // an import is the partial method itself and gets a placeholder, an export is a wrapper that is named after the method and gets nothing
+            foreach (string name in failedImports)
             {
-                Assert.DoesNotContain(" " + name + "(", generated);
+                AssertPlaceholder(generated, name);
             }
             foreach (string name in skippedExports)
             {
@@ -233,9 +233,87 @@ namespace JSImportGenerator.Unit.Tests
             Assert.Contains(" Valid(", generated);
             Assert.Contains("__Wrapper_ExportValid_", generated);
 
-            // so the user sees the diagnostics and, for an import, that it has no implementation; and no error in code that the user did not write
-            string[] errors = newComp.GetDiagnostics().Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static diagnostic => diagnostic.Id).ToArray();
-            Assert.Equal(Enumerable.Repeat("CS8795", skippedImports.Length), errors);
+            // so the diagnostics of the analyzer are the only errors, and the placeholders do not add any
+            Assert.Empty(GetErrorIds(newComp));
+            string[] beforeGeneration = (await RunAnalyzerAsync(comp)).Select(static diagnostic => diagnostic.ToString()).Order().ToArray();
+            string[] afterGeneration = (await RunAnalyzerAsync(newComp)).Select(static diagnostic => diagnostic.ToString()).Order().ToArray();
+            Assert.Equal(failedImports.Length + skippedExports.Length, beforeGeneration.Length);
+            Assert.Equal(beforeGeneration, afterGeneration);
+        }
+
+        // The compiler stops at an error in a declaration before it asks the analyzers for their diagnostics, so such an error hides those from the output of a build.
+        [Theory]
+        [InlineData("[JSImport(\"x\")] internal static partial void M(object a);", "SYSLIB1072")]
+        [InlineData("[JSImport(\"x\")] internal static partial long M();", "SYSLIB1072")]
+        [InlineData("[JSImport(\"x\")] internal static partial void M(ref int a);", "SYSLIB1072")]
+        [InlineData("[JSImport(\"x\")] internal static partial void M(out int a);", "SYSLIB1072")]
+        [InlineData("[JSImport(\"x\")] internal static unsafe partial void M(int* a);", "SYSLIB1072")]
+        [InlineData("[JSImport(\"x\")] internal static partial Task M([JSMarshalAs<JSType.MemoryView>] Span<byte> a);", "SYSLIB1072")]
+        [InlineData("[JSImport(null)] internal static partial void M(int a);", "SYSLIB1073")]
+        [InlineData("[JSImport(\"x\")] internal static partial ref int M(int a);", "SYSLIB1073")]
+        [InlineData("[JSImport(\"x\")] internal static partial void M<T>(int a) where T : class, new();", "SYSLIB1070")]
+        [InlineData("[JSImport(\"x\")] internal partial void M(int a);", "SYSLIB1070")]
+        [InlineData("[JSImport(\"x\")] [JSExport] internal static partial void M(int a);", "SYSLIB1071")]
+        [InlineData("[JSImport(\"x\")] internal static partial void M(int a);", "SYSLIB1074", false)]
+        public async Task ValidateFailedImportOnlyHasAnalyzerErrors(string method, string expectedId, bool allowUnsafe = true)
+        {
+            Compilation newComp = RunGenerators($"partial class Basic {{ {method} }}", allowUnsafe);
+
+            Assert.Empty(GetErrorIds(newComp));
+            Assert.Equal(expectedId, Assert.Single(await RunAnalyzerAsync(newComp)).Id);
+        }
+
+        [Theory]
+        // a type that does not exist is an error in a declaration itself: a placeholder could not make the analyzer visible, and would repeat the error
+        [InlineData("partial class Basic { [JSImport(\"x\")] internal static partial void M(Missing a); }", new[] { "CS0246", "CS8795" })]
+        [InlineData("partial class Basic { [JSImport(\"x\")] internal static partial Missing M(); }", new[] { "CS0246", "CS8795" })]
+        // only the type itself is looked at, so inside another type the error is repeated
+        [InlineData("partial class Basic { [JSImport(\"x\")] internal static partial void M(Task<Missing> a); }", new[] { "CS0246", "CS0246" })]
+        // the type that is not partial is reported, whichever one it is
+        [InlineData("class Basic { [JSImport(\"x\")] internal static partial void M(int a); }", new[] { "CS0260" })]
+        [InlineData("class Outer { partial class Basic { [JSImport(\"x\")] internal static partial void M(int a); } }", new[] { "CS0260" })]
+        // an export is implemented by the user
+        [InlineData("partial class Basic { [JSExport] internal static partial void M(int a); }", new[] { "CS8795" })]
+        // there is nothing to implement
+        [InlineData("partial class Basic { [JSImport(\"x\")] internal static void M(int a) { } }", new string[0])]
+        public void ValidateCompilerErrorsOfFailedMethods(string source, string[] expectedIds)
+        {
+            Assert.Equal(expectedIds, GetErrorIds(RunGenerators(source, allowUnsafe: true)));
+        }
+
+        // The placeholder has to repeat the signature of the user, whatever is in it: a difference is a compiler error or warning.
+        // Each method fails: for its types, or because it is generic or returns by ref.
+        [Theory]
+        [InlineData("static partial void M(object a, decimal b)")]
+        [InlineData("static partial object? M(string? a, Task<object?> b)")]
+        [InlineData("static partial long? M(DateTime? a)")]
+        [InlineData("static partial void M(ref int a, out int b, in int c, ref readonly int d)")]
+        [InlineData("static partial void M(params object[] a)")]
+        [InlineData("static partial void M(long a = 5, string b = \"x\")")]
+        [InlineData("static partial void M(this object a)")]
+        [InlineData("static partial void @lock(object @event, Names.@class @object)")]
+        [InlineData("static partial ref int M(int a)")]
+        [InlineData("static partial ref readonly int M(int a)")]
+        [InlineData("static partial void M<T, U>(T a, List<U> b) where T : class, IDisposable, new() where U : struct")]
+        [InlineData("static partial void M<T, U>(T? a, U b) where T : class? where U : notnull")]
+        [InlineData("static partial void M<T>(T a) where T : unmanaged")]
+        [InlineData("static partial void M(scoped Span<long> a, Span<Names.S> b)")]
+        [InlineData("static partial (int x, string y) M((int, long z) a)")]
+        [InlineData("static partial void M(dynamic a, nint b)")]
+        [InlineData("static unsafe partial void M(int* a, delegate*<int, void> b)")]
+        public void ValidatePlaceholderMatchesSignature(string signature)
+        {
+            Compilation newComp = RunGenerators($$"""
+                namespace Names { public struct S { } public class @class { } }
+                static partial class Basic
+                {
+                    [JSImport("x")]
+                    internal {{signature}};
+                }
+                """, allowUnsafe: true);
+
+            Assert.Contains("NotSupportedException", newComp.SyntaxTrees.Last().ToString());
+            Assert.Empty(newComp.GetDiagnostics().Where(static diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
         }
 
         [Fact]
@@ -380,7 +458,7 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             // the compiler objects to the partial methods in classes that are not partial, and to a partial method without an implementation
             TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0751", "CS0260", "CS0759", "CS0311", "CS0315");
 
-            // the generators skip a method whose declaration is invalid and generate the rest
+            // a method whose declaration is invalid has no stub, and the rest is generated
             Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
@@ -389,16 +467,22 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             Assert.Contains("ImportValid", generated);
             Assert.Contains("ExportValid", generated);
             Assert.Contains("ImportInNestedPartial", generated);
-            Assert.DoesNotContain("ImportGeneric", generated);
-            Assert.DoesNotContain("ImportRefReturnUnsupported", generated);
-            Assert.DoesNotContain("ImportInstance", generated);
+            string[] failedImports =
+            [
+                "ImportGeneric", "ImportGenericAndLong", "ImportGenericRefReturn", "ImportGenericMalformed", "ImportInstance",
+                "ImportRefReturn", "ImportRefReadonlyReturn", "ImportRefReturnUnsupported", "ImportInNotPartial", "ImportInNotPartialInner",
+            ];
+            foreach (string name in failedImports)
+            {
+                AssertPlaceholder(generated, name);
+            }
+            // the user already implements it
             Assert.DoesNotContain("ImportWithBody", generated);
-            Assert.DoesNotContain("RefReturn", generated);
-            Assert.DoesNotContain("RefReadonlyReturn", generated);
+            Assert.DoesNotContain("ExportRefReturn", generated);
             Assert.DoesNotContain("ExportGeneric", generated);
             Assert.DoesNotContain("ExportInstance", generated);
             Assert.DoesNotContain("ExportPartial", generated);
-            Assert.DoesNotContain("InNotPartial", generated);
+            Assert.DoesNotContain("ExportInNotPartial", generated);
 
             // the analyzer reports each failure on the identifier of the method, or of the parameter that is the problem
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
@@ -447,19 +531,20 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             Compilation comp = TestUtils.CreateCompilation(CodeSnippets.SpanAndTaskMixingToFail, allowUnsafe: true);
             TestUtils.AssertPreSourceGeneratorCompilation(comp);
 
-            // a method with any failure is skipped: there is nothing valid to generate for it, and that includes a Span that fails for its own reason
+            // a method with any failure has no stub: there is nothing valid to generate for it, and that includes a Span that fails for its own reason
             Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
             Assert.Empty(generatorDiags);
             string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
-            foreach (string skipped in new[] { "AnnotatedSpan", "UnannotatedSpan", "UndescribedSpan", "ByRefSpan", "SpanWithOtherParameter", "ExportedSpan", "SpanWithUnsupported" })
+            foreach (string failed in new[] { "AnnotatedSpan", "UnannotatedSpan", "UndescribedSpan", "ByRefSpan", "SpanWithOtherParameter", "SpanWithUnsupported" })
             {
-                Assert.DoesNotContain(" " + skipped + "(", generated);
+                AssertPlaceholder(generated, failed);
             }
+            Assert.DoesNotContain("ExportedSpan", generated);
             foreach (string kept in new[] { "SegmentWithTask", "SpanWithoutTask", "TaskWithoutSpan" })
             {
-                Assert.Contains(" " + kept + "(", generated);
+                Assert.Contains("__signature_" + kept + "_", generated);
             }
 
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
@@ -489,17 +574,17 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0311", "CS0315");
 
             // a generator that throws reports CS8785 and generates nothing, not even the stubs it could have generated
-            // a method with an annotation that cannot be read is skipped, and the rest is generated
+            // a method with an annotation that cannot be read has no stub, and the rest is generated
             Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
                 new Microsoft.Interop.JavaScript.JSImportGenerator(),
                 new Microsoft.Interop.JavaScript.JSExportGenerator());
             Assert.DoesNotContain(generatorDiags, static diagnostic => diagnostic.Id == "CS8785");
             string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
-            Assert.Contains("Import2", generated);
-            Assert.DoesNotContain("Import1", generated);
-            Assert.DoesNotContain("Import3", generated);
-            Assert.DoesNotContain("Import4", generated);
-            Assert.DoesNotContain("Import5", generated);
+            Assert.Contains("__signature_Import2_", generated);
+            foreach (string failed in new[] { "Import1", "Import3", "Import4", "Import5" })
+            {
+                AssertPlaceholder(generated, failed);
+            }
             Assert.DoesNotContain("Export1", generated);
 
             ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
@@ -524,6 +609,141 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
         }
 
         [Fact]
+        public async Task ValidateUnreadableImportAttributes()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.UnreadableImportAttributesToFail, allowUnsafe: true);
+            // the compiler objects to some of these attributes too, but not to a null
+            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS1729", "CS1503", "CS0103");
+
+            // a generator that throws reports CS8785 and generates nothing, not even the stubs it could have generated
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+            foreach (string failed in new[] { "ImportWithoutName", "ImportNullName", "ImportNullNameInModule", "ImportNumberAsName", "ImportUndefinedName", "ImportNumberAsModule", "ImportGenericNullName" })
+            {
+                AssertPlaceholder(generated, failed);
+            }
+            Assert.Contains("__signature_ImportValid_", generated);
+            // no module is what an attribute without a module name means
+            Assert.Contains("__signature_ImportNullModule_", generated);
+            Assert.Equal(2, generated.Split("BindJSFunction(\"name\", null, ").Length - 1);
+
+            // the attribute is reported on itself, and does not hide the other failures of the method
+            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
+            string[] actual = analyzerDiags
+                .Select(static diagnostic => $"{diagnostic.Id} {diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan)}: {diagnostic.GetMessage()}")
+                .Order()
+                .ToArray();
+            const string MoreInfo = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
+            const string InvalidSyntax = "The 'Invalid syntax' configuration is not supported by source-generated JavaScript interop.";
+            string[] expected =
+            [
+                $"SYSLIB1070 ImportGenericNullName: Method 'ImportGenericNullName' should be 'static', 'partial', and non-generic when marked with 'JSImportAttribute'. JavaScript interop source generation will ignore method 'ImportGenericNullName'. {MoreInfo}",
+                $"SYSLIB1072 a2: Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'a2'. {MoreInfo}",
+                $"SYSLIB1073 JSImport: {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(\"name\", 42): {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(42): {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(DoesNotExist): {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(null): {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(null): {InvalidSyntax}",
+                $"SYSLIB1073 JSImport(null, \"module\"): {InvalidSyntax}",
+            ];
+            Assert.Equal(expected.Order(), actual);
+        }
+
+        [Fact]
+        public async Task ValidateImportAndExportOnOneMethod()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.ImportAndExportToFail, allowUnsafe: true);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp);
+
+            // an import has no body and an export has one, so a method with both attributes fails for at least one of them and gets no stub for either
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+            Assert.DoesNotContain("__Wrapper_Both", generated);
+            Assert.DoesNotContain("__signature_Both", generated);
+            Assert.Contains("__signature_ImportValid_", generated);
+            Assert.Contains("__Wrapper_ExportValid_", generated);
+
+            // only the method without a body needs an implementation
+            AssertPlaceholder(generated, "BothAsImport");
+            Assert.Equal(2, generated.Split("NotSupportedException").Length);
+            Assert.Empty(GetErrorIds(newComp));
+
+            // what is wrong for one of the attributes is reported for that one, and what is wrong for both is reported once
+            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
+            string[] actual = analyzerDiags
+                .Select(static diagnostic => $"{diagnostic.Id} {diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan)}: {diagnostic.GetMessage()}")
+                .Order()
+                .ToArray();
+            string ImportShape(string method) => $"SYSLIB1070 {method}: Method '{method}' should be 'static', 'partial', and non-generic when marked with 'JSImportAttribute'. {Ignored(method)}";
+            string ExportShape(string method) => $"SYSLIB1071 {method}: Method '{method}' should be 'static', non-partial and non-generic when marked with 'JSExportAttribute'. {Ignored(method)}";
+            string NotPartial(string id, string method) => $"{id} {method}: Method '{method}' is contained in a type 'NotPartial' that is not marked 'partial'. {Ignored(method)}";
+            string Ignored(string method) => $"JavaScript interop source generation will ignore method '{method}'. For more information see https://aka.ms/dotnet-wasm-jsinterop";
+            string[] expected =
+            [
+                ExportShape("BothAsImport"),
+                ImportShape("BothAsExport"),
+                ImportShape("BothAsInstance"),
+                ExportShape("BothAsInstance"),
+                ImportShape("BothWithOtherFailures"),
+                "SYSLIB1072 a2: Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of object. The generated source will not handle marshalling of parameter 'a2'. For more information see https://aka.ms/dotnet-wasm-jsinterop",
+                "SYSLIB1073 JSImport(null): The 'Invalid syntax' configuration is not supported by source-generated JavaScript interop.",
+                ImportShape("BothInNotPartial"),
+                NotPartial("SYSLIB1070", "BothInNotPartial"),
+                NotPartial("SYSLIB1071", "BothInNotPartial"),
+            ];
+            Assert.Equal(expected.Order(), actual);
+        }
+
+        [Fact]
+        public async Task ValidateNoStubIsGeneratedWithoutAllowUnsafeBlocks()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.InvalidDeclarationsToFail, allowUnsafe: false);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp, "CS0751", "CS0260", "CS0759", "CS0311", "CS0315");
+
+            // the generated code is unsafe, so without AllowUnsafeBlocks a valid method has no stub either
+            Compilation newComp = TestUtils.RunGenerators(comp, out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+            string generated = string.Join("\n", newComp.SyntaxTrees.Skip(comp.SyntaxTrees.Count()).Select(static tree => tree.ToString()));
+            Assert.DoesNotContain("unsafe", generated);
+            AssertPlaceholder(generated, "ImportValid");
+            Assert.DoesNotContain("ExportValid", generated);
+
+            // the missing option is reported once for each attribute, and the failures of the methods are the same as with the option
+            string[] withUnsafe = await GetMessagesAsync(TestUtils.CreateCompilation(CodeSnippets.InvalidDeclarationsToFail, allowUnsafe: true));
+            string[] withoutUnsafe = await GetMessagesAsync(comp);
+            Assert.NotEmpty(withUnsafe);
+            Assert.Equal(
+                withUnsafe.Append("SYSLIB1074").Append("SYSLIB1075").Order(),
+                withoutUnsafe.Select(static message => message.StartsWith("SYSLIB1074") || message.StartsWith("SYSLIB1075") ? message.Substring(0, 10) : message).Order());
+
+            static async Task<string[]> GetMessagesAsync(Compilation compilation)
+                => (await RunAnalyzerAsync(compilation)).Select(static diagnostic => $"{diagnostic.Id} {diagnostic.GetMessage()}").ToArray();
+        }
+
+        [Fact]
+        public void ValidateNoCompilerErrorsWithoutAllowUnsafeBlocks()
+        {
+            Compilation comp = TestUtils.CreateCompilation(CodeSnippets.IncrementalGeneration, allowUnsafe: false);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp);
+
+            Compilation newComp = TestUtils.RunGenerators(comp, out _,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+
+            // the analyzer reports the missing option, and a compiler error could hide that
+            Assert.Empty(GetErrorIds(newComp));
+        }
+
+        [Fact]
         public async Task ValidateRequireAllowUnsafeBlocksDiagnostic()
         {
             string source = CodeSnippets.TrivialClassDeclarations;
@@ -537,11 +757,51 @@ $"Type double cannot be marshaled as JSType.String by source-generated JavaScrip
             Assert.True(analyzerDiags.Single(d => d.Id == "SYSLIB1075") != null);
         }
 
+        [Theory]
+        [InlineData("[JSImport(\"name\")] internal static partial void Method();", "SYSLIB1074")]
+        [InlineData("[JSExport] internal static void Method() { }", "SYSLIB1075")]
+        [InlineData("internal static void Method() { }", null)]
+        public async Task ValidateAllowUnsafeBlocksIsRequiredForTheAttributeThatIsUsed(string method, string? expectedId)
+        {
+            string source = $"using System.Runtime.InteropServices.JavaScript; partial class Basic {{ {method} }}";
+            Compilation comp = TestUtils.CreateCompilation(source, allowUnsafe: false);
+
+            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
+
+            Assert.Equal(expectedId is null ? [] : new[] { expectedId }, analyzerDiags.Select(static diagnostic => diagnostic.Id));
+        }
+
+        private static Compilation RunGenerators(string source, bool allowUnsafe)
+        {
+            const string Usings = """
+                #nullable enable
+                using System;
+                using System.Collections.Generic;
+                using System.Runtime.InteropServices.JavaScript;
+                using System.Threading.Tasks;
+
+                """;
+            Compilation newComp = TestUtils.RunGenerators(TestUtils.CreateCompilation(Usings + source, allowUnsafe: allowUnsafe), out ImmutableArray<Diagnostic> generatorDiags,
+                new Microsoft.Interop.JavaScript.JSImportGenerator(),
+                new Microsoft.Interop.JavaScript.JSExportGenerator());
+            Assert.Empty(generatorDiags);
+            return newComp;
+        }
+
+        private static string[] GetErrorIds(Compilation comp)
+            => comp.GetDiagnostics().Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static diagnostic => diagnostic.Id).Order().ToArray();
+
+        // An import that cannot be generated is implemented, but does not bind or call a JavaScript function.
+        private static void AssertPlaceholder(string generated, string method)
+        {
+            string line = Assert.Single(generated.Split("\n"), line => line.Contains($" {method}(") || line.Contains($" {method}<"));
+            Assert.EndsWith(" => throw new global::System.NotSupportedException();", line.TrimEnd());
+            Assert.DoesNotContain($"__signature_{method}_", generated);
+        }
+
         private static Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(Compilation comp)
         {
-            var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(
-                new Microsoft.Interop.JavaScript.JSImportDiagnosticsAnalyzer(),
-                new Microsoft.Interop.JavaScript.JSExportDiagnosticsAnalyzer());
+            var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new Microsoft.Interop.JavaScript.JSInteropDiagnosticsAnalyzer());
             return comp.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
         }
     }

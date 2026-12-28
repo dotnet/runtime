@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices.JavaScript;
 
@@ -19,43 +18,13 @@ namespace Microsoft.Interop.JavaScript
                 return ResolvedGenerator.Resolved(new ImplicitArgumentGenerator(info, context));
             }
 
-            JSTypeResolution resolution = Resolve(info);
-            if (resolution.Node is not { } node)
-            {
-                return ResolvedGenerator.NotSupported(info, context, new(info)
-                {
-                    NotSupportedDetails = FailureMessage(info, resolution.Failure)
-                });
-            }
-            return ResolvedGenerator.Resolved(CreateGenerator(info, context, node));
+            return ResolvedGenerator.Resolved(CreateGenerator(info, context, GetMarshallerTypeForBinding(info)));
         }
 
         // The marshaler type that the signature names for a parameter or a return value. A method with one that cannot be marshaled is not generated.
         public static JSMarshalerTypeNode GetMarshallerTypeForBinding(TypePositionInfo info)
         {
-            return Resolve(info).Node ?? throw new UnreachableException();
-        }
-
-        private static JSTypeResolution Resolve(TypePositionInfo info)
-        {
-            return info.MarshallingAttributeInfo switch
-            {
-                JSMarshallingInfo jsMarshalingInfo => jsMarshalingInfo.Resolution,
-                // the signature resolver replaces it before anything is generated
-                JSUnresolvedMarshallingInfo => throw new UnreachableException(),
-                _ => new JSTypeResolutionFailure(JSTypeResolutionFailureKind.Unsupported),
-            };
-        }
-
-        private static string? FailureMessage(TypePositionInfo info, JSTypeResolutionFailure failure)
-        {
-            return failure.Kind switch
-            {
-                JSTypeResolutionFailureKind.Unsupported => SR.Format(SR.TypeNotSupportedName, info.ManagedType.FullTypeName),
-                JSTypeResolutionFailureKind.NeedsAnnotation => SR.Format(SR.UseJSMarshalAsAttribute, info.ManagedType.FullTypeName),
-                JSTypeResolutionFailureKind.Reason => failure.Reason,
-                _ => throw new UnreachableException(),
-            };
+            return info.MarshallingAttributeInfo is JSMarshallingInfo { Resolution.Node: { } node } ? node : throw new UnreachableException();
         }
 
         // The generator for a node. Nullable, array and view are written by the generator of their kind, which has overloads for them; Task and delegate write the lambdas of their children.

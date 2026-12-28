@@ -242,6 +242,81 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // JSImport attributes whose arguments cannot be read, next to ones that can. The messages and locations are pinned in Fails.ValidateUnreadableImportAttributes.
+        public static readonly string UnreadableImportAttributesToFail = """
+            using System.Runtime.InteropServices.JavaScript;
+
+            partial class Basic
+            {
+                [JSImport]
+                internal static partial void ImportWithoutName(int a1);
+
+                [JSImport(null)]
+                internal static partial void ImportNullName(int a1);
+
+                [JSImport(null, "module")]
+                internal static partial void ImportNullNameInModule(int a1);
+
+                [JSImport(42)]
+                internal static partial void ImportNumberAsName(int a1);
+
+                [JSImport(DoesNotExist)]
+                internal static partial void ImportUndefinedName(int a1);
+
+                [JSImport("name", 42)]
+                internal static partial void ImportNumberAsModule(int a1);
+
+                // the declaration and a parameter fail as well
+                [JSImport(null)]
+                internal static partial void ImportGenericNullName<T>(object a2);
+
+                [JSImport("name", null)]
+                internal static partial void ImportNullModule(int a1);
+
+                [JSImport("name")]
+                internal static partial void ImportValid(int a1);
+            }
+            """;
+
+        // Methods with both attributes, next to methods with one. The messages and locations are pinned in Fails.ValidateImportAndExportOnOneMethod.
+        public static readonly string ImportAndExportToFail = """
+            using System.Runtime.InteropServices.JavaScript;
+
+            partial class Basic
+            {
+                [JSImport("name")]
+                [JSExport]
+                internal static partial int BothAsImport(int a1);
+
+                [JSImport("name")]
+                [JSExport]
+                internal static int BothAsExport(int a1) => a1;
+
+                // fits neither
+                [JSImport("name")]
+                [JSExport]
+                internal int BothAsInstance(int a1) => a1;
+
+                // the attribute and a parameter fail as well
+                [JSImport(null)]
+                [JSExport]
+                internal static int BothWithOtherFailures(object a2) => 0;
+
+                [JSImport("name")]
+                internal static partial int ImportValid(int a1);
+
+                [JSExport]
+                internal static int ExportValid(int a1) => a1;
+            }
+
+            class NotPartial
+            {
+                [JSImport("name")]
+                [JSExport]
+                internal static int BothInNotPartial(int a1) => a1;
+            }
+            """;
+
         public static readonly string AllUnsupported = """
             //AllUnsupported
             using System;

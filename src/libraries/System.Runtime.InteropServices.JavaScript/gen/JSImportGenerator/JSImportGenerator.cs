@@ -6,7 +6,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using SourceGenerators;
-using ImportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext<Microsoft.Interop.JavaScript.JSImportData>;
+using ImportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext;
 
 [assembly: System.Resources.NeutralResourcesLanguage("en-US")]
 
@@ -24,31 +24,12 @@ namespace Microsoft.Interop.JavaScript
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             IncrementalValuesProvider<string> generateSingleStub = JSMethodStubPipeline
-                .GetStubContexts(context, Constants.JSImportAttribute, isExport: false, static attr => ProcessJSImportAttribute(attr) ?? new JSImportData("INVALID_CSHARP_SYNTAX", null))
-                .Select(static (data, ct) => GenerateSource(data))
+                .GetStubContexts(context, Constants.JSImportAttribute)
+                .Select(static (data, ct) => data.CanGenerate ? GenerateSource(data) : GeneratePlaceholder(data))
                 .WithComparer(StringComparer.Ordinal)
                 .WithTrackingName(StepNames.GenerateSingleStub);
 
             context.RegisterConcatenatedOutputs(generateSingleStub, "JSImports.g.cs");
-        }
-
-        internal static JSImportData? ProcessJSImportAttribute(AttributeData attrData)
-        {
-            // This can occur when targeting an incompatible reference assembly.
-            if (attrData.AttributeClass?.TypeKind is null or TypeKind.Error)
-            {
-                return null;
-            }
-
-            if (attrData.ConstructorArguments.Length == 1)
-            {
-                return new JSImportData(attrData.ConstructorArguments[0].Value!.ToString(), null);
-            }
-            if (attrData.ConstructorArguments.Length == 2)
-            {
-                return new JSImportData(attrData.ConstructorArguments[0].Value!.ToString(), attrData.ConstructorArguments[1].Value!.ToString());
-            }
-            return null;
         }
 
         private static string GenerateSource(ImportStubContext incrementalContext)
@@ -113,6 +94,24 @@ namespace Microsoft.Interop.JavaScript
             return writer.ToString();
         }
 
+        // The project does not build, so this never runs. It only gives the partial method an implementation.
+        private static string GeneratePlaceholder(ImportStubContext context)
+        {
+            if (context.PlaceholderSignature is not { } signature)
+            {
+                return "";
+            }
+
+            // a containing type that is not partial is then reported on that type (CS0260), and not as a second type in generated code
+            ContainingSyntaxContext containingTypes = context.ContainingSyntaxContext with
+            {
+                ContainingSyntax = context.ContainingSyntaxContext.ContainingSyntax
+                    .Select(static type => type with { Modifiers = CodeWriterHelpers.AddModifier(type.Modifiers, "partial") })
+                    .ToImmutableArray(),
+            };
+            return containingTypes.WrapMemberInContainingSyntax($"{signature} => throw new global::System.NotSupportedException();");
+        }
+
         private static void WriteImport(
             IndentedTextWriter writer,
             ImportStubContext context,
@@ -130,7 +129,7 @@ namespace Microsoft.Interop.JavaScript
                 writer.WriteLine("unsafe");
                 using (writer.WriteBlock())
                 {
-                    WriteBinding(writer, context.AttributeData, context.SignatureContext);
+                    WriteBinding(writer, context.Declaration.Import!, context.SignatureContext);
                     writer.WriteLine();
                     stubGenerator.GenerateStubBody(writer, LocalFunctionName);
                     writer.WriteLine();
@@ -141,10 +140,11 @@ namespace Microsoft.Interop.JavaScript
             writer.WriteLine($"static {Constants.JSFunctionSignatureGlobal} {context.SignatureContext.BindingName};");
         }
 
-        private static void WriteBinding(IndentedTextWriter writer, JSImportData jsImportData, JSSignatureContext signature)
+        private static void WriteBinding(IndentedTextWriter writer, JSImportInfo import, JSSignatureContext signature)
         {
-            string functionName = CodeWriterHelpers.StringLiteral(jsImportData.FunctionName);
-            string moduleName = jsImportData.ModuleName is null ? "null" : CodeWriterHelpers.StringLiteral(jsImportData.ModuleName);
+            // not null: a method whose attribute cannot be read has no stub
+            string functionName = CodeWriterHelpers.StringLiteral(import.FunctionName!);
+            string moduleName = import.ModuleName is null ? "null" : CodeWriterHelpers.StringLiteral(import.ModuleName);
             string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signature.SignatureContext.ElementTypeInformation);
             writer.WriteLine($"if ({signature.BindingName} == null)");
             using (writer.WriteBlock())

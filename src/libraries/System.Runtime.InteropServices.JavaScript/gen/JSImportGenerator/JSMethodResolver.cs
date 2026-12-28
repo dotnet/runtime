@@ -8,7 +8,7 @@ using System.Runtime.InteropServices.JavaScript;
 namespace Microsoft.Interop.JavaScript
 {
     // Resolves a method as a whole: its declaration, and its elements (the parameters and the return value), which it resolves with the type resolver.
-    // Every rule that decides whether a method can be generated is applied here, and each failure is reported: none stops the others from being found.
+    // Every rule about the method that decides whether it can be generated is applied here, and each failure is reported: none stops the others from being found.
     internal static class JSMethodResolver
     {
         public static JSMethodResolution Resolve(JSMethodDeclaration declaration, ImmutableArray<TypePositionInfo> elements)
@@ -33,17 +33,32 @@ namespace Microsoft.Interop.JavaScript
         {
             ImmutableArray<JSMethodResolutionFailure>.Builder failures = ImmutableArray.CreateBuilder<JSMethodResolutionFailure>();
 
-            // JSImport has no body and is partial, JSExport has a body and is not
-            if (declaration.IsGeneric
-                || declaration.HasBody != declaration.IsExport
-                || !declaration.IsStatic
-                || declaration.IsPartial == declaration.IsExport)
+            // The generator writes the body of a JSImport method, and calls the body of a JSExport method. So a method that has both attributes always fails.
+            if (declaration.Import is not null)
             {
-                failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.InvalidShape));
+                if (declaration is not { IsStatic: true, IsGeneric: false, IsPartial: true, HasBody: false })
+                {
+                    failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.InvalidImportShape));
+                }
+                if (declaration.NonPartialContainingType is not null)
+                {
+                    failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.ImportContainingTypeNotPartial));
+                }
+                if (declaration.Import.FunctionName is null)
+                {
+                    failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.UnreadableImportAttribute));
+                }
             }
-            if (declaration.NonPartialContainingType is not null)
+            if (declaration.Export is not null)
             {
-                failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.ContainingTypeNotPartial));
+                if (declaration is not { IsStatic: true, IsGeneric: false, IsPartial: false, HasBody: true })
+                {
+                    failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.InvalidExportShape));
+                }
+                if (declaration.NonPartialContainingType is not null)
+                {
+                    failures.Add(new JSMethodResolutionFailure(JSMethodResolutionFailureKind.ExportContainingTypeNotPartial));
+                }
             }
             if (declaration.ReturnsByRef)
             {
