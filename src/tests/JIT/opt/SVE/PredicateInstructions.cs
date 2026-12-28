@@ -15,6 +15,32 @@ public class PredicateInstructions
     private static readonly double[] s_doubleValues = new double[64];
 
     [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
+    public static void TestConditionalSelectNarrowingConvert()
+    {
+        double[] mask = new double[Vector<double>.Count];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            mask[i] = i % 2 == 0 ? 1.0 : 0.0;
+        }
+
+        Vector<float> result = ConvertToSingleWithZeroingMask(new Vector<double>(mask), Vector.Create(1.5));
+        for (int i = 0; i < Vector<double>.Count; i++)
+        {
+            Assert.Equal(i % 2 == 0 ? 1.5f : 0.0f, result[2 * i]);
+            Assert.Equal(0.0f, result[2 * i + 1]);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Vector<float> ConvertToSingleWithZeroingMask(Vector<double> mask, Vector<double> value)
+    {
+        // ARM64-FULL-LINE: movprfx [[DEST:z[0-9]+]].d, [[MASK:p[0-9]+]]/z, [[DEST]].d
+        // ARM64-FULL-LINE-NEXT: fcvt [[DEST]].s, [[MASK]]/m, {{z[0-9]+}}.d
+        return Vector.AsVectorSingle(Sve.ConditionalSelect(mask,
+            Vector.AsVectorDouble(Sve.ConvertToSingle(value)), Vector<double>.Zero));
+    }
+
+    [ConditionalFact(typeof(Sve), nameof(Sve.IsSupported))]
     public static void TestMaskElementGranularity()
     {
         int[] integers = Array.CreateFilled(Vector<int>.Count, 1);
