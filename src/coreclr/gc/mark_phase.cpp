@@ -159,6 +159,8 @@ void gc_heap::make_background_mark_stack (uint8_t** arr)
     background_mark_stack_array = arr;
     background_mark_stack_array_length = MARK_STACK_INITIAL_LENGTH;
     background_mark_stack_tos = arr;
+    memset (background_mark_queue, 0, sizeof (background_mark_queue));
+    background_mark_queue_index = 0;
 }
 
 void gc_heap::make_c_mark_list (uint8_t** arr)

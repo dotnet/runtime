@@ -1110,6 +1110,10 @@ uint8_t**   gc_heap::background_mark_stack_array = 0;
 
 size_t      gc_heap::background_mark_stack_array_length = 0;
 
+uint8_t*    gc_heap::background_mark_queue[gc_heap::background_mark_queue_slot_count] = {};
+
+size_t      gc_heap::background_mark_queue_index = 0;
+
 BOOL        gc_heap::processed_eph_overflow_p = FALSE;
 
 #ifdef USE_REGIONS

@@ -2777,6 +2777,8 @@ private:
     PER_HEAP_METHOD uint8_t* background_mark_object (uint8_t* o THREAD_NUMBER_DCL);
     PER_HEAP_METHOD void background_mark_simple (uint8_t* o THREAD_NUMBER_DCL);
     PER_HEAP_METHOD void background_mark_simple1 (uint8_t* o THREAD_NUMBER_DCL);
+    PER_HEAP_METHOD uint8_t* background_queue_marked (uint8_t* o);
+    PER_HEAP_METHOD uint8_t* background_dequeue_marked ();
     PER_HEAP_ISOLATED_METHOD void background_promote (Object**, ScanContext* , uint32_t);
     PER_HEAP_METHOD BOOL background_object_marked (uint8_t* o, BOOL clearp);
     PER_HEAP_METHOD void init_background_gc();
@@ -3857,6 +3859,13 @@ private:
     PER_HEAP_FIELD_MAINTAINED uint8_t** background_mark_stack_tos;
     PER_HEAP_FIELD_MAINTAINED uint8_t** background_mark_stack_array;
     PER_HEAP_FIELD_MAINTAINED size_t    background_mark_stack_array_length;
+
+    // Objects that BGC has marked and prefetched, but not looked at yet. This is logically part of the
+    // background mark stack: a foreground GC can happen while it has entries, so scan_background_roots
+    // must report them. It is always empty outside of background_mark_simple1.
+    static const size_t background_mark_queue_slot_count = 16;
+    PER_HEAP_FIELD_MAINTAINED uint8_t*  background_mark_queue[background_mark_queue_slot_count];
+    PER_HEAP_FIELD_MAINTAINED size_t    background_mark_queue_index;
 
     // Loosedly maintained, can be reinit-ed in background_grow_c_mark_list.
     // The content of c_mark_list is only maintained during a single BGC, c_mark_list_index is init-ed to 0
