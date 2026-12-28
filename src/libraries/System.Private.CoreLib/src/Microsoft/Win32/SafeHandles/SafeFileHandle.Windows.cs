@@ -6,7 +6,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Strategies;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -23,7 +22,7 @@ namespace Microsoft.Win32.SafeHandles
         {
         }
 
-        public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
+        public static unsafe partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
             SafeFileHandle? tempReadHandle;
@@ -80,14 +79,14 @@ namespace Microsoft.Win32.SafeHandles
                     256;
 #endif
 
-                Span<nint> stackBuffer = stackalloc nint[DefaultDaclBufferSize / nint.Size];
-                Span<nint> sd = stackalloc nint[Interop.Advapi32.SECURITY_DESCRIPTOR_MIN_LENGTH / nint.Size];
+                nint* stackBuffer = stackalloc nint[DefaultDaclBufferSize / nint.Size];
+                nint* sd = stackalloc nint[Interop.Advapi32.SECURITY_DESCRIPTOR_MIN_LENGTH / nint.Size];
                 nint heapBuffer = 0;
                 tempReadHandle = null;
 
                 try
                 {
-                    TryInitializeDefaultDaclSecurityAttributes(stackBuffer, sd, ref securityAttributes, out heapBuffer);
+                    TryInitializeDefaultDaclSecurityAttributes(stackBuffer, DefaultDaclBufferSize, sd, ref securityAttributes, out heapBuffer);
 
                     tempReadHandle = Interop.Kernel32.CreateNamedPipeFileHandle(
                         pipeName,
@@ -128,8 +127,9 @@ namespace Microsoft.Win32.SafeHandles
         }
 
         private static unsafe void TryInitializeDefaultDaclSecurityAttributes(
-            Span<nint> stackBuffer,
-            Span<nint> securityDescriptor,
+            nint* stackBuffer,
+            uint stackBufferByteLength,
+            nint* securityDescriptor,
             ref Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes,
             out nint heapBuffer)
         {
@@ -137,17 +137,17 @@ namespace Microsoft.Win32.SafeHandles
 
             heapBuffer = 0;
 
-            void* tokenInfo = Unsafe.AsPointer(ref MemoryMarshal.GetReference(stackBuffer));
+            void* tokenInfo = stackBuffer;
             bool hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
                 CurrentThreadEffectiveToken,
                 (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenDefaultDacl,
                 (nint)tokenInfo,
-                (uint)(stackBuffer.Length * nint.Size),
+                stackBufferByteLength,
                 out uint returnLength);
 
             if (!hasDefaultDacl && Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_INSUFFICIENT_BUFFER && returnLength > 0)
             {
-                heapBuffer = Marshal.AllocHGlobal((int)returnLength);
+                heapBuffer = Marshal.AllocHGlobal((nint)returnLength);
                 tokenInfo = (void*)heapBuffer;
                 hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
                     CurrentThreadEffectiveToken,
@@ -160,12 +160,11 @@ namespace Microsoft.Win32.SafeHandles
             if (hasDefaultDacl)
             {
                 nint defaultDacl = *(nint*)tokenInfo;
-                void* sd = Unsafe.AsPointer(ref MemoryMarshal.GetReference(securityDescriptor));
                 if (defaultDacl != 0 &&
-                    Interop.Advapi32.InitializeSecurityDescriptor((nint)sd, Interop.Advapi32.SECURITY_DESCRIPTOR_REVISION) &&
-                    Interop.Advapi32.SetSecurityDescriptorDacl((nint)sd, bDaclPresent: true, defaultDacl, bDaclDefaulted: false))
+                    Interop.Advapi32.InitializeSecurityDescriptor((nint)securityDescriptor, Interop.Advapi32.SECURITY_DESCRIPTOR_REVISION) &&
+                    Interop.Advapi32.SetSecurityDescriptorDacl((nint)securityDescriptor, bDaclPresent: true, defaultDacl, bDaclDefaulted: false))
                 {
-                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(sd);
+                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(securityDescriptor);
                 }
             }
         }
