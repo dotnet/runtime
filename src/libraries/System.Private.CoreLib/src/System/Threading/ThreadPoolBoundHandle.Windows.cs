@@ -59,7 +59,7 @@ namespace System.Threading
             return new ThreadPoolBoundHandle(handle);
         }
 
-        private unsafe NativeOverlapped* AllocateNativeOverlapped(object callback, object? state, object? pinData) =>
+        private unsafe NativeOverlapped* AllocateNativeOverlappedCore(object callback, object? state, object? pinData) =>
             ThreadPool.UseWindowsThreadPool ?
                 AllocateNativeOverlappedWindowsThreadPool(callback, state, pinData) :
                 AllocateNativeOverlappedPortableCore(callback, state, pinData);
@@ -149,7 +149,7 @@ namespace System.Threading
         /// </exception>
         [CLSCompliant(false)]
         public unsafe NativeOverlapped* AllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData) =>
-            AllocateNativeOverlapped(Overlapped.GetCallbackWithExecutionContext(callback), state, pinData);
+            AllocateNativeOverlappedCore(Overlapped.GetCallbackWithExecutionContext(callback), state, pinData);
 
         /// <summary>
         ///     Returns an unmanaged pointer to a <see cref="NativeOverlapped"/> structure, specifying
@@ -197,7 +197,7 @@ namespace System.Threading
         /// </exception>
         [CLSCompliant(false)]
         public unsafe NativeOverlapped* UnsafeAllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData) =>
-            AllocateNativeOverlapped(callback, state, pinData);
+            AllocateNativeOverlappedCore(callback, state, pinData);
 
         /// <summary>
         ///     Returns an unmanaged pointer to a <see cref="NativeOverlapped"/> structure, using the callback,
