@@ -229,7 +229,7 @@ void InterpCompiler::InitializeGlobalVars()
             if (opcode == INTOP_LDLOCA)
             {
                 int var = pIns->sVars[0];
-                m_pVars[var].addressExposed = true;
+                assert(m_pVars[var].addressExposed);
                 // If global flag is set, it means its offset was already allocated
                 if (!m_pVars[var].global)
                 {
