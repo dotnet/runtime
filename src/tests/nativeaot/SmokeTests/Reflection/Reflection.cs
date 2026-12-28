@@ -2770,6 +2770,20 @@ internal static class ReflectionTest
             CheckNonGenericArrayInterfaces(MakePointerArray());
 
             TestRuntimeCreatedArray();
+            TestArrayInterfaceInvoke(new InvokedArrayElement[3]);
+        }
+
+        struct InvokedArrayElement { }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TestArrayInterfaceInvoke(object array)
+        {
+            Type collectionType = array.GetType().GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0];
+            Assert.Same(array.GetType().GetElementType(), collectionType.GenericTypeArguments[0]);
+
+            PropertyInfo countDefinition = typeof(ICollection<>).GetProperty(nameof(ICollection<int>.Count));
+            var count = (PropertyInfo)collectionType.GetMemberWithSameMetadataDefinitionAs(countDefinition);
+            Assert.Equal<object>(((Array)array).Length, count.GetValue(array));
         }
 
         private static unsafe object MakePointerArray() => new int*[1];
@@ -2800,6 +2814,8 @@ internal static class ReflectionTest
             Type listType = array.GetType().GetInterfacesWithSameMetadataDefinitionAs(typeof(IList<>))[0];
             Assert.Same(GetElementType(), listType.GenericTypeArguments[0]);
 
+            TestArrayInterfaceInvoke(array);
+
             static Type GetElementType() => typeof(RuntimeCreatedArrayElement);
         }
 
@@ -2812,7 +2828,10 @@ internal static class ReflectionTest
             Type listType = matches[0];
             Assert.Same(typeof(IList<>), listType.GetGenericTypeDefinition());
             Assert.Same(typeof(ArrayElement), listType.GenericTypeArguments[0]);
+#if !REFLECTION_FROM_USAGE
+            // With metadata for all methods, the methods on IList<T> are reflectable and the closed interface gets a MethodTable.
             Assert.Throws<NotSupportedException>(() => _ = listType.TypeHandle);
+#endif
             Assert.Throws<ArgumentException>(() => arrayType.GetInterfaceMap(listType));
             Assert.True(listType.IsInstanceOfType(array));
             Assert.True(listType.IsAssignableFrom(arrayType));
@@ -2824,7 +2843,9 @@ internal static class ReflectionTest
             Assert.Same(collectionType, listType.GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0]);
 
             Type nestedEnumerableType = typeof(IEnumerable<>).MakeGenericType(listType);
+#if !REFLECTION_FROM_USAGE
             Assert.Throws<NotSupportedException>(() => _ = nestedEnumerableType.TypeHandle);
+#endif
             object jaggedArray = new ArrayElement[1][];
             Assert.True(nestedEnumerableType.IsAssignableFrom(jaggedArray.GetType()));
             if (!nestedEnumerableType.IsInstanceOfType(jaggedArray))
