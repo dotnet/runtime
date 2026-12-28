@@ -1,8 +1,11 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -975,7 +978,7 @@ namespace System.IO
         public static string RemoveRedundantSegments(string path)
         {
             ArgumentNullException.ThrowIfNull(path);
-            return RemoveRedundantSegmentsCore(path);
+            return RemoveRedundantSegmentsCore(path, path);
         }
 
         /// <summary>
@@ -985,7 +988,7 @@ namespace System.IO
         /// <returns>A string containing the path with redundant segments removed.</returns>
         public static string RemoveRedundantSegments(ReadOnlySpan<char> path)
         {
-            return RemoveRedundantSegmentsCore(path);
+            return RemoveRedundantSegmentsCore(path, null);
         }
 
         /// <summary>
@@ -998,6 +1001,80 @@ namespace System.IO
         public static bool TryRemoveRedundantSegments(ReadOnlySpan<char> path, Span<char> destination, out int charsWritten)
         {
             return TryRemoveRedundantSegmentsCore(path, destination, out charsWritten);
+        }
+
+        private ref struct RedundantSegmentBuffer : IDisposable
+        {
+            private Span<(int Offset, int Length)> _segments;
+            private long[]? _rental;
+            private int _count;
+
+            public RedundantSegmentBuffer(Span<long> initialBuffer)
+            {
+                _segments = MemoryMarshal.Cast<long, ValueTuple<int, int>>(initialBuffer);
+                _rental = null;
+                _count = 0;
+            }
+
+            public readonly int Count => _count;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int AddOrUnite(int offset, int length, int expectedOffset)
+            {
+                if (_count > 0)
+                {
+                    ref (int Offset, int Length) last = ref _segments[_count - 1];
+                    if (last.Offset == expectedOffset)
+                    {
+                        last.Offset = offset;
+                        last.Length += ++length;
+                        return length;
+                    }
+                }
+
+                if (++_count > _segments.Length)
+                {
+                    long[]? oldRental = _rental;
+                    long[] newRental = ArrayPool<long>.Shared.Rent((int)BitOperations.RoundUpToPowerOf2((uint)_count));
+                    Span<(int, int)> newSpan = MemoryMarshal.Cast<long, ValueTuple<int, int>>(newRental.AsSpan());
+                    _segments.CopyTo(newSpan);
+                    if (oldRental is not null)
+                    {
+                        ArrayPool<long>.Shared.Return(oldRental);
+                    }
+
+                    _rental = newRental;
+                    _segments = newSpan;
+                }
+
+                _segments[_count - 1] = (offset, length);
+                return length;
+            }
+
+            public readonly Span<char> WriteTo(ReadOnlySpan<char> text, Span<char> destination, char separator)
+            {
+                var (offset, length) = _segments[_count - 1];
+                text.Slice(offset, length).CopyTo(destination);
+                destination = destination.Slice(length);
+                for (int i = _count - 2; i >= 0; --i)
+                {
+                    destination[0] = separator;
+                    (offset, length) = _segments[i];
+                    text.Slice(offset, length).CopyTo(destination.Slice(1));
+                    destination = destination.Slice(length + 1);
+                }
+
+                return destination;
+            }
+
+            public void Dispose()
+            {
+                if (_rental is not null)
+                {
+                    ArrayPool<long>.Shared.Return(_rental);
+                    _rental = null;
+                }
+            }
         }
     }
 }
