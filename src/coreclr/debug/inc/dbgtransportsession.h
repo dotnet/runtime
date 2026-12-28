@@ -656,6 +656,12 @@ private:
     // On the RS the transport thread needs to know the IP address and port number to Connect() to.
     ProcessDescriptor m_pd;                  // Descriptor of a process we're talking to.
 
+#ifdef HOST_UNIX
+    // Capture the pipe names while the target's process start time is still available.
+    char m_targetInPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+    char m_targetOutPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+#endif // HOST_UNIX
+
     HANDLE            m_hProcessExited;       // event which will be signaled when the debuggee is terminated
 
     bool              m_fDebuggerAttached;

@@ -4,6 +4,10 @@
 
 #include "dbgtransportsession.h"
 
+#ifdef HOST_UNIX
+#include <unistd.h>
+#endif
+
 #if (!defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_DBGIPC_TRANSPORT_VM)) || (defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_DBGIPC_TRANSPORT_DI))
 
 // This is the entry type for the IPC event queue owned by the transport.
@@ -104,6 +108,11 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
         return E_FAIL;
 
     m_pd = pd;
+#ifdef HOST_UNIX
+    PAL_GetTransportPipeName(m_targetInPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "in");
+    PAL_GetTransportPipeName(m_targetOutPipeName, pd.m_Pid, pd.m_ApplicationGroupId, "out");
+#endif // HOST_UNIX
+
     if (!DuplicateHandle(GetCurrentProcess(),
                          hProcessExited,
                          GetCurrentProcess(),
@@ -230,12 +239,11 @@ void DbgTransportSession::Neuter()
 // and semaphores when the debugger detects the debuggee process  exited.
 void DbgTransportSession::CleanupTargetProcess()
 {
-    if (m_channel == NULL)
-        return;
-
-    (void)m_channel->CloseConnection();
-    (void)m_channel->Release();
-    m_channel = NULL;
+#ifdef HOST_UNIX
+    // The transport thread may still be using m_channel. Only unlink the target's pipe names.
+    unlink(m_targetInPipeName);
+    unlink(m_targetOutPipeName);
+#endif // HOST_UNIX
 }
 
 // On the RS it may be useful to wait and see if the session can reach the SS_Open state. If the target
