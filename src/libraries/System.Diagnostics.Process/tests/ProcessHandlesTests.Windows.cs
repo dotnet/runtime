@@ -394,7 +394,7 @@ namespace System.Diagnostics.Tests
             }, largeDefaultDacl.ToString()).Dispose();
         }
 
-        private static unsafe void RunWithRestrictedToken(Action action, bool largeDefaultDacl = false)
+        private static void RunWithRestrictedToken(Action action, bool largeDefaultDacl = false)
         {
             const uint TOKEN_DUPLICATE = 0x0002;
             const uint TOKEN_IMPERSONATE = 0x0004;
@@ -413,75 +413,78 @@ namespace System.Diagnostics.Tests
             nint usersSid = 0;
             nint securityDescriptor = 0;
 
-            try
+            unsafe
             {
-                if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, out processToken))
-                {
-                    throw new Win32Exception();
-                }
-
-                if (!ConvertStringSidToSidW("S-1-1-0", out everyoneSid) ||
-                    !ConvertStringSidToSidW("S-1-5-11", out authenticatedUsersSid) ||
-                    !ConvertStringSidToSidW("S-1-5-32-545", out usersSid))
-                {
-                    throw new Win32Exception();
-                }
-
-                SID_AND_ATTRIBUTES* sidsToRestrict = stackalloc SID_AND_ATTRIBUTES[3];
-                sidsToRestrict[0] = new() { Sid = everyoneSid, Attributes = 0 };
-                sidsToRestrict[1] = new() { Sid = authenticatedUsersSid, Attributes = 0 };
-                sidsToRestrict[2] = new() { Sid = usersSid, Attributes = 0 };
-                if (!CreateRestrictedToken(processToken, 0, 0, null, 0, null, 3, sidsToRestrict, out restrictedToken))
-                {
-                    throw new Win32Exception();
-                }
-
-                string sddl = largeDefaultDacl
-                    ? "D:(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)"
-                    : "D:(A;;GA;;;WD)";
-                if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, out securityDescriptor, 0))
-                {
-                    throw new Win32Exception();
-                }
-
-                if (!GetSecurityDescriptorDacl(securityDescriptor, out bool daclPresent, out nint dacl, out _) || !daclPresent)
-                {
-                    throw new Win32Exception();
-                }
-
-                if (!SetTokenInformation(restrictedToken, TokenDefaultDacl, &dacl, (uint)sizeof(nint)))
-                {
-                    throw new Win32Exception();
-                }
-
-                if (!DuplicateTokenEx(restrictedToken, TOKEN_IMPERSONATE | TOKEN_QUERY, 0, SecurityImpersonation, TokenImpersonation, out impersonationToken))
-                {
-                    throw new Win32Exception();
-                }
-
-                if (!SetThreadToken(0, impersonationToken))
-                {
-                    throw new Win32Exception();
-                }
-
                 try
                 {
-                    action();
+                    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, out processToken))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    if (!ConvertStringSidToSidW("S-1-1-0", out everyoneSid) ||
+                        !ConvertStringSidToSidW("S-1-5-11", out authenticatedUsersSid) ||
+                        !ConvertStringSidToSidW("S-1-5-32-545", out usersSid))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    SID_AND_ATTRIBUTES* sidsToRestrict = stackalloc SID_AND_ATTRIBUTES[3];
+                    sidsToRestrict[0] = new() { Sid = everyoneSid, Attributes = 0 };
+                    sidsToRestrict[1] = new() { Sid = authenticatedUsersSid, Attributes = 0 };
+                    sidsToRestrict[2] = new() { Sid = usersSid, Attributes = 0 };
+                    if (!CreateRestrictedToken(processToken, 0, 0, null, 0, null, 3, sidsToRestrict, out restrictedToken))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    string sddl = largeDefaultDacl
+                        ? "D:(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)(A;;GA;;;AU)(A;;GA;;;BU)(A;;GA;;;WD)"
+                        : "D:(A;;GA;;;WD)";
+                    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, out securityDescriptor, 0))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    if (!GetSecurityDescriptorDacl(securityDescriptor, out bool daclPresent, out nint dacl, out _) || !daclPresent)
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    if (!SetTokenInformation(restrictedToken, TokenDefaultDacl, &dacl, (uint)sizeof(nint)))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    if (!DuplicateTokenEx(restrictedToken, TOKEN_IMPERSONATE | TOKEN_QUERY, 0, SecurityImpersonation, TokenImpersonation, out impersonationToken))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    if (!SetThreadToken(0, impersonationToken))
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    try
+                    {
+                        action();
+                    }
+                    finally
+                    {
+                        SetThreadToken(0, 0);
+                    }
                 }
                 finally
                 {
-                    SetThreadToken(0, 0);
+                    if (impersonationToken != 0) Interop.Kernel32.CloseHandle(impersonationToken);
+                    if (restrictedToken != 0) Interop.Kernel32.CloseHandle(restrictedToken);
+                    if (processToken != 0) Interop.Kernel32.CloseHandle(processToken);
+                    if (everyoneSid != 0) LocalFree(everyoneSid);
+                    if (authenticatedUsersSid != 0) LocalFree(authenticatedUsersSid);
+                    if (usersSid != 0) LocalFree(usersSid);
+                    if (securityDescriptor != 0) LocalFree(securityDescriptor);
                 }
-            }
-            finally
-            {
-                if (impersonationToken != 0) Interop.Kernel32.CloseHandle(impersonationToken);
-                if (restrictedToken != 0) Interop.Kernel32.CloseHandle(restrictedToken);
-                if (processToken != 0) Interop.Kernel32.CloseHandle(processToken);
-                if (everyoneSid != 0) LocalFree(everyoneSid);
-                if (authenticatedUsersSid != 0) LocalFree(authenticatedUsersSid);
-                if (usersSid != 0) LocalFree(usersSid);
-                if (securityDescriptor != 0) LocalFree(securityDescriptor);
             }
         }
 
@@ -493,16 +496,16 @@ namespace System.Diagnostics.Tests
         }
 
         [DllImport("kernel32.dll")]
-        private static extern nint GetCurrentProcess();
+        private static extern unsafe nint GetCurrentProcess();
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern nint LocalFree(nint hMem);
+        private static extern unsafe nint LocalFree(nint hMem);
 
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool OpenProcessToken(nint ProcessHandle, uint DesiredAccess, out nint TokenHandle);
+        private static extern unsafe bool OpenProcessToken(nint ProcessHandle, uint DesiredAccess, out nint TokenHandle);
 
         [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool ConvertStringSidToSidW(string StringSid, out nint Sid);
+        private static extern unsafe bool ConvertStringSidToSidW(string StringSid, out nint Sid);
 
         [DllImport("advapi32.dll", SetLastError = true)]
         private static extern unsafe bool CreateRestrictedToken(
@@ -517,14 +520,14 @@ namespace System.Diagnostics.Tests
             out nint NewTokenHandle);
 
         [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        private static extern unsafe bool ConvertStringSecurityDescriptorToSecurityDescriptorW(
             string StringSecurityDescriptor,
             uint StringSDRevision,
             out nint SecurityDescriptor,
             nint SecurityDescriptorSize);
 
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool GetSecurityDescriptorDacl(
+        private static extern unsafe bool GetSecurityDescriptorDacl(
             nint pSecurityDescriptor,
             out bool lpbDaclPresent,
             out nint pDacl,
@@ -538,7 +541,7 @@ namespace System.Diagnostics.Tests
             uint TokenInformationLength);
 
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool DuplicateTokenEx(
+        private static extern unsafe bool DuplicateTokenEx(
             nint hExistingToken,
             uint dwDesiredAccess,
             nint lpTokenAttributes,
@@ -547,6 +550,6 @@ namespace System.Diagnostics.Tests
             out nint phNewToken);
 
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool SetThreadToken(nint Thread, nint Token);
+        private static extern unsafe bool SetThreadToken(nint Thread, nint Token);
     }
 }
