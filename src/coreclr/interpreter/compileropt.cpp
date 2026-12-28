@@ -38,11 +38,15 @@ void InterpCompiler::CopyProp()
 
     for (InterpBasicBlock *pBB = m_pEntryBB; pBB != nullptr; pBB = pBB->pNextBB)
     {
+        INTERP_DUMP("\nCopy propagation for BB%d:\n", pBB->index);
+
         for (InterpInst *pIns = pBB->pFirstIns; pIns != nullptr; pIns = pIns->pNext)
         {
             int32_t opcode = pIns->opcode;
             if (opcode == INTOP_NOP)
                 continue;
+
+            INTERP_DUMP_INS(pIns);
 
             for (int i = 0; i < g_interpOpSVars[opcode]; i++)
             {
@@ -54,8 +58,9 @@ void InterpCompiler::CopyProp()
                 // The copy must be local to this block; the source only needs to be unchanged since the copy.
                 if (value.pBB == pBB && value.source != -1 && pValues[value.source].pDef == value.pSourceDef)
                 {
-                    INTERP_DUMP("cprop %d -> %d\n", var, value.source);
+                    INTERP_DUMP("cprop source %d -> %d:\n", var, value.source);
                     pIns->sVars[i] = value.source;
+                    INTERP_DUMP_INS_INDENTED(pIns, "    ");
                 }
             }
 
@@ -69,6 +74,8 @@ void InterpCompiler::CopyProp()
                 int32_t sVar = pIns->sVars[0];
                 if (dVar == sVar)
                 {
+                    INTERP_DUMP("remove self-copy:\n");
+                    INTERP_DUMP_INS_INDENTED(pIns, "    ");
                     ClearIns(pIns);
                     continue;
                 }
@@ -87,13 +94,15 @@ void InterpCompiler::CopyProp()
                         // `tmp = value; local = tmp` becomes `local = value; tmp = local`.
                         // IL vars are treated as globals so can't be removed. Doing this switch
                         // can allow optimizing out the `tmp` var instead.
-                        INTERP_DUMP("cprop destination %d -> %d\n", sVar, dVar);
+                        INTERP_DUMP("cprop destination %d -> %d:\n", sVar, dVar);
                         pPrev->dVar = dVar;
                         pValues[dVar] = {pBB, pPrev, nullptr, -1};
                         // Retain a copy for any later uses of the temporary.
                         pIns->dVar = sVar;
                         pIns->sVars[0] = dVar;
                         dVar = sVar;
+                        INTERP_DUMP_INS_INDENTED(pPrev, "    ");
+                        INTERP_DUMP_INS_INDENTED(pIns, "    ");
                     }
                 }
             }
@@ -105,6 +114,7 @@ void InterpCompiler::CopyProp()
 
         // Non-global variables occur in only one block, so their live bits need no block reset.
         // Global stores may be observed on successor or exceptional paths and must be retained.
+        INTERP_DUMP("Dead moves in BB%d (reverse order):\n", pBB->index);
         for (InterpInst *pIns = pBB->pLastIns; pIns != nullptr; pIns = pIns->pPrev)
         {
             int32_t opcode = pIns->opcode;
@@ -114,7 +124,7 @@ void InterpCompiler::CopyProp()
                 if (!m_pVars[var].global && !pLive[var] &&
                     opcode >= INTOP_MOV_I4_I1 && opcode <= INTOP_MOV_VT)
                 {
-                    INTERP_DUMP("remove dead store to %d\n", var);
+                    INTERP_DUMP_INS(pIns);
                     ClearIns(pIns);
                     continue;
                 }
