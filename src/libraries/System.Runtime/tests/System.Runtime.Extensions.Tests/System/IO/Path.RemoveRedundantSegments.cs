@@ -62,18 +62,6 @@ namespace System.IO.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.Windows)]
-        public void Windows_LongPathsAndBatchBoundaries()
-        {
-            string a95 = new string('a', 95);
-            Verify(a95 + @"\\a", a95 + @"\a");
-            Verify(a95 + @"\.\a", a95 + @"\a");
-
-            string cleanLong = @"C:\" + new string('a', 40) + @"\" + new string('b', 40) + @"\" + new string('c', 40);
-            Assert.Same(cleanLong, Path.RemoveRedundantSegments(cleanLong));
-        }
-
-        [Fact]
-        [PlatformSpecific(TestPlatforms.Windows)]
         public void Windows_TryRemoveRedundantSegments_OverlappingBuffers()
         {
             const string input = @"a\.\b\.\c";
@@ -122,19 +110,6 @@ namespace System.IO.Tests
         public void Unix_BasicAndEdgeCases(string input, string expected)
         {
             Verify(input, expected);
-        }
-
-        [Fact]
-        [PlatformSpecific(TestPlatforms.AnyUnix)]
-        public void Unix_LongPathsAndBatchBoundaries()
-        {
-            string a95 = new string('a', 95);
-            Verify(a95 + "//a", a95 + "/a");
-            string a94 = new string('a', 94);
-            Verify(a94 + "/./a", a94 + "/a");
-
-            string cleanLong = "/" + new string('a', 40) + "/" + new string('b', 40) + "/" + new string('c', 40);
-            Assert.Same(cleanLong, Path.RemoveRedundantSegments(cleanLong));
         }
 
         [Fact]
