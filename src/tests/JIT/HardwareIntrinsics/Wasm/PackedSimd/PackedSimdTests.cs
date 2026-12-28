@@ -854,9 +854,6 @@ public sealed class PackedSimdTests
             return;
         }
 
-        // Scalar Math.Min/Max and the Number/Magnitude variants now lower through the SIMD builders on
-        // WASM by wrapping the operands in a single-element vector and extracting the result.
-
         Assert.Equal(5.0, Math.Max(Opaque(3.0), Opaque(5.0)));
         Assert.Equal(3.0, Math.Min(Opaque(3.0), Opaque(5.0)));
         Assert.Equal(5.0f, Math.Max(Opaque(3.0f), Opaque(5.0f)));
@@ -865,6 +862,8 @@ public sealed class PackedSimdTests
         // Max/Min propagate NaN.
         Assert.True(double.IsNaN(Math.Max(Opaque(double.NaN), Opaque(5.0))));
         Assert.True(double.IsNaN(Math.Min(Opaque(5.0), Opaque(double.NaN))));
+        Assert.True(float.IsNaN(MathF.Max(Opaque(5.0f), Opaque(float.NaN))));
+        Assert.True(float.IsNaN(MathF.Min(Opaque(float.NaN), Opaque(5.0f))));
 
         // The Number variants ignore NaN.
         Assert.Equal(5.0, double.MaxNumber(Opaque(double.NaN), Opaque(5.0)));
@@ -875,10 +874,22 @@ public sealed class PackedSimdTests
         // Magnitude variants compare by absolute value.
         Assert.Equal(-5.0, double.MaxMagnitude(Opaque(-5.0), Opaque(3.0)));
         Assert.Equal(3.0, double.MinMagnitude(Opaque(-5.0), Opaque(3.0)));
+    }
 
-        // -0.0 is less than +0.0.
-        Assert.False(double.IsNegative(Math.Max(Opaque(-0.0), Opaque(0.0))));
-        Assert.True(double.IsNegative(Math.Min(Opaque(-0.0), Opaque(0.0))));
+    [Theory]
+    [InlineData(-0.0, 0.0)]
+    [InlineData(0.0, -0.0)]
+    public static void MinMaxScalarSignedZeroTest(double x, double y)
+    {
+        x = Opaque(x);
+        y = Opaque(y);
+        float sx = (float)x;
+        float sy = (float)y;
+
+        Assert.Equal(0L, BitConverter.DoubleToInt64Bits(Math.Max(x, y)));
+        Assert.Equal(long.MinValue, BitConverter.DoubleToInt64Bits(Math.Min(x, y)));
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(MathF.Max(sx, sy)));
+        Assert.Equal(int.MinValue, BitConverter.SingleToInt32Bits(MathF.Min(sx, sy)));
     }
 
     [Fact]

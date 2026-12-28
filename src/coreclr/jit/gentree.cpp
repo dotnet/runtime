@@ -27913,6 +27913,15 @@ GenTree* Compiler::gtNewSimdMinMaxNode(var_types type,
 #elif defined(TARGET_WASMARCH)
         if (isScalar)
         {
+            if (!isMagnitude && !isNumber)
+            {
+                // Wasm's scalar min/max implement IEEE 754 minimum/maximum (NaN-propagating, -0 < +0),
+                // which matches Math.Min/Max exactly, so the native intrinsic is precise here.
+                NamedIntrinsic scalarIntrinsic = isMax ? NI_System_Math_MaxNative : NI_System_Math_MinNative;
+                return new (this, GT_INTRINSIC)
+                    GenTreeIntrinsic(type, op1, op2, scalarIntrinsic, nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
+            }
+
             simdSize = 16;
             type     = TYP_SIMD16;
 
