@@ -22,22 +22,26 @@ namespace System.IO.MemoryMappedFiles.Tests
             const int BUF_SIZE = 256;
 
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = default;
-            using SafeMemoryMappedFileHandle fileHandle = Interop.Kernel32.CreateFileMapping(
-                new IntPtr(-1),
-                ref secAttrs,
-                Interop.Kernel32.PageOptions.PAGE_EXECUTE_READWRITE,
-                0,
-                BUF_SIZE,
-                CreateUniqueMapName());
+            // SAFETY: To be audited
+            unsafe
+            {
+                using SafeMemoryMappedFileHandle fileHandle = Interop.Kernel32.CreateFileMapping(
+                    new IntPtr(-1),
+                    ref secAttrs,
+                    Interop.Kernel32.PageOptions.PAGE_EXECUTE_READWRITE,
+                    0,
+                    BUF_SIZE,
+                    CreateUniqueMapName());
 
-            using SafeMemoryMappedViewHandle handle = Interop.Kernel32.MapViewOfFile(
-                fileHandle,
-                Interop.Kernel32.FileMapOptions.FILE_MAP_READ,
-                0,
-                0,
-                (UIntPtr)BUF_SIZE);
+                using SafeMemoryMappedViewHandle handle = Interop.Kernel32.MapViewOfFile(
+                    fileHandle,
+                    Interop.Kernel32.FileMapOptions.FILE_MAP_READ,
+                    0,
+                    0,
+                    (UIntPtr)BUF_SIZE);
 
-            Assert.NotNull(handle);
+                Assert.NotNull(handle);
+            }
         }
 
         /// <summary>
@@ -55,15 +59,38 @@ namespace System.IO.MemoryMappedFiles.Tests
 
             // The handle returned may be invalid, but this is testing that the
             // SafeHandle object can successfully be created in a P/Invoke
-            using SafeMemoryMappedViewHandle handle = mmap(
-                IntPtr.Zero,
-                1,
-                PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS,
-                -1,
-                0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using SafeMemoryMappedViewHandle handle = mmap(
+                    IntPtr.Zero,
+                    1,
+                    PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS,
+                    -1,
+                    0);
 
-            Assert.NotNull(handle);
+                Assert.NotNull(handle);
+            }
+        }
+
+        [Fact]
+        public void EmptyViewHasNativeMappingButZeroLogicalLength()
+        {
+            using MemoryMappedFile mmf = MemoryMappedFile.CreateNew(null, 4096);
+            using MemoryMappedViewStream view = mmf.CreateViewStream(4096, 0);
+
+            Assert.Equal(0, view.Length);
+
+            // For compatibility with Windows, an empty logical view exposes a native page through its handle.
+            SafeMemoryMappedViewHandle viewHandle = view.SafeMemoryMappedViewHandle;
+            Assert.True(viewHandle.ByteLength > 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                viewHandle.Write(viewHandle.ByteLength - 1, (byte)42);
+                Assert.Equal(42, viewHandle.Read<byte>(viewHandle.ByteLength - 1));
+            }
         }
 
         [LibraryImport("libc")]

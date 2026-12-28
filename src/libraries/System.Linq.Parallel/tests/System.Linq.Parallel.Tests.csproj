@@ -11,7 +11,7 @@
        teardown. PLINQ has no real parallelism on a single thread, so this OuterLoop coverage
        adds little value here. Skip OuterLoop for this suite on the wasm/CoreCLR outerloop lane
        only; its innerloop tests still run and all other lanes are unaffected. -->
-  <PropertyGroup Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and ('$(TestScope)' == 'all' or '$(TestScope)' == 'outerloop')">
+  <PropertyGroup Condition="'$(TargetOS)' == 'browser' and ('$(TestScope)' == 'all' or '$(TestScope)' == 'outerloop')">
     <WithoutCategories>$(WithoutCategories);OuterLoop</WithoutCategories>
   </PropertyGroup>
   <ItemGroup>

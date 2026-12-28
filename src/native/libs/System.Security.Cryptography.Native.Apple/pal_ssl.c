@@ -6,6 +6,8 @@
 
 #include "coretls_structs.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 SSLContextRef AppleCryptoNative_SslCreateContext(int32_t isServer)
 {
     if (isServer != 0 && isServer != 1)

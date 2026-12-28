@@ -12,6 +12,7 @@ namespace System.Text.Json.Serialization.Metadata
     internal sealed class PropertyRefCacheBuilder(PropertyRef[] originalCache)
     {
         public const int MaxCapacity = 64;
+        public const int MaxUnmappedPropertyNameLength = 256;
         private readonly List<PropertyRef> _propertyRefs = [];
         private readonly HashSet<PropertyRef> _added = [];
 

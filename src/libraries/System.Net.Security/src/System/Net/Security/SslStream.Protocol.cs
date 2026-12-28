@@ -107,7 +107,9 @@ namespace System.Net.Security
             ChannelBinding? result = null;
             if (_securityContext != null)
             {
-                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
+                bool isServer = IsServer;
+                X509Certificate2? serverCertificate = isServer ? _sslAuthenticationOptions.CertificateContext?.TargetCertificate : null;
+                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
             }
 
             return result;
@@ -160,7 +162,7 @@ namespace System.Net.Security
         // SECURITY: we open a private key container on behalf of the caller
         // and we require the caller to have permission associated with that operation.
         //
-        internal static unsafe X509Certificate2? FindCertificateWithPrivateKey(object instance, bool isServer, X509Certificate certificate)
+        internal static X509Certificate2? FindCertificateWithPrivateKey(object instance, bool isServer, X509Certificate certificate)
         {
             if (certificate == null)
             {

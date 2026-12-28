@@ -5,9 +5,9 @@
     <CLRTestPriority>1</CLRTestPriority>
     <!-- NativeAOT selects the Server GC implementation at link time -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
-    <!-- Server GC is disabled on CoreCLR browser by design; see the suppression
+    <!-- Server GC is disabled on WebAssembly by design; see the suppression
          inventory in https://github.com/dotnet/runtime/issues/131321. -->
-    <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <PropertyGroup>
     <DebugType>PdbOnly</DebugType>

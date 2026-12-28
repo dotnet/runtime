@@ -6,6 +6,8 @@
     <CLRTestExitCode>134</CLRTestExitCode>
     <CLRTestExitCode Condition="'$(TestWrapperTargetsWindows)' == 'true'">-2146233082</CLRTestExitCode>
     <CLRTestExitCode Condition="'$(TestWrapperTargetsWindows)' == 'true' and '$(TestBuildMode)' == 'nativeaot'">-1073740286</CLRTestExitCode>
+    <!-- wasmtime reports traps like abort(): exit code 3 on Windows, 134 elsewhere -->
+    <CLRTestExitCode Condition="'$(TargetOS)' == 'wasi' and '$(TestWrapperTargetsWindows)' == 'true'">3</CLRTestExitCode>
     <CLRTestPriority>1</CLRTestPriority>
     <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
@@ -16,7 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- This is needed to make sure native binary gets installed in the right location -->
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
     <ProjectReference Include="InvalidCSharp.ilproj" />
   </ItemGroup>

@@ -7,7 +7,7 @@ import { dotnetApi, dotnetAssert, dotnetLoaderExports, dotnetLogger } from "./cr
 import { jsOwnedGcHandleSymbol, promiseHolderSymbol, teardownManagedProxy } from "./gc-handles";
 import { completeTask, getManagedStackTrace } from "./managed-exports";
 import { GCHandleNull, IMemoryView, MarshalerToCs } from "./types";
-import { isRuntimeRunning } from "./utils";
+import { fixupPointer, isRuntimeRunning } from "./utils";
 
 export const enum MemoryViewType {
     Byte = 0,
@@ -27,13 +27,13 @@ abstract class MemoryView implements IMemoryView {
         // this view must be short lived so that it doesn't fail after wasm memory growth
         // for that reason we also don't give the view out to end user and provide set/slice/copyTo API instead
         if (this._viewType == MemoryViewType.Byte) {
-            return new Uint8Array(dotnetApi.localHeapViewU8().buffer, this._pointer as any >>> 0, this._length);
+            return new Uint8Array(dotnetApi.localHeapViewU8().buffer, fixupPointer(this._pointer, 0), this._length);
         } else if (this._viewType == MemoryViewType.Int32) {
-            return new Int32Array(dotnetApi.localHeapViewI32().buffer, this._pointer as any >>> 0, this._length);
+            return new Int32Array(dotnetApi.localHeapViewI32().buffer, fixupPointer(this._pointer, 0), this._length);
         } else if (this._viewType == MemoryViewType.Double) {
-            return new Float64Array(dotnetApi.localHeapViewF64().buffer, this._pointer as any >>> 0, this._length);
+            return new Float64Array(dotnetApi.localHeapViewF64().buffer, fixupPointer(this._pointer, 0), this._length);
         } else if (this._viewType == MemoryViewType.Single) {
-            return new Float32Array(dotnetApi.localHeapViewF32().buffer, this._pointer as any >>> 0, this._length);
+            return new Float32Array(dotnetApi.localHeapViewF32().buffer, fixupPointer(this._pointer, 0), this._length);
         } else {
             throw new Error("NotImplementedException");
         }
@@ -194,7 +194,7 @@ export class PromiseHolder extends ManagedObject {
         dotnetAssert.check(!this.isResolved, "resolve could be called only once");
         dotnetAssert.check(!this.isDisposed, "resolve is already disposed.");
         this.isResolved = true;
-        this.completeTaskWrapper(data, null);
+        this.completeTaskWrapper(false, data);
     }
 
     reject(reason: any) {
@@ -202,13 +202,10 @@ export class PromiseHolder extends ManagedObject {
             dotnetLogger.debug("This promise rejection can't be propagated to managed code, runtime already exited.");
             return;
         }
-        if (!reason) {
-            reason = new Error() as any;
-        }
         dotnetAssert.check(!this.isResolved, "reject could be called only once");
         dotnetAssert.check(!this.isDisposed, "resolve is already disposed.");
         this.isResolved = true;
-        this.completeTaskWrapper(null, reason);
+        this.completeTaskWrapper(true, reason);
     }
 
     cancel() {
@@ -225,9 +222,9 @@ export class PromiseHolder extends ManagedObject {
             // and we need to use the postponed data/reason
             this.isResolved = true;
             if (this.reason !== undefined) {
-                this.completeTaskWrapper(null, this.reason);
+                this.completeTaskWrapper(true, this.reason);
             } else {
-                this.completeTaskWrapper(this.data, null);
+                this.completeTaskWrapper(false, this.data);
             }
         } else {
             // there is no racing resolve/reject, we can reject/cancel the promise
@@ -244,7 +241,7 @@ export class PromiseHolder extends ManagedObject {
     }
 
     // we can do this just once, because it will be dispose the GCHandle
-    completeTaskWrapper(data: any, reason: any) {
+    completeTaskWrapper(isRejected: boolean, payload: any) {
         try {
             dotnetAssert.check(!this.isPosted, "Promise is already posted to managed.");
             this.isPosted = true;
@@ -253,7 +250,7 @@ export class PromiseHolder extends ManagedObject {
             teardownManagedProxy(this, this.gc_handle, /*skipManaged: */ true);
             // order of operations with teardown_managed_proxy matters
             // so that managed user code running in the continuation could allocate the same GCHandle number and the local registry would be already ok with that
-            completeTask(this.gc_handle, reason, data, this.res_converter);
+            completeTask(this.gc_handle, isRejected, payload, this.res_converter);
         } catch (ex) {
             try {
                 dotnetLoaderExports.exit(1, ex);

@@ -167,9 +167,8 @@ namespace System.Net.Security
 
                 if (certificateWithKey != null && certificateWithKey.HasPrivateKey)
                 {
-                    bool ocspFetch = LocalAppContextSwitches.EnableOcspStapling;
                     // given cert is X509Certificate2 with key. We can use it directly.
-                    SetCertificateContextFromCert(certificateWithKey, !ocspFetch);
+                    SetCertificateContextFromCert(certificateWithKey);
                 }
                 else
                 {
@@ -209,9 +208,9 @@ namespace System.Net.Security
             return protocols;
         }
 
-        internal void SetCertificateContextFromCert(X509Certificate2 certificate, bool? noOcspFetch = null)
+        internal void SetCertificateContextFromCert(X509Certificate2 certificate)
         {
-            CertificateContext = SslStreamCertificateContext.Create(certificate, null, offline: false, null, noOcspFetch ?? true);
+            CertificateContext = SslStreamCertificateContext.Create(certificate, null, offline: false, null, noOcspFetch: true);
             OwnsCertificateContext = true;
         }
 

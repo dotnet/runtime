@@ -491,13 +491,13 @@ PCODE Thread::VirtualUnwindCallFrame(T_CONTEXT* pContext,
 
         codeInfo.Init(uControlPc);
         pFunctionEntry = codeInfo.GetFunctionEntry();
-        uImageBase = (UINT_PTR)codeInfo.GetModuleBase();
+        uImageBase = (UINT_PTR)codeInfo.GetUnwindInfoBase();
 #endif // !TARGET_UNIX
     }
     else
     {
         pFunctionEntry      = pCodeInfo->GetFunctionEntry();
-        uImageBase          = (UINT_PTR)pCodeInfo->GetModuleBase();
+        uImageBase          = (UINT_PTR)pCodeInfo->GetUnwindInfoBase();
 
         // RUNTIME_FUNCTION of cold code just points to the RUNTIME_FUNCTION of hot code. The unwinder
         // expects this indirection to be resolved, so we use RUNTIME_FUNCTION of the hot code even
@@ -519,11 +519,13 @@ PCODE Thread::VirtualUnwindCallFrame(T_CONTEXT* pContext,
 
     if (pFunctionEntry)
     {
-    #ifdef HOST_64BIT
+    #if defined(TARGET_WASMARCH)
+        UINT_PTR            EstablisherFrame;
+    #elif defined(HOST_64BIT)
         UINT64              EstablisherFrame;
-    #else  // HOST_64BIT
+    #else
         DWORD               EstablisherFrame;
-    #endif // HOST_64BIT
+    #endif
         PVOID               HandlerData;
 
 #if defined(TARGET_ARM64)

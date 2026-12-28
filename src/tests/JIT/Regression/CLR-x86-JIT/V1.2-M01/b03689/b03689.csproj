@@ -17,8 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="b03689.cs" />
-    <CMakeProjectReference Include="CMakeLists.txt" />
-    <CMakeProjectReference Include="..\..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="..\..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

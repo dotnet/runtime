@@ -364,77 +364,94 @@ void SyncBlockCache::CleanupSyncBlocks()
     // IMPORTANT: This must be set before the sync block cleanup bit is reset on the thread.
     m_bSyncBlockCleanupInProgress = TRUE;
 
-    struct Param
+    // Runs on both normal and exceptional exit. On exceptional exit, the GC mode is restored first.
+    struct CleanupHolder
     {
         SyncBlockCache *pThis;
         SyncBlock* psb;
 #ifdef FEATURE_COMINTEROP
         RCW* pRCW;
 #endif
-    } param;
-    param.pThis = this;
-    param.psb = NULL;
-#ifdef FEATURE_COMINTEROP
-    param.pRCW = NULL;
-#endif
+        BOOL fGCDisabled;
+        bool fCompleted;
 
-    EE_TRY_FOR_FINALLY(Param *, pParam, &param)
-    {
-        // reset the flag
-        FinalizerThread::GetFinalizerThread()->ResetSyncBlockCleanup();
-
-        // walk the cleanup list and cleanup 'em up
-        while ((pParam->psb = pParam->pThis->GetNextCleanupSyncBlock()) != NULL)
+        ~CleanupHolder()
         {
-#ifdef FEATURE_COMINTEROP
-            InteropSyncBlockInfo* pInteropInfo = pParam->psb->GetInteropInfoNoCreate();
-            if (pInteropInfo)
+            if (!fCompleted)
             {
-                pParam->pRCW = pInteropInfo->GetRawRCW();
-                if (pParam->pRCW)
+                Thread *pThread = GetThread();
+                if (fGCDisabled != pThread->PreemptiveGCDisabled())
                 {
-                    // We should have initialized the cleanup list with the
-                    // first RCW cache we created
-                    _ASSERTE(g_pRCWCleanupList != NULL);
-
-                    g_pRCWCleanupList->AddWrapper(pParam->pRCW);
-
-                    pParam->pRCW = NULL;
-                    pInteropInfo->SetRawRCW(NULL);
+                    if (fGCDisabled)
+                        pThread->DisablePreemptiveGC();
+                    else
+                        pThread->EnablePreemptiveGC();
                 }
             }
-#endif // FEATURE_COMINTEROP
 
-            // Delete the sync block.
-            pParam->pThis->DeleteSyncBlock(pParam->psb);
-            pParam->psb = NULL;
-
-            // pulse GC mode to allow GC to perform its work
-            if (FinalizerThread::GetFinalizerThread()->CatchAtSafePoint())
-            {
-                FinalizerThread::GetFinalizerThread()->PulseGCMode();
-            }
-        }
+            // We are finished cleaning up the sync blocks.
+            pThis->m_bSyncBlockCleanupInProgress = FALSE;
 
 #ifdef FEATURE_COMINTEROP
-        // Now clean up the rcw's sorted by context
-        if (g_pRCWCleanupList != NULL)
-            g_pRCWCleanupList->CleanupAllWrappers();
-#endif // FEATURE_COMINTEROP
-    }
-    EE_FINALLY
-    {
-        // We are finished cleaning up the sync blocks.
-        m_bSyncBlockCleanupInProgress = FALSE;
-
-#ifdef FEATURE_COMINTEROP
-        if (param.pRCW)
-            param.pRCW->Cleanup();
+            if (pRCW)
+                pRCW->Cleanup();
 #endif
 
-        if (param.psb)
-            DeleteSyncBlock(param.psb);
-    } EE_END_FINALLY;
+            if (psb)
+                pThis->DeleteSyncBlock(psb);
+        }
+    } holder;
+    holder.pThis = this;
+    holder.psb = NULL;
+#ifdef FEATURE_COMINTEROP
+    holder.pRCW = NULL;
+#endif
+    holder.fGCDisabled = GetThread()->PreemptiveGCDisabled();
+    holder.fCompleted = false;
+
+    // reset the flag
+    FinalizerThread::GetFinalizerThread()->ResetSyncBlockCleanup();
+
+    // walk the cleanup list and cleanup 'em up
+    while ((holder.psb = GetNextCleanupSyncBlock()) != NULL)
+    {
+#ifdef FEATURE_COMINTEROP
+        InteropSyncBlockInfo* pInteropInfo = holder.psb->GetInteropInfoNoCreate();
+        if (pInteropInfo)
+        {
+            holder.pRCW = pInteropInfo->GetRawRCW();
+            if (holder.pRCW)
+            {
+                // We should have initialized the cleanup list with the
+                // first RCW cache we created
+                _ASSERTE(g_pRCWCleanupList != NULL);
+
+                g_pRCWCleanupList->AddWrapper(holder.pRCW);
+
+                holder.pRCW = NULL;
+                pInteropInfo->SetRawRCW(NULL);
+            }
+        }
+#endif // FEATURE_COMINTEROP
+
+        // Delete the sync block.
+        DeleteSyncBlock(holder.psb);
+        holder.psb = NULL;
+
+        // pulse GC mode to allow GC to perform its work
+        if (FinalizerThread::GetFinalizerThread()->CatchAtSafePoint())
+        {
+            FinalizerThread::GetFinalizerThread()->PulseGCMode();
+        }
+    }
+
+#ifdef FEATURE_COMINTEROP
+    // Now clean up the rcw's sorted by context
+    if (g_pRCWCleanupList != NULL)
+        g_pRCWCleanupList->CleanupAllWrappers();
+#endif // FEATURE_COMINTEROP
+
+    holder.fCompleted = true;
 }
 
 // create the sync block cache
@@ -994,30 +1011,6 @@ BOOL SyncBlockCache::GCWeakPtrScanElement (int nb, HANDLESCANPROC scanProc, LPAR
 
     Object **keyv = (Object **) &SyncTableEntry::GetSyncTableEntry()[nb].m_Object;
 
-#ifdef DUMP_SB
-    struct Param
-    {
-        Object **keyv;
-        char *name;
-    } param;
-    param.keyv = keyv;
-
-    PAL_TRY(Param *, pParam, &param) {
-        if (! *pParam->keyv)
-            pParam->name = "null";
-        else if ((size_t) *pParam->keyv & 1)
-            pParam->name = "free";
-        else {
-            pParam->name = (*pParam->keyv)->GetClass()->GetDebugClassName();
-            if (strlen(pParam->name) == 0)
-                pParam->name = "<INVALID>";
-        }
-    } PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
-        param.name = "<INVALID>";
-    }
-    PAL_ENDTRY
-    LogSpewAlways("[%4.4d]: %8.8x, %s\n", nb, *keyv, param.name);
-#endif
 
     if (((size_t) *keyv & 1) == 0)
     {

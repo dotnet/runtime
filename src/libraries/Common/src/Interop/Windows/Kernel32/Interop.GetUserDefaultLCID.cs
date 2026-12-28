@@ -7,8 +7,9 @@ internal static partial class Interop
 {
     internal static partial class Kernel32
     {
+        // SAFETY: Returns the user locale ID.
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Kernel32)]
-        internal static partial int GetUserDefaultLCID();
+        internal static safe partial int GetUserDefaultLCID();
     }
 }

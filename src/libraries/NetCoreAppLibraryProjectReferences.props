@@ -1,9 +1,5 @@
 <Project>
 
-  <PropertyGroup>
-    <_NetCoreAppLibrariesRuntimeFlavor>$([MSBuild]::ValueOrDefault('$(LibrariesRuntimeFlavor)', '$(RuntimeFlavor)'))</_NetCoreAppLibrariesRuntimeFlavor>
-  </PropertyGroup>
-
   <ItemGroup>
     <_NetCoreAppLibrarySourceProject Include="$(LibrariesProjectRoot)*\src\*.*proj"
                                      Exclude="@(ProjectExclusions);

@@ -18,10 +18,14 @@ namespace System.IO
             Interop.Sys.FileStatus fileinfo;
             errorInfo = default(Interop.ErrorInfo);
 
-            if (Interop.Sys.Stat(fullPath, out fileinfo) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                errorInfo = Interop.Sys.GetLastErrorInfo();
-                return false;
+                if (Interop.Sys.Stat(fullPath, out fileinfo) < 0)
+                {
+                    errorInfo = Interop.Sys.GetLastErrorInfo();
+                    return false;
+                }
             }
 
             return (fileinfo.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR;
@@ -46,19 +50,27 @@ namespace System.IO
             // See http://pubs.opengroup.org/onlinepubs/009695399/basedefs/xbd_chap04.html#tag_04_11 for details.
             fullPath = Path.TrimEndingDirectorySeparator(fullPath);
 
-            if (Interop.Sys.LStat(fullPath, out fileinfo) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                errorInfo = Interop.Sys.GetLastErrorInfo();
-                return false;
+                if (Interop.Sys.LStat(fullPath, out fileinfo) < 0)
+                {
+                    errorInfo = Interop.Sys.GetLastErrorInfo();
+                    return false;
+                }
             }
 
             // Something exists at this path. Return false for a directory and true for everything else.
             // When the path is a link, get its target info.
             if ((fileinfo.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFLNK)
             {
-                if (Interop.Sys.Stat(fullPath, out fileinfo) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return true;
+                    if (Interop.Sys.Stat(fullPath, out fileinfo) < 0)
+                    {
+                        return true;
+                    }
                 }
             }
 

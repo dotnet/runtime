@@ -56,6 +56,11 @@ namespace System.Diagnostics.Metrics
         // Will be called from MeterListener.RecordObservableInstruments for each observable instrument.
         internal override void Observe(MeterListener listener)
         {
+            if (!Meter.IsSupported)
+            {
+                return;
+            }
+
             object? state = GetSubscriptionState(listener);
 
             // Fast path for the built-in observable instruments: dispatch their callbacks

@@ -203,10 +203,11 @@ namespace System.Resources.Extensions
 
                         if (_store.BaseStream is UnmanagedMemoryStream ums)
                         {
-                            // For the case that we've memory mapped in the .resources
-                            // file, just return a Stream pointing to that block of memory.
-                            unsafe
-                            {
+                        // For the case that we've memory mapped in the .resources
+                        // file, just return a Stream pointing to that block of memory.
+                        // SAFETY: To be audited
+                        unsafe
+                        {
                                 stream = new UnmanagedMemoryStream(ums.PositionPointer, length, length, FileAccess.Read);
                             }
                         }

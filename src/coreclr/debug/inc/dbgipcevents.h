@@ -710,6 +710,10 @@ public:
     //
     // Case 3: Used in RS. Opaque handles only.
     //
+    CORDB_ADDRESS GetTargetAddress() const
+    {
+        return m_addr;
+    }
 #endif
 
 

@@ -86,7 +86,12 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 // Ensure that certHandle stays alive while we use an interior pointer.
                 certHandle.DangerousAddRef(ref addedRef);
-                X500DistinguishedName dn = Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(certHandle));
+                X500DistinguishedName dn;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dn = Interop.Crypto.LoadX500Name(Interop.Crypto.X509GetSubjectName(certHandle));
+                }
                 return dn.Name;
             }
             finally

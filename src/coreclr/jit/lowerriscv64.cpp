@@ -698,8 +698,8 @@ bool Lowering::TryLowerShiftAddToShxadd(GenTreeOp* tree, GenTree** next)
     BlockRange().Remove(shift);
     DEBUG_DESTROY_NODE(shift);
 
-    DWORD shamt;
-    BitScanForward(&shamt, scale);
+    uint32_t shamt;
+    minipal_bit_scan_forward(&shamt, scale);
 
     tree->gtOp1 = index;
     tree->gtOp2 = base;

@@ -9,14 +9,18 @@ namespace System.Reflection.Internal
     /// <summary>
     /// Represents raw memory owned by an external object.
     /// </summary>
-    internal sealed unsafe class ExternalMemoryBlockProvider : MemoryBlockProvider
+    internal sealed class ExternalMemoryBlockProvider : MemoryBlockProvider
     {
-        private byte* _memory;
+        private unsafe byte* _memory;
         private int _size;
 
-        public ExternalMemoryBlockProvider(byte* memory, int size)
+        public unsafe ExternalMemoryBlockProvider(byte* memory, int size)
         {
-            _memory = memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _memory = memory;
+            }
             _size = size;
         }
 
@@ -30,7 +34,11 @@ namespace System.Reflection.Internal
 
         protected override AbstractMemoryBlock GetMemoryBlockImpl(int start, int size)
         {
-            return new ExternalMemoryBlock(this, _memory + start, size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ExternalMemoryBlock(this, _memory + start, size);
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -38,15 +46,23 @@ namespace System.Reflection.Internal
             Debug.Assert(disposing);
 
             // we don't own the memory, just null out the pointer.
-            _memory = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _memory = null;
+            }
             _size = 0;
         }
 
-        public byte* Pointer
+        public unsafe byte* Pointer
         {
             get
             {
-                return _memory;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _memory;
+                }
             }
         }
     }

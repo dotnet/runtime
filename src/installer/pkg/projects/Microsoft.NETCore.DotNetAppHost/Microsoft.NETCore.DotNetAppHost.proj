@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageDescription>Provides the .NET app bootstrapper intended for use in the application directory</PackageDescription>
+    <IncludeRuntimeJson>true</IncludeRuntimeJson>
+  </PropertyGroup>
+
+  <Import Project="$(RepositoryEngineeringDir)PackageRids.props" />
+
+  <ItemGroup>
+    <BuildRID Include="@(PackageRID)" />
+  </ItemGroup>
+
+</Project>

@@ -63,7 +63,6 @@ set(COMMON_RUNTIME_SOURCES
     SyncClean.cpp
     thread.cpp
     threadstore.cpp
-    UniversalTransitionHelpers.cpp
     yieldprocessornormalized.cpp
 
     ${GC_DIR}/gceventstatus.cpp
@@ -211,6 +210,7 @@ else()
     ${RUNTIME_DIR}/unix/CLREventBase.cpp
     unix/PalUnix.cpp
     unix/PalCreateDump.cpp
+    ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
     ${GC_DIR}/unix/events.cpp
   )
 
@@ -311,7 +311,6 @@ if(NOT FEATURE_PORTABLE_HELPERS)
     ${ARCH_SOURCES_DIR}/GcProbe.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/MiscStubs.${ASM_SUFFIX}
     ${ARCH_SOURCES_DIR}/PInvoke.${ASM_SUFFIX}
-    ${ARCH_SOURCES_DIR}/UniversalTransition.${ASM_SUFFIX}
     ${RUNTIME_DIR}/${ARCH_SOURCES_DIR}/WriteBarriers.${ASM_SUFFIX}
   )
 
@@ -348,8 +347,10 @@ if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
 endif()
 
 add_definitions(-DFEATURE_CONSERVATIVE_GC)
-if(CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_RISCV64 OR CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
+if(CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_RISCV64 OR CLR_CMAKE_TARGET_ARCH_LOONGARCH64 OR CLR_CMAKE_TARGET_ARCH_ARM)
   add_definitions(-DFEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP)
+endif()
+if(CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_RISCV64 OR CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
   add_definitions(-DFEATURE_MANUALLY_MANAGED_CARD_BUNDLES)
 endif()
 if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_WASMARCH)
@@ -392,6 +393,10 @@ if (CLR_CMAKE_TARGET_UNIX)
 
   if (CLR_CMAKE_TARGET_ARCH_AMD64)
     add_definitions(-DUNIX_AMD64_ABI)
+    if (CLR_CMAKE_TARGET_LINUX AND NOT CLR_CMAKE_TARGET_LINUX_MUSL)
+      # Currently the _xstate is not available on Alpine Linux
+      add_definitions(-DXSTATE_SUPPORTED)
+    endif()
   elseif (CLR_CMAKE_TARGET_ARCH_ARM)
     add_definitions(-DUNIX_ARM_ABI)
   endif()
@@ -567,18 +572,12 @@ add_library(standalonegc-disabled STATIC ${STANDALONEGC_DISABLED_SOURCES})
 if(FEATURE_PERFTRACING)
   add_dependencies(standalonegc-disabled aot_eventing_headers)
 endif()
-if(FEATURE_EVENT_TRACE AND CLR_CMAKE_TARGET_WIN32)
-  add_dependencies(standalonegc-disabled aot_etw_headers)
-endif()
 install_static_library(standalonegc-disabled aotsdk nativeaot)
 
 if(NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(standalonegc-enabled STATIC ${STANDALONEGC_ENABLED_SOURCES})
   if(FEATURE_PERFTRACING)
     add_dependencies(standalonegc-enabled aot_eventing_headers)
-  endif()
-  if(FEATURE_EVENT_TRACE AND CLR_CMAKE_TARGET_WIN32)
-    add_dependencies(standalonegc-enabled aot_etw_headers)
   endif()
   install_static_library(standalonegc-enabled aotsdk nativeaot)
 endif()

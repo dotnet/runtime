@@ -8,11 +8,17 @@ using Internal.TypeSystem;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun;
 
-internal sealed class DeferredWasmCallNode(DelayLoadMethodImport fallback, WasmTypeNode signature = null) : SortableDependencyNode, IMethodCodeNodeWithTypeSignature
+internal sealed class DeferredWasmCallNode : SortableDependencyNode, IMethodCodeNodeWithTypeSignature
 {
-    internal DelayLoadMethodImport Fallback => fallback;
-    internal WasmTypeNode Signature => signature;
-    internal MethodWithGCInfo Target => fallback.MethodCodeNode;
+    internal DeferredWasmCallNode(DelayLoadMethodImport fallback, WasmTypeNode signature = null)
+    {
+        Fallback = fallback;
+        Signature = signature;
+    }
+
+    internal DelayLoadMethodImport Fallback { get; }
+    internal WasmTypeNode Signature { get; }
+    internal MethodWithGCInfo Target => Fallback.MethodCodeNode;
     public MethodDesc Method => Target.Method;
     public int Offset => 0;
     public bool RepresentsIndirectionCell => false;
@@ -25,16 +31,16 @@ internal sealed class DeferredWasmCallNode(DelayLoadMethodImport fallback, WasmT
     public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
     {
         sink.Add(Target, "Deferred Wasm call discovery");
-        fallback.Signature.AddStaticDependencies(sink, factory);
+        Fallback.Signature.AddStaticDependencies(sink, factory);
     }
 
     protected override string GetName(NodeFactory factory) => $"Deferred Wasm call: {Method}";
-    public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder builder) => fallback.AppendMangledName(nameMangler, builder);
+    public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder builder) => Fallback.AppendMangledName(nameMangler, builder);
     public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
     {
         DeferredWasmCallNode otherCall = (DeferredWasmCallNode)other;
-        int result = comparer.Compare(fallback, otherCall.Fallback);
-        return result != 0 ? result : comparer.Compare(signature, otherCall.Signature);
+        int result = comparer.Compare(Fallback, otherCall.Fallback);
+        return result != 0 ? result : comparer.Compare(Signature, otherCall.Signature);
     }
     public override void AddConditionalDependencies(DependencySink sink, NodeFactory factory) { }
     public override void SearchDynamicDependencies(List<DependencyNodeCore<NodeFactory>> nodes, int firstNode, DependencySink sink, NodeFactory factory) { }

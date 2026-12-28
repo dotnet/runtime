@@ -398,7 +398,6 @@ public unsafe class Validate
 
     [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsSimulator))]
     [Fact]
-    [SkipOnMono("CoreCLR and NativeAOT-specific implementation details.")]
     public static void GCDescOpt()
     {
         Console.WriteLine($"{nameof(GCDescOpt)}...");
@@ -415,7 +414,7 @@ public unsafe class Validate
         }
     }
 
-     // ====================== MonoGCDesc ==========================================================
+     // ====================== InlineArrayGCDesc ===================================================
 
     class Holder {
         public ObjShortArr arr;
@@ -430,9 +429,9 @@ public unsafe class Validate
 
     [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsSimulator))]
     [Fact]
-    public static void MonoGCDescOpt()
+    public static void InlineArrayGCDescOpt()
     {
-        Console.WriteLine($"{nameof(MonoGCDescOpt)}...");
+        Console.WriteLine($"{nameof(InlineArrayGCDescOpt)}...");
 
         var holder = CreateArray();
 

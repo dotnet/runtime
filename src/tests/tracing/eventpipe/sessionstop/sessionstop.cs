@@ -38,7 +38,7 @@ public static class SessionStop
         public override void Post(SendOrPostCallback callback, object state) => callback(state);
     }
 
-    [ActiveIssue("Diagnostic IPC is not supported on these platforms.", TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
+    [ActiveIssue("Diagnostic IPC is not supported on these platforms.", TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     [SkipOnCoreClr("Tracing tests routinely time out under stress.", RuntimeTestModes.AnyGCStress | RuntimeTestModes.AnyJitStress)]
     [Fact]
     public static void TestEntryPoint()

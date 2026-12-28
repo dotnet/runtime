@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -226,7 +227,11 @@ namespace System.Text.Json
                 }
 
                 DbRow row = new DbRow(tokenType, startLocation, length);
-                MemoryMarshal.Write(_data.AsSpan(Length), ref row);
+                // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Write bounds-checks the span.
+                unsafe
+                {
+                    MemoryMarshal.Write(_data.AsSpan(Length), ref row);
+                }
                 Length += DbRow.Size;
             }
 
@@ -268,8 +273,7 @@ namespace System.Text.Json
             {
                 AssertValidIndex(index);
                 Debug.Assert(length >= 0);
-                Span<byte> destination = _data.AsSpan(index + SizeOrLengthOffset);
-                MemoryMarshal.Write(destination, ref length);
+                BinaryPrimitives.WriteInt32LittleEndian(_data.AsSpan(index + SizeOrLengthOffset), length);
             }
 
             internal void SetNumberOfRows(int index, int numberOfRows)
@@ -278,11 +282,11 @@ namespace System.Text.Json
                 Debug.Assert(numberOfRows is >= 1 and <= 0x0FFFFFFF);
 
                 Span<byte> dataPos = _data.AsSpan(index + NumberOfRowsOffset);
-                int current = MemoryMarshal.Read<int>(dataPos);
+                int current = BinaryPrimitives.ReadInt32LittleEndian(dataPos);
 
                 // Persist the most significant nybble
                 int value = (current & unchecked((int)0xF0000000)) | numberOfRows;
-                MemoryMarshal.Write(dataPos, ref value);
+                BinaryPrimitives.WriteInt32LittleEndian(dataPos, value);
             }
 
             internal void SetHasComplexChildren(int index)
@@ -291,10 +295,10 @@ namespace System.Text.Json
 
                 // The HasComplexChildren bit is the most significant bit of "SizeOrLength"
                 Span<byte> dataPos = _data.AsSpan(index + SizeOrLengthOffset);
-                int current = MemoryMarshal.Read<int>(dataPos);
+                int current = BinaryPrimitives.ReadInt32LittleEndian(dataPos);
 
                 int value = current | unchecked((int)0x80000000);
-                MemoryMarshal.Write(dataPos, ref value);
+                BinaryPrimitives.WriteInt32LittleEndian(dataPos, value);
             }
 
             internal int FindIndexOfFirstUnsetSizeOrLength(JsonTokenType lookupType)
@@ -309,7 +313,12 @@ namespace System.Text.Json
 
                 for (int i = Length - DbRow.Size; i >= 0; i -= DbRow.Size)
                 {
-                    DbRow row = MemoryMarshal.Read<DbRow>(data.Slice(i));
+                    DbRow row;
+                    // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Read bounds-checks the span.
+                    unsafe
+                    {
+                        row = MemoryMarshal.Read<DbRow>(data.Slice(i));
+                    }
 
                     if (row.IsUnknownSize && row.TokenType == lookupType)
                     {
@@ -325,13 +334,17 @@ namespace System.Text.Json
             internal DbRow Get(int index)
             {
                 AssertValidIndex(index);
-                return MemoryMarshal.Read<DbRow>(_data.AsSpan(index));
+                // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Read bounds-checks the span.
+                unsafe
+                {
+                    return MemoryMarshal.Read<DbRow>(_data.AsSpan(index));
+                }
             }
 
             internal JsonTokenType GetJsonTokenType(int index)
             {
                 AssertValidIndex(index);
-                uint union = MemoryMarshal.Read<uint>(_data.AsSpan(index + NumberOfRowsOffset));
+                uint union = BinaryPrimitives.ReadUInt32LittleEndian(_data.AsSpan(index + NumberOfRowsOffset));
 
                 return (JsonTokenType)(union >> 28);
             }
@@ -374,19 +387,23 @@ namespace System.Text.Json
                 byte[] newDatabase = new byte[length];
                 _data.AsSpan(startIndex, length).CopyTo(newDatabase);
 
-                Span<int> newDbInts = MemoryMarshal.Cast<byte, int>(newDatabase.AsSpan());
-                int locationOffset = newDbInts[0];
-
-                // Need to nudge one forward to account for the hidden quote on the string.
-                if (start.TokenType == JsonTokenType.String)
+                // SAFETY: newDatabase is a freshly allocated, int-aligned byte[] of DbRow-multiple length; int has no invalid bit patterns.
+                unsafe
                 {
-                    locationOffset--;
-                }
+                    Span<int> newDbInts = MemoryMarshal.Cast<byte, int>(newDatabase.AsSpan());
+                    int locationOffset = newDbInts[0];
 
-                for (int i = (length - DbRow.Size) / sizeof(int); i >= 0; i -= DbRow.Size / sizeof(int))
-                {
-                    Debug.Assert(newDbInts[i] >= locationOffset);
-                    newDbInts[i] -= locationOffset;
+                    // Need to nudge one forward to account for the hidden quote on the string.
+                    if (start.TokenType == JsonTokenType.String)
+                    {
+                        locationOffset--;
+                    }
+
+                    for (int i = (length - DbRow.Size) / sizeof(int); i >= 0; i -= DbRow.Size / sizeof(int))
+                    {
+                        Debug.Assert(newDbInts[i] >= locationOffset);
+                        newDbInts[i] -= locationOffset;
+                    }
                 }
 
                 return new MetadataDb(newDatabase);

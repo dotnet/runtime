@@ -8,7 +8,7 @@ using Xunit;
 
 public partial class FunctionPtr
 {
-    public static bool CanRunInvalidGenericFunctionPointerTest => !TestLibrary.Utilities.IsNativeAot && !TestLibrary.Utilities.IsMonoRuntime;
+    public static bool CanRunInvalidGenericFunctionPointerTest => !TestLibrary.Utilities.IsNativeAot;
 
     [UnmanagedCallersOnly]
     static int UnmanagedExportedFunction(float arg)

@@ -22,7 +22,7 @@ namespace System.Reflection.Metadata.Ecma335
             (int)((uint)dictionaryKey * 747796405 + 2891336453);
 
 #if NET
-        private unsafe ref KeyValuePair<ImmutableArray<byte>, BlobHandle> GetValueRefOrAddDefault(ReadOnlySpan<byte> key, out bool exists)
+        private ref KeyValuePair<ImmutableArray<byte>, BlobHandle> GetValueRefOrAddDefault(ReadOnlySpan<byte> key, out bool exists)
         {
             int dictionaryKey = Hash.GetFNVHashCode(key);
             while (true)

@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
+using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -434,8 +435,7 @@ namespace System.Formats.Tar
             }
 
             // Verify checksum by calculating it from the buffer
-            int calculatedChecksum = CalculateHeaderChecksum(buffer);
-            if (calculatedChecksum != checksum)
+            if (!IsChecksumValid(buffer, checksum))
             {
                 throw new InvalidDataException(SR.TarInvalidChecksum);
             }
@@ -486,6 +486,64 @@ namespace System.Formats.Tar
             }
 
             return header;
+        }
+
+        // Returns true if the stored checksum matches the header, summed either as unsigned bytes or as signed bytes.
+        // POSIX defines the checksum as the sum of the header bytes as unsigned values, which is what TarWriter writes.
+        // Some historic implementations (such as Sun and BSD tar) summed them as signed chars instead.
+        // The two sums are equal unless the header contains bytes >= 0x80, each of which makes the signed sum 256 lower.
+        private static bool IsChecksumValid(ReadOnlySpan<byte> buffer, int checksum)
+        {
+            int unsignedChecksum = CalculateHeaderChecksum(buffer);
+            if (unsignedChecksum == checksum)
+            {
+                return true;
+            }
+
+            // The checksum field itself is counted as spaces, so it never contributes bytes >= 0x80.
+            int highByteCount =
+                CountBytesAbove0x7F(buffer.Slice(0, FieldLocations.Checksum)) +
+                CountBytesAbove0x7F(buffer.Slice(FieldLocations.Checksum + FieldLengths.Checksum, TarHelpers.RecordSize - (FieldLocations.Checksum + FieldLengths.Checksum)));
+
+            // Catch any single-byte change: it moves either sum by at most 255, not the multiple of 256 between them.
+            return highByteCount != 0 && unsignedChecksum - (highByteCount * 256) == checksum;
+
+            // Counts the bytes >= 0x80, the ones whose value differs between the unsigned and the signed checksum.
+            static int CountBytesAbove0x7F(ReadOnlySpan<byte> bytes)
+            {
+                int count = 0;
+                int vectorSize = Vector<byte>.Count;
+                int i = 0;
+
+                if (Vector.IsHardwareAccelerated && bytes.Length >= vectorSize)
+                {
+                    // The tar header is 512 bytes, so each byte accumulator counts at most
+                    // 512 / Vector<byte>.Count (32 for 16-byte vectors) and cannot overflow.
+                    Debug.Assert(bytes.Length <= 512);
+                    Vector<byte> accumulator = Vector<byte>.Zero;
+
+                    // Process full vectors
+                    for (; i <= bytes.Length - vectorSize; i += vectorSize)
+                    {
+                        Vector<byte> vector = new(bytes.Slice(i, vectorSize));
+
+                        // Shifting each byte right by 7 leaves 1 for bytes >= 0x80 and 0 otherwise.
+                        accumulator += Vector.ShiftRightLogical(vector, 7);
+                    }
+
+                    // Horizontal sum of accumulator, which can exceed a byte, so widen first
+                    Vector.Widen(accumulator, out Vector<ushort> lower, out Vector<ushort> upper);
+                    count = Vector.Sum(lower) + Vector.Sum(upper);
+                }
+
+                // Process remaining bytes (or entire range if no vectorization)
+                for (; i < bytes.Length; i++)
+                {
+                    count += bytes[i] >> 7;
+                }
+
+                return count;
+            }
         }
 
         // Calculates the checksum for a TAR header by summing all bytes,
@@ -622,7 +680,17 @@ namespace System.Formats.Tar
 
             _cTime = ParseAsTimestamp(buffer.Slice(FieldLocations.CTime, FieldLengths.CTime));
 
-            // TODO: Read the bytes of the currently unsupported GNU fields, in case user wants to write this entry into another GNU archive, they need to be preserved. https://github.com/dotnet/runtime/issues/68230
+            // Preserve the raw bytes of the GNU fields that are not exposed publicly, so they can be written back into another GNU archive.
+            // GNU tar only sets them for multi-volume and old GNU sparse entries, while other readers (e.g. libarchive) interpret them
+            // for any entry type, so they are dropped for other entry types. Sparse entries followed by extension blocks are excluded
+            // because those blocks are not round-tripped.
+            ReadOnlySpan<byte> unusedBytes = buffer.Slice(FieldLocations.GnuUnused, FieldLengths.AllGnuUnused);
+            if ((_typeFlag is TarEntryType.MultiVolume ||
+                 (_typeFlag is TarEntryType.SparseFile && buffer[FieldLocations.IsExtended] == 0)) &&
+                unusedBytes.ContainsAnyExcept((byte)0))
+            {
+                _gnuUnusedBytes = unusedBytes.ToArray();
+            }
         }
 
         private static DateTimeOffset ParseAsTimestamp(ReadOnlySpan<byte> buffer)

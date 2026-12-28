@@ -33,7 +33,7 @@ namespace System.Security.Cryptography
                 throw new UnreachableException();
             }
 
-            internal static unsafe void HashDataXof(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
+            internal static void HashDataXof(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
             {
                 _ = hashAlgorithmId;
                 _ = source;

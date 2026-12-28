@@ -70,12 +70,20 @@ namespace System.Security.Cryptography
                 Span<byte> blobBytes = rented.AsSpan(0, blobSize);
                 blobBytes.Clear();
 
-                ref BCRYPT_COMPOSITE_MLKEM_KEY_BLOB blob = ref MemoryMarshal.Cast<byte, BCRYPT_COMPOSITE_MLKEM_KEY_BLOB>(blobBytes)[0];
-                blob.dwMagic = magic;
-                blob.cbParameterSet = (uint)parameterSetLength;
-                blob.cbKey = (uint)data.Length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref BCRYPT_COMPOSITE_MLKEM_KEY_BLOB blob = ref MemoryMarshal.Cast<byte, BCRYPT_COMPOSITE_MLKEM_KEY_BLOB>(blobBytes)[0];
+                    blob.dwMagic = magic;
+                    blob.cbParameterSet = (uint)parameterSetLength;
+                    blob.cbKey = (uint)data.Length;
+                }
 
-                MemoryMarshal.AsBytes(parameterSet).CopyTo(blobBytes.Slice(headerSize));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.AsBytes(parameterSet).CopyTo(blobBytes.Slice(headerSize));
+                }
                 data.CopyTo(blobBytes.Slice(headerSize + parameterSetLength));
                 return callback(state, blobType, blobBytes);
             }
@@ -103,32 +111,42 @@ namespace System.Security.Cryptography
                 throw new CryptographicException();
             }
 
-            ref readonly BCRYPT_COMPOSITE_MLKEM_KEY_BLOB blob =
-                ref MemoryMarshal.Cast<byte, BCRYPT_COMPOSITE_MLKEM_KEY_BLOB>(blobBytes)[0];
 
-            int parameterSetLength = checked((int)blob.cbParameterSet);
-            int keyLength = checked((int)blob.cbKey);
-            int expectedLength = checked(headerSize + parameterSetLength + keyLength);
-
-            if (parameterSetLength < sizeof(char) ||
-                (parameterSetLength & 1) != 0 ||
-                expectedLength != blobBytes.Length)
+            int parameterSetLength;
+            int keyLength;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new CryptographicException();
+                ref readonly BCRYPT_COMPOSITE_MLKEM_KEY_BLOB blob =
+                    ref MemoryMarshal.Cast<byte, BCRYPT_COMPOSITE_MLKEM_KEY_BLOB>(blobBytes)[0];
+                parameterSetLength = checked((int)blob.cbParameterSet);
+                keyLength = checked((int)blob.cbKey);
+                int expectedLength = checked(headerSize + parameterSetLength + keyLength);
+
+                if (parameterSetLength < sizeof(char) ||
+                    (parameterSetLength & 1) != 0 ||
+                    expectedLength != blobBytes.Length)
+                {
+                    throw new CryptographicException();
+                }
+
+                blobType = blob.dwMagic switch
+                {
+                    KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PUBLIC_MAGIC =>
+                        KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PUBLIC_BLOB,
+                    KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PRIVATE_MAGIC =>
+                        KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PRIVATE_BLOB,
+                    KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PRIVATE_IRTF_SEED_MAGIC =>
+                        KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PRIVATE_IRTF_SEED_BLOB,
+                    _ => throw Fail(blob.dwMagic),
+                };
             }
 
-            blobType = blob.dwMagic switch
+            // SAFETY: To be audited
+            unsafe
             {
-                KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PUBLIC_MAGIC =>
-                    KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PUBLIC_BLOB,
-                KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PRIVATE_MAGIC =>
-                    KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PRIVATE_BLOB,
-                KeyBlobMagicNumber.BCRYPT_COMPOSITE_MLKEM_PRIVATE_IRTF_SEED_MAGIC =>
-                    KeyBlobType.BCRYPT_COMPOSITE_MLKEM_PRIVATE_IRTF_SEED_BLOB,
-                _ => throw Fail(blob.dwMagic),
-            };
-
-            parameterSet = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(headerSize, parameterSetLength));
+                parameterSet = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(headerSize, parameterSetLength));
+            }
 
             if (parameterSet[^1] != '\0')
             {

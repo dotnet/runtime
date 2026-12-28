@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace R2RTest
@@ -242,7 +241,7 @@ namespace R2RTest
             string scriptToRun = GetOutputFileName(outputRoot, scriptPath);
             ProcessParameters processParameters = ExecutionProcess(modules, folders, _options.NoEtw);
 
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 processParameters.ProcessPath = scriptToRun;
                 processParameters.Arguments = null;

@@ -50,7 +50,7 @@ namespace System.IO
             });
         }
 
-        public static unsafe string EntryFromPath(ReadOnlySpan<char> path, bool appendPathSeparator = false)
+        public static string EntryFromPath(ReadOnlySpan<char> path, bool appendPathSeparator = false)
         {
             // Remove leading separators.
             int nonSlash = path.IndexOfAnyExcept('/', '\\');
@@ -72,8 +72,12 @@ namespace System.IO
             ReadOnlySpan<char> tmpPath = path; // avoid address exposing the span and impacting the other code in the method that uses it
             return string.Create(appendPathSeparator ? tmpPath.Length + 1 : tmpPath.Length, (appendPathSeparator, RosPtr: (IntPtr)(&tmpPath)), static (dest, state) =>
             {
-                var path = *(ReadOnlySpan<char>*)state.RosPtr;
-                path.CopyTo(dest);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var path = *(ReadOnlySpan<char>*)state.RosPtr;
+                    path.CopyTo(dest);
+                }
                 if (state.appendPathSeparator)
                 {
                     dest[^1] = '/';

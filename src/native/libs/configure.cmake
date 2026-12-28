@@ -1037,7 +1037,10 @@ set (CMAKE_REQUIRED_LIBRARIES ${PREVIOUS_CMAKE_REQUIRED_LIBRARIES})
 
 set (PREVIOUS_CMAKE_REQUIRED_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES})
 if (HAVE_SYS_INOTIFY_H AND CLR_CMAKE_TARGET_FREEBSD)
-    set (CMAKE_REQUIRED_LIBRARIES "-linotify -L${CROSS_ROOTFS}/usr/local/lib")
+    check_function_exists(inotify_rm_watch HAVE_INOTIFY_IN_LIBC)
+    if (NOT HAVE_INOTIFY_IN_LIBC)
+        set (CMAKE_REQUIRED_LIBRARIES "-linotify -L${CROSS_ROOTFS}/usr/local/lib")
+    endif()
 elseif (HAVE_SYS_INOTIFY_H AND CLR_CMAKE_TARGET_OPENBSD)
     set (CMAKE_REQUIRED_LIBRARIES "-linotify -lpthread -L${CROSS_ROOTFS}/usr/local/lib/inotify")
 endif()
@@ -1123,15 +1126,6 @@ endif ()
 
 check_symbol_exists(getauxval sys/auxv.h HAVE_GETAUXVAL)
 check_include_files(crt_externs.h HAVE_CRT_EXTERNS_H)
-
-if (HAVE_CRT_EXTERNS_H)
-    check_c_source_compiles(
-    "
-    #include <crt_externs.h>
-    int main(void) { char** e = *(_NSGetEnviron()); return 0; }
-    "
-    HAVE_NSGETENVIRON)
-endif()
 
 set (CMAKE_REQUIRED_LIBRARIES)
 

@@ -1087,7 +1087,7 @@ HRESULT MDInternalRO::FindTypeRefByName(  // S_OK or error.
         mdToken     tkResolutionScope,      // [IN] Resolution Scope fo the TypeRef.
         mdTypeRef   *ptk)                   // [OUT] TypeRef token returned.
 {
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
+#ifdef FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME
     // ILDasm uses this API to resolve TypeRefs by name.
     HRESULT     hr = NOERROR;
 
@@ -1140,7 +1140,7 @@ ErrExit:
     return hr;
 #else
     return E_NOTIMPL;
-#endif
+#endif // FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME
 }
 
 //*****************************************************************************
@@ -1852,17 +1852,6 @@ int MDInternalRO::CMethodSemanticsMapSearcher::Compare(
 } // MDInternalRO::CMethodSemanticsMapSearcher::Compare
 
 #ifndef DACCESS_COMPILE
-int MDInternalRO::CMethodSemanticsMapSorter::Compare(
-    CMethodSemanticsMap *psFirst,
-    CMethodSemanticsMap *psSecond)
-{
-    if (psFirst->m_mdMethod < psSecond->m_mdMethod)
-        return -1;
-    if (psFirst->m_mdMethod > psSecond->m_mdMethod)
-        return 1;
-    return 0;
-} // MDInternalRO::CMethodSemanticsMapSorter::Compare
-
 __checkReturn
 HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
     mdMethodDef md,                     // [IN] memberdef
@@ -1895,8 +1884,12 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
                 pMethodSemanticsMap[ridCur-1].m_ridSemantics = ridCur;
             }
             // Sort to MethodDef order.
-            CMethodSemanticsMapSorter sorter(pMethodSemanticsMap, ridMax);
-            sorter.Sort();
+            CMethodSemanticsMap *pMap = pMethodSemanticsMap;
+            std::sort(pMap, pMap + ridMax,
+                [](const CMethodSemanticsMap& first, const CMethodSemanticsMap& second)
+                {
+                    return first.m_mdMethod < second.m_mdMethod;
+                });
 
             if (InterlockedCompareExchangeT<CMethodSemanticsMap *>(
                 &m_pMethodSemanticsMap, pMethodSemanticsMap, NULL) == NULL)

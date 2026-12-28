@@ -11,8 +11,6 @@ public class Vector2_3_4Test
 {
     private const int StartingIntValue = 42;
     private const int NewIntValue = 18;
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
@@ -53,14 +51,15 @@ public class Vector2_3_4Test
         Assert.True(Vector2_3_4TestNative.ValidateAndChangeWrappedVector2(ref localVectorWrapper, X, Y, XNew, YNew));
         Assert.Equal(newVector, localVectorWrapper.vec);
 
-        Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector2ToCallback(startingVector, vectorParam =>
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
-            Assert.Equal(startingVector, vectorParam);
-            return newVector;
-        }));
+            Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector2ToCallback(startingVector, vectorParam =>
+            {
+                Assert.Equal(startingVector, vectorParam);
+                return newVector;
+            }));
+        }
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
@@ -101,14 +100,15 @@ public class Vector2_3_4Test
         Assert.True(Vector2_3_4TestNative.ValidateAndChangeWrappedVector3(ref localVectorWrapper, X, Y, Z, XNew, YNew, ZNew));
         Assert.Equal(newVector, localVectorWrapper.vec);
 
-        Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector3ToCallback(startingVector, vectorParam =>
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
-            Assert.Equal(startingVector, vectorParam);
-            return newVector;
-        }));
+            Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector3ToCallback(startingVector, vectorParam =>
+            {
+                Assert.Equal(startingVector, vectorParam);
+                return newVector;
+            }));
+        }
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process))]
     [ActiveIssue("needs native libraries", TestPlatforms.Browser)]
     [ActiveIssue("needs triage", TestPlatforms.Android)]
     [ActiveIssue("missing assembly", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
@@ -149,10 +149,13 @@ public class Vector2_3_4Test
         Assert.True(Vector2_3_4TestNative.ValidateAndChangeWrappedVector4(ref localVectorWrapper, X, Y, Z, W, XNew, YNew, ZNew, WNew));
         Assert.Equal(newVector, localVectorWrapper.vec);
 
-        Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector4ToCallback(startingVector, vectorParam =>
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
-            Assert.Equal(startingVector, vectorParam);
-            return newVector;
-        }));
+            Assert.Equal(newVector, Vector2_3_4TestNative.PassThroughVector4ToCallback(startingVector, vectorParam =>
+            {
+                Assert.Equal(startingVector, vectorParam);
+                return newVector;
+            }));
+        }
     }
 }

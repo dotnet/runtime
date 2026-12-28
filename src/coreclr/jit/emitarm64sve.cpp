@@ -7344,43 +7344,46 @@ void emitter::emitInsSve_R_R_R_R(instruction     ins,
     }
     assert(fmt != IF_NONE);
 
-    // Use aliases.
-    switch (ins)
+    // Wide compares have distinct encodings and cannot swap operands.
+    if (sopt != INS_SCALABLE_OPTS_WIDE)
     {
-        case INS_sve_cmple:
-            std::swap(reg3, reg4);
-            ins = INS_sve_cmpge;
-            break;
-        case INS_sve_cmplo:
-            std::swap(reg3, reg4);
-            ins = INS_sve_cmphi;
-            break;
-        case INS_sve_cmpls:
-            std::swap(reg3, reg4);
-            ins = INS_sve_cmphs;
-            break;
-        case INS_sve_cmplt:
-            std::swap(reg3, reg4);
-            ins = INS_sve_cmpgt;
-            break;
-        case INS_sve_facle:
-            std::swap(reg3, reg4);
-            ins = INS_sve_facge;
-            break;
-        case INS_sve_faclt:
-            std::swap(reg3, reg4);
-            ins = INS_sve_facgt;
-            break;
-        case INS_sve_fcmle:
-            std::swap(reg3, reg4);
-            ins = INS_sve_fcmge;
-            break;
-        case INS_sve_fcmlt:
-            std::swap(reg3, reg4);
-            ins = INS_sve_fcmgt;
-            break;
-        default:
-            break;
+        switch (ins)
+        {
+            case INS_sve_cmple:
+                std::swap(reg3, reg4);
+                ins = INS_sve_cmpge;
+                break;
+            case INS_sve_cmplo:
+                std::swap(reg3, reg4);
+                ins = INS_sve_cmphi;
+                break;
+            case INS_sve_cmpls:
+                std::swap(reg3, reg4);
+                ins = INS_sve_cmphs;
+                break;
+            case INS_sve_cmplt:
+                std::swap(reg3, reg4);
+                ins = INS_sve_cmpgt;
+                break;
+            case INS_sve_facle:
+                std::swap(reg3, reg4);
+                ins = INS_sve_facge;
+                break;
+            case INS_sve_faclt:
+                std::swap(reg3, reg4);
+                ins = INS_sve_facgt;
+                break;
+            case INS_sve_fcmle:
+                std::swap(reg3, reg4);
+                ins = INS_sve_fcmge;
+                break;
+            case INS_sve_fcmlt:
+                std::swap(reg3, reg4);
+                ins = INS_sve_fcmgt;
+                break;
+            default:
+                break;
+        }
     }
 
     instrDesc* id = emitNewInstr(attr);

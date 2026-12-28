@@ -147,7 +147,12 @@ namespace System.Security.Cryptography
                     //
                     // Public import should go off without a hitch.
                     SafeSecKeyRefHandle privateKey = ImportKey(parameters);
-                    SafeSecKeyRefHandle publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                    SafeSecKeyRefHandle publicKey;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                    }
                     SetKey(SecKeyPair.PublicPrivatePair(publicKey, privateKey));
                 }
                 else
@@ -157,7 +162,7 @@ namespace System.Security.Cryptography
                 }
             }
 
-            public override unsafe void ImportRSAPublicKey(ReadOnlySpan<byte> source, out int bytesRead)
+            public override void ImportRSAPublicKey(ReadOnlySpan<byte> source, out int bytesRead)
             {
                 ThrowIfDisposed();
 

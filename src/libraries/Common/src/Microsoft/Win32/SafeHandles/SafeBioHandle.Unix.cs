@@ -31,7 +31,11 @@ namespace Microsoft.Win32.SafeHandles
             }
             else
             {
-                return Interop.Crypto.BioDestroy(h);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Crypto.BioDestroy(h);
+                }
             }
         }
 

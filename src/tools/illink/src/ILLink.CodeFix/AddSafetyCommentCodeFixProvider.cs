@@ -20,8 +20,8 @@ using Microsoft.CodeAnalysis.Editing;
 namespace ILLink.CodeFix
 {
     /// <summary>
-    /// Fixes analyzer diagnostic <c>IL5009</c> by inserting the <c>// SAFETY: To be audited</c> placeholder above an
-    /// undocumented <c>unsafe</c> region.
+    /// Fixes analyzer diagnostics <c>IL5009</c> and <c>IL5010</c> by inserting the <c>// SAFETY: To be audited</c>
+    /// placeholder above an undocumented <c>unsafe</c> region or an unjustified <c>safe</c> member.
     /// </summary>
     /// <remarks>
     /// The stub only marks the region for review. It deliberately does not attempt to describe the reasoning,
@@ -40,7 +40,10 @@ namespace ILLink.CodeFix
                 typeof(Resources));
 
         public override ImmutableArray<string> FixableDiagnosticIds =>
-            [DiagnosticId.UnsafeBlockMissingSafetyComment.AsString()];
+            [
+                DiagnosticId.UnsafeBlockMissingSafetyComment.AsString(),
+                DiagnosticId.SafeModifierMissingJustification.AsString(),
+            ];
 
         public override FixAllProvider GetFixAllProvider() => UnsafeMigrationFixAllProvider.Instance;
 
@@ -50,12 +53,9 @@ namespace ILLink.CodeFix
             if (await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false) is not { } root)
                 return;
 
-            SyntaxToken unsafeKeyword = root.FindToken(diagnostic.Location.SourceSpan.Start);
-            if (!unsafeKeyword.IsKind(SyntaxKind.UnsafeKeyword)
-                || GetCommentTarget(unsafeKeyword) is not { } target)
-            {
+            SyntaxToken keyword = root.FindToken(diagnostic.Location.SourceSpan.Start);
+            if (GetCommentTarget(keyword) is not { } target)
                 return;
-            }
 
             string title = CodeFixTitle.ToString();
             context.RegisterCodeFix(
@@ -103,17 +103,27 @@ namespace ILLink.CodeFix
         /// </summary>
         /// <remarks>
         /// An <c>unsafe</c> block is its own statement, but an <c>unsafe</c> expression sits inside a larger
-        /// statement, and a comment reads better above that statement than inline before the keyword.
+        /// statement, and a comment reads better above that statement than inline before the keyword. A <c>safe</c>
+        /// modifier is justified above its declaration, below any XML documentation.
         /// </remarks>
-        private static SyntaxNode? GetCommentTarget(SyntaxToken unsafeKeyword)
+        private static SyntaxNode? GetCommentTarget(SyntaxToken keyword)
         {
-            if (unsafeKeyword.Parent is null)
+            if (keyword.Parent is null)
                 return null;
 
-            if (unsafeKeyword.Parent.IsKind(SyntaxKind.UnsafeStatement))
-                return unsafeKeyword.Parent;
+            if (UnsafeMigrationSyntaxHelpers.SafeKeywordKind != SyntaxKind.None
+                && keyword.IsKind(UnsafeMigrationSyntaxHelpers.SafeKeywordKind))
+            {
+                return keyword.Parent is MemberDeclarationSyntax or LocalFunctionStatementSyntax ? keyword.Parent : null;
+            }
 
-            return unsafeKeyword.Parent.AncestorsAndSelf()
+            if (!keyword.IsKind(SyntaxKind.UnsafeKeyword))
+                return null;
+
+            if (keyword.Parent.IsKind(SyntaxKind.UnsafeStatement))
+                return keyword.Parent;
+
+            return keyword.Parent.AncestorsAndSelf()
                 .FirstOrDefault(static ancestor => ancestor is StatementSyntax or MemberDeclarationSyntax);
         }
     }

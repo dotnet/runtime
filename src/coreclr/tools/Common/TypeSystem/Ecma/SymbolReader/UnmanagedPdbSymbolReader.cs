@@ -1155,7 +1155,7 @@ namespace Internal.TypeSystem.Ecma
         static UnmanagedPdbSymbolReader()
 #pragma warning restore CA1810 // Initialize reference type static fields inline
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 try
                 {

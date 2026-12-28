@@ -358,7 +358,7 @@ namespace ILLink.RoslynAnalyzer.Tests
                     void M(byte* p)
                     {
                         {|CS9360:*|}p = 0;
-                        {|CS9362:Use({|CS9361:stackalloc byte[16]|})|};
+                        {|CS9362:Use(stackalloc byte[16])|};
                     }
                 }
                 """, """

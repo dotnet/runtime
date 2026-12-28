@@ -17,7 +17,11 @@ namespace System.Net
             IntPtr socket = INVALID_SOCKET;
             try
             {
-                socket = Interop.Winsock.WSASocketW(af, StreamSocketType, 0, IntPtr.Zero, 0, (int)Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    socket = Interop.Winsock.WSASocketW(af, StreamSocketType, 0, IntPtr.Zero, 0, (int)Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT);
+                }
                 return
                     socket != INVALID_SOCKET ||
                     (SocketError)Marshal.GetLastPInvokeError() != SocketError.AddressFamilyNotSupported;
@@ -26,7 +30,11 @@ namespace System.Net
             {
                 if (socket != INVALID_SOCKET)
                 {
-                    Interop.Winsock.closesocket(socket);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Winsock.closesocket(socket);
+                    }
                 }
             }
         }

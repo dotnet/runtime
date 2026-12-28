@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        public static partial int GetProcessId(SafeProcessHandle nativeHandle);
+        public static unsafe partial int GetProcessId(SafeProcessHandle nativeHandle);
     }
 }

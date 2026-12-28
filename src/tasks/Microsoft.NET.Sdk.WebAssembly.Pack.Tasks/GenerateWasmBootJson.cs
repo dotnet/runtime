@@ -63,6 +63,7 @@ public class GenerateWasmBootJson : Task
     public string[]? Profilers { get; set; }
 
     public string? RuntimeConfigJsonPath { get; set; }
+    public ITaskItem[] HostConfigurationOptions { get; set; } = Array.Empty<ITaskItem>();
 
     public string? RuntimeConfigDevJsonPath { get; set; }
 
@@ -108,6 +109,8 @@ public class GenerateWasmBootJson : Task
 
     public bool AsyncFlushOnExit { get; set; }
 
+    public bool DevToolsInstrumentation { get; set; }
+
     public override bool Execute()
     {
         try
@@ -145,6 +148,7 @@ public class GenerateWasmBootJson : Task
         var webcilSizes = new Dictionary<string, (int tableSize, int payloadSize)>();
         // Routes of composite ReadyToRun owner images, flagged isCompositeImage in the boot config.
         var compositeImages = new HashSet<string>(StringComparer.Ordinal);
+        var webcilBundles = new HashSet<string>(StringComparer.Ordinal);
 
         var result = new BootJsonData
         {
@@ -171,6 +175,7 @@ public class GenerateWasmBootJson : Task
             if (AppendElementOnExit) result.appendElementOnExit = true;
             if (LogExitCode) result.logExitCode = true;
             if (AsyncFlushOnExit) result.asyncFlushOnExit = true;
+            if (DevToolsInstrumentation) result.devToolsInstrumentation = true;
         }
 
         if (IsTargeting80OrLater())
@@ -322,6 +327,13 @@ public class GenerateWasmBootJson : Task
                     MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
                     Log.LogMessage(MessageImportance.Low, "Candidate '{0}' is defined as a composite ReadyToRun image.", resource.ItemSpec);
                     compositeImages.Add(resourceRoute);
+                    resourceList = resourceData.coreAssembly;
+                }
+                else if (string.Equals("WasmResource", assetTraitName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals("webcilBundle", assetTraitValue, StringComparison.OrdinalIgnoreCase))
+                {
+                    MapFingerprintedAsset(resourceData, resourceRoute, resourceName);
+                    webcilBundles.Add(resourceRoute);
                     resourceList = resourceData.coreAssembly;
                 }
                 else if (string.Equals("runtime", assetTraitValue, StringComparison.OrdinalIgnoreCase))
@@ -534,6 +546,17 @@ public class GenerateWasmBootJson : Task
         }
 
         result.runtimeConfig = ReadRuntimeConfigFiles(RuntimeConfigJsonPath, IsPublish ? null : RuntimeConfigDevJsonPath);
+        // Publish can change host options after the build runtimeconfig was written.
+        if (HostConfigurationOptions.Length > 0 && result.runtimeConfig is not null)
+        {
+            result.runtimeConfig.runtimeOptions ??= new RuntimeOptionsData();
+            var properties = result.runtimeConfig.runtimeOptions.configProperties ??= new Dictionary<string, object>();
+            foreach (var option in HostConfigurationOptions)
+            {
+                string value = option.GetMetadata("Value");
+                properties[option.ItemSpec] = bool.TryParse(value, out bool boolValue) ? boolValue : int.TryParse(value, out int intValue) ? (object)intValue : value;
+            }
+        }
 
         Profilers ??= Array.Empty<string>();
         var browserProfiler = Profilers.FirstOrDefault(p => p.StartsWith("browser:"));
@@ -547,7 +570,7 @@ public class GenerateWasmBootJson : Task
 
         string? imports = null;
         if (IsTargeting100OrLater())
-            imports = helper.TransformResourcesToAssets(result, BundlerFriendly, webcilSizes, compositeImages, !isMonoRuntime && IsTargeting120OrLater(), FilesystemUsageDetected);
+            imports = helper.TransformResourcesToAssets(result, BundlerFriendly, webcilSizes, compositeImages, webcilBundles, !isMonoRuntime && IsTargeting120OrLater(), FilesystemUsageDetected);
 
         helper.WriteConfigToFile(result, OutputPath, mergeWith: MergeWith, imports: imports);
 

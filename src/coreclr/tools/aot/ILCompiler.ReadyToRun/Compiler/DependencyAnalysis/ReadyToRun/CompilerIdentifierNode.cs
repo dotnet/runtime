@@ -4,7 +4,6 @@
 using System.Reflection;
 using System.Text;
 using Internal.Text;
-using Internal.TypeSystem;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -14,16 +13,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 230053202;
 
-        public CompilerIdentifierNode(TargetDetails target)
-        {
-        }
-
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append("__ReadyToRunHeader_CompilerIdentifier"u8);
         }
 
-        private string GetCompilerVersion()
+        private static string GetCompilerVersion()
         {
             return Assembly
                    .GetExecutingAssembly()

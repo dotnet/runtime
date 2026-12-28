@@ -77,6 +77,7 @@ namespace System.Net.Sockets
 
             SocketAddress socketAddress = ep.Serialize();
             int size = socketAddress.Buffer.Length;
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* bufferPtr = socketAddress.Buffer.Span)
@@ -102,7 +103,7 @@ namespace System.Net.Sockets
             }
         }
 
-        private unsafe void LoadSocketTypeFromHandle(
+        private void LoadSocketTypeFromHandle(
             SafeSocketHandle handle, out AddressFamily addressFamily, out SocketType socketType, out ProtocolType protocolType, out bool blocking, out bool isListening, out bool isSocket)
         {
             // This can be called without winsock initialized. The handle is not going to be a valid socket handle in that case and the code will throw exception anyway.
@@ -113,9 +114,13 @@ namespace System.Net.Sockets
             int optionLength = sizeof(Interop.Winsock.WSAPROTOCOL_INFOW);
 
             // Get the address family, socket type, and protocol type from the socket.
-            if (Interop.Winsock.getsockopt(handle, SocketOptionLevel.Socket, (SocketOptionName)Interop.Winsock.SO_PROTOCOL_INFOW, (byte*)&info, ref optionLength) == SocketError.SocketError)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new SocketException((int)SocketPal.GetLastSocketError());
+                if (Interop.Winsock.getsockopt(handle, SocketOptionLevel.Socket, (SocketOptionName)Interop.Winsock.SO_PROTOCOL_INFOW, (byte*)&info, ref optionLength) == SocketError.SocketError)
+                {
+                    throw new SocketException((int)SocketPal.GetLastSocketError());
+                }
             }
 
             addressFamily = info.iAddressFamily;
@@ -208,7 +213,7 @@ namespace System.Net.Sockets
             return disconnectEx(socketHandle, overlapped, flags, reserved);
         }
 
-        internal unsafe bool DisconnectExBlocking(SafeSocketHandle socketHandle, int flags, int reserved)
+        internal bool DisconnectExBlocking(SafeSocketHandle socketHandle, int flags, int reserved)
         {
             DisconnectExDelegate disconnectEx = GetDynamicWinsockMethods().GetDisconnectExDelegate(socketHandle);
 
@@ -257,12 +262,17 @@ namespace System.Net.Sockets
             // so it can bind to ports from the Windows auto-reuse port range, if configured by an admin.
             // The socket option is supported on Windows 10+, we are ignoring the SocketError in case setsockopt fails.
             int optionValue = 1;
-            SocketError error = Interop.Winsock.setsockopt(
-                _handle,
-                SocketOptionLevel.Socket,
-                SocketOptionName.ReuseUnicastPort,
-                ref optionValue,
-                sizeof(int));
+            SocketError error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Winsock.setsockopt(
+                    _handle,
+                    SocketOptionLevel.Socket,
+                    SocketOptionName.ReuseUnicastPort,
+                    ref optionValue,
+                    sizeof(int));
+            }
 
             if (NetEventSource.Log.IsEnabled() && error != SocketError.Success)
             {
@@ -290,7 +300,7 @@ namespace System.Net.Sockets
             return recvMsg(socketHandle, msg, out bytesTransferred, overlapped, completionRoutine);
         }
 
-        internal unsafe SocketError WSARecvMsgBlocking(SafeSocketHandle socketHandle, IntPtr msg, out int bytesTransferred)
+        internal SocketError WSARecvMsgBlocking(SafeSocketHandle socketHandle, IntPtr msg, out int bytesTransferred)
         {
             WSARecvMsgDelegate recvMsg = GetDynamicWinsockMethods().GetWSARecvMsgDelegate(_handle);
 

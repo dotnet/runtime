@@ -14,10 +14,15 @@ namespace System.Reflection.Metadata.Ecma335.Tests
 {
     public class MetadataAggregatorTests
     {
-        private static unsafe EnCMapTableReader CreateEncMapTable(byte[] tokens)
+        private static EnCMapTableReader CreateEncMapTable(byte[] tokens)
         {
             GCHandle handle = GCHandle.Alloc(tokens, GCHandleType.Pinned);
-            var block = new MemoryBlock((byte*)handle.AddrOfPinnedObject(), tokens.Length);
+            MemoryBlock block;
+            // SAFETY: To be audited
+            unsafe
+            {
+                block = new MemoryBlock((byte*)handle.AddrOfPinnedObject(), tokens.Length);
+            }
             return new EnCMapTableReader(tokens.Length / sizeof(uint), block, containingBlockOffset: 0);
         }
 
@@ -188,6 +193,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         {
             MetadataReader baseReader = MetadataReaderTests.GetMetadataReader(NetModule.AppCS);
             var bytes = CreateMinimalReaderMetadataAsBytes(Guid.NewGuid());
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pointer = bytes)
@@ -237,7 +243,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
 
         private static unsafe MetadataReader CreateMinimalReaderWithGuid(byte* pointer, int length)
         {
-            var reader = new MetadataReader(pointer, length, MetadataReaderOptions.None);
+            MetadataReader reader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                reader = new MetadataReader(pointer, length, MetadataReaderOptions.None);
+            }
             // to avoid minimal flag exception.
             reader.TableRowCounts[(int)TableIndex.EncMap] = 1;
             reader.IsMinimalDelta = true;

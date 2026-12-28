@@ -34,7 +34,7 @@ void Assert(const char * expr, const char * file, uint32_t line_num, const char 
         RhFailFast();
 
     // If there is a debugger attached, we break and then allow continuation.
-    PalDebugBreak();
+    minipal_debugbreak();
 }
 
 #endif // _DEBUG

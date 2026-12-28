@@ -15,11 +15,15 @@ namespace System
     {
         public NSLogStream(Encoding encoding) : base(encoding) { }
 
-        protected override unsafe void Print(ReadOnlySpan<char> line)
+        protected override void Print(ReadOnlySpan<char> line)
         {
             fixed (char* ptr = line)
             {
-                Interop.Sys.Log((byte*)ptr, line.Length * 2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Log((byte*)ptr, line.Length * 2);
+                }
             }
         }
     }
