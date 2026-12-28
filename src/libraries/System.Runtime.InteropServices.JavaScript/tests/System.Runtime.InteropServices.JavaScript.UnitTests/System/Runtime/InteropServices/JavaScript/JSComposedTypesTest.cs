@@ -34,12 +34,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(true)]
         public void FuncOfStringArrays(bool throughExport)
         {
-            Func<string[], string[]> original = static values => values.Select(static value => value is null ? "null" : value + "!").ToArray();
+            // a null element stays null, in the argument and in the result
+            Func<string[], string[]> original = static values => values.Select(static value => value is null ? null! : value + "!").ToArray();
             Func<string[], string[]> wrapped = throughExport
                 ? JavaScriptTestHelper.ComposedInvokeFuncOfStringArrays(original, nameof(JavaScriptTestHelper.ComposedExportFuncOfStringArrays))
                 : JavaScriptTestHelper.ComposedWrapFuncOfStringArrays(original);
 
-            Assert.Equal(new[] { "a!", "null", "!" }, wrapped(["a", null!, ""]));
+            Assert.Equal(new[] { "a!", null!, "!" }, wrapped(["a", null!, ""]));
         }
 
         [Theory]
@@ -113,6 +114,68 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 : JavaScriptTestHelper.ComposedWrapFuncOfFuncArgument(original);
 
             Assert.Equal(41, wrapped(static value => value * 2));
+        }
+
+        #endregion
+
+        #region Nullables in delegates
+
+        // null and 0 swap, so a converter that mixes them up fails in both directions
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void FuncOfNullable(bool throughExport)
+        {
+            Func<int?, int?> original = static value => value switch { null => 0, 0 => null, _ => value + 1 };
+            Func<int?, int?> wrapped = throughExport
+                ? JavaScriptTestHelper.ComposedInvokeFuncOfNullable(original, nameof(JavaScriptTestHelper.ComposedExportFuncOfNullable))
+                : JavaScriptTestHelper.ComposedWrapFuncOfNullable(original);
+
+            Assert.Equal(0, wrapped(null));
+            Assert.Null(wrapped(0));
+            Assert.Equal(6, wrapped(5));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ActionOfNullable(bool throughExport)
+        {
+            var received = new List<int?>();
+            Action<int?> original = received.Add;
+            Action<int?> wrapped = throughExport
+                ? JavaScriptTestHelper.ComposedInvokeActionOfNullable(original, nameof(JavaScriptTestHelper.ComposedExportActionOfNullable))
+                : JavaScriptTestHelper.ComposedWrapActionOfNullable(original);
+
+            wrapped(null);
+            wrapped(0);
+            wrapped(5);
+            Assert.Equal(new int?[] { null, 0, 5 }, received);
+        }
+
+        #endregion
+
+        #region Several nested arguments
+
+        // every argument is another kind of type, so a mix-up of two positions fails
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task FuncOfMixedArguments(bool throughExport)
+        {
+            Func<int[], Action<string>, int?, Task<string>> original = static (values, callback, extra) =>
+            {
+                callback("called");
+                return Task.FromResult($"{values.Sum()}:{extra?.ToString() ?? "null"}");
+            };
+            Func<int[], Action<string>, int?, Task<string>> wrapped = throughExport
+                ? JavaScriptTestHelper.ComposedInvokeFuncOfMixedArguments(original, nameof(JavaScriptTestHelper.ComposedExportFuncOfMixedArguments))
+                : JavaScriptTestHelper.ComposedWrapFuncOfMixedArguments(original);
+
+            var received = new List<string>();
+            Assert.Equal("6:null", await wrapped([1, 2, 3], received.Add, null));
+            Assert.Equal("6:4", await wrapped([1, 2, 3], received.Add, 4));
+            Assert.Equal(new[] { "called", "called" }, received);
         }
 
         #endregion
@@ -357,6 +420,36 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>]
         internal static Func<Func<int, int>, int> ComposedExportFuncOfFuncArgument([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>] Func<Func<int, int>, int> value) => value;
+
+        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
+        internal static partial Func<int?, int?> ComposedWrapFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value);
+        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
+        internal static partial Func<int?, int?> ComposedInvokeFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
+        internal static Func<int?, int?> ComposedExportFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value) => value;
+
+        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Action<int?> ComposedWrapActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value);
+        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Action<int?> ComposedInvokeActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static Action<int?> ComposedExportActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value) => value;
+
+        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
+        internal static partial Func<int[], Action<string>, int?, Task<string>> ComposedWrapFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value);
+        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
+        internal static partial Func<int[], Action<string>, int?, Task<string>> ComposedInvokeFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value, [JSMarshalAs<JSType.String>] string name);
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
+        internal static Func<int[], Action<string>, int?, Task<string>> ComposedExportFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value) => value;
 
         [JSImport("deepWrap", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]

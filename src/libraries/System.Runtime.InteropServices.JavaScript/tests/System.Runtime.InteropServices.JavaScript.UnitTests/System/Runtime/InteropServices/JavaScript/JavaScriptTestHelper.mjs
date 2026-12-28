@@ -443,6 +443,14 @@ export async function callHandBoundExportOfNullable(value, pending) {
     return describeValue(await getHandBoundExports().TaskOfNullable(value, pending));
 }
 
+export async function describeExportedTaskOfInt32Array(pending) {
+    return describeValue(await getTestHelperExport("ExportedTaskOfInt32Array")(pending));
+}
+
+export async function describeExportedTaskOfNullable(value, pending) {
+    return describeValue(await getTestHelperExport("ExportedTaskOfNullable")(value, pending));
+}
+
 // counterpart of thenvoid: JS never observes the promise it was handed
 export function dropArg(arg1) {
 }
