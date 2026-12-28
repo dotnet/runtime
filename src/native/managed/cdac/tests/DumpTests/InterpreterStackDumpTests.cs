@@ -14,11 +14,10 @@ namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 /// Dump-based integration tests for cDAC interpreter support.
 /// Uses the InterpreterStack debuggee dump, which has a deterministic call stack:
 /// Main -> MethodA -> MethodB -> JitTrampoline.Bounce -> MethodC -> MethodD -> FailFast.
-/// Under DOTNET_Interpreter=MethodA, MethodA/B/C/D are interpreted while Main,
-/// Bounce, and FailFast remain JIT'd. The trampoline is in a separate assembly
-/// so it is NOT in g_interpModule, creating two distinct InterpreterFrame regions
-/// on the stack with a JIT'd gap between them. Both InterpreterFrame regions have
-/// multiple interpreted methods (pParent chain).
+/// DOTNET_Interpreter selects MethodA/B/C/D, so they are interpreted while Main,
+/// Bounce, and FailFast remain JIT'd. The JIT'd trampoline creates two distinct
+/// InterpreterFrame regions on the stack with a JIT'd gap between them. Both
+/// InterpreterFrame regions have multiple interpreted methods (pParent chain).
 /// </summary>
 public class InterpreterStackDumpTests : DumpTestBase
 {

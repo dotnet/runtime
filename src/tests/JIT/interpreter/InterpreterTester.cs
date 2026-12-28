@@ -22,7 +22,11 @@ public class InterpreterTester
 
         ProcessStartInfo startInfo = new ProcessStartInfo(Path.Combine(coreRoot, "corerun"), [interpreterApp]);
         startInfo.InheritedHandles = [];
-        startInfo.EnvironmentVariables["DOTNET_Interpreter"] = "RunInterpreterTests";
+        startInfo.EnvironmentVariables["DOTNET_Interpreter"] = "Interpreter!*";
+        // Keep the warm-up code and the calling convention test targets JIT compiled, so the
+        // interpreted tests exercise calls in both directions between the interpreter and JIT code.
+        startInfo.EnvironmentVariables["DOTNET_InterpreterExclude"] =
+            "Main EnsureCallingConventionTestTargetMethodsAreJitted TestCallingConvention? TestCallingConvention?? TestCallingConvention*JitToInterpreter";
 
         ProcessExitStatus status = Process.Run(startInfo);
         Console.WriteLine ("Interpreted App returned {0}", status.ExitCode);

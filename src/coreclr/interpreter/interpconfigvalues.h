@@ -19,7 +19,8 @@
 #define CONFIG_INTEGER(name, key, defaultValue)
 #endif
 
-RELEASE_CONFIG_METHODSET(Interpreter, "Interpreter")
+RELEASE_CONFIG_METHODSET(Interpreter, "Interpreter") // Interpret exactly the methods that match (unless excluded by InterpreterExclude)
+CONFIG_METHODSET(InterpreterExclude, "InterpreterExclude") // Compile these methods with the JIT even if DOTNET_Interpreter or DOTNET_InterpMode selects them
 CONFIG_METHODSET(InterpHaltOnCall, "InterpHaltOnCall"); // Assert in the compiler when compiling a call to these method(s)
 CONFIG_METHODSET(InterpHalt, "InterpHalt");
 CONFIG_METHODSET(InterpBreak, "InterpBreak"); // Break into the debugger when compiling this method
