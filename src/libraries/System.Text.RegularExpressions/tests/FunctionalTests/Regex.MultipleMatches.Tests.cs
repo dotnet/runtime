@@ -11,6 +11,18 @@ namespace System.Text.RegularExpressions.Tests
     public partial class RegexMultipleMatchTests
     {
         [Theory]
+        [InlineData("x?b", "xabb", 2)]
+        [InlineData("(?:ab)?cd", "x ab y cd z cd", 7)]
+        [InlineData("a?bc", "a bx bcd zz bcd", 5)]
+        [InlineData(@"(?:1\.?)?5", "1.155", 2)]
+        public void NonBacktracking_DoesNotSkipLeftmostMatch(string pattern, string input, int expectedIndex)
+        {
+            Match m = Regex.Match(input, pattern, RegexOptions.NonBacktracking);
+            Assert.True(m.Success);
+            Assert.Equal(expectedIndex, m.Index);
+        }
+
+        [Theory]
         [MemberData(nameof(RegexHelpers.AvailableEngines_MemberData), MemberType = typeof(RegexHelpers))]
         public async Task Matches_MultipleCapturingGroups(RegexEngine engine)
         {
