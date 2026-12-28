@@ -6,14 +6,11 @@
 // conv.u on a byref only retypes the stack entry to native int, so a following dup must produce a native int
 // copy. The interpreter used to produce a byref copy and reject overflow checking arithmetic on it.
 //
-// ECMA-335 III.1.5 Table III.7 also allows byref operands for add.ovf.un and sub.ovf.un. These cases only run
-// under the interpreter, since the checked JIT currently asserts on overflow checking arithmetic with byrefs
-// (https://github.com/dotnet/runtime/issues/139822).
+// ECMA-335 III.1.5 Table III.7 also allows byref operands for add.ovf.un and sub.ovf.un.
 
 .assembly extern xunit.core {}
 .assembly extern System.Runtime { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A ) }
 .assembly extern System.Console { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A ) }
-.assembly extern TestLibrary { .ver 0:0:0:0 }
 
 .assembly Runtime_139745 { }
 .module Runtime_139745.dll
@@ -119,9 +116,6 @@
     add
     stloc.0
 
-    call bool [TestLibrary]TestLibrary.Utilities::get_IsInterpreter()
-    brfalse.s Done
-
     ldloc.1
     ldc.i4.8
     ldelema [System.Runtime]System.Byte
@@ -144,7 +138,6 @@
     add
     stloc.0
 
-  Done:
     ldloc.0
     brtrue.s Failed
     ldc.i4 100

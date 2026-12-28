@@ -2059,13 +2059,13 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 void CodeGen::genCodeForBinaryOverflow(GenTreeOp* treeNode)
 {
     assert(treeNode->gtOverflow());
-    assert(varTypeIsIntegral(treeNode->TypeGet()));
+    assert(varTypeIsIntegral(treeNode) || treeNode->TypeIs(TYP_BYREF));
 
     // TODO-WASM-CQ: consider using helper calls for all these cases
 
     genConsumeOperands(treeNode);
 
-    const bool    is64BitOp = treeNode->TypeIs(TYP_LONG);
+    const bool    is64BitOp = genTypeSize(treeNode) == 8;
     InternalRegs* regs      = internalRegisters.GetAll(treeNode);
     regNumber     op1Reg    = GetMultiUseOperandReg(treeNode->gtGetOp1());
     regNumber     op2Reg    = GetMultiUseOperandReg(treeNode->gtGetOp2());
