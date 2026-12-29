@@ -7,7 +7,7 @@
 namespace System.Threading
 {
     [System.CLSCompliantAttribute(false)]
-    public unsafe delegate void IOCompletionCallback(uint errorCode, uint numBytes, System.Threading.NativeOverlapped* pOVERLAP);
+    public delegate void IOCompletionCallback(uint errorCode, uint numBytes, System.Threading.NativeOverlapped* pOVERLAP);
     public partial struct NativeOverlapped
     {
         public System.IntPtr EventHandle;
