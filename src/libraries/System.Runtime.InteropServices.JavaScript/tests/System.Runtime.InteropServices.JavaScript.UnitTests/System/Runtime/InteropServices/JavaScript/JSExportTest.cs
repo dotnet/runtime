@@ -155,10 +155,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalIntPtrCases))]
-        public unsafe void JsExportVoidPtr(IntPtr xvalue)
+        public void JsExportVoidPtr(IntPtr xvalue)
         {
             void* value = (void*)xvalue;
-            void* res = JavaScriptTestHelper.invoke1_VoidPtr(value, nameof(JavaScriptTestHelper.EchoVoidPtr));
+            void* res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = JavaScriptTestHelper.invoke1_VoidPtr(value, nameof(JavaScriptTestHelper.EchoVoidPtr));
+            }
             Assert.True(value == res);
         }
 
