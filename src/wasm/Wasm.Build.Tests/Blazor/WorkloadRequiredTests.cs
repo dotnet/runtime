@@ -261,7 +261,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     [InlineData(true, true)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void CoreClrPrelinkedTrimmedPublishValidatesMetadataUpdaterHostOption(bool metadataUpdaterSupport, bool hostOption)
+    public void CoreClrPrelinkedTrimmedPublishSelectsFlavorFromMetadataUpdaterSupport(bool metadataUpdaterSupport, bool hostOption)
     {
         const Configuration config = Configuration.Release;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"metadata_updater_{metadataUpdaterSupport}_{hostOption}",
@@ -277,22 +277,14 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                                                 Condition="'$(TestMetadataUpdaterHostOption)' != ''" />
                 """);
 
-        bool expectSuccess = metadataUpdaterSupport == hostOption;
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false,
-            ExpectSuccess: expectSuccess, UseCache: false,
+            UseCache: false,
             ExtraMSBuildArgs: $"--no-build -p:MetadataUpdaterSupport={metadataUpdaterSupport} -p:TestMetadataUpdaterHostOption={hostOption}"));
 
-        if (!expectSuccess)
-        {
-            Assert.Contains("runtime option conflicts with MetadataUpdaterSupport.", publishOutput);
-        }
-        else
-        {
-            Assert.DoesNotContain("Linking browser WASM", publishOutput);
-            AssertPrelinkedNativeAssets(buildOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
-                expectDiagnostics: true, expectSymbolMap: false);
-        }
+        Assert.DoesNotContain("Linking browser WASM", publishOutput);
+        AssertPrelinkedNativeAssets(buildOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+            expectDiagnostics: metadataUpdaterSupport, expectSymbolMap: false);
     }
 
     [Theory, TestCategory("no-workload")]

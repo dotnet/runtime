@@ -45,10 +45,10 @@ intermediate native directories and uses `BrowserWasmApp.CoreCLR.targets`, the s
 used by applications. Interop helpers are generated for the managed framework during each link;
 application relinks generate interop helpers for their own managed assembly closure.
 
-| Prelink | Native EventPipe and diagnostic server | MetadataUpdater |
-| --- | --- | --- |
-| Development | Supported | Supported |
-| Production | Omitted | Omitted |
+The Production prelink omits:
+
+- Native EventPipe and the diagnostic server.
+- `MetadataUpdater`.
 
 Both flavors support in-process managed `EventListener` delivery when `EventSourceSupport` is enabled.
 The Production assets are placed alongside the native libraries in `sharedFramework`. Development
@@ -57,10 +57,10 @@ assets go under `sharedFramework/native-flavors/diagnostics` and ship in the pac
 
 Selecting diagnostics does not require a native relink. Set `WasmNativeFlavor` to `Development`
 (diagnostics) or `Production`, independently of `Configuration` and the application environment.
-An explicit `EnableDiagnostics` takes precedence. With neither property set, builds select
-`Development` and publishes select `Production`, even in the same MSBuild invocation. When publishing a prelink,
-the SDK stages it per project so multiple Blazor clients can share a runtime pack without
-sharing static web asset identities.
+An explicit `EnableDiagnostics` takes precedence. With neither property set, builds default to
+`Development` and publishes default to `Production` unless the app requests a feature the
+Production prelink omits. When publishing a prelink, the SDK stages it per project so multiple
+Blazor clients can share a runtime pack without sharing static web asset identities.
 `libs.pretest` copies the production layout into the testhost, and runtime-pack generation packages
 both flavors together with the static component archives and relinking headers.
 Link optimization and assertions follow `HostConfiguration`; memory defaults come from

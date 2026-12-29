@@ -50,14 +50,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Error Condition="'$(WasmNativeFlavor)' != '' and '$(WasmNativeFlavor)' != 'Development' and '$(WasmNativeFlavor)' != 'Production'"
            Text="WasmNativeFlavor must be Development or Production. The current value is '$(WasmNativeFlavor)'." />
     <PropertyGroup Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true'">
-      <_WasmCoreClrMetadataUpdaterOptionValue>$([MSBuild]::ValueOrDefault('$(MetadataUpdaterSupport)', 'false'))</_WasmCoreClrMetadataUpdaterOptionValue>
       <_WasmCoreClrRequiresMetadataUpdater Condition="'$(MetadataUpdaterSupport)' == 'true'">true</_WasmCoreClrRequiresMetadataUpdater>
     </PropertyGroup>
-    <ItemGroup Condition="'$(_WasmCoreClrMetadataUpdaterOptionValue)' != ''">
-      <_WasmCoreClrMetadataUpdaterTrimOption Include="@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Reflection.Metadata.MetadataUpdater.IsSupported')->WithMetadataValue('Trim', 'true'))" />
-    </ItemGroup>
-    <Error Condition="'%(_WasmCoreClrMetadataUpdaterTrimOption.Identity)' != '' and '%(_WasmCoreClrMetadataUpdaterTrimOption.Value)' != '$(_WasmCoreClrMetadataUpdaterOptionValue)'"
-           Text="A trim-enabled System.Reflection.Metadata.MetadataUpdater.IsSupported runtime option conflicts with MetadataUpdaterSupport. Remove the runtime option and configure support with MetadataUpdaterSupport instead." />
     <PropertyGroup>
       <_WasmCoreClrPrelinkedMetadataUpdaterConflict>MetadataUpdater requires the Development native prelink. Remove the setting that disables native diagnostics.</_WasmCoreClrPrelinkedMetadataUpdaterConflict>
       <_WasmRequestedDiagnostics>$(EnableDiagnostics)</_WasmRequestedDiagnostics>
