@@ -12,6 +12,8 @@
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <!-- Starts several processes, which takes too long with GC stress -->
     <GCStressIncompatible>true</GCStressIncompatible>
+    <!-- Some interpreter modes disable ReadyToRun code -->
+    <InterpreterIncompatible>true</InterpreterIncompatible>
     <!-- Counts the methods that the main thread compiles, and compiles the library with ReadyToRun itself -->
     <CrossGenTest>false</CrossGenTest>
     <LibInstructionSet>avx2</LibInstructionSet>
@@ -36,7 +38,7 @@ set "DOTNET_GCStress="
 set "DOTNET_HeapVerify="
 set "DOTNET_ReadyToRun="
 
-"%CORE_ROOT%\crossgen2\crossgen2.exe" --instruction-set:$(LibInstructionSet) --out r2r\McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r %CORE_ROOT%\*.dll
+"%CORE_ROOT%\crossgen2\crossgen2.exe" --instruction-set:$(LibInstructionSet) --out r2r\McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r %CORE_ROOT%\*.dll || exit /b 1
 
 endlocal
 ]]></CLRTestBatchPreCommands>
@@ -48,7 +50,7 @@ cp McjInstructionSets.dll r2r
 # Suppress some DOTNET variables for the duration of Crossgen2 execution
 export -n DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun
 
-"$CORE_ROOT/crossgen2/crossgen2" --instruction-set:$(LibInstructionSet) --out r2r/McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r $CORE_ROOT/*.dll
+"$CORE_ROOT/crossgen2/crossgen2" --instruction-set:$(LibInstructionSet) --out r2r/McjInstructionSetsLib.dll McjInstructionSetsLib.dll -r $CORE_ROOT/*.dll || exit 1
 
 export DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun
 ]]></CLRTestBashPreCommands>

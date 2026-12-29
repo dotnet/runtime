@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime;
@@ -47,6 +48,8 @@ public static class McjInstructionSets
         startInfo.ArgumentList.Add(profile);
 
         startInfo.Environment[RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "DOTNET_EnableArm64Dp" : "DOTNET_EnableAVX2"] = "0";
+        // Some test runs disable ReadyToRun code
+        startInfo.Environment["DOTNET_ReadyToRun"] = "1";
         // Don't depend on the number of processors, or on how long the process runs. The values are hexadecimal.
         startInfo.Environment["DOTNET_MultiCoreJitMinNumCpus"] = "1";
         startInfo.Environment["DOTNET_MultiCoreJitProfileWriteDelay"] = "64";
@@ -67,12 +70,17 @@ public static class McjInstructionSets
         ProfileOptimization.SetProfileRoot(Environment.CurrentDirectory);
         ProfileOptimization.StartProfile(profile);
 
-        if (play)
+        if (play && !WaitForPlayback())
         {
-            WaitForPlayback();
+            Console.WriteLine($"{scenario}: the multi-core JIT thread didn't get to the end of the profile");
+            return 1;
         }
 
         long methods = CountCompiledMethods(UseLibrary, out bool isSupported);
+        if (!play)
+        {
+            UseLastAssembly();
+        }
 
         // Stop, this also writes the recorded profile
         ProfileOptimization.StartProfile(null);
@@ -96,17 +104,14 @@ public static class McjInstructionSets
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for two seconds
-    private static void WaitForPlayback()
-    {
-        long last = -1;
-        int unchanged = 0;
-        for (int i = 0; i < 120 && unchanged < 4; i++)
-        {
-            Thread.Sleep(500);
-            long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            unchanged = current != 0 && current == last ? unchanged + 1 : 0;
-            last = current;
-        }
-    }
+    // Nothing else in this test uses the assembly of NameValueCollection. The runtime loads it when it compiles this method.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type UseLastAssembly() => typeof(NameValueCollection);
+
+    // The multi-core JIT thread goes through the profile in the recorded order. UseLastAssembly is called at the end of the recording,
+    // so when the thread loads that assembly, it is done with the methods of the library.
+    private static bool WaitForPlayback()
+        => SpinWait.SpinUntil(
+            () => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized"),
+            TimeSpan.FromMinutes(1));
 }
