@@ -473,6 +473,37 @@ public unsafe class GCInfoTests
     }
 
     [Theory]
+    [InlineData(4u, false)]
+    [InlineData(5u, false)]
+    [InlineData(4u, true)]
+    [InlineData(5u, true)]
+    public void X86AbortedFrameOnlyReportsThisRegister(uint version, bool hasThis)
+    {
+        // Fully interruptible EBP frame: ESI and EDI are live from offset 2, EDI can hold 'this'. One argument is pushed at 3.
+        byte[] stream = hasThis ? [0x72, 0xBC, 0x78, 0x81, 0xFF] : [0x72, 0x78, 0x81, 0xFF];
+        (IGCInfo contract, IGCInfoHandle handle, _) = CreateX86GCInfo([64, 0x81, 0xBE, 0xBF, 0x40, .. stream], version);
+        Assert.Equal(3, contract.EnumerateLiveSlots(handle, 4, new()).Count);
+
+        LiveSlot[] expected = hasThis ? [new(true, 7, 0, 0, 0)] : [];
+        Assert.Equal(expected, contract.EnumerateLiveSlots(handle, 4, new() { IsExecutionAborted = true }));
+    }
+
+    [Theory]
+    [InlineData(4u)]
+    [InlineData(5u)]
+    public void X86AbortedFrameUsesExactOffsetForStackVariables(uint version)
+    {
+        // Fully interruptible EBP frame, [EBP-4] is live in [5, 13).
+        (IGCInfo contract, IGCInfoHandle handle, _) = CreateX86GCInfo(
+            [64, 0x81, 0xBE, 0xBF, 0xC0, 0x46, 1, 3, 4, 5, 8, 0xFF], version);
+        LiveSlot slot = new(false, 0, -4, 2, 0);
+        Assert.Empty(contract.EnumerateLiveSlots(handle, 5, new()));
+        Assert.Equal(slot, Assert.Single(contract.EnumerateLiveSlots(handle, 5, new() { IsExecutionAborted = true })));
+        Assert.Equal(slot, Assert.Single(contract.EnumerateLiveSlots(handle, 13, new())));
+        Assert.Empty(contract.EnumerateLiveSlots(handle, 13, new() { IsExecutionAborted = true }));
+    }
+
+    [Theory]
     [InlineData(4u, 0x08, 0u)]
     [InlineData(5u, 0x08, 0u)]
     [InlineData(4u, 0x88, 1u)]

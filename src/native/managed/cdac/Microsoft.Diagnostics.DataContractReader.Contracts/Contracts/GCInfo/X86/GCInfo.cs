@@ -755,9 +755,10 @@ public record X86GCInfo : IGCInfoDecoder
         // (2) VarPtr-tracked frame locals -- live when the lifetime-check offset is within [Begin, End).
         // On non-active frames EnumGcRefsX86 evaluates lifetimes at curOffs-1: a variable can be dead
         // at the return address (call was last instruction of a try, return jumps to a catch handler).
+        // An aborted frame uses curOffs.
         {
             uint spBase = Header.EbpFrame ? FRAMEREG_REL : SP_REL;
-            uint varPtrOffset = (options.IsActiveFrame || instructionOffset == 0)
+            uint varPtrOffset = (options.IsActiveFrame || options.IsExecutionAborted || instructionOffset == 0)
                 ? instructionOffset
                 : instructionOffset - 1;
             foreach (VarPtrLifetime vp in VarPtrLifetimes)
@@ -824,6 +825,15 @@ public record X86GCInfo : IGCInfoDecoder
             ? instructionOffset
             : instructionOffset - 1;
 
+        // An aborted frame doesn't continue, so its registers and pushed arguments aren't roots,
+        // except the register that holds 'this'. Mirrors the !willContinueExecution path in EnumGcRefsX86.
+        if (options.IsExecutionAborted)
+        {
+            if (TryGetThisPointerRegister(regOffset, out uint thisRegister))
+                result.Add(new LiveSlot(IsRegister: true, RegisterNumber: thisRegister, SpOffset: 0, SpBase: 0, GcFlags: 0));
+            return;
+        }
+
         foreach (int offset in SortedTransitionOffsets)
         {
             // Walk through instructionOffset (inclusive) so the call-site GcTransitionCall is
@@ -878,7 +888,6 @@ public record X86GCInfo : IGCInfoDecoder
         // Emit live registers. Callee-saved (EBX/EBP/ESI/EDI) are always reported when execution
         // continues; callee-trashed (EAX/ECX/EDX) are valid only on the active leaf frame because
         // any callee will have overwritten them. Mirrors CHK_AND_REPORT_REG in EnumGcRefsX86.
-        // (The !willContinueExecution case is short-circuited by the aborted+!interruptible gate.)
         const RegMask CalleeTrashedScratch = RegMask.EAX | RegMask.ECX | RegMask.EDX;
         foreach (RegMask r in EnumerateSingleRegs())
         {
