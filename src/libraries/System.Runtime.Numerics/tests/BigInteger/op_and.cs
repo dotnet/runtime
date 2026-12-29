@@ -130,7 +130,12 @@ namespace System.Numerics.Tests
             Assert.Equal(-4294967296, new BigInteger(-4042322161) & new BigInteger(-252645136));
             Assert.Equal(-4294967296, new BigInteger(-8589934592) | new BigInteger(-21474836480));
 
-            BigInteger a = new BigInteger(MemoryMarshal.AsBytes([uint.MaxValue, 0u, 0u]), isBigEndian: true);
+            BigInteger a;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = new BigInteger(MemoryMarshal.AsBytes([uint.MaxValue, 0u, 0u]), isBigEndian: true);
+            }
             Assert.Equal(a, a & a);
             Assert.Equal(a, a | a);
             Assert.Equal(a, a ^ 0);
@@ -146,12 +151,16 @@ namespace System.Numerics.Tests
             {
                 foreach (var j in t)
                 {
-                    var a = MemoryMarshal.AsBytes(i.Span);
-                    var b = MemoryMarshal.AsBytes(j.Span);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        var a = MemoryMarshal.AsBytes(i.Span);
+                        var b = MemoryMarshal.AsBytes(j.Span);
 
-                    VerifyAndString(Print(a) + Print(b) + "b&");
+                        VerifyAndString(Print(a) + Print(b) + "b&");
 
-                    VerifyAndString(Print(b) + Print(a) + "b&");
+                        VerifyAndString(Print(b) + Print(a) + "b&");
+                    }
                 }
             }
         }

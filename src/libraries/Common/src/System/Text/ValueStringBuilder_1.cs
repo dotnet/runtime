@@ -67,7 +67,11 @@ namespace System.Text
         /// </summary>
         public readonly ref TChar GetPinnableReference()
         {
-            return ref MemoryMarshal.GetReference(_chars);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref MemoryMarshal.GetReference(_chars);
+            }
         }
 
         /// <summary>
@@ -81,7 +85,11 @@ namespace System.Text
                 EnsureCapacity(Length + 1);
                 _chars[Length] = default;
             }
-            return ref MemoryMarshal.GetReference(_chars);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref MemoryMarshal.GetReference(_chars);
+            }
         }
 
         public readonly ref TChar this[int index]
@@ -103,12 +111,20 @@ namespace System.Text
 
             if (typeof(TChar) == typeof(Utf8Char))
             {
-                return Encoding.UTF8.GetString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(slice));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Encoding.UTF8.GetString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(slice));
+                }
             }
             else
             {
                 Debug.Assert(typeof(TChar) == typeof(Utf16Char));
-                return Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(slice).ToString();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(slice).ToString();
+                }
             }
         }
 
