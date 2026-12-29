@@ -16,30 +16,38 @@ namespace System.Net.NetworkInformation
         internal unsafe AndroidNetworkInterface(string name, Interop.Sys.NetworkInterfaceInfo *networkInterfaceInfo)
             : base(name)
         {
-            _index = networkInterfaceInfo->InterfaceIndex;
-            if (networkInterfaceInfo->NumAddressBytes > 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                _physicalAddress = new PhysicalAddress(((ReadOnlySpan<byte>)networkInterfaceInfo->AddressBytes)[..networkInterfaceInfo->NumAddressBytes].ToArray());
+                _index = networkInterfaceInfo->InterfaceIndex;
+                if (networkInterfaceInfo->NumAddressBytes > 0)
+                {
+                    _physicalAddress = new PhysicalAddress(((ReadOnlySpan<byte>)networkInterfaceInfo->AddressBytes)[..networkInterfaceInfo->NumAddressBytes].ToArray());
+                }
+
+                _mtu = networkInterfaceInfo->Mtu;
+                _ipProperties = new AndroidIPInterfaceProperties(this);
+
+                OperationalStatus = (OperationalStatus)networkInterfaceInfo->OperationalState;
+                Speed = networkInterfaceInfo->Speed;
+                SupportsMulticast = networkInterfaceInfo->SupportsMulticast != 0;
+                NetworkInterfaceType = (NetworkInterfaceType)networkInterfaceInfo->HardwareType;
             }
-
-            _mtu = networkInterfaceInfo->Mtu;
-            _ipProperties = new AndroidIPInterfaceProperties(this);
-
-            OperationalStatus = (OperationalStatus)networkInterfaceInfo->OperationalState;
-            Speed = networkInterfaceInfo->Speed;
-            SupportsMulticast = networkInterfaceInfo->SupportsMulticast != 0;
-            NetworkInterfaceType = (NetworkInterfaceType)networkInterfaceInfo->HardwareType;
         }
 
         internal unsafe void AddAddress(Interop.Sys.IpAddressInfo *addressInfo)
         {
-            var address = new IPAddress(((ReadOnlySpan<byte>)addressInfo->AddressBytes)[..addressInfo->NumAddressBytes]);
-            if (address.IsIPv6LinkLocal)
+            // SAFETY: To be audited
+            unsafe
             {
-                address.ScopeId = addressInfo->InterfaceIndex;
-            }
+                var address = new IPAddress(((ReadOnlySpan<byte>)addressInfo->AddressBytes)[..addressInfo->NumAddressBytes]);
+                if (address.IsIPv6LinkLocal)
+                {
+                    address.ScopeId = addressInfo->InterfaceIndex;
+                }
 
-            AddAddress(address, addressInfo->PrefixLength);
+                AddAddress(address, addressInfo->PrefixLength);
+            }
         }
 
         public override bool SupportsMulticast { get; }
