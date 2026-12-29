@@ -52,9 +52,8 @@
                                     >true</InstallV8ForTests>
 
     <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">false</UseSystemResourceKeys>
-    <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">true</EventSourceSupport>
     <!-- The harness uses nested publish to build a test bundle, not a production app. -->
-    <EnableDiagnostics Condition="'$(EnableDiagnostics)' == '' and '$(WasmNativeFlavor)' == ''">$(EventSourceSupport)</EnableDiagnostics>
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">true</EventSourceSupport>
     <NullabilityInfoContextSupport Condition="'$(NullabilityInfoContextSupport)' == ''">true</NullabilityInfoContextSupport>
 
     <!-- Library tests run directly from bin/ without the static web assets middleware,
@@ -321,9 +320,9 @@
       <_HasDotnetJsSymbols Condition="'%(WasmNativeAsset.FileName)%(WasmNativeAsset.Extension)' == 'dotnet.native.js.symbols'">true</_HasDotnetJsSymbols>
       <_HasDotnetNativeJs Condition="'%(WasmNativeAsset.FileName)%(WasmNativeAsset.Extension)' == 'dotnet.native.js'">true</_HasDotnetNativeJs>
       <_TestEnableDiagnostics>$(_WasmBuildEnableDiagnostics)</_TestEnableDiagnostics>
-      <_TestEnableDiagnostics Condition="'$(_TestEnableDiagnostics)' == ''">$(EnableDiagnostics)</_TestEnableDiagnostics>
+      <_TestEnableDiagnostics Condition="'$(_TestEnableDiagnostics)' == ''">$(EventSourceSupport)</_TestEnableDiagnostics>
       <_TestPrelinkedNativeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</_TestPrelinkedNativeDir>
-      <_TestPrelinkedNativeDir Condition="'$(_TestEnableDiagnostics)' == 'true'">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
+      <_TestPrelinkedNativeDir Condition="'$(WasmNativeFlavor)' == 'Development' or ('$(WasmNativeFlavor)' == '' and ('$(_TestEnableDiagnostics)' == 'true' or '$(MetadataUpdaterSupport)' == 'true'))">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and Exists('$(WasmIcuDataFileName)')">$(WasmIcuDataFileName)</_WasmIcuDataFileName>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and !Exists('$(WasmIcuDataFileName)')">$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(WasmIcuDataFileName)</_WasmIcuDataFileName>
     </PropertyGroup>

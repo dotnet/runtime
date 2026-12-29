@@ -54,11 +54,11 @@ public class DllImportTests : BlazorWasmTestBase
         bool checkDevelopmentRelink = publish && !build && !metadataUpdater;
         string extraItems = @"<NativeFileReference Include=""mylib.cpp"" />";
         string extraProperties = checkDevelopmentRelink ? """
-                <WasmNativeFlavor>Development</WasmNativeFlavor>
+                <EventSourceSupport>true</EventSourceSupport>
                 <WasmTestSupport>false</WasmTestSupport>
                 """ : metadataUpdater ? """
                 <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
-                <EnableDiagnostics>false</EnableDiagnostics>
+                <EventSourceSupport>false</EventSourceSupport>
                 """ : "";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems,
             extraProperties: extraProperties);

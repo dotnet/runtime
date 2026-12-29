@@ -270,22 +270,23 @@ For questions or advanced scenarios, see the [WebAssembly build instructions](..
 
 ## Native runtime flavor
 
-For CoreCLR browser apps, set `WasmNativeFlavor` to `Development` to include
-native diagnostics or `Production` to omit them. Builds default to `Development`.
-Publishes default to the `Production` prelink unless the app requests a feature
-it does not support. These defaults are independent of `Configuration` and the
-application environment. An explicit `EnableDiagnostics` takes precedence over
-`WasmNativeFlavor`.
-Neither property by itself requires a native relink when the matching prelinked
-runtime is available.
+Published CoreCLR browser apps use the Production prelink unless a requested
+feature needs the Development prelink. `EventSourceSupport` controls both
+managed EventSource and native EventPipe, and whether `DiagnosticPorts` is
+applied. Ordinary builds enable tracing by default; publish uses the SDK's
+publish diagnostics policy. These defaults are independent of `Configuration`.
 
-`Development` selects the pack's diagnostics assets. Instrumented publishes
-(`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
-`WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
+The Production prelink also omits `MetadataUpdater`, a runtime capability
+required by Hot Reload. `MetadataUpdaterSupport=true` can select Development
+even with tracing disabled. `WasmNativeFlavor` pins the prelink without changing
+the feature switches. A pinned prelink must support the requested features.
+Changing only the tracing switch does not require the native workload.
 
-The Production prelink omits `MetadataUpdater`, the runtime capability required by
-Hot Reload. For example, `MetadataUpdaterSupport=true` selects `Development`
-when neither native flavor nor native diagnostics is specified.
+Use `EventSourceSupport=true` when publishing with `WasmPerformanceInstrumentation`.
+`EnableDiagnostics` is deprecated for .NET 12 Browser CoreCLR. When
+`EventSourceSupport` is unset, the SDK uses `EnableDiagnostics` as a fallback.
+Migrating `EnableDiagnostics=false` to `EventSourceSupport=false` also disables
+managed EventSource.
 
 ## Upgrading Emscripten
 

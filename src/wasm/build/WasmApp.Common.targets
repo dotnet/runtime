@@ -21,8 +21,7 @@
       - $(WasmEmitSourceMap)      - Generates `dotnet.runtime.js.map` and `dotnet.js.map` files with a TypeScript source map.
       - $(WasmDedup)              - Whether to dedup generic instances when using AOT. Defaults to true.
 
-      - $(EnableDiagnostics)            - Enables diagnostic server tracing. Defaults to false.
-      - $(EventSourceSupport)           - Enables EventSource support. Defaults to false.
+      - $(EventSourceSupport)           - Enables EventSource and Browser diagnostic server tracing.
       - $(WasmPerformanceInstrumentation) - Enables CPU sampling instrumentation for diagnostic server.Possible values:
                                             - all - enables all instrumentation
                                             - none - disables all instrumentation
@@ -216,7 +215,7 @@
 
   <PropertyGroup>
   </PropertyGroup>
-  <ItemGroup Condition="'$(EnableDiagnostics)' == 'true'">
+  <ItemGroup Condition="'$(EnableDiagnostics)' == 'true' and ('$(IsBrowserWasmProject)' != 'true' or '$(UseMonoRuntime)' != 'false')">
     <WasmEnvironmentVariable Condition="'$(WasmPerformanceInstrumentation)' != ''" Include="DOTNET_WasmPerformanceInstrumentation" Value="eventpipe,callspec=$(WasmPerformanceInstrumentation)" />
   </ItemGroup>
   <!-- PUBLISH -->
@@ -385,7 +384,10 @@
     <Error Condition="'$(WasmBuildNative)' == 'false' and '$(_WasmBuildNativeRequired)' == 'true'"
            Text="WasmBuildNative is required because %(_ChangedPropertiesThatTriggerRelinking.Identity)=$(%(_ChangedPropertiesThatTriggerRelinking.Identity)), but WasmBuildNative is already set to 'false'." />
 
-    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true'" Text="%24(WasmPerformanceInstrumentation)=$(WasmPerformanceInstrumentation) is only supported together with %24(EnableDiagnostics)=true"/>
+    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true' and
+                      ('$(IsBrowserWasmProject)' != 'true' or '$(UseMonoRuntime)' != 'false')"
+           Text="%24(WasmPerformanceInstrumentation)=$(WasmPerformanceInstrumentation) is only supported together with %24(EnableDiagnostics)=true"/>
+
 
     <PropertyGroup>
       <WasmBuildNative Condition="'$(WasmBuildNative)' == '' and '$(_WasmBuildNativeRequired)' == 'true'">true</WasmBuildNative>

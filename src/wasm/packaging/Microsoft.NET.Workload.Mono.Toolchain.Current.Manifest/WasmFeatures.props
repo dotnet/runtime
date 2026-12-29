@@ -2,6 +2,9 @@
   <PropertyGroup>
     <InvariantTimezone Condition="'$(InvariantTimezone)' == ''">false</InvariantTimezone>
     <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">false</InvariantGlobalization>
+    <_WasmEventSourceSupportIsDefault Condition="'$(EventSourceSupport)' == ''">true</_WasmEventSourceSupportIsDefault>
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm' and '$(PublishAot)' != 'true' and
+                                   ('$(UsingMicrosoftNETSdkBlazorWebAssembly)' != 'true' or '$(BlazorWebAssemblyDiagnosticsEnabled)' != 'false')">true</EventSourceSupport>
     <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">false</EventSourceSupport>
     <MetricsSupport Condition="'$(MetricsSupport)' == ''">false</MetricsSupport>
     <UseSizeOptimizedLinq Condition="'$(UseSizeOptimizedLinq)' == ''">true</UseSizeOptimizedLinq>

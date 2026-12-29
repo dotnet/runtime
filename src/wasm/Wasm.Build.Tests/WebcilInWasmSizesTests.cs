@@ -826,7 +826,7 @@ public class WebcilInWasmSizesTests
         bool enableDiagnostics = property == "WasmPerformanceInstrumentation";
         using var pack = new PrecompressedTestPack(includeDiagnosticsFlavor: enableDiagnostics);
         SL.Build build = RunPrecompressedTarget(pack, "_ComputeWasmBuildCandidates",
-            "-p:" + property + "=" + value, $"-p:EnableDiagnostics={enableDiagnostics}");
+            "-p:" + property + "=" + value, $"-p:EventSourceSupport={enableDiagnostics}");
         Assert.Empty(build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmAssemblies)));
         SL.Task[] materializers = build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmRuntimeAssets)).ToArray();
         Assert.Equal(expectedRawR2R ? 2 : 1, materializers.Length);

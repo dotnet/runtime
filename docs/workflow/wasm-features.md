@@ -378,9 +378,6 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
 
 ```xml
 <PropertyGroup>
-  <!-- enables diagnostic server -->
-  <EnableDiagnostics>true</EnableDiagnostics>
-
   <!-- enables perf instrumentation for sampling CPU profiler for methods matching callspec
   Only when WasmPerformanceInstrumentation is not empty or none.
   -->
@@ -395,14 +392,17 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
   <!-- this is existing switch also on other targets -->
   <MetricsSupport>true</MetricsSupport>
 
-  <!-- enables system events https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/diagnostics#observability-and-telemetry -->
-  <!-- this is existing switch also on other targets -->
+  <!-- enables managed EventSource and the Browser CoreCLR diagnostic server -->
   <EventSourceSupport>true</EventSourceSupport>
 
   <!-- enables ActivitySource sampling and ActivityListener callbacks -->
   <ActivitySourceSupport>true</ActivitySourceSupport>
 </PropertyGroup>
 ```
+
+For .NET 12 Browser CoreCLR, use `EventSourceSupport` instead of `EnableDiagnostics`.
+An explicit `EventSourceSupport` wins if both are set. Unlike the old native-only
+opt-out, `EventSourceSupport=false` also disables in-process EventSource delivery.
 
 For .NET 12 and later, Browser publishes disable `ActivitySource` by default unless the
 app resolves `OpenTelemetry.dll`. If set explicitly, `BlazorWebAssemblyDiagnosticsEnabled`

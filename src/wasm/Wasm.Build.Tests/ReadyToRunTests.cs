@@ -372,7 +372,7 @@ namespace Wasm.Build.Tests
                 TestAsset.BlazorBasicTestApp,
                 $"profiling_build_r2r_{readyToRun}",
                 extraProperties: $"""
-                    <EnableDiagnostics>true</EnableDiagnostics>
+                    <EventSourceSupport>true</EventSourceSupport>
                     <PublishReadyToRun>{readyToRun}</PublishReadyToRun>
                     <WasmPerformanceInstrumentation>all</WasmPerformanceInstrumentation>
                     """);
