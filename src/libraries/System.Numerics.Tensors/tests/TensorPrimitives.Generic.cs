@@ -379,7 +379,7 @@ namespace System.Numerics.Tensors.Tests
     [OuterLoop]
     public class UInt128GenericTensorPrimitives : GenericIntegerTensorPrimitivesTests<UInt128> { }
 
-    public unsafe abstract class GenericFloatingPointNumberTensorPrimitivesTests<T> : GenericNumberTensorPrimitivesTests<T>
+    public abstract class GenericFloatingPointNumberTensorPrimitivesTests<T> : GenericNumberTensorPrimitivesTests<T>
         where T : unmanaged, IFloatingPointIeee754<T>, IMinMaxValue<T>
     {
         protected override T Cosh(T x) => T.Cosh(x);
@@ -2032,7 +2032,7 @@ namespace System.Numerics.Tensors.Tests
         #endregion
     }
 
-    public unsafe abstract class GenericSignedIntegerTensorPrimitivesTests<T> : GenericIntegerTensorPrimitivesTests<T>
+    public abstract class GenericSignedIntegerTensorPrimitivesTests<T> : GenericIntegerTensorPrimitivesTests<T>
         where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
         [Fact]
@@ -2097,7 +2097,7 @@ namespace System.Numerics.Tensors.Tests
         }
     }
 
-    public unsafe abstract class GenericIntegerTensorPrimitivesTests<T> : GenericNumberTensorPrimitivesTests<T>
+    public abstract class GenericIntegerTensorPrimitivesTests<T> : GenericNumberTensorPrimitivesTests<T>
         where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
         #region Divide
@@ -2927,7 +2927,7 @@ namespace System.Numerics.Tensors.Tests
         #endregion
     }
 
-    public unsafe abstract class GenericNumberTensorPrimitivesTests<T> : TensorPrimitivesTests<T>
+    public abstract class GenericNumberTensorPrimitivesTests<T> : TensorPrimitivesTests<T>
         where T : unmanaged, INumber<T>, IMinMaxValue<T>
     {
         protected static bool IsFmaSupported => Fma.IsSupported || AdvSimd.Arm64.IsSupported || (AdvSimd.IsSupported && typeof(T) == typeof(float));
@@ -2989,7 +2989,11 @@ namespace System.Numerics.Tensors.Tests
         protected override T NextRandom()
         {
             T value = default;
-            Random.NextBytes(MemoryMarshal.AsBytes(new Span<T>(ref value)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Random.NextBytes(MemoryMarshal.AsBytes(new Span<T>(ref value)));
+            }
             return value;
         }
 
@@ -3402,7 +3406,11 @@ namespace System.Numerics.Tensors.Tests
                 for (int i = 0; i < tensorLength; i++)
                 {
                     Assert.Equal(expectedMethod(x[i]), destination[i]);
-                    Assert.True(Unsafe.BitCast<bool, byte>(destination[i]) is 0 or 1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.True(Unsafe.BitCast<bool, byte>(destination[i]) is 0 or 1);
+                    }
                 }
             });
         }

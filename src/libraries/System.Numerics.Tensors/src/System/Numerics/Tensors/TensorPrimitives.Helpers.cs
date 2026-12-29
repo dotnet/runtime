@@ -14,10 +14,14 @@ namespace System.Numerics.Tensors
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ValidateInputOutputSpanNonOverlapping<T>(ReadOnlySpan<T> input, Span<T> destination)
         {
-            if (!Unsafe.AreSame(ref MemoryMarshal.GetReference(input), ref MemoryMarshal.GetReference(destination)) &&
-                input.Overlaps(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowHelper.ThrowArgument_InputAndDestinationSpanMustNotOverlap();
+                if (!Unsafe.AreSame(ref MemoryMarshal.GetReference(input), ref MemoryMarshal.GetReference(destination)) &&
+                    input.Overlaps(destination))
+                {
+                    ThrowHelper.ThrowArgument_InputAndDestinationSpanMustNotOverlap();
+                }
             }
         }
 
@@ -49,7 +53,11 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(TFrom) == sizeof(TTo));
 #if NET
-            return Unsafe.BitCast<Span<TFrom>, Span<TTo>>(span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.BitCast<Span<TFrom>, Span<TTo>>(span);
+            }
 #else
             return *(Span<TTo>*)(&span);
 #endif
@@ -65,7 +73,11 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(TFrom) == sizeof(TTo));
 #if NET
-            return Unsafe.BitCast<ReadOnlySpan<TFrom>, ReadOnlySpan<TTo>>(span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.BitCast<ReadOnlySpan<TFrom>, ReadOnlySpan<TTo>>(span);
+            }
 #else
             return *(ReadOnlySpan<TTo>*)(&span);
 #endif
