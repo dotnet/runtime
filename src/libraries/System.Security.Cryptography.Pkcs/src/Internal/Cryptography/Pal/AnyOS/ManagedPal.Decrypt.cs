@@ -29,7 +29,7 @@ namespace Internal.Cryptography.Pal.AnyOS
                 _envelopedData = envelopedDataAsn;
             }
 
-            public override unsafe ContentInfo? TryDecrypt(
+            public override ContentInfo? TryDecrypt(
                 RecipientInfo recipientInfo,
                 X509Certificate2? cert,
                 EnvelopedCmsKey privateKey,

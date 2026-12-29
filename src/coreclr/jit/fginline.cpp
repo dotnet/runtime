@@ -2391,7 +2391,9 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
     InlArgInfo*    inlArgInfo = inlineInfo->inlArgInfo;
     InlLclVarInfo* lclVarInfo = inlineInfo->lclVarInfo;
 
-    GenTree* tree;
+    GenTree*             tree;
+    InlineCandidateInfo* inlineCandidateInfo = inlineInfo->inlineCandidateInfo;
+    bool const useInitClassHelper = (inlineCandidateInfo->initClassResult & CORINFO_INITCLASS_USE_HELPER) != 0;
 
     // Create the null check statement (but not appending it to the statement list yet) for the 'this' pointer if
     // necessary.
@@ -2403,7 +2405,7 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
     //
     GenTree* nullcheck = nullptr;
 
-    if (call->gtFlags & GTF_CALL_NULLCHECK && !inlineInfo->thisDereferencedFirst)
+    if ((call->gtFlags & GTF_CALL_NULLCHECK) && (!inlineInfo->thisDereferencedFirst || useInitClassHelper))
     {
         // Call impInlineFetchArg to "reserve" a temp for the "this" pointer.
         GenTree* thisOp = impInlineFetchArg(inlArgInfo[0], lclVarInfo[0]);
@@ -2411,7 +2413,7 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
         {
             nullcheck = gtNewNullCheck(thisOp);
             // The NULL-check statement will be inserted to the statement list after those statements
-            // that assign arguments to temps and before the actual body of the inlinee method.
+            // that assign arguments to temps and before the class initializer and body of the inlinee method.
         }
     }
 
@@ -2446,26 +2448,26 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
 
     assert(ilArgNum == inlineInfo->argCnt);
 
+    // A null callvirt receiver must fault before any type initializer runs.
+    if (nullcheck != nullptr)
+    {
+        newStmt = gtNewStmt(nullcheck, callDI);
+        fgInsertStmtAfter(block, afterStmt, newStmt);
+        afterStmt = newStmt;
+    }
+
     // Add the CCTOR check if asked for.
     // Note: We no longer do the optimization that is done before by staticAccessedFirstUsingHelper in the old inliner.
     //       Therefore we might prepend redundant call to HELPER.CORINFO_HELP_GETSHARED_NONGCSTATIC_BASE
     //       before the inlined method body, even if a static field of this type was accessed in the inlinee
     //       using a helper before any other observable side-effect.
 
-    if (inlineInfo->inlineCandidateInfo->initClassResult & CORINFO_INITCLASS_USE_HELPER)
+    if (useInitClassHelper)
     {
-        CORINFO_CLASS_HANDLE exactClass = eeGetClassFromContext(inlineInfo->inlineCandidateInfo->exactContextHandle);
+        CORINFO_CLASS_HANDLE exactClass = eeGetClassFromContext(inlineCandidateInfo->exactContextHandle);
 
         tree    = fgGetSharedCCtor(exactClass);
         newStmt = gtNewStmt(tree, callDI);
-        fgInsertStmtAfter(block, afterStmt, newStmt);
-        afterStmt = newStmt;
-    }
-
-    // Insert the nullcheck statement now.
-    if (nullcheck)
-    {
-        newStmt = gtNewStmt(nullcheck, callDI);
         fgInsertStmtAfter(block, afterStmt, newStmt);
         afterStmt = newStmt;
     }

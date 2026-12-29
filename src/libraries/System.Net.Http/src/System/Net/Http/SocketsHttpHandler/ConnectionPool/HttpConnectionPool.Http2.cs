@@ -23,8 +23,7 @@ namespace System.Net.Http
         /// HTTP/2 connections created by this pool that haven't completed their teardown yet.
         /// Unlike <see cref="_availableHttp2Connections"/>, this also includes connections that reached
         /// their stream limit, or that are shutting down (e.g. after a GOAWAY frame) but are still
-        /// processing requests. Only tracked if keep alive pings are enabled, as this list exists
-        /// solely to keep <see cref="HeartBeat"/> working for the whole lifetime of a connection.
+        /// processing requests. Tracked when keep alive pings or connection eviction callbacks are enabled.
         /// </summary>
         private List<Http2Connection>? _http2ConnectionsForHeartBeat;
         /// <summary>The number of HTTP/2 connections associated with the pool, including in use, available, and pending.</summary>
@@ -584,11 +583,8 @@ namespace System.Net.Http
             }
         }
 
-        /// <summary>Whether HTTP/2 connections in this pool should be sending keep alive PINGs.</summary>
-        private bool Http2KeepAlivePingEnabled => Settings._keepAlivePingDelay != Timeout.InfiniteTimeSpan;
-
         /// <summary>
-        /// Registers a newly created HTTP/2 connection with the pool so that it participates in <see cref="HeartBeat"/>.
+        /// Registers a newly created HTTP/2 connection for heart beats and eviction evaluation.
         /// Called from the <see cref="Http2Connection"/> constructor so that the connection is tracked even if it
         /// tears down before it's ever handed out to a request.
         /// </summary>
@@ -596,7 +592,7 @@ namespace System.Net.Http
         {
             Debug.Assert(!HasSyncObjLock);
 
-            if (!Http2KeepAlivePingEnabled)
+            if (Settings._keepAlivePingDelay == Timeout.InfiniteTimeSpan && Settings._shouldEvictConnection is null)
             {
                 return;
             }
@@ -607,12 +603,12 @@ namespace System.Net.Http
             }
         }
 
-        /// <summary>Called when an HTTP/2 connection has completed its teardown and no longer needs heart beats.</summary>
+        /// <summary>Called when an HTTP/2 connection has completed its teardown and no longer needs monitoring.</summary>
         public void RemoveHttp2ConnectionFromHeartBeat(Http2Connection connection)
         {
             Debug.Assert(!HasSyncObjLock);
 
-            if (!Http2KeepAlivePingEnabled)
+            if (Settings._keepAlivePingDelay == Timeout.InfiniteTimeSpan && Settings._shouldEvictConnection is null)
             {
                 return;
             }

@@ -205,7 +205,7 @@ public class MethodTableTests
 
     [Theory]
     [ClassData(typeof(MockTarget.StdArch))]
-    public void MethodTableEEClassInvalidThrows(MockTarget.Architecture arch)
+    public unsafe void MethodTableEEClassInvalidThrows(MockTarget.Architecture arch)
     {
         TargetPointer badMethodTablePtr = default;
         TargetPointer badMethodTableEEClassPtr = new TargetPointer(0x00000010_afafafafa0); // bad address
@@ -223,7 +223,18 @@ public class MethodTableTests
             });
 
         IRuntimeTypeSystem contract = target.Contracts.RuntimeTypeSystem;
-        Assert.Throws<ArgumentException>(() => contract.GetTypeHandle(badMethodTablePtr));
+        Assert.Throws<VirtualReadException>(() => contract.GetTypeHandle(badMethodTablePtr));
+
+        // DBI callers expect CORDBG_E_READVIRTUAL_FAILURE when target memory is unavailable.
+        DacDbiImpl dacDbi = new(target, legacyObj: null, new());
+        Interop.BOOL hasTypeParams;
+        int hr = dacDbi.HasTypeParams(badMethodTablePtr, &hasTypeParams);
+        AssertHResult(CorDbgHResults.CORDBG_E_READVIRTUAL_FAILURE, hr);
+
+        // SOS callers expect E_INVALIDARG from DacValidateMethodTable-backed entrypoints.
+        ISOSDacInterface sosDac = new SOSDacImpl(target, legacyObj: null, new());
+        DacpMethodTableData mtData;
+        AssertHResult(HResults.E_INVALIDARG, sosDac.GetMethodTableData(new ClrDataAddress(badMethodTablePtr), &mtData));
     }
 
     [Theory]

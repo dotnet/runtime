@@ -32,7 +32,7 @@ IF [%XHARNESS_CLI_PATH%] NEQ [] (
     SET HARNESS_RUNNER=%REPO_ROOT%dotnet.cmd xharness
 )
 
-%HARNESS_RUNNER% android test --instrumentation="net.dot.MonoRunner" --package-name="net.dot.%ASSEMBLY_NAME%" --app="%EXECUTION_DIR%bin\%TEST_NAME%.apk" --output-directory="%XHARNESS_OUT%" --timeout=1800 %__AdditionalArgs%
+%HARNESS_RUNNER% android test --instrumentation="net.dot.RuntimeRunner" --package-name="net.dot.%ASSEMBLY_NAME%" --app="%EXECUTION_DIR%bin\%TEST_NAME%.apk" --output-directory="%XHARNESS_OUT%" --timeout=1800 %__AdditionalArgs%
 
 SET EXIT_CODE=%ERRORLEVEL%
 

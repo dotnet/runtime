@@ -6,12 +6,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
-    <TargetFramework>$(NetCoreAppToolCurrent)</TargetFramework>
+    <TargetFramework>$(NetCoreAppMinimum)</TargetFramework>
     <SignAssembly>true</SignAssembly>
     <StrongNameKeyId>Open</StrongNameKeyId>
     <RunAnalyzers>false</RunAnalyzers>
     <IsPackable>true</IsPackable>
     <IsShipping>true</IsShipping>
+    <!-- The included type system exposes public APIs that are not stable. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
     <PackageId>Microsoft.ILVerification</PackageId>
     <PackageDescription>IL verification library.</PackageDescription>
     <PackageReleaseNotes>
@@ -21,9 +23,4 @@
   </PropertyGroup>
 
   <Import Project="ILVerification.projitems" />
-
-  <ItemGroup>
-    <!-- The package intentionally dropped .NET Standard support in 10.0. -->
-    <PackageValidationBaselineFrameworkToIgnore Include="netstandard2.0" />
-  </ItemGroup>
 </Project>

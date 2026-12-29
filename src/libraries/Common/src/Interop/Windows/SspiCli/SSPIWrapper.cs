@@ -109,11 +109,17 @@ namespace System.Net
 
         public static unsafe SafeFreeCredentials AcquireCredentialsHandle(ISSPIInterface secModule, string package, Interop.SspiCli.CredentialUse intent, Interop.SspiCli.SCHANNEL_CRED* scc)
         {
-            int errorCode = secModule.AcquireCredentialsHandle(
-                                            package,
-                                            intent,
-                                            scc,
-                                            out SafeFreeCredentials outCredential);
+            SafeFreeCredentials outCredential;
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = secModule.AcquireCredentialsHandle(
+                                                package,
+                                                intent,
+                                                scc,
+                                                out outCredential);
+            }
 
             if (errorCode != 0)
             {
@@ -126,11 +132,17 @@ namespace System.Net
 
         public static unsafe SafeFreeCredentials AcquireCredentialsHandle(ISSPIInterface secModule, string package, Interop.SspiCli.CredentialUse intent, Interop.SspiCli.SCH_CREDENTIALS* scc)
         {
-            int errorCode = secModule.AcquireCredentialsHandle(
-                                            package,
-                                            intent,
-                                            scc,
-                                            out SafeFreeCredentials outCredential);
+            SafeFreeCredentials outCredential;
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = secModule.AcquireCredentialsHandle(
+                                                package,
+                                                intent,
+                                                scc,
+                                                out outCredential);
+            }
 
             if (errorCode != 0)
             {
@@ -203,11 +215,17 @@ namespace System.Net
         public static bool QueryBlittableContextAttributes<T>(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute contextAttribute, ref T attribute) where T : unmanaged
         {
             Span<T> span = new Span<T>(ref attribute);
-            int errorCode = secModule.QueryContextAttributes(
-                securityContext, contextAttribute,
-                MemoryMarshal.AsBytes(span),
-                null,
-                out SafeHandle? sspiHandle);
+            SafeHandle? sspiHandle;
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = secModule.QueryContextAttributes(
+                    securityContext, contextAttribute,
+                    MemoryMarshal.AsBytes(span),
+                    null,
+                    out sspiHandle);
+            }
 
             using (sspiHandle)
             {
@@ -224,11 +242,16 @@ namespace System.Net
         public static bool QueryBlittableContextAttributes<T>(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute contextAttribute, Type safeHandleType, out SafeHandle? sspiHandle, ref T attribute) where T : unmanaged
         {
             Span<T> span = new Span<T>(ref attribute);
-            int errorCode = secModule.QueryContextAttributes(
-                securityContext, contextAttribute,
-                MemoryMarshal.AsBytes(span),
-                safeHandleType,
-                out sspiHandle);
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = secModule.QueryContextAttributes(
+                    securityContext, contextAttribute,
+                    MemoryMarshal.AsBytes(span),
+                    safeHandleType,
+                    out sspiHandle);
+            }
 
             if (errorCode != 0)
             {
@@ -239,7 +262,7 @@ namespace System.Net
             return true;
         }
 
-        public static unsafe string? QueryStringContextAttributes(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute contextAttribute)
+        public static string? QueryStringContextAttributes(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute contextAttribute)
         {
             Debug.Assert(
                 contextAttribute == Interop.SspiCli.ContextAttribute.SECPKG_ATTR_NAMES ||
@@ -264,23 +287,33 @@ namespace System.Net
                     return null;
                 }
 
-                string? result = Marshal.PtrToStringUni(sspiHandle.DangerousGetHandle());
+                string? result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Marshal.PtrToStringUni(sspiHandle.DangerousGetHandle());
+                }
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, result);
                 return result;
             }
         }
 
-        private static unsafe bool QueryCertContextAttribute(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute attribute, out SafeFreeCertContext? certContext)
+        private static bool QueryCertContextAttribute(ISSPIInterface secModule, SafeDeleteContext securityContext, Interop.SspiCli.ContextAttribute attribute, out SafeFreeCertContext? certContext)
         {
             IntPtr handle = IntPtr.Zero;
             certContext = null;
 
             try
             {
-                int errorCode = secModule.QueryContextAttributes(
-                    securityContext,
-                    attribute,
-                    &handle);
+                int errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = secModule.QueryContextAttributes(
+                        securityContext,
+                        attribute,
+                        &handle);
+                }
 
                 // certificate is not always present (e.g. on server when querying client certificate)
                 // but we still want to consider such case as a success.
@@ -303,7 +336,11 @@ namespace System.Net
             {
                 if (handle != IntPtr.Zero)
                 {
-                    Interop.Crypt32.CertFreeCertificateContext(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Crypt32.CertFreeCertificateContext(handle);
+                    }
                 }
             }
         }
@@ -320,12 +357,17 @@ namespace System.Net
         public static bool QueryContextAttributes_SECPKG_ATTR_ISSUER_LIST_EX(ISSPIInterface secModule, SafeDeleteContext securityContext, ref Interop.SspiCli.SecPkgContext_IssuerListInfoEx ctx, out SafeHandle? sspiHandle)
         {
             Span<Interop.SspiCli.SecPkgContext_IssuerListInfoEx> buffer = new Span<Interop.SspiCli.SecPkgContext_IssuerListInfoEx>(ref ctx);
-            int errorCode = secModule.QueryContextAttributes(
-                securityContext,
-                Interop.SspiCli.ContextAttribute.SECPKG_ATTR_ISSUER_LIST_EX,
-                MemoryMarshal.AsBytes(buffer),
-                typeof(SafeFreeContextBuffer),
-                out sspiHandle);
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = secModule.QueryContextAttributes(
+                    securityContext,
+                    Interop.SspiCli.ContextAttribute.SECPKG_ATTR_ISSUER_LIST_EX,
+                    MemoryMarshal.AsBytes(buffer),
+                    typeof(SafeFreeContextBuffer),
+                    out sspiHandle);
+            }
 
             if (errorCode != 0)
             {

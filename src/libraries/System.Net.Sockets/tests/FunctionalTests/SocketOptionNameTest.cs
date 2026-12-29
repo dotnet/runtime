@@ -462,7 +462,7 @@ namespace System.Net.Sockets.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
-        public unsafe void ReuseAddressUdp()
+        public void ReuseAddressUdp()
         {
             // Verify that .NET Core Sockets can bind to the UDP address from applications
             // that allow binding the same address.
@@ -485,7 +485,11 @@ namespace System.Net.Sockets.Tests
             using (Socket s1 = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
             {
                 int value = 1;
-                s1.SetRawSocketOption(SOL_SOCKET, option, new Span<byte>(&value, sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    s1.SetRawSocketOption(SOL_SOCKET, option, new Span<byte>(&value, sizeof(int)));
+                }
                 s1.Bind(new IPEndPoint(IPAddress.Any, 0));
                 using (Socket s2 = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
                 {

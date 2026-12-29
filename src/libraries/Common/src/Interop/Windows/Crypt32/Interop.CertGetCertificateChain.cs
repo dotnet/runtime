@@ -23,7 +23,7 @@ internal static partial class Interop
             out SafeX509ChainHandle ppChainContext);
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CERT_CHAIN_PARA
+        internal struct CERT_CHAIN_PARA
         {
             public int cbSize;
             public CERT_USAGE_MATCH RequestedUsage;
@@ -31,7 +31,7 @@ internal static partial class Interop
             public int dwUrlRetrievalTimeout;
             public int fCheckRevocationFreshnessTime;
             public int dwRevocationFreshnessTime;
-            public FILETIME* pftCacheResync;
+            public unsafe FILETIME* pftCacheResync;
             public int pStrongSignPara;
             public int dwStrongSignFlags;
         }

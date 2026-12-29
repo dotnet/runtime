@@ -23,12 +23,16 @@ namespace System.Text.Encodings.Web.Tests
         [Theory]
         [MemberData(nameof(EscapingTestData))]
         [MemberData(nameof(EscapingTestData_NonAscii))]
-        public unsafe void FindFirstCharacterToEncode(char replacementChar, JavaScriptEncoder encoder, bool requiresEscaping)
+        public void FindFirstCharacterToEncode(char replacementChar, JavaScriptEncoder encoder, bool requiresEscaping)
         {
             Assert.Equal(-1, encoder.FindFirstCharacterToEncodeUtf8(default));
             fixed (char* ptr = string.Empty)
             {
-                Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, 0));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, 0));
+                }
             }
 
             var random = new Random(42);
@@ -45,7 +49,11 @@ namespace System.Text.Encodings.Web.Tests
                 Assert.Equal(-1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                 fixed (char* ptr = baseStr)
                 {
-                    Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    }
                 }
 
                 for (int i = 0; i < dataLength; i++)
@@ -58,7 +66,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(requiresEscaping ? i : -1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                     fixed (char* ptr = source)
                     {
-                        Assert.Equal(requiresEscaping ? i : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(requiresEscaping ? i : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        }
                     }
                 }
 
@@ -72,7 +84,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(requiresEscaping ? 0 : -1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                     fixed (char* ptr = source)
                     {
-                        Assert.Equal(requiresEscaping ? 0 : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(requiresEscaping ? 0 : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        }
                     }
                 }
             }
@@ -123,7 +139,7 @@ namespace System.Text.Encodings.Web.Tests
 
         [Theory]
         [MemberData(nameof(EscapingTestData_NonAscii))]
-        public unsafe void FindFirstCharacterToEncode_NonAscii(char replacementChar, JavaScriptEncoder encoder, bool requiresEscaping)
+        public void FindFirstCharacterToEncode_NonAscii(char replacementChar, JavaScriptEncoder encoder, bool requiresEscaping)
         {
             var random = new Random(42);
             for (int dataLength = 1; dataLength < 50; dataLength++)
@@ -139,7 +155,11 @@ namespace System.Text.Encodings.Web.Tests
                 Assert.Equal(-1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                 fixed (char* ptr = baseStr)
                 {
-                    Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    }
                 }
 
                 for (int i = 0; i < dataLength; i++)
@@ -150,7 +170,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(requiresEscaping ? i * 3 : -1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8)); // Each CJK character expands to 3 utf-8 bytes.
                     fixed (char* ptr = source)
                     {
-                        Assert.Equal(requiresEscaping ? i : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(requiresEscaping ? i : -1, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        }
                     }
                 }
             }
@@ -201,7 +225,7 @@ namespace System.Text.Encodings.Web.Tests
 
         [Theory]
         [MemberData(nameof(JavaScriptEncoders))]
-        public unsafe void EscapingTestWhileWritingSurrogate(JavaScriptEncoder encoder)
+        public void EscapingTestWhileWritingSurrogate(JavaScriptEncoder encoder)
         {
             char highSurrogate = '\uD801';
             char lowSurrogate = '\uDC37';
@@ -219,7 +243,11 @@ namespace System.Text.Encodings.Web.Tests
                 Assert.Equal(-1, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                 fixed (char* ptr = baseStr)
                 {
-                    Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(-1, encoder.FindFirstCharacterToEncode(ptr, baseStr.Length));
+                    }
                 }
 
                 for (int i = 0; i < dataLength - 1; i++)
@@ -233,7 +261,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(i, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                     fixed (char* ptr = newStr)
                     {
-                        Assert.Equal(i, encoder.FindFirstCharacterToEncode(ptr, newStr.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(i, encoder.FindFirstCharacterToEncode(ptr, newStr.Length));
+                        }
                     }
                 }
 
@@ -252,7 +284,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(0, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                     fixed (char* ptr = newStr)
                     {
-                        Assert.Equal(0, encoder.FindFirstCharacterToEncode(ptr, newStr.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(0, encoder.FindFirstCharacterToEncode(ptr, newStr.Length));
+                        }
                     }
                 }
             }
@@ -274,7 +310,7 @@ namespace System.Text.Encodings.Web.Tests
 
         [Theory]
         [MemberData(nameof(InvalidEscapingTestData))]
-        public unsafe void InvalidFindFirstCharacterToEncode(char replacementChar, JavaScriptEncoder encoder)
+        public void InvalidFindFirstCharacterToEncode(char replacementChar, JavaScriptEncoder encoder)
         {
             var random = new Random(42);
             for (int dataLength = 0; dataLength < 47; dataLength++)
@@ -299,7 +335,11 @@ namespace System.Text.Encodings.Web.Tests
                     Assert.Equal(i, encoder.FindFirstCharacterToEncodeUtf8(sourceUtf8));
                     fixed (char* ptr = source)
                     {
-                        Assert.Equal(i, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(i, encoder.FindFirstCharacterToEncode(ptr, source.Length));
+                        }
                     }
                 }
             }

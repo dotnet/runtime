@@ -9,7 +9,7 @@ if(CLR_CMAKE_TARGET_WIN32 OR
 endif()
 
 # Native discovery runs independently of the managed project's runtime exclusions.
-if(CLR_CMAKE_TEST_RUNTIME_FLAVOR STREQUAL "mono" OR CLR_CMAKE_TEST_BUILD_MODE STREQUAL "nativeaot")
+if(CLR_CMAKE_TEST_BUILD_MODE STREQUAL "nativeaot")
     return()
 endif()
 

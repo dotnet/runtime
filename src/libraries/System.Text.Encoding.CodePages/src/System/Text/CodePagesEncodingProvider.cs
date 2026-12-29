@@ -198,7 +198,7 @@ namespace System.Text
         {
             return ref
 #if NET
-                MemoryMarshal.GetArrayDataReference(array);
+                /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetArrayDataReference(array));
 #else
                 array.Length != 0 ? ref array[0] : ref Unsafe.AsRef<T>((void*)1);
 #endif

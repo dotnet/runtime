@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+    <!-- The libraries are compiled with Crossgen2 below; this assembly must stay JIT-compiled. -->
+    <CrossGenTest>false</CrossGenTest>
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
+    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(EnableNativeSanitizers)' != ''">true</CLRTestTargetUnsupported>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Version 1 of the base assembly is deployed as IL and replaced by version 2 before the test runs. -->
+    <ProjectReference Include="basev1/basev1.csproj" />
+    <ProjectReference Include="derived/derived.csproj" />
+    <ProjectReference Include="basev2/basev2.csproj" ReferenceOutputAssembly="false" OutputItemType="VersionedBaseV2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildProjectName).cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <CLRTestBatchPreCommands><![CDATA[
+$(CLRTestBatchPreCommands)
+
+REM Suppress some DOTNET variables for the duration of Crossgen2 execution
+setlocal
+set "DOTNET_GCName="
+set "DOTNET_GCStress="
+set "DOTNET_HeapVerify="
+set "DOTNET_ReadyToRun="
+set "DOTNET_GCHeapAffinitizeRanges="
+set "DOTNET_TC_OnStackReplacement="
+set "DOTNET_TC_PartialCompilation="
+
+if not exist IL_DLLS (
+    mkdir IL_DLLS || exit /b 1
+)
+for %%A in (FieldAlignmentVersionedBase FieldAlignmentVersionedDerived) do (
+    if not exist IL_DLLS\%%A.dll (
+        copy /y %%A.dll IL_DLLS\%%A.dll || exit /b 1
+    )
+)
+
+REM Deploy version 2 of the base assembly, but compile the derived assembly against version 1.
+"%CORE_ROOT%\crossgen2\crossgen2.exe" -O "-r:%CORE_ROOT%\*.dll" -o:FieldAlignmentVersionedBase.dll basev2\FieldAlignmentVersionedBase.dll || exit /b 1
+"%CORE_ROOT%\crossgen2\crossgen2.exe" -O "-r:%CORE_ROOT%\*.dll" -r:IL_DLLS\FieldAlignmentVersionedBase.dll -o:FieldAlignmentVersionedDerived.dll IL_DLLS\FieldAlignmentVersionedDerived.dll || exit /b 1
+
+endlocal
+]]></CLRTestBatchPreCommands>
+    <CLRTestBashPreCommands><![CDATA[
+$(CLRTestBashPreCommands)
+
+(
+    unset DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun DOTNET_GCHeapAffinitizeRanges
+    unset DOTNET_TC_OnStackReplacement DOTNET_TC_PartialCompilation
+
+    mkdir -p IL_DLLS || exit 1
+    for assembly in FieldAlignmentVersionedBase FieldAlignmentVersionedDerived; do
+        if [ ! -f "IL_DLLS/$assembly.dll" ]; then
+            cp "$assembly.dll" "IL_DLLS/$assembly.dll" || exit 1
+        fi
+    done
+
+    # Deploy version 2 of the base assembly, but compile the derived assembly against version 1.
+    "$CORE_ROOT/crossgen2/crossgen2" -O -r:"$CORE_ROOT/*.dll" -o:FieldAlignmentVersionedBase.dll basev2/FieldAlignmentVersionedBase.dll || exit 1
+    "$CORE_ROOT/crossgen2/crossgen2" -O -r:"$CORE_ROOT/*.dll" -r:IL_DLLS/FieldAlignmentVersionedBase.dll -o:FieldAlignmentVersionedDerived.dll IL_DLLS/FieldAlignmentVersionedDerived.dll || exit 1
+) || exit 1
+]]></CLRTestBashPreCommands>
+  </PropertyGroup>
+
+  <Target Name="CopyVersionedBaseV2" AfterTargets="Build" Condition="'$(CLRTestTargetUnsupported)' != 'true'">
+    <Copy SourceFiles="@(VersionedBaseV2)" DestinationFolder="$(OutputPath)basev2" />
+  </Target>
+</Project>

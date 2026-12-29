@@ -7,6 +7,7 @@ namespace Runtime_58874;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using TestLibrary;
 using Xunit;
 
@@ -39,7 +40,7 @@ public unsafe class Runtime_58874
         public Test* Pointer => (Test*)((byte*)_addr + 0x1000 - sizeof(Test));
         public void Dispose()
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 const int MEM_RELEASE = 0x8000;
                 VirtualFree(_addr, 0, MEM_RELEASE);
@@ -53,7 +54,7 @@ public unsafe class Runtime_58874
         public static EndOfPage Create()
         {
             void* mem;
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 const int MEM_COMMIT = 0x1000;
                 const int MEM_RESERVE = 0x2000;
@@ -88,9 +89,11 @@ public unsafe class Runtime_58874
         }
 
         [DllImport("kernel32")]
+        [SupportedOSPlatform("windows")]
         private static extern void* VirtualAlloc(void* lpAddress, nuint dwSize, uint flAllocationType, uint flProtect);
 
         [DllImport("kernel32")]
+        [SupportedOSPlatform("windows")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool VirtualFree(void* lpAddress, nuint dwSize, uint dwFreeType);
     }

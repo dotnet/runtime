@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace System.Reflection.Internal
 {
-    internal sealed unsafe class MemoryMappedFileBlock : AbstractMemoryBlock
+    internal sealed class MemoryMappedFileBlock : AbstractMemoryBlock
     {
         private sealed class DisposableData : CriticalDisposableObject
         {
@@ -15,7 +15,7 @@ namespace System.Reflection.Internal
             // as an IDisposable for better testability.
             private IDisposable? _accessor;
             private SafeBuffer? _safeBuffer;
-            private byte* _pointer;
+            private unsafe byte* _pointer;
 
             public DisposableData(IDisposable accessor, SafeBuffer safeBuffer, long offset)
             {
@@ -28,11 +28,15 @@ namespace System.Reflection.Internal
 #endif
                 {
                     byte* basePointer = null;
-                    safeBuffer.AcquirePointer(ref basePointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        safeBuffer.AcquirePointer(ref basePointer);
 
-                    _accessor = accessor;
-                    _safeBuffer = safeBuffer;
-                    _pointer = basePointer + offset;
+                        _accessor = accessor;
+                        _safeBuffer = safeBuffer;
+                        _pointer = basePointer + offset;
+                    }
                 }
             }
 
@@ -51,10 +55,24 @@ namespace System.Reflection.Internal
                     Interlocked.Exchange(ref _accessor, null)?.Dispose();
                 }
 
-                _pointer = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pointer = null;
+                }
             }
 
-            public byte* Pointer => _pointer;
+            public unsafe byte* Pointer
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _pointer;
+                    }
+                }
+            }
         }
 
         private readonly DisposableData _data;
@@ -67,7 +85,17 @@ namespace System.Reflection.Internal
         }
 
         public override void Dispose() => _data.Dispose();
-        public override byte* Pointer => _data.Pointer;
+        public override unsafe byte* Pointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _data.Pointer;
+                }
+            }
+        }
         public override int Size => _size;
     }
 }

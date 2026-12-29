@@ -17,6 +17,11 @@ if (NOT DEFINED FEATURE_PGO AND CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(FEATURE_PGO 1)
 endif()
 
+if (NOT DEFINED FEATURE_R2R_PGO AND FEATURE_PGO AND CLR_CMAKE_TARGET_ARCH_WASM AND
+    CLR_CMAKE_TARGET_BROWSER AND NOT FEATURE_MULTITHREADING)
+  set(FEATURE_R2R_PGO 1)
+endif()
+
 # On desktop, if dynamic code compiled is false, we still enable static linking so we don't have to add platform manifest entries
 # for interpreter library, which is required for the packs build
 if (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_APPLE_MOBILE OR NOT FEATURE_DYNAMIC_CODE_COMPILED)
@@ -95,8 +100,10 @@ if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(FEATURE_PORTABLE_HELPERS 1)
 endif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
+# The interpreter stores the activation flag pointer in a 32-bit bytecode operand, so wasm64
+# does not support auxiliary modules yet.
 if(NOT DEFINED FEATURE_READYTORUN_AUXILIARY_MODULES AND
-   CLR_CMAKE_TARGET_BROWSER AND CLR_CMAKE_TARGET_ARCH_WASMARCH)
+   CLR_CMAKE_TARGET_BROWSER AND CLR_CMAKE_TARGET_ARCH_WASM)
   set(FEATURE_READYTORUN_AUXILIARY_MODULES 1)
 endif()
 

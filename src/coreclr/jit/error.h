@@ -16,46 +16,72 @@ class Compiler;
 
 struct ErrorTrapParam
 {
-    int                errc;
-    ICorJitInfo*       jitInfo;
-    EXCEPTION_POINTERS exceptionPointers;
-    ErrorTrapParam()
-    {
-        jitInfo = nullptr;
-    }
+    int          errc;
+    ICorJitInfo* jitInfo;
 };
 
-// Only catch JIT internal errors (will not catch EE generated Errors)
+// The error traps only catch the JIT's internal errors, not the EE's exceptions, which pass through them.
+// setErrorTrap is followed by impJitErrorTrap (the handler), then by endErrorTrap.
+#ifdef HOST_UNIX
+// On Unix, the JIT raises its internal errors as C++ exceptions of this type.
+struct JitFatalException
+{
+    int errorCode;
+};
+
+inline void __JITcatch(const JitFatalException& exception, ErrorTrapParam* pParam)
+{
+    pParam->errc = exception.errorCode;
+
+    if (pParam->jitInfo != nullptr)
+    {
+        pParam->jitInfo->reportFatalError((CorJitResult)pParam->errc);
+    }
+}
+
+#define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
+    {                                                                                                                  \
+        ErrorTrapParam __JITparam;                                                                                     \
+        __JITparam.errc    = CORJIT_INTERNALERROR;                                                                     \
+        __JITparam.jitInfo = compHnd;                                                                                  \
+        ParamType paramDef = paramRef;                                                                                 \
+        try                                                                                                            \
+        {
+
+#define impJitErrorTrap()                                                                                              \
+    }                                                                                                                  \
+    catch (const JitFatalException& __JITfatal)                                                                        \
+    {                                                                                                                  \
+        __JITcatch(__JITfatal, &__JITparam);                                                                           \
+        int __errc = __JITparam.errc;                                                                                  \
+        (void)__errc;
+
+#define endErrorTrap()                                                                                                 \
+    }                                                                                                                  \
+    }
+#else // !HOST_UNIX
 extern LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam);
 
 #define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
-    struct __JITParam : ErrorTrapParam                                                                                 \
     {                                                                                                                  \
-        ParamType param;                                                                                               \
-    } __JITparam;                                                                                                      \
-    __JITparam.errc    = CORJIT_INTERNALERROR;                                                                         \
-    __JITparam.jitInfo = compHnd;                                                                                      \
-    __JITparam.param   = paramRef;                                                                                     \
-    PAL_TRY(__JITParam*, __JITpParam, &__JITparam)                                                                     \
-    {                                                                                                                  \
-        ParamType paramDef = __JITpParam->param;
+        ErrorTrapParam __JITparam;                                                                                     \
+        __JITparam.errc    = CORJIT_INTERNALERROR;                                                                     \
+        __JITparam.jitInfo = compHnd;                                                                                  \
+        ParamType paramDef = paramRef;                                                                                 \
+        __try                                                                                                          \
+        {
 
-// Only catch JIT internal errors (will not catch EE generated Errors)
 #define impJitErrorTrap()                                                                                              \
     }                                                                                                                  \
-    PAL_EXCEPT_FILTER(__JITfilter)                                                                                     \
+    __except (__JITfilter(GetExceptionInformation(), &__JITparam))                                                     \
     {                                                                                                                  \
         int __errc = __JITparam.errc;                                                                                  \
         (void)__errc;
 
 #define endErrorTrap()                                                                                                 \
     }                                                                                                                  \
-    PAL_ENDTRY
-
-#define finallyErrorTrap()                                                                                             \
-    }                                                                                                                  \
-    PAL_FINALLY                                                                                                        \
-    {
+    }
+#endif // !HOST_UNIX
 
 /*****************************************************************************/
 
@@ -266,7 +292,7 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
     do                                                                                                                 \
     {                                                                                                                  \
         if (minipal_is_native_debugger_present())                                                                      \
-            DebugBreak();                                                                                              \
+            minipal_debugbreak();                                                                                      \
     } while (0)
 #endif
 

@@ -47,7 +47,6 @@ public unsafe class Runtime_135374
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-    [SkipOnMono("CoreCLR JIT regression test")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124219", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
     public static void TestEntryPoint()
     {

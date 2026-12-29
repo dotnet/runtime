@@ -31,8 +31,14 @@ namespace System.Reflection.Metadata.Ecma335
                 Length = length;
             }
 
-            public unsafe MemoryBlock GetMemoryBlock() =>
-                new MemoryBlock((byte*)Handle.AddrOfPinnedObject(), Length);
+            public MemoryBlock GetMemoryBlock()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MemoryBlock((byte*)Handle.AddrOfPinnedObject(), Length);
+                }
+            }
         }
 
         // maps raw value of StringHandle or BlobHandle to the corresponding pinned array
@@ -59,7 +65,11 @@ namespace System.Reflection.Metadata.Ecma335
                 {
                     foreach (var blobPair in blobs)
                     {
-                        blobPair.Value.Handle.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            blobPair.Value.Handle.Free();
+                        }
                     }
                 }
             }

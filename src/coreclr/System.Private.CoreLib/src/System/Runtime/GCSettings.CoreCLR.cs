@@ -7,14 +7,14 @@ namespace System.Runtime
 {
     public static partial class GCSettings
     {
-        /// <safety>Runtime-implemented FCall getter returning whether server GC is enabled; it reads only runtime configuration and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         public static extern safe bool IsServerGC
         {
             [MethodImpl(MethodImplOptions.InternalCall)]
             get;
         }
 
-        /// <safety>Runtime FCall that returns the current GC latency mode as an enum value; it reads only runtime state and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe GCLatencyMode GetGCLatencyMode();
 
@@ -23,7 +23,7 @@ namespace System.Runtime
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode newLatencyMode);
 
-        /// <safety>Runtime FCall that returns the large-object-heap compaction mode as an enum value; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
 

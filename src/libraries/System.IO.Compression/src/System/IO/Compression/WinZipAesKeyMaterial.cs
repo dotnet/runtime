@@ -64,12 +64,7 @@ namespace System.IO.Compression
             int maxPasswordByteCount = Encoding.UTF8.GetMaxByteCount(password.Length);
             byte[] rentedPasswordBytes = ArrayPool<byte>.Shared.Rent(maxPasswordByteCount);
             Debug.Assert(totalKeySize <= 66, "totalKeySize should be at most 66 bytes (AES-256: 32 + 32 + 2)");
-            scoped Span<byte> derivedKey;
-            // SAFETY: To be audited
-            unsafe
-            {
-                derivedKey = stackalloc byte[totalKeySize];
-            }
+            Span<byte> derivedKey = stackalloc byte[totalKeySize];
 
             try
             {

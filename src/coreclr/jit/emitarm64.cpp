@@ -5577,7 +5577,7 @@ void emitter::emitIns_R_R_I(instruction     ins,
             reg1 = encodingSPtoZR(reg1);
             if (insOptsAnyExtend(opt))
             {
-                assert((imm >= 0) && (imm <= 4));
+                assert(isValidExtendShift(imm));
 
                 fmt = IF_DR_2C;
             }
@@ -7370,7 +7370,7 @@ void emitter::emitIns_R_R_R_I(instruction     ins,
 
         if (insOptsAnyExtend(opt))
         {
-            assert((imm >= 0) && (imm <= 4));
+            assert(isValidExtendShift(imm));
 
             fmt = IF_DR_3C;
         }
@@ -10539,7 +10539,7 @@ void emitter::emitIns_Call(const EmitCallParams& params)
 
 /*static*/ emitter::code_t emitter::insEncodeExtendScale(ssize_t imm)
 {
-    assert((imm >= 0) && (imm <= 4));
+    assert(isValidExtendShift(imm));
 
     return (emitter::code_t)imm << 10; // bits 12,11,10
 }
@@ -12000,7 +12000,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case IF_DR_2C: // DR_2C   X..........mmmmm ooosssnnnnn.....         Rn Rm ext(Rm) LSL imm(0-4)
             code = emitInsCode(ins, fmt);
             imm  = emitGetInsSC(id);
-            assert((imm >= 0) && (imm <= 4));          // imm [0..4]
+            assert(isValidExtendShift(imm));           // imm [0..4]
             code |= insEncodeDatasize(id->idOpSize()); // X
             code |= insEncodeExtend(id->idInsOpt());   // ooo
             code |= insEncodeExtendScale(imm);         // sss
@@ -12117,7 +12117,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case IF_DR_3C: // DR_3C   X..........mmmmm ooosssnnnnnddddd      Rd Rn Rm ext(Rm) LSL imm(0-4)
             code = emitInsCode(ins, fmt);
             imm  = emitGetInsSC(id);
-            assert((imm >= 0) && (imm <= 4));          // imm [0..4]
+            assert(isValidExtendShift(imm));           // imm [0..4]
             code |= insEncodeDatasize(id->idOpSize()); // X
             code |= insEncodeExtend(id->idInsOpt());   // ooo
             code |= insEncodeExtendScale(imm);         // sss
@@ -13372,7 +13372,7 @@ void emitter::emitDispShiftedReg(regNumber reg, insOpts opt, ssize_t imm, emitAt
  */
 void emitter::emitDispExtendReg(regNumber reg, insOpts opt, ssize_t imm)
 {
-    assert((imm >= 0) && (imm <= 4));
+    assert(isValidExtendShift(imm));
     assert(insOptsNone(opt) || insOptsAnyExtend(opt) || (opt == INS_OPTS_LSL));
 
     // size is based on the extend option, not the instr size.
@@ -15048,8 +15048,8 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
     {
         assert(addr->OperIs(GT_LCL_ADDR, GT_LEA) || (addr->IsIconHandle(GTF_ICON_TLS_HDL)));
 
-        int   offset = 0;
-        DWORD lsl    = 0;
+        int      offset = 0;
+        uint32_t lsl    = 0;
 
         if (addr->OperIs(GT_LEA))
         {
@@ -15057,7 +15057,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
             if (addr->AsAddrMode()->gtScale > 0)
             {
                 assert(isPow2(addr->AsAddrMode()->gtScale));
-                BitScanForward(&lsl, addr->AsAddrMode()->gtScale);
+                minipal_bit_scan_forward(&lsl, addr->AsAddrMode()->gtScale);
             }
         }
 

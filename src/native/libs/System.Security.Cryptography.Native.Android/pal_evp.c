@@ -10,17 +10,6 @@ intptr_t CryptoNative_EvpSha256(void) { return 103; }
 intptr_t CryptoNative_EvpSha384(void) { return 104; }
 intptr_t CryptoNative_EvpSha512(void) { return 105; }
 
-int32_t CryptoNative_EvpMdSize(intptr_t md)
-{
-    if (md == CryptoNative_EvpSha1()) return 20;
-    if (md == CryptoNative_EvpSha256()) return 32;
-    if (md == CryptoNative_EvpSha384()) return 48;
-    if (md == CryptoNative_EvpSha512()) return 64;
-    if (md == CryptoNative_EvpMd5()) return 16;
-    assert(0 && "unexpected type");
-    return -1;
-}
-
 int32_t CryptoNative_GetMaxMdSize(void)
 {
     return EVP_MAX_MD_SIZE;

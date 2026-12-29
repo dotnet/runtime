@@ -11,9 +11,6 @@
 #ifdef FEATURE_VARARGS
     IMPORT VarargPInvokeStubWorker
 #endif // FEATURE_VARARGS
-    IMPORT JIT_PInvokeEndRarePath
-
-    IMPORT g_TrapReturningThreads
 
 #ifdef FEATURE_VARARGS
 ; ------------------------------------------------------------------
@@ -128,40 +125,6 @@ __PInvokeStubWorkerName SETS "$FuncPrefix":CC:"StubWorker"
             str     wzr, [x10, #Thread_m_fPreemptiveGCDisabled]
 
             ret
-
-        LEAF_END
-
-; ------------------------------------------------------------------
-; JIT_PInvokeEnd helper
-;
-; in:
-; x0 = InlinedCallFrame*
-;
-        LEAF_ENTRY JIT_PInvokeEnd
-
-            ;; x1 = GetThread(), TRASHES x2
-            INLINE_GETTHREAD x1, x2
-
-            ;; x0 = pFrame
-            ;; x1 = pThread
-
-            ;; pThread->m_fPreemptiveGCDisabled = 1
-            mov     x9, 1
-            str     w9, [x1, #Thread_m_fPreemptiveGCDisabled]
-
-            ;; Check return trap
-            ldr     x9, =g_TrapReturningThreads
-            ldr     w9, [x9]
-            cbnz    w9, RarePath
-
-            ;; pThread->m_pFrame = pFrame->m_Next
-            ldr     x9, [x0, #Frame__m_Next]
-            str     x9, [x1, #Thread_m_pFrame]
-
-            ret
-
-RarePath
-            b       JIT_PInvokeEndRarePath
 
         LEAF_END
 

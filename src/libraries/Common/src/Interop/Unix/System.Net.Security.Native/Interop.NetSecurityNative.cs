@@ -18,50 +18,50 @@ internal static partial class Interop
             ulong length);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_DisplayMinorStatus")]
-        internal static partial Status DisplayMinorStatus(
+        internal static unsafe partial Status DisplayMinorStatus(
             out Status minorStatus,
             Status statusValue,
             ref GssBuffer buffer);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_DisplayMajorStatus")]
-        internal static partial Status DisplayMajorStatus(
+        internal static unsafe partial Status DisplayMajorStatus(
             out Status minorStatus,
             Status statusValue,
             ref GssBuffer buffer);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_ImportUserName")]
-        internal static partial Status ImportUserName(
+        internal static unsafe partial Status ImportUserName(
             out Status minorStatus,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string inputName,
             int inputNameByteCount,
             out SafeGssNameHandle outputName);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_ImportPrincipalName")]
-        internal static partial Status ImportPrincipalName(
+        internal static unsafe partial Status ImportPrincipalName(
             out Status minorStatus,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string inputName,
             int inputNameByteCount,
             out SafeGssNameHandle outputName);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_ReleaseName")]
-        internal static partial Status ReleaseName(
+        internal static unsafe partial Status ReleaseName(
             out Status minorStatus,
             ref IntPtr inputName);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_AcquireAcceptorCred")]
-        internal static partial Status AcquireAcceptorCred(
+        internal static unsafe partial Status AcquireAcceptorCred(
             out Status minorStatus,
             PackageType packageType,
             out SafeGssCredHandle outputCredHandle);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_InitiateCredSpNego")]
-        internal static partial Status InitiateCredSpNego(
+        internal static unsafe partial Status InitiateCredSpNego(
             out Status minorStatus,
             SafeGssNameHandle desiredName,
             out SafeGssCredHandle outputCredHandle);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_InitiateCredWithPassword", StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial Status InitiateCredWithPassword(
+        internal static unsafe partial Status InitiateCredWithPassword(
             out Status minorStatus,
             PackageType packageType,
             SafeGssNameHandle desiredName,
@@ -70,12 +70,12 @@ internal static partial class Interop
             out SafeGssCredHandle outputCredHandle);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_ReleaseCred")]
-        internal static partial Status ReleaseCred(
+        internal static unsafe partial Status ReleaseCred(
             out Status minorStatus,
             ref IntPtr credHandle);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_InitSecContext")]
-        private static partial Status InitSecContext(
+        private static unsafe partial Status InitSecContext(
             out Status minorStatus,
             SafeGssCredHandle initiatorCredHandle,
             ref SafeGssContextHandle contextHandle,
@@ -89,7 +89,7 @@ internal static partial class Interop
             [MarshalAs(UnmanagedType.Bool)] out bool isNtlmUsed);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_InitSecContextEx")]
-        private static partial Status InitSecContext(
+        private static unsafe partial Status InitSecContext(
             out Status minorStatus,
             SafeGssCredHandle initiatorCredHandle,
             ref SafeGssContextHandle contextHandle,
@@ -116,18 +116,22 @@ internal static partial class Interop
             out uint retFlags,
             out bool isNtlmUsed)
         {
-            return InitSecContext(
-                out minorStatus,
-                initiatorCredHandle,
-                ref contextHandle,
-                packageType,
-                targetName,
-                reqFlags,
-                ref MemoryMarshal.GetReference(inputBytes),
-                inputBytes.Length,
-                ref token,
-                out retFlags,
-                out isNtlmUsed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InitSecContext(
+                    out minorStatus,
+                    initiatorCredHandle,
+                    ref contextHandle,
+                    packageType,
+                    targetName,
+                    reqFlags,
+                    ref MemoryMarshal.GetReference(inputBytes),
+                    inputBytes.Length,
+                    ref token,
+                    out retFlags,
+                    out isNtlmUsed);
+            }
         }
 
         internal static Status InitSecContext(
@@ -158,20 +162,24 @@ internal static partial class Interop
                     return Status.GSS_S_BAD_BINDINGS;
                 }
 
-                return InitSecContext(
-                    out minorStatus,
-                    initiatorCredHandle,
-                    ref contextHandle,
-                    packageType,
-                    cbtAppData,
-                    cbtAppDataSize,
-                    targetName,
-                    reqFlags,
-                    ref MemoryMarshal.GetReference(inputBytes),
-                    inputBytes.Length,
-                    ref token,
-                    out retFlags,
-                    out isNtlmUsed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InitSecContext(
+                        out minorStatus,
+                        initiatorCredHandle,
+                        ref contextHandle,
+                        packageType,
+                        cbtAppData,
+                        cbtAppDataSize,
+                        targetName,
+                        reqFlags,
+                        ref MemoryMarshal.GetReference(inputBytes),
+                        inputBytes.Length,
+                        ref token,
+                        out retFlags,
+                        out isNtlmUsed);
+                }
             }
             finally
             {
@@ -186,7 +194,7 @@ internal static partial class Interop
         // ApplicationDataOffset/ApplicationDataLength fields rather than assuming the data starts
         // immediately after the header. Returns false for invalid handles or out-of-bounds ranges.
         // The caller must hold a ref on the handle (DangerousAddRef) while using the returned pointer.
-        private static unsafe bool TryGetChannelBindingApplicationData(ChannelBinding channelBinding, out IntPtr applicationData, out int applicationDataSize)
+        private static bool TryGetChannelBindingApplicationData(ChannelBinding channelBinding, out IntPtr applicationData, out int applicationDataSize)
         {
             applicationData = IntPtr.Zero;
             applicationDataSize = 0;
@@ -198,8 +206,14 @@ internal static partial class Interop
             }
 
             SecChannelBindings* bindings = (SecChannelBindings*)channelBinding.DangerousGetHandle();
-            int offset = bindings->ApplicationDataOffset;
-            int length = bindings->ApplicationDataLength;
+            int offset;
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                offset = bindings->ApplicationDataOffset;
+                length = bindings->ApplicationDataLength;
+            }
 
             // The application data must lie entirely within the buffer, after the fixed header.
             if (offset < sizeof(SecChannelBindings) || length < 0 || (long)offset + length > size)
@@ -213,7 +227,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_AcceptSecContext")]
-        private static partial Status AcceptSecContext(
+        private static unsafe partial Status AcceptSecContext(
             out Status minorStatus,
             SafeGssCredHandle acceptorCredHandle,
             ref SafeGssContextHandle acceptContextHandle,
@@ -225,7 +239,7 @@ internal static partial class Interop
             out uint retFlags,
             [MarshalAs(UnmanagedType.Bool)] out bool isNtlmUsed);
 
-        internal static unsafe Status AcceptSecContext(
+        internal static Status AcceptSecContext(
             out Status minorStatus,
             SafeGssCredHandle acceptorCredHandle,
             ref SafeGssContextHandle acceptContextHandle,
@@ -237,17 +251,21 @@ internal static partial class Interop
         {
             if (channelBinding is null)
             {
-                return AcceptSecContext(
-                    out minorStatus,
-                    acceptorCredHandle,
-                    ref acceptContextHandle,
-                    IntPtr.Zero,
-                    0,
-                    ref MemoryMarshal.GetReference(inputBytes),
-                    inputBytes.Length,
-                    ref token,
-                    out retFlags,
-                    out isNtlmUsed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return AcceptSecContext(
+                        out minorStatus,
+                        acceptorCredHandle,
+                        ref acceptContextHandle,
+                        IntPtr.Zero,
+                        0,
+                        ref MemoryMarshal.GetReference(inputBytes),
+                        inputBytes.Length,
+                        ref token,
+                        out retFlags,
+                        out isNtlmUsed);
+                }
             }
 
             // Ref-count the channel binding handle so it cannot be released while the native
@@ -265,17 +283,21 @@ internal static partial class Interop
                     return Status.GSS_S_BAD_BINDINGS;
                 }
 
-                return AcceptSecContext(
-                    out minorStatus,
-                    acceptorCredHandle,
-                    ref acceptContextHandle,
-                    cbtAppData,
-                    cbtAppDataSize,
-                    ref MemoryMarshal.GetReference(inputBytes),
-                    inputBytes.Length,
-                    ref token,
-                    out retFlags,
-                    out isNtlmUsed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return AcceptSecContext(
+                        out minorStatus,
+                        acceptorCredHandle,
+                        ref acceptContextHandle,
+                        cbtAppData,
+                        cbtAppDataSize,
+                        ref MemoryMarshal.GetReference(inputBytes),
+                        inputBytes.Length,
+                        ref token,
+                        out retFlags,
+                        out isNtlmUsed);
+                }
             }
             finally
             {
@@ -287,12 +309,12 @@ internal static partial class Interop
         }
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_DeleteSecContext")]
-        internal static partial Status DeleteSecContext(
+        internal static unsafe partial Status DeleteSecContext(
             out Status minorStatus,
             ref IntPtr contextHandle);
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_GetUser")]
-        internal static partial Status GetUser(
+        internal static unsafe partial Status GetUser(
             out Status minorStatus,
             SafeGssContextHandle? acceptContextHandle,
             ref GssBuffer token);
@@ -342,7 +364,7 @@ internal static partial class Interop
             byte* tokenBytes,
             int tokenLength);
 
-        internal static unsafe Status WrapBuffer(
+        internal static Status WrapBuffer(
             out Status minorStatus,
             SafeGssContextHandle? contextHandle,
             ref bool isEncrypt,
@@ -351,11 +373,15 @@ internal static partial class Interop
         {
             fixed (byte* inputBytesPtr = inputBytes)
             {
-                return Wrap(out minorStatus, contextHandle, ref isEncrypt, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Wrap(out minorStatus, contextHandle, ref isEncrypt, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                }
             }
         }
 
-        internal static unsafe Status UnwrapBuffer(
+        internal static Status UnwrapBuffer(
             out Status minorStatus,
             SafeGssContextHandle? contextHandle,
             out bool isEncrypt,
@@ -364,11 +390,15 @@ internal static partial class Interop
         {
             fixed (byte* inputBytesPtr = inputBytes)
             {
-                return Unwrap(out minorStatus, contextHandle, out isEncrypt, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unwrap(out minorStatus, contextHandle, out isEncrypt, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                }
             }
         }
 
-        internal static unsafe Status GetMic(
+        internal static Status GetMic(
             out Status minorStatus,
             SafeGssContextHandle? contextHandle,
             ReadOnlySpan<byte> inputBytes,
@@ -376,11 +406,15 @@ internal static partial class Interop
         {
             fixed (byte* inputBytesPtr = inputBytes)
             {
-                return GetMic(out minorStatus, contextHandle, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetMic(out minorStatus, contextHandle, inputBytesPtr, inputBytes.Length, ref outBuffer);
+                }
             }
         }
 
-        internal static unsafe Status VerifyMic(
+        internal static Status VerifyMic(
             out Status minorStatus,
             SafeGssContextHandle? contextHandle,
             ReadOnlySpan<byte> inputBytes,
@@ -389,7 +423,11 @@ internal static partial class Interop
             fixed (byte* inputBytesPtr = inputBytes)
             fixed (byte* tokenBytesPtr = tokenBytes)
             {
-                return VerifyMic(out minorStatus, contextHandle, inputBytesPtr, inputBytes.Length, tokenBytesPtr, tokenBytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return VerifyMic(out minorStatus, contextHandle, inputBytesPtr, inputBytes.Length, tokenBytesPtr, tokenBytes.Length);
+                }
             }
         }
     }

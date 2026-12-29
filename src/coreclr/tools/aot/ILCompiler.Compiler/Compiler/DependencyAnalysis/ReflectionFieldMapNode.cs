@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics;
 
 using Internal.Text;
 using Internal.TypeSystem;
@@ -59,12 +60,13 @@ namespace ILCompiler.DependencyAnalysis
                 FieldTableFlags flags;
                 if (field.IsStatic)
                 {
-                    if (field.IsThreadStatic)
-                        flags = FieldTableFlags.ThreadStatic;
-                    else if (field.HasGCStaticBase)
-                        flags = FieldTableFlags.GCStatic;
-                    else
-                        flags = FieldTableFlags.NonGCStatic;
+                    flags = field.StaticBase switch
+                    {
+                        StaticBaseKind.ThreadGC => FieldTableFlags.ThreadStatic,
+                        StaticBaseKind.GC => FieldTableFlags.GCStatic,
+                        StaticBaseKind.NonGC => FieldTableFlags.NonGCStatic,
+                        _ => throw new UnreachableException(),
+                    };
 
                     if (field.OwningType.HasInstantiation)
                         flags |= FieldTableFlags.FieldOffsetEncodedDirectly;
@@ -97,7 +99,7 @@ namespace ILCompiler.DependencyAnalysis
                     case FieldTableFlags.NonGCStatic:
                         {
                             uint fieldOffset = (uint)field.Offset.AsInt;
-                            if (field.IsThreadStatic && field.OwningType is MetadataType mt)
+                            if (field.StaticBase == StaticBaseKind.ThreadGC && field.OwningType is MetadataType mt)
                             {
                                 fieldOffset += factory.ThreadStaticBaseOffset(mt);
                             }
@@ -110,21 +112,16 @@ namespace ILCompiler.DependencyAnalysis
                             {
                                 MetadataType metadataType = (MetadataType)field.OwningType;
 
-                                ISymbolNode staticsNode;
-                                if (field.IsThreadStatic)
+                                StaticBaseKind staticBase = field.StaticBase;
+                                ISymbolNode staticsNode = staticBase switch
                                 {
-                                    staticsNode = factory.TypeThreadStaticIndex(metadataType);
-                                }
-                                else if (field.HasGCStaticBase)
-                                {
-                                    staticsNode = factory.TypeGCStaticsSymbol(metadataType);
-                                }
-                                else
-                                {
-                                    staticsNode = factory.TypeNonGCStaticsSymbol(metadataType);
-                                }
+                                    StaticBaseKind.ThreadGC => factory.TypeThreadStaticIndex(metadataType),
+                                    StaticBaseKind.GC => factory.TypeGCStaticsSymbol(metadataType),
+                                    StaticBaseKind.NonGC => factory.TypeNonGCStaticsSymbol(metadataType),
+                                    _ => throw new UnreachableException(),
+                                };
 
-                                if (!field.IsThreadStatic && !field.HasGCStaticBase)
+                                if (staticBase == StaticBaseKind.NonGC)
                                 {
                                     uint index = _externalReferences.GetIndex(staticsNode, (int)fieldOffset);
                                     vertex = writer.GetTuple(vertex, writer.GetUnsignedConstant(index));

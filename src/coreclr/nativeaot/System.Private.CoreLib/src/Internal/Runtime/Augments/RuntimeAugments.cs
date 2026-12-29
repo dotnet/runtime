@@ -336,6 +336,7 @@ namespace Internal.Runtime.Augments
             return ReflectionPointer.Box((void*)ptrValue, Type.GetTypeFromHandle(fieldTypeHandle));
         }
 
+#if FEATURE_MULTITHREADING
         public static unsafe object GetThreadStaticBase(IntPtr cookie)
         {
             return ThreadStatics.GetThreadStaticBaseForType(*(TypeManagerSlot**)cookie, (int)*((IntPtr*)(cookie) + 1));
@@ -346,6 +347,7 @@ namespace Internal.Runtime.Augments
             RuntimeImports.RhGetModuleSection(typeManager, ReadyToRunSectionType.ThreadStaticRegion, out int length);
             return length / IntPtr.Size;
         }
+#endif
 
         public static unsafe int ObjectHeaderSize => sizeof(ObjHeader);
 
@@ -703,12 +705,12 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr RhHandleAlloc(object value, GCHandleType type)
         {
-            return RuntimeImports.RhHandleAlloc(value, type);
+            return GCHandle.AllocHandle(value, type);
         }
 
         public static void RhHandleFree(IntPtr handle)
         {
-            RuntimeImports.RhHandleFree(handle);
+            GCHandle.FreeHandle(handle);
         }
 
         public static void ThrowTypeLoadExceptionWithArgument(ExceptionStringID id, string className, string typeName, string messageArg)

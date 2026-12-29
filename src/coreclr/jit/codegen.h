@@ -217,7 +217,9 @@ protected:
     ArrayStack<WasmInterval*>* wasmControlFlowStack      = nullptr;
     unsigned                   wasmCursor                = 0;
     unsigned                   wasmExtraControlFlowDepth = 0;
+    WasmInterval*              wasmPendingIf             = nullptr;
     unsigned                   findTargetDepth(BasicBlock* target);
+    bool                       genWasmFallsIntoElse(BasicBlock* block);
     void                       WasmProduceReg(GenTree* node);
     regNumber                  GetMultiUseOperandReg(GenTree* operand);
     void                       genEmitLocalGet(regNumber reg, WasmValueType expectedType);
@@ -241,7 +243,7 @@ protected:
 
 public:
 #if HAS_FIXED_REGISTER_SET
-    void genSpillVar(GenTree* tree);
+    void genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags);
 #endif // HAS_FIXED_REGISTER_SET
 
     void genEmitCallWithCurrentGC(EmitCallParams& callParams);
@@ -322,7 +324,7 @@ protected:
 #endif
 
 #if defined(TARGET_WASMARCH)
-    void genJumpToThrowHlpBlk(SpecialCodeKind codeKind);
+    void genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional = false);
     void genCodeForBinaryOverflow(GenTreeOp* node);
 #else
     void genJumpToThrowHlpBlk(emitJumpKind jumpKind, SpecialCodeKind codeKind, BasicBlock* failBlk = nullptr);
@@ -1101,6 +1103,20 @@ protected:
         }
     }
 
+    //-------------------------------------------------------------------------
+    // genReportSameRegGCStore: In fully interruptible code the emitter learns register GC liveness only
+    // from instructions, so when a non-GC value becomes a GC local in the same register (elided move),
+    // start a new IG with codegen's current GC info. Must be called after the store's liveness update.
+    //
+    void genReportSameRegGCStore(var_types targetType, GenTree* data, regNumber dataReg, regNumber targetReg)
+    {
+        if (GetInterruptible() && (targetReg != REG_NA) && (dataReg == targetReg) && varTypeIsGC(targetType) &&
+            !varTypeIsGC(data))
+        {
+            GetEmitter()->emitAddLabel(gcInfo.gcVarPtrSetCur, gcInfo.gcRegGCrefSetCur, gcInfo.gcRegByrefSetCur);
+        }
+    }
+
     // Do liveness update for register produced by the current node in codegen after
     // code has been emitted for it.
     void genProduceReg(GenTree* tree);
@@ -1171,7 +1187,7 @@ protected:
 #ifdef TARGET_WASMARCH
     void           genCodeForFrameSize(GenTree* tree);
     cnsval_ssize_t genWasmMemargOffset(GenTree* addr);
-    void           genWasmZeroInit(size_t size);
+    void           genWasmZeroInit(size_t size, unsigned offset = 0);
 #endif // TARGET_WASMARCH
 #ifdef SWIFT_SUPPORT
     void genCodeForSwiftErrorReg(GenTree* tree);
@@ -1255,6 +1271,7 @@ protected:
 
     void genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode);
     void genMultiRegStoreToLocal(GenTreeLclVar* lclNode);
+    void genStoreLclVars(GenTreeStoreLclVars* store);
 
     // Codegen for multi-register struct returns.
     bool isStructReturn(GenTree* treeNode);

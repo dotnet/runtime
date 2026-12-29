@@ -69,7 +69,11 @@ namespace System.Reflection.Metadata
         {
             Debug.Assert(Encoding != null);
 
-            return Encoding.GetString(bytes, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Encoding.GetString(bytes, byteCount);
+            }
         }
     }
 }

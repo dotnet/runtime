@@ -168,6 +168,8 @@ namespace ILCompiler
             new("--targetarch") { Description = "Target architecture for cross compilation" };
         public Option<string> TargetOS { get; } =
             new("--targetos") { Description = "Target OS for cross compilation" };
+        public Option<bool?> TargetSingleThreaded { get; } =
+            new("--target-single-threaded") { Description = "Override whether the target runtime is single-threaded. Single-threaded runtimes lay out [ThreadStatic] fields as regular statics. Defaults to true for WebAssembly targets." };
         public Option<string> JitPath { get; } =
             new("--jitpath") { Description = "Path to JIT compiler library" };
         public Option<string> SingleMethodTypeName { get; } =
@@ -272,6 +274,7 @@ namespace ILCompiler
             Options.Add(RootDefaultAssemblies);
             Options.Add(TargetArchitecture);
             Options.Add(TargetOS);
+            Options.Add(TargetSingleThreaded);
             Options.Add(JitPath);
             Options.Add(SingleMethodTypeName);
             Options.Add(SingleMethodName);

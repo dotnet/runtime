@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -22,7 +23,16 @@ namespace System.Threading
         {
             int id = (int)context;
             var wrapper = ThreadPoolCallbackWrapper.Enter();
-            Instances[id].FireNextTimers();
+            try
+            {
+                Instances[id].FireNextTimers();
+            }
+            catch (Exception e) when (ExceptionHandling.IsHandledByGlobalHandler(e))
+            {
+                // the handler returned "true" means the exception is now "handled" and we should continue.
+            }
+            // Windows might reuse this thread.
+            ExecutionContext.ResetThreadPoolThread(wrapper.CurrentThread);
             ThreadPool.IncrementCompletedWorkItemCount();
             wrapper.Exit();
         }

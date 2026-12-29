@@ -117,7 +117,7 @@ namespace Microsoft.DotNet.CoreSetup.Test
                 Binaries.CurrentOSPlatform,
                 RuntimeInformation.OSArchitecture,
                 bundleVersion,
-                macosCodesign: RuntimeInformation.IsOSPlatform(OSPlatform.OSX));
+                macosCodesign: OperatingSystem.IsMacOS());
 
             // Get all files in the source directory and all sub-directories.
             string[] sources = Directory.GetFiles(builtApp.Location, searchPattern: "*", searchOption: SearchOption.AllDirectories);

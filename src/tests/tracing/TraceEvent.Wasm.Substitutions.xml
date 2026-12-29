@@ -1,0 +1,12 @@
+<linker>
+  <!-- TraceEvent's Windows ETW imports are not used to read EventPipe traces on WebAssembly. -->
+  <assembly fullname="Microsoft.Diagnostics.Tracing.TraceEvent">
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.RegisteredTraceEventParser">
+      <method signature="System.Int32 TdhGetEventInformation(Microsoft.Diagnostics.Tracing.TraceEventNativeMethods/EVENT_RECORD*,System.UInt32,System.Void*,System.Byte*,System.Int32*)" body="remove" />
+      <method signature="System.Int32 TdhGetEventMapInformation(Microsoft.Diagnostics.Tracing.TraceEventNativeMethods/EVENT_RECORD*,System.String,Microsoft.Diagnostics.Tracing.Parsers.RegisteredTraceEventParser/EVENT_MAP_INFO*,System.Int32&amp;)" body="remove" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.TraceEventNativeMethods">
+      <method signature="System.Int32 RtlDecompressBuffer(System.Int32,System.Byte*,System.Int32,System.Byte*,System.Int32,System.Int32&amp;)" body="remove" />
+    </type>
+  </assembly>
+</linker>

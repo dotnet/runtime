@@ -12,6 +12,7 @@ using System.Security.Authentication.ExtendedProtection;
 using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.Net.Security.Tests
@@ -146,6 +147,72 @@ namespace System.Net.Security.Tests
             NegotiateAuthenticationStatusCode statusCode;
             negotiateAuthentication.GetOutgoingBlob((byte[]?)null, out statusCode);
             Assert.Equal(NegotiateAuthenticationStatusCode.UnknownCredentials, statusCode);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnPlatform(TestPlatforms.Windows, "Managed NTLM is used only on non-Windows platforms")]
+        [InlineData("NTLM", "Default")]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Identification))]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Impersonation))]
+        [InlineData("NTLM", nameof(TokenImpersonationLevel.Delegation))]
+        [InlineData("Negotiate", "Default")]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Identification))]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Impersonation))]
+        [InlineData("Negotiate", nameof(TokenImpersonationLevel.Delegation))]
+        public void ManagedNtlm_AllowedImpersonationLevel(string package, string requestedLevel)
+        {
+            RemoteExecutor.Invoke(static (package, requestedLevel) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseManagedNtlm", true);
+                var credential = new NetworkCredential("user", "PLACEHOLDER");
+                using var ntlmServer = new FakeNtlmServer(credential);
+                var negotiateServer = new FakeNegotiateServer(ntlmServer);
+                var options = new NegotiateAuthenticationClientOptions
+                {
+                    Package = package,
+                    Credential = credential,
+                    TargetName = "HTTP/foo",
+                    RequiredProtectionLevel = ProtectionLevel.Sign
+                };
+                if (requestedLevel != "Default")
+                {
+                    options.AllowedImpersonationLevel = Enum.Parse<TokenImpersonationLevel>(requestedLevel);
+                }
+
+                using var client = new NegotiateAuthentication(options);
+                byte[]? serverBlob = null;
+                for (int i = 0; i < 5; i++)
+                {
+                    byte[]? clientBlob = client.GetOutgoingBlob(serverBlob, out NegotiateAuthenticationStatusCode status);
+                    Assert.True(status is NegotiateAuthenticationStatusCode.ContinueNeeded or NegotiateAuthenticationStatusCode.Completed, status.ToString());
+                    if (clientBlob is not null)
+                    {
+                        serverBlob = package == "NTLM" ?
+                            ntlmServer.GetOutgoingBlob(clientBlob) :
+                            negotiateServer.GetOutgoingBlob(clientBlob);
+                    }
+
+                    if (status == NegotiateAuthenticationStatusCode.Completed)
+                    {
+                        break;
+                    }
+
+                    Assert.NotNull(serverBlob);
+                }
+
+                Assert.True(client.IsAuthenticated);
+                Assert.True(ntlmServer.IsAuthenticated);
+                if (package == "Negotiate")
+                {
+                    Assert.True(negotiateServer.IsAuthenticated);
+                }
+
+                bool identification = requestedLevel == nameof(TokenImpersonationLevel.Identification);
+                Assert.Equal(identification, (ntlmServer.InitialClientFlags & FakeNtlmServer.Flags.RequestIdenityToken) != 0);
+                Assert.Equal(
+                    identification ? TokenImpersonationLevel.Identification : TokenImpersonationLevel.Impersonation,
+                    client.ImpersonationLevel);
+            }, package, requestedLevel).Dispose();
         }
 
         [Fact]

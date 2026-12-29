@@ -12,7 +12,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            return Interop.Kernel32.FindClose(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.FindClose(handle);
+            }
         }
 
         public override bool IsInvalid

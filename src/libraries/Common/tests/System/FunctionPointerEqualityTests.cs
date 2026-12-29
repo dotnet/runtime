@@ -15,7 +15,7 @@ namespace System.Tests.Types
         private const BindingFlags Bindings = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         [Fact]
-        public static unsafe void DifferentReturnValue()
+        public static void DifferentReturnValue()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -30,7 +30,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void ObjectEquals_ModifiedTypes()
+        public static void ObjectEquals_ModifiedTypes()
         {
             Type holder = typeof(FunctionPointerHolder).Project();
 
@@ -45,7 +45,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void ObjectEquals_OneSideModifiedType()
+        public static void ObjectEquals_OneSideModifiedType()
         {
             Type holder = typeof(FunctionPointerHolder).Project();
 
@@ -62,8 +62,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Stdcall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Thiscall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Fastcall))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void CallingConvention_Unmodified(string methodName1, string methodName2)
+        public static void CallingConvention_Unmodified(string methodName1, string methodName2)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m1 = t.GetMethod(methodName1, Bindings);
@@ -80,7 +79,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Stdcall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Thiscall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Cdecl), nameof(FunctionPointerHolder.MethodCallConv_Fastcall))]
-        public static unsafe void CallingConvention_Modified(string methodName1, string methodName2)
+        public static void CallingConvention_Modified(string methodName1, string methodName2)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m1 = t.GetMethod(methodName1, Bindings);
@@ -93,20 +92,20 @@ namespace System.Tests.Types
             Assert.NotSame(fnPtrType1, fnPtrType2);
         }
 
-        private unsafe class FunctionPointerHolder
+        private class FunctionPointerHolder
         {
 #pragma warning disable 0649
-            public delegate* managed<int> Field_Int;
-            public delegate* managed<DateOnly> Field_DateOnly; // Verify non-primitive
+            public unsafe delegate* managed<int> Field_Int;
+            public unsafe delegate* managed<DateOnly> Field_DateOnly; // Verify non-primitive
 #pragma warning restore 0649
 
-            public delegate* managed<int> Prop_Int { get; }
-            public delegate* managed<DateOnly> Prop_DateOnly { get; }
-            public delegate* managed<int> MethodReturnValue_Int() => default;
-            public delegate* managed<DateOnly> MethodReturnValue_DateOnly() => default;
+            public unsafe delegate* managed<int> Prop_Int { get; }
+            public unsafe delegate* managed<DateOnly> Prop_DateOnly { get; }
+            public unsafe delegate* managed<int> MethodReturnValue_Int() => default;
+            public unsafe delegate* managed<DateOnly> MethodReturnValue_DateOnly() => default;
 
-            public delegate* unmanaged<int> MethodUnmanagedReturnValue1() => default;
-            public delegate* unmanaged<bool> MethodUnmanagedReturnValue2() => default;
+            public unsafe delegate* unmanaged<int> MethodUnmanagedReturnValue1() => default;
+            public unsafe delegate* unmanaged<bool> MethodUnmanagedReturnValue2() => default;
 
             public int MethodIntReturnValue1() => default;
             public int MethodIntReturnValue2() => default;
@@ -114,11 +113,11 @@ namespace System.Tests.Types
             // Methods to verify calling conventions and synthesized modopts.
             // The non-SuppressGCTransition variants are encoded with the CallKind byte.
             // The SuppressGCTransition variants are encoded as modopts (CallKind is "Unmananged").
-            public void MethodCallConv_Cdecl(delegate* unmanaged[Cdecl]<void> f) { }
-            public void MethodCallConv_Cdecl_SuppressGCTransition(delegate* unmanaged[Cdecl, SuppressGCTransition]<void> f) { }
-            public void MethodCallConv_Stdcall(delegate* unmanaged[Stdcall]<void> f) { }
-            public void MethodCallConv_Thiscall(delegate* unmanaged[Thiscall]<void> f) { }
-            public void MethodCallConv_Fastcall(delegate* unmanaged[Fastcall]<void> f) { }
+            public unsafe void MethodCallConv_Cdecl(delegate* unmanaged[Cdecl]<void> f) { }
+            public unsafe void MethodCallConv_Cdecl_SuppressGCTransition(delegate* unmanaged[Cdecl, SuppressGCTransition]<void> f) { }
+            public unsafe void MethodCallConv_Stdcall(delegate* unmanaged[Stdcall]<void> f) { }
+            public unsafe void MethodCallConv_Thiscall(delegate* unmanaged[Thiscall]<void> f) { }
+            public unsafe void MethodCallConv_Fastcall(delegate* unmanaged[Fastcall]<void> f) { }
         }
     }
 }

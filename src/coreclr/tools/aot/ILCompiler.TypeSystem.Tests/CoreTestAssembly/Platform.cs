@@ -147,6 +147,17 @@ namespace System.Runtime.InteropServices
         public int Size;
     }
 
+    public enum ExtendedLayoutKind
+    {
+        CStruct = 0,
+        CUnion = 1,
+    }
+
+    public sealed class ExtendedLayoutAttribute : Attribute
+    {
+        public ExtendedLayoutAttribute(ExtendedLayoutKind layoutKind) { }
+    }
+
     public sealed class FieldOffsetAttribute : Attribute
     {
         private int _val;

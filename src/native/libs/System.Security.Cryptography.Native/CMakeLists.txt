@@ -124,24 +124,6 @@ add_library(System.Security.Cryptography.Native.OpenSsl-Static
 set_target_properties(System.Security.Cryptography.Native.OpenSsl-Static PROPERTIES OUTPUT_NAME System.Security.Cryptography.Native.OpenSsl CLEAN_DIRECT_OUTPUT 1)
 
 if (GEN_SHARED_LIB)
-    if (FEATURE_DISTRO_AGNOSTIC_SSL)
-        # on macOS, Haiku, and Alpine the link step fails with undefined symbols, and the script
-        # doesn't run.
-        # if the build succeeds, the script would succeed, except it uses a Linux-only command.
-        #
-        # on Linux, the build will succeed with undefined symbols, then the script reports them
-        # and fails the build for us.
-        if (NOT APPLE AND NOT CLR_CMAKE_TARGET_LINUX_MUSL AND NOT CLR_CMAKE_TARGET_HAIKU)
-            add_custom_command(TARGET System.Security.Cryptography.Native.OpenSsl POST_BUILD
-                COMMENT "Verifying System.Security.Cryptography.Native.OpenSsl.so dependencies"
-                COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-so.sh
-                    $<TARGET_FILE:System.Security.Cryptography.Native.OpenSsl>
-                    "Verification failed. System.Security.Cryptography.Native.OpenSsl.so has undefined dependencies. These are likely OpenSSL APIs that need to be added to opensslshim.h"
-                VERBATIM
-            )
-        endif()
-    endif()
-
     add_custom_command(TARGET System.Security.Cryptography.Native.OpenSsl POST_BUILD
         COMMENT "Verifying System.Security.Cryptography.Native.OpenSsl entry points against entrypoints.c "
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-entrypoints.sh

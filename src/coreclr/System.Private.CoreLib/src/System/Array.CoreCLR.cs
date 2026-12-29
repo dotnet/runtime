@@ -17,13 +17,13 @@ namespace System
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_CreateInstance")]
-        private static unsafe partial void InternalCreate(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
+        private static unsafe partial void CreateInstance(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
             [MarshalAs(UnmanagedType.Bool)] bool fromArrayType, ObjectHandleOnStack retArray);
 
         private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
-            InternalCreate(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
+            CreateInstance(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
                 fromArrayType: false, ObjectHandleOnStack.Create(ref retArray));
             return retArray!;
         }
@@ -31,14 +31,14 @@ namespace System
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
-            InternalCreate(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
+            CreateInstance(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
                 fromArrayType: true, ObjectHandleOnStack.Create(ref retArray));
             return retArray!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_Ctor")]
-        private static unsafe partial void Ctor(MethodTable* pArrayMT, uint dwNumArgs, int* pArgList, ObjectHandleOnStack retArray);
+        private static unsafe partial void CtorInternal(MethodTable* pArrayMT, uint dwNumArgs, int* pArgList, ObjectHandleOnStack retArray);
 
         // implementation of CORINFO_HELP_NEW_MDARR and CORINFO_HELP_NEW_MDARR_RARE.
         [StackTraceHidden]
@@ -47,7 +47,7 @@ namespace System
         internal static unsafe Array Ctor(MethodTable* pArrayMT, uint dwNumArgs, int* pArgList)
         {
             Array? arr = null;
-            Ctor(pArrayMT, dwNumArgs, pArgList, ObjectHandleOnStack.Create(ref arr));
+            CtorInternal(pArrayMT, dwNumArgs, pArgList, ObjectHandleOnStack.Create(ref arr));
             return arr!;
         }
 

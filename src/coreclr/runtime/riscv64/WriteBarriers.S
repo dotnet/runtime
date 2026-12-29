@@ -22,33 +22,33 @@
         //  refReg: objectref to be stored
         //
         // On exit:
-        //  t3,t4: trashed
+        //  t2,t6: trashed
         //  other registers are preserved
         //
         .macro UPDATE_GC_SHADOW destReg, refReg
 
         // If g_GCShadow is 0, don't perform the check.
-        la    t3, g_GCShadow
-        ld    t3, 0(t3)
-        beq  t3, zero, 1f
+        la    t2, g_GCShadow
+        ld    t2, 0(t2)
+        beq  t2, zero, 1f
 
         // Save destReg since we're about to modify it (and we need the original value both within the macro and
         // once we exit the macro).
-        mv   t4, \destReg
+        mv   t6, \destReg
 
         // Transform destReg into the equivalent address in the shadow heap.
-        la    t3, g_lowest_address
-        ld    t3, 0(t3)
-        sub  \destReg, \destReg, t3
+        la    t2, g_lowest_address
+        ld    t2, 0(t2)
+        sub  \destReg, \destReg, t2
         bltz \destReg, 0f
 
-        la    t3, g_GCShadow
-        ld    t3, 0(t3)
-        add  \destReg, \destReg, t3
+        la    t2, g_GCShadow
+        ld    t2, 0(t2)
+        add  \destReg, \destReg, t2
 
-        la    t3, g_GCShadowEnd
-        ld    t3, 0(t3)
-        bgeu \destReg, t3, 0f
+        la    t2, g_GCShadowEnd
+        ld    t2, 0(t2)
+        bgeu \destReg, t2, 0f
 
         // Update the shadow heap.
         sd   \refReg, 0(\destReg)
@@ -58,18 +58,18 @@
         fence rw, rw
 
         // Now check that the real heap location still contains the value we just wrote into the shadow heap.
-        mv   t3, t4
-        ld   t3, 0(t3)
-        beq  t3, \refReg, 0f
+        mv   t2, t6
+        ld   t2, 0(t2)
+        beq  t2, \refReg, 0f
 
         // Someone went and updated the real heap. We need to invalidate INVALIDGCVALUE the shadow location since we cannot
         // guarantee whose shadow update won.
-        li   t3, INVALIDGCVALUE
-        sd   t3, 0(\destReg)
+        li   t2, INVALIDGCVALUE
+        sd   t2, 0(\destReg)
 
 0:
         // Restore original destReg value
-        mv   \destReg, t4
+        mv   \destReg, t6
 
 1:
     .endm

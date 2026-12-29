@@ -500,20 +500,12 @@ public partial class VectorTest : VectorTestBase
             return returnVal;
         }
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/75359", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/75359", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is32BitProcess))]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
     public static int TestEntryPoint32Bit()
     {
         return TestEntryPoint(checkInt64Conversion: false);
     }
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/75359", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/75359", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess))]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
     public static int TestEntryPoint64Bit()
     {
         return TestEntryPoint(checkInt64Conversion: true);

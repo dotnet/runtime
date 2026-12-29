@@ -169,7 +169,7 @@ unsigned int StubCacheBase::Hash(             // The key value.
     UINT cb = Length(pRawStub);
     int   hash = 0;
     while (cb--)
-        hash = _rotl(hash,1) + *(pRawStub++);
+        hash = minipal_rotate_left32(hash,1) + *(pRawStub++);
 
     return hash;
 }

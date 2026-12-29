@@ -6,7 +6,8 @@
 using StringType = LPWSTR;
 using Tests = StringMarshalingTests<StringType, TP_slen>;
 
-#define FUNCTION_NAME __FUNCTIONW__
+#define STRING_TEST_ENTRYPOINT(name) LPTStrTestNative_##name
+#define FUNCTION_NAME (__FUNCTIONW__ + STRING_LENGTH("LPTStrTestNative_"))
 
 #include "../Native/StringTestEntrypoints.inl"
 

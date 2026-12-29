@@ -6,7 +6,7 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, MarshalerType[] argumentMarshalerTypes) : BaseJSGenerator(info, context)
+    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, MarshalerKind[] argumentMarshalerTypes) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -33,8 +33,8 @@ namespace Microsoft.Interop.JavaScript
         {
             var functionType = (JSFunctionTypeInfo)((JSMarshallingInfo)TypeInfo.MarshallingAttributeInfo).TypeInfo;
             var (managed, js) = context.GetIdentifiers(TypeInfo);
-            MarshalerType marshalerType = isAction ? MarshalerType.Action : MarshalerType.Function;
-            string method = toManaged ? GetToManagedMethod(marshalerType) : GetToJSMethod(marshalerType);
+            MarshalerKind marshalerKind = isAction ? MarshalerKind.Action : MarshalerKind.Function;
+            string method = toManaged ? GetToManagedMethod(marshalerKind) : GetToJSMethod(marshalerKind);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
             for (int i = 0; i < functionType.ArgsTypeInfo.Length; i++)
             {

@@ -48,6 +48,26 @@ namespace System.Security.Cryptography.Cose.Tests
         }
 
         [Fact]
+        public void CoseHeaderLabel_GetHashCode_TrailingNull()
+        {
+            string[] labels = ["", "ab", "abcd", "abcdef", "abcdefgh", "\u0130\u0131", "\uD83D\uDE00"];
+            bool allCollide = true;
+
+            foreach (string label in labels)
+            {
+                var original = new CoseHeaderLabel(label);
+                var withTrailingNull = new CoseHeaderLabel(label + "\0");
+
+                Assert.NotEqual(original, withTrailingNull);
+                allCollide &= original.GetHashCode() == withTrailingNull.GetHashCode();
+                Assert.Equal(original.GetHashCode(), new CoseHeaderLabel(new string(label.ToCharArray())).GetHashCode());
+            }
+
+            // Individual collisions are valid, but trailing nulls must not collide systematically.
+            Assert.False(allCollide);
+        }
+
+        [Fact]
         public void CoseHeaderLabel_Equals()
         {
             Assert.True(default(CoseHeaderLabel).Equals(default), "default(CoseHeaderLabel).Equals(default)");

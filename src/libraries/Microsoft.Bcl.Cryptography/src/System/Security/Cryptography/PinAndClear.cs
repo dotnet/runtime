@@ -24,7 +24,11 @@ namespace System.Security.Cryptography
         public void Dispose()
         {
             _data.AsSpan().Clear();
-            _gcHandle.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _gcHandle.Free();
+            }
         }
     }
 }

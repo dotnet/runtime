@@ -14,97 +14,97 @@ namespace System
 {
     public static partial class MathF
     {
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Acos(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Acosh(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Asin(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Asinh(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Atan(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Atanh(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Atan2(float y, float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Cbrt(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Ceiling(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Cos(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Cosh(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Exp(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Floor(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float FusedMultiplyAdd(float x, float y, float z);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Log(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Log2(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Log10(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Pow(float x, float y);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Sin(float x);
@@ -122,22 +122,22 @@ namespace System
             return (sin, cos);
         }
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Sinh(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Sqrt(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Tan(float x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe float Tanh(float x);

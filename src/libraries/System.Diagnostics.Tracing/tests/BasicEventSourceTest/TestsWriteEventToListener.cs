@@ -14,7 +14,7 @@ namespace BasicEventSourceTests
     {
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/21569", TargetFrameworkMonikers.NetFramework)]
-        public unsafe void Test_WriteEvent_ArgsBasicTypes()
+        public void Test_WriteEvent_ArgsBasicTypes()
         {
             TestUtilities.CheckNoEventSourcesRunning("Start");
 
@@ -135,13 +135,21 @@ namespace BasicEventSourceTests
                     rng.NextBytes(arr);
                     fixed (byte* arrPtr = arr)
                     {
-                        log.EventWithBytePointer(arrPtr, arr.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            log.EventWithBytePointer(arrPtr, arr.Length);
+                        }
                     }
                     Assert.Equal(54, LoudListener.t_lastEvent.EventId);
                     Assert.Equal(1, LoudListener.t_lastEvent.Payload.Count);
                     Assert.Equal(arr, (byte[])LoudListener.t_lastEvent.Payload[0]);
 
-                    log.EventWithBytePointer((byte*)IntPtr.Zero, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        log.EventWithBytePointer((byte*)IntPtr.Zero, 0);
+                    }
                     Assert.Equal(54, LoudListener.t_lastEvent.EventId);
                     Assert.Equal(1, LoudListener.t_lastEvent.Payload.Count);
                     Assert.Same(Array.Empty<byte>(), (byte[])LoudListener.t_lastEvent.Payload[0]);

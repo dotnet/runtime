@@ -13,6 +13,6 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "LoadLibraryExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr LoadLibraryEx(string libFilename, IntPtr reserved, int flags);
+        internal static unsafe partial IntPtr LoadLibraryEx(string libFilename, IntPtr reserved, int flags);
     }
 }

@@ -288,22 +288,23 @@ fi
            native code gets a dedicated corerun with that code statically linked in, built next to
            the test assemblies. Prefer it over the shared one from CORE_ROOT when it is present.
 
-           Only a CoreCLR build produces one of these, and only a CoreCLR build deletes a stale one
-           (see CLRTest.WasmCorerun.targets, which is imported for CoreCLR alone). Because both
-           flavors share $(OutDir), emitting the check into Mono's run script as well would let a
-           Mono test pick up a CoreCLR host left behind by an earlier build, so it is emitted for
-           CoreCLR only. -->
-      <BashSelectTestCorerun Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+           The target-specific build produces this host and deletes stale copies
+           (see CLRTest.WasmCorerun.targets). -->
+      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
-      # Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets that this test's native
-      # assets are available, so the checks guarding them can run.
-      export __TestNativeAssetsLinked=true
     fi]]></BashSelectTestCorerun>
 
-      <!-- CoreCLR on browser defaults to running tests with Node.js -->
-      <BashDefaultRunWithNodeJS Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'"><![CDATA[
+      <BashBrowserNodeCommand><![CDATA[
+    echo corerun: ${corerun_js}
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BashBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${PWD}/native/%24(basename "${ExePath}" .dll).js" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
+
+      <!-- Browser tests default to running with Node.js. -->
+      <BashDefaultRunWithNodeJS Condition="'$(TargetOS)' == 'browser'"><![CDATA[
 if [ -z "${RunWithNodeJS:-}" ] ; then
     export RunWithNodeJS=1
 fi
@@ -318,6 +319,102 @@ fi
            preopens it as /). Results are then collected under the current directory, because such a
            host cannot reach the sibling directories of the out-of-process tests. -->
       <BashRunOutOfProcessTestsFunction><![CDATA[
+run_oop_wrapper_with_timeout() {
+  local timeout_sec="$1"
+  local wrapper="$2"
+  local output_file="$3"
+  local grace_sec="${4:-30}"
+  local timeout_file="${output_file}.timeout"
+
+  rm -f "$timeout_file"
+
+  # Run the wrapper and watchdog in separate process groups (set -m) so the watchdog
+  # enforces both SIGTERM and SIGKILL directly against the wrapper's process group,
+  # and so cancellation cleanly tears down both groups.
+  exec 2>/dev/null
+  set -m
+  local wrapper_pid=
+  local watchdog_pid=
+
+  cleanup_oop_children() {
+    local sig_exit="$1"
+    trap '' INT TERM
+    if [ -n "$watchdog_pid" ]
+    then
+      kill -KILL -- "-$watchdog_pid" 2>/dev/null
+      wait "$watchdog_pid" 2>/dev/null
+    fi
+    if [ -n "$wrapper_pid" ]
+    then
+      kill -TERM -- "-$wrapper_pid" 2>/dev/null
+      if kill -0 -- "-$wrapper_pid" 2>/dev/null
+      then
+        sleep 1
+        kill -KILL -- "-$wrapper_pid" 2>/dev/null
+      fi
+      wait "$wrapper_pid" 2>/dev/null
+    fi
+    rm -f "$timeout_file"
+    exit "$sig_exit"
+  }
+
+  trap 'cleanup_oop_children 130' INT
+  trap 'cleanup_oop_children 143' TERM
+
+  /usr/bin/env bash "$wrapper" < /dev/null > "$output_file" 2>&1 &
+  wrapper_pid=$!
+
+  (
+    sleep "$timeout_sec"
+    echo 124 > "$timeout_file"
+    kill -TERM -- "-$wrapper_pid" 2>/dev/null
+    local kill_deadline=%24(( %24(date +%s) + grace_sec ))
+    while kill -0 -- "-$wrapper_pid" 2>/dev/null
+    do
+      if [ "%24(date +%s)" -ge "$kill_deadline" ]
+      then
+        break
+      fi
+      sleep 1
+    done
+    if kill -0 -- "-$wrapper_pid" 2>/dev/null
+    then
+      echo 137 > "$timeout_file"
+      kill -KILL -- "-$wrapper_pid" 2>/dev/null
+    fi
+  ) &
+  watchdog_pid=$!
+
+  wait "$wrapper_pid" 2>/dev/null
+  local exit_code=$?
+
+  if [ -f "$timeout_file" ]
+  then
+    # Let the watchdog finish supervising any surviving descendants through the grace period.
+    wait "$watchdog_pid" 2>/dev/null
+    exit_code=%24(cat "$timeout_file" 2>/dev/null)
+    rm -f "$timeout_file"
+    if [ -z "$exit_code" ]
+    then
+      exit_code=124
+    fi
+    exit "$exit_code"
+  fi
+
+  kill -KILL -- "-$watchdog_pid" 2>/dev/null
+  wait "$watchdog_pid" 2>/dev/null
+  rm -f "$timeout_file"
+
+  # Clean up any orphaned descendants left in the wrapper's process group.
+  if kill -0 -- "-$wrapper_pid" 2>/dev/null
+  then
+    kill -TERM -- "-$wrapper_pid" 2>/dev/null
+    sleep 1
+    kill -KILL -- "-$wrapper_pid" 2>/dev/null
+  fi
+  exit "$exit_code"
+}
+
 run_out_of_process_tests() {
   local oop_run_merged_runner="$1"
   local oop_runner_root="${2-}"
@@ -356,6 +453,49 @@ run_out_of_process_tests() {
     return 1
   fi
 
+  local oop_grace_sec=30
+  local oop_timeout_ms="${__TestTimeout:-300000}"
+  local oop_test_timeout_sec=%24(( oop_timeout_ms / 1000 ))
+  local oop_per_test_timeout_sec=%24(( oop_test_timeout_sec + 300 ))
+  local oop_start_epoch="${_TestStartEpoch:-%24(date +%s)}"
+  local oop_deadline=0
+  if [ -n "${__TestCollectionTimeoutMins:-}" ] && [ "$__TestCollectionTimeoutMins" -gt 0 ] 2>/dev/null
+  then
+    # Reserve time for the final merged-runner invocation (in-process tests + result import)
+    # and keep per-wrapper kill grace within the deadline before Helix kills the work item.
+    local oop_collection_sec=%24(( __TestCollectionTimeoutMins * 60 ))
+    local oop_reserve_sec=%24(( oop_test_timeout_sec + 60 ))
+    if [ "$oop_collection_sec" -le %24(( oop_reserve_sec + oop_grace_sec )) ]
+    then
+      oop_reserve_sec=%24(( oop_collection_sec / 4 ))
+    fi
+    oop_deadline=%24(( oop_start_epoch + oop_collection_sec - oop_reserve_sec ))
+  fi
+
+  local oop_supervisor_pid=
+  local oop_active_output=
+  local oop_active_tmp=
+  local oop_active_status=
+  cleanup_oop_on_signal() {
+    local sig="$1"
+    local sig_exit="$2"
+    trap '' INT TERM
+    if [ -n "$oop_supervisor_pid" ]
+    then
+      kill -TERM "$oop_supervisor_pid" 2>/dev/null
+      wait "$oop_supervisor_pid" 2>/dev/null
+    fi
+    if [ -n "$oop_active_output" ]
+    then
+      rm -f "$oop_active_output" "${oop_active_output}.timeout" "$oop_active_tmp" "$oop_active_status"
+    fi
+    trap - INT TERM
+    kill "-$sig" "$$" 2>/dev/null
+    exit "$sig_exit"
+  }
+  trap 'cleanup_oop_on_signal INT 130' INT
+  trap 'cleanup_oop_on_signal TERM 143' TERM
+
   unset CLRTestExecutionArguments
   unset TEST_HARNESS_STRIPE_TO_EXECUTE
   while IFS= read -r oop_assembly
@@ -379,31 +519,58 @@ run_out_of_process_tests() {
     # Keep the status file next to the test so a sandboxed test host can write it.
     local oop_status="${PWD}/${oop_assembly}.outofprocess-result.status.$$"
     local oop_exit
-    local oop_missing_wrapper_reason=
+
+    local oop_timeout_sec="$oop_per_test_timeout_sec"
+    local oop_budget_exhausted=0
+    if [ "$oop_deadline" -gt 0 ]
+    then
+      local oop_remaining_sec=%24(( oop_deadline - %24(date +%s) - oop_grace_sec ))
+      if [ "$oop_remaining_sec" -le 0 ]
+      then
+        oop_budget_exhausted=1
+      elif [ "$oop_remaining_sec" -lt "$oop_timeout_sec" ]
+      then
+        oop_timeout_sec="$oop_remaining_sec"
+      fi
+    fi
 
     rm -f "$oop_result" "$oop_output" "$oop_result_tmp" "$oop_status"
     : > "$oop_output"
-    if [ -f "$oop_wrapper" ]
+    if [ "$oop_budget_exhausted" -eq 1 ]
     then
+      oop_exit=1
+      echo "Out-of-process test '$oop_assembly' did not run: work-item time budget (${__TestCollectionTimeoutMins}m) exhausted." > "$oop_output"
+      echo "[%24(date +%H:%M:%S)] Skipping out-of-process test (work-item time budget exhausted): $oop_assembly"
+    elif [ -f "$oop_wrapper" ]
+    then
+      echo "[%24(date +%H:%M:%S)] Running out-of-process test: $oop_assembly (timeout ${oop_timeout_sec}s)"
+      oop_active_output="$oop_output"
+      oop_active_tmp="$oop_result_tmp"
+      oop_active_status="$oop_status"
       export __TestOutOfProcessStatusFile="$oop_status"
-      /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
+      run_oop_wrapper_with_timeout "$oop_timeout_sec" "$oop_wrapper" "$oop_output" "$oop_grace_sec" &
+      oop_supervisor_pid=$!
+      wait "$oop_supervisor_pid"
       oop_exit=$?
+      oop_supervisor_pid=
       unset __TestOutOfProcessStatusFile
+      if [ "$oop_exit" -eq 124 ] || [ "$oop_exit" -eq 137 ]
+      then
+        echo "Out-of-process wrapper '$oop_wrapper' timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit)." >> "$oop_output"
+        echo "[%24(date +%H:%M:%S)] Out-of-process test timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit): $oop_assembly"
+        tail -n 100 "$oop_output"
+      fi
     else
-      # allTargets runners can include tests whose target-specific wrapper was not generated.
-      oop_exit=0
-      oop_missing_wrapper_reason="Test executable '${PWD}/${oop_wrapper}' was not found on this platform."
+      # A planned wrapper missing on disk is a test infrastructure failure.
+      oop_exit=1
+      echo "Test Infrastructure Failure: planned out-of-process wrapper '${PWD}/${oop_wrapper}' was not found." > "$oop_output"
     fi
 
     {
       echo 2
       echo "$oop_result_token"
       echo "$oop_exit"
-      if [ -n "$oop_missing_wrapper_reason" ]
-      then
-        echo Skip
-        echo "$oop_missing_wrapper_reason"
-      elif [ -f "$oop_status" ]
+      if [ -f "$oop_status" ]
       then
         echo Skip
         cat "$oop_status"
@@ -422,7 +589,12 @@ run_out_of_process_tests() {
       rm -f "$oop_result_tmp"
     fi
     rm -f "$oop_output" "$oop_status"
+    oop_active_output=
+    oop_active_tmp=
+    oop_active_status=
   done < "$oop_plan_file"
+
+  trap - INT TERM
 
   CLRTestExecutionArguments=("${oop_merged_execution_arguments[@]}")
   if [ -n "$oop_test_harness_stripe_was_set" ]
@@ -443,7 +615,7 @@ run_out_of_process_tests() {
 }
       ]]></BashRunOutOfProcessTestsFunction>
 
-      <CLRTestBashPreCommands Condition="'$(CLRTestKind)' == 'BuildAndRun' and '$(TargetArchitecture)' == 'wasm' and '$(TargetOS)' == 'browser'"><![CDATA[
+      <CLRTestBashPreCommands Condition="'$(CLRTestKind)' == 'BuildAndRun' and '$(TargetsBrowser)' == 'true'"><![CDATA[
 $(CLRTestBashPreCommands)
 $(BashDefaultRunWithNodeJS)
 if [ ! -z ${RunCrossGen2+x} ]%3B then
@@ -477,12 +649,8 @@ if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
   __WasiCrossgen2OutputDirectory="IL-CG2-WholeProgram"
 fi
 __WasiCorerun="$CORE_ROOT/corerun"
-# Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets whether this test's native
-# assets were linked into its own host (see CLRTest.WasmCorerun.targets).
-export __TestNativeAssetsLinked=false
 if [ -f "$PWD/corerun.wasm" ]; then
   __WasiCorerun="$PWD/corerun.wasm"
-  export __TestNativeAssetsLinked=true
 fi
 __WasiR2RArgs=
 # wasmtime only passes environment variables that are named on its command line. The bare
@@ -491,7 +659,7 @@ __WasiR2RArgs=
 # is only set while a merged runner orchestrates it. These come last on the wasmtime command
 # line, which keeps the first value given for a variable, so the guest settings take precedence.
 __WasiEnvArgs="@(CLRTestEnvironmentVariable -> '--env %(Identity)', ' ') @(CLRTestBashEnvironmentVariable -> '--env %(Identity)', ' ')"
-__WasiEnvArgs="$__WasiEnvArgs --env __TestNativeAssetsLinked --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
+__WasiEnvArgs="$__WasiEnvArgs --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
 for __WasiEnvName in %24(compgen -e)
 do
   if [[ "$__WasiEnvName" == DOTNET_* || "$__WasiEnvName" == COMPlus_* ]]
@@ -666,22 +834,18 @@ run_browser_test() {
       __TestTimeout=300000
     fi
 
-    # Defaults to the shared host from CORE_ROOT. A CoreCLR run script replaces this with the
-    # test's own corerun when one was built next to the test assemblies.
+    # Prefer the test's own corerun when one was built next to the test assemblies.
     local corerun_js="${CORE_ROOT}/corerun.js"
     local managed_core_root="${R2RTestCoreRoot:-${CORE_ROOT}}"
-    # Set explicitly so an ambient value can never be inherited.
-    export __TestNativeAssetsLinked=false
 $(BashSelectTestCorerun)
 
     echo Running with node
     echo CORE_ROOT: ${CORE_ROOT}
-    echo corerun: ${corerun_js}
     echo ExePath: ${PWD}/${ExePath}
     echo CLRTestExecutionArguments: ${CLRTestExecutionArguments[@]}
     echo node version: `node -v`
     echo Timeout in ms: $__TestTimeout
-    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )
+$(BashBrowserNodeCommand)
     echo Running: "${cmd[@]}"
     run_with_timeout $__TestTimeout "${cmd[@]}"
   fi
@@ -724,7 +888,7 @@ else
 	HARNESS_RUNNER="xharness"
 fi
 
-$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.MonoRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
+$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.RuntimeRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
 CLRTestExitCode=$?
 
 # Exit code of xharness is zero when tests finished successfully
@@ -751,8 +915,6 @@ fi
 $__Command $HARNESS_RUNNER apple just-run %5c
   --app="net.dot.$__Category" %5c
   --output-directory="$__OutputDir" %5c
-  --set-env="MONO_APPLE_APP_ENTRY_POINT_LIB_NAME=testdir-$(MsBuildProjectName)/$(MsBuildProjectName).dll" %5c
-  --set-env="MONO_APPLE_APP_ASSEMBLY_LOAD_PREFIX=testdir-$(MsBuildProjectName)" %5c
   --expected-exit-code=100 %5c
   --targets $(IosTestTarget) %5c
   -v
@@ -896,6 +1058,7 @@ ReleaseLock()
 }
 cd "$%28dirname "${BASH_SOURCE[0]}")"
 LockFile="lock"
+_TestStartEpoch=%24(date +%s)
 _RunWithWatcher=0
 _WatcherTimeoutMins=10
 
@@ -944,15 +1107,12 @@ $(BashCLRTestExitCodeCheck)
          Note: under the hood, this will rely on Environment.NewLine for line
          endings. This means that if the scripts are being generated on Windows,
          the line endings will need to be changed from CR-LF to Unix (LF) line
-         endings before running the scripts on Unix platforms. In our current lab
-         infra it shouldn't really matter as the execution scripts are regenerated
-         in the 'test run' phase before sending the items to Helix i.o.w. at
-         the point where we already know the exact targeting platform. -->
+         endings before running the scripts on Unix platforms. -->
     <WriteLinesToFile
       File="$(ExecutionBashScriptPath)"
       Lines="$(_CLRTestExecutionScriptText)"
       Overwrite="true" />
-    <Exec Condition="'$(SkipChmodOfGeneratedCommandScript)' != 'true'" Command="chmod +x $(ExecutionBashScriptPath)" EchoOff="true" />
+    <Exec Command="chmod +x $(ExecutionBashScriptPath)" EchoOff="true" />
   </Target>
 
 </Project>

@@ -17,6 +17,6 @@ internal static partial class Interop
         [SuppressGCTransition]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.User32)]
-        internal static partial uint GetSysColor(int nIndex);
+        internal static unsafe partial uint GetSysColor(int nIndex);
     }
 }

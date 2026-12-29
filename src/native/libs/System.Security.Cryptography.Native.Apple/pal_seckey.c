@@ -4,6 +4,8 @@
 #include "pal_seckey.h"
 #include "pal_utilities.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 uint64_t AppleCryptoNative_SecKeyGetSimpleKeySizeInBytes(SecKeyRef publicKey)
 {
     if (publicKey == NULL)

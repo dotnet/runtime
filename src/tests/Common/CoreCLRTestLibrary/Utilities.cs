@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Runtime.Versioning;
 using System.Security;
 using System.Text;
 using System.Threading;
@@ -95,18 +96,16 @@ namespace TestLibrary
         public static bool Is64 => (IntPtr.Size == 8);
         public static bool Is32 => (IntPtr.Size == 4);
 
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsNotMonoRuntime => !IsMonoRuntime;
-        public static bool IsNativeAot => IsNotMonoRuntime && !IsReflectionEmitSupported;
+        public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
 
-        public static bool IsCoreClrInterpreter
+        public static bool IsInterpreter
         {
             get
             {
                 if (RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled)
                     return true;
-                return CoreClrConfigurationDetection.IsCoreClrInterpreter;
+                return CoreClrConfigurationDetection.IsInterpreter;
             }
         }
 
@@ -354,6 +353,7 @@ namespace TestLibrary
             /// https://learn.microsoft.com/windows/desktop/api/sysinfoapi/nf-sysinfoapi-getproductinfo
             /// </summary>
             [DllImport(nameof(Kernel32), SetLastError = false)]
+            [SupportedOSPlatform("windows")]
             public static extern bool GetProductInfo(
                 int dwOSMajorVersion,
                 int dwOSMinorVersion,
@@ -399,6 +399,7 @@ namespace TestLibrary
             }
 
             [DllImport(nameof(Advapi32), CharSet = CharSet.Unicode, SetLastError = true)]
+            [SupportedOSPlatform("windows")]
             public static extern int RegGetValueW(
                 IntPtr hkey,
                 string lpSubKey,
@@ -509,6 +510,8 @@ namespace TestLibrary
         public const int RLIMIT_CORE = 4; // Core file size
 
         [DllImport("libc", SetLastError = true)]
+        [UnsupportedOSPlatform("browser")]
+        [UnsupportedOSPlatform("wasi")]
         public static extern int setrlimit(int resource, ref RLimit rlim);
 
         // Ensure that the OS doesn't generate core dump for the current process

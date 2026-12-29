@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class ARMGCInfoTraits : IGCInfoTraits
+internal sealed class ARMGCInfoTraits : IGCInfoTraits
 {
     public static bool UsesStackPointerAsAmbientSP => true;
 

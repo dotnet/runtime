@@ -28,17 +28,25 @@ namespace Internal.Cryptography.Pal.Windows
             SafeCryptMsgHandle? hCryptMsg = null;
             try
             {
-                hCryptMsg = Interop.Crypt32.CryptMsgOpenToDecode(MsgEncodingType.All, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hCryptMsg = Interop.Crypt32.CryptMsgOpenToDecode(MsgEncodingType.All, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                }
                 if (hCryptMsg == null || hCryptMsg.IsInvalid)
                     throw Marshal.GetLastPInvokeError().ToCryptographicException();
 
-                if (!Interop.Crypt32.CryptMsgUpdate(
-                    hCryptMsg,
-                    ref MemoryMarshal.GetReference(encodedMessage),
-                    encodedMessage.Length,
-                    fFinal: true))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    if (!Interop.Crypt32.CryptMsgUpdate(
+                        hCryptMsg,
+                        ref MemoryMarshal.GetReference(encodedMessage),
+                        encodedMessage.Length,
+                        fFinal: true))
+                    {
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    }
                 }
 
                 CryptMsgType cryptMsgType = hCryptMsg.GetMessageType();
@@ -52,6 +60,7 @@ namespace Internal.Cryptography.Pal.Windows
                 AlgorithmIdentifierAsn contentEncryptionAlgorithmAsn;
                 using (SafeHandle sh = hCryptMsg.GetMsgParamAsMemory(CryptMsgParamType.CMSG_ENVELOPE_ALGORITHM_PARAM))
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         CRYPT_ALGORITHM_IDENTIFIER* pCryptAlgorithmIdentifier = (CRYPT_ALGORITHM_IDENTIFIER*)(sh.DangerousGetHandle());

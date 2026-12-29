@@ -15,7 +15,7 @@ namespace System.Reflection.Internal
     /// </remarks>
     internal sealed class NativeHeapMemoryBlock : AbstractMemoryBlock
     {
-        private sealed unsafe class DisposableData : CriticalDisposableObject
+        private sealed class DisposableData : CriticalDisposableObject
         {
             private IntPtr _pointer;
 
@@ -46,12 +46,16 @@ namespace System.Reflection.Internal
                     IntPtr ptr = Interlocked.Exchange(ref _pointer, IntPtr.Zero);
                     if (ptr != IntPtr.Zero)
                     {
-                        Marshal.FreeHGlobal(ptr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(ptr);
+                        }
                     }
                 }
             }
 
-            public byte* Pointer => (byte*)_pointer;
+            public unsafe byte* Pointer => (byte*)_pointer;
         }
 
         private readonly DisposableData _data;
@@ -64,7 +68,17 @@ namespace System.Reflection.Internal
         }
 
         public override void Dispose() => _data.Dispose();
-        public override unsafe byte* Pointer => _data.Pointer;
+        public override unsafe byte* Pointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _data.Pointer;
+                }
+            }
+        }
         public override int Size => _size;
     }
 }

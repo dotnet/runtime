@@ -15,7 +15,7 @@ namespace System.Tests.Types
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public static unsafe void ManagedCallingConvention(bool modified)
+        public static void ManagedCallingConvention(bool modified)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m = t.GetMethod(nameof(FunctionPointerHolder.MethodCallConv_Managed), Bindings);
@@ -35,7 +35,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Stdcall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Thiscall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Fastcall))]
-        public static unsafe void UnmanagedCallConv_Param_Unmodified(string methodName)
+        public static void UnmanagedCallConv_Param_Unmodified(string methodName)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m = t.GetMethod(methodName, Bindings);
@@ -52,7 +52,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Stdcall), typeof(CallConvStdcall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Thiscall), typeof(CallConvThiscall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Fastcall), typeof(CallConvFastcall))]
-        public static unsafe void UnmanagedCallConv_Param_Modified(string methodName, Type callingConventionRuntime)
+        public static void UnmanagedCallConv_Param_Modified(string methodName, Type callingConventionRuntime)
         {
             Type callingConvention = callingConventionRuntime.Project();
             Type t = typeof(FunctionPointerHolder).Project();
@@ -68,8 +68,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void UnmanagedCallConvs_Return_Unmodified()
+        public static void UnmanagedCallConvs_Return_Unmodified()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -88,7 +87,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void UnmanagedCallConvs_Return_Modified()
+        public static void UnmanagedCallConvs_Return_Modified()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -114,7 +113,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Stdcall_SuppressGCTransition))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Thiscall_SuppressGCTransition))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Fastcall_SuppressGCTransition))]
-        public static unsafe void UnmanagedCallConv_PhysicalModifiers_Unmodified(string methodName)
+        public static void UnmanagedCallConv_PhysicalModifiers_Unmodified(string methodName)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m = t.GetMethod(methodName, Bindings);
@@ -132,7 +131,7 @@ namespace System.Tests.Types
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Stdcall_SuppressGCTransition), typeof(CallConvStdcall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Thiscall_SuppressGCTransition), typeof(CallConvThiscall))]
         [InlineData(nameof(FunctionPointerHolder.MethodCallConv_Fastcall_SuppressGCTransition), typeof(CallConvFastcall))]
-        public static unsafe void UnmanagedCallConv_PhysicalModifiers_Modified(string methodName, Type callingConventionRuntime)
+        public static void UnmanagedCallConv_PhysicalModifiers_Modified(string methodName, Type callingConventionRuntime)
         {
             Type suppressGcTransitionType = typeof(CallConvSuppressGCTransition).Project();
             Type callingConvention = callingConventionRuntime.Project();
@@ -155,7 +154,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericTypeParameter()
+        public static void GenericTypeParameter()
         {
             Type holder = typeof(FunctionPointerHolder).Project();
             FieldInfo f = holder.GetField(nameof(FunctionPointerHolder._genericType), Bindings);
@@ -168,33 +167,33 @@ namespace System.Tests.Types
             Assert.Equal(typeof(CallConvCdecl).Project(), cc[0]);
         }
 
-        private unsafe partial class FunctionPointerHolder
+        private partial class FunctionPointerHolder
         {
-            public delegate* unmanaged[Cdecl, MemberFunction]<int> MethodUnmanagedReturnValue_DifferentCallingConventions1() => default;
-            public delegate* unmanaged[Stdcall, MemberFunction]<int> MethodUnmanagedReturnValue_DifferentCallingConventions2() => default;
+            public unsafe delegate* unmanaged[Cdecl, MemberFunction]<int> MethodUnmanagedReturnValue_DifferentCallingConventions1() => default;
+            public unsafe delegate* unmanaged[Stdcall, MemberFunction]<int> MethodUnmanagedReturnValue_DifferentCallingConventions2() => default;
 
 #pragma warning disable 0649
-            public MyGenericClass<delegate*<int, int, int>[]> _genericType;
+            public unsafe MyGenericClass<delegate*<int, int, int>[]> _genericType;
 #pragma warning restore 0649
 
             // Methods to verify calling conventions and synthesized modopts.
             // The non-SuppressGCTransition variants are encoded with the CallKind byte.
             // The SuppressGCTransition variants are encoded as modopts (CallKind is "Unmananged").
-            public void MethodCallConv_Managed(delegate* managed<ref MyClass, void> f) { }
-            public void MethodCallConv_Cdecl(delegate* unmanaged[Cdecl]<void> f) { }
-            public void MethodCallConv_Cdecl_SuppressGCTransition(delegate* unmanaged[Cdecl, SuppressGCTransition]<void> f) { }
-            public void MethodCallConv_Stdcall(delegate* unmanaged[Stdcall]<void> f) { }
-            public void MethodCallConv_Stdcall_SuppressGCTransition(delegate* unmanaged[Stdcall, SuppressGCTransition]<void> f) { }
-            public void MethodCallConv_Thiscall(delegate* unmanaged[Thiscall]<void> f) { }
-            public void MethodCallConv_Thiscall_SuppressGCTransition(delegate* unmanaged[Thiscall, SuppressGCTransition]<void> f) { }
-            public void MethodCallConv_Fastcall(delegate* unmanaged[Fastcall]<void> f) { }
-            public void MethodCallConv_Fastcall_SuppressGCTransition(delegate* unmanaged[Fastcall, SuppressGCTransition]<void> f) { }
+            public unsafe void MethodCallConv_Managed(delegate* managed<ref MyClass, void> f) { }
+            public unsafe void MethodCallConv_Cdecl(delegate* unmanaged[Cdecl]<void> f) { }
+            public unsafe void MethodCallConv_Cdecl_SuppressGCTransition(delegate* unmanaged[Cdecl, SuppressGCTransition]<void> f) { }
+            public unsafe void MethodCallConv_Stdcall(delegate* unmanaged[Stdcall]<void> f) { }
+            public unsafe void MethodCallConv_Stdcall_SuppressGCTransition(delegate* unmanaged[Stdcall, SuppressGCTransition]<void> f) { }
+            public unsafe void MethodCallConv_Thiscall(delegate* unmanaged[Thiscall]<void> f) { }
+            public unsafe void MethodCallConv_Thiscall_SuppressGCTransition(delegate* unmanaged[Thiscall, SuppressGCTransition]<void> f) { }
+            public unsafe void MethodCallConv_Fastcall(delegate* unmanaged[Fastcall]<void> f) { }
+            public unsafe void MethodCallConv_Fastcall_SuppressGCTransition(delegate* unmanaged[Fastcall, SuppressGCTransition]<void> f) { }
 
             public class MyClass { }
 
-            public unsafe class MyGenericClass<T>
+            public class MyGenericClass<T>
             {
-                public delegate*<T, delegate* unmanaged[Cdecl]<void>, void> MyProp { get; }
+                public unsafe delegate*<T, delegate* unmanaged[Cdecl]<void>, void> MyProp { get; }
             }
         }
     }

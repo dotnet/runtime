@@ -737,6 +737,23 @@ public unsafe class GCInfoTests
     }
 
     [Theory]
+    [InlineData(4u, true)]
+    [InlineData(5u, true)]
+    [InlineData(4u, false)]
+    [InlineData(5u, false)]
+    public void X86HugeCallArgTableRejectsCountExceedingTabSize(uint version, bool ebpFrame)
+    {
+        // argCnt / callPndTabCnt is 3 while argTabSize / callPndTabSize is 2, with trailing readable bytes.
+        byte[] encoded = ebpFrame
+            ? [64, 0x81, 0xBE, 0x3F, 0x20, 0xFB, 0x11,
+                3, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 0, 5, 0, 0, 0xFF]
+            : [64, 1, 0xF5, 0xF8, 0x11,
+                3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 0, 5, 0, 0, 0xFF];
+        (IGCInfo contract, IGCInfoHandle handle, _) = CreateX86GCInfo(encoded, version);
+        Assert.Throws<BadImageFormatException>(() => contract.GetSlotLifetimes(handle));
+    }
+
+    [Theory]
     [InlineData(4u)]
     [InlineData(5u)]
     public void X86EbpPointerIndicesCanHaveGaps(uint version)

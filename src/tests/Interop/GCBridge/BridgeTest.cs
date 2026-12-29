@@ -82,7 +82,6 @@ public unsafe class GCBridgeTests
 
             RunGraphTest(Spider, 3, 2);
 
-            // expected result from mono implementation
             RunGraphTest(RandomLinks, 1993, 2695);
         }
         catch (PlatformNotSupportedException)

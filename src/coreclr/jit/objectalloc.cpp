@@ -2396,6 +2396,12 @@ void ObjectAllocator::AnalyzeParentStack(ArrayStack<GenTree*>* parentStack, unsi
                             break;
                     }
                 }
+                else if (call->IsUnboxed() && !isAddress && (tree == call->gtArgs.GetThisArg()->GetNode()))
+                {
+                    assert(!call->IsTailPrefixedCall());
+                    canLclVarEscapeViaParentStack =
+                        m_compiler->info.compCompHnd->canValueClassInstancePointerEscape(call->gtCallMethHnd);
+                }
                 else if (call->IsDelegateInvoke())
                 {
                     // Explicit tail calls may use helpers that need the delegate after this frame returns.
@@ -2738,7 +2744,15 @@ void ObjectAllocator::UpdateAncestorTypes(
             }
 
             case GT_CALL:
+            {
+                GenTreeCall* const call = parent->AsCall();
+                if (call->IsUnboxed() && call->IsImplicitTailCall())
+                {
+                    assert(tree == call->gtArgs.GetThisArg()->GetNode());
+                    call->gtCallMoreFlags &= ~GTF_CALL_M_IMPLICIT_TAILCALL;
+                }
                 break;
+            }
 
             default:
                 JITDUMP("UpdateAncestorTypes: unexpected op %s in [%06u]\n", GenTree::OpName(parent->OperGet()),
@@ -2833,6 +2847,16 @@ void ObjectAllocator::RewriteUses()
             else
             {
                 tree->ChangeType(newType);
+
+                // Retype a stored null to match the retyped local, as for compares.
+                if (tree->OperIsLocalStore())
+                {
+                    GenTree* const data = tree->AsLclVarCommon()->Data();
+                    if (data->IsIntegralConst(0) && varTypeIsGC(data))
+                    {
+                        data->ChangeType(newType);
+                    }
+                }
             }
 
             m_allocator->UpdateAncestorTypes(tree, &m_ancestors, newType, newLayout, retypeFields);

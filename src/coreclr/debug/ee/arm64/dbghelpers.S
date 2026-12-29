@@ -24,7 +24,7 @@ NESTED_ENTRY FuncEvalHijack, _TEXT, UnhandledExceptionHandlerUnix
     // FuncEvalHijackWorker returns the address we should jump to.
     bl C_FUNC(FuncEvalHijackWorker)
 
-    EPILOG_STACK_FREE 32
+    add sp, sp, 32
     EPILOG_BRANCH_REG x0
 NESTED_END FuncEvalHijack
 

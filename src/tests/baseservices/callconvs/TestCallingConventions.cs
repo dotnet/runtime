@@ -171,17 +171,16 @@ public unsafe class Program
         }
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/123946", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsNativeLibraryLoad))]
     public static int TestEntryPoint()
     {
         try
         {
             BlittableFunctionPointers();
             // This requires pinvoke marshalling with calli which is not currently supported by the interpreter. See https://github.com/dotnet/runtime/issues/118965
-            if (!TestLibrary.Utilities.IsCoreClrInterpreter)
+            if (!TestLibrary.Utilities.IsInterpreter)
             {
                 NonblittableFunctionPointers();
             }

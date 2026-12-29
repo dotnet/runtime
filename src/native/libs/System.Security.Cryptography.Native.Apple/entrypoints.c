@@ -153,6 +153,8 @@ static const Entry s_cryptoAppleNative[] =
     DllImportEntry(AppleCryptoNative_Pbkdf2)
     DllImportEntry(AppleCryptoNative_X509GetSubjectSummary)
     DllImportEntry(AppleCryptoNative_Init)
+    DllImportEntry(AppleCryptoNative_NwIdentityCreate)
+    DllImportEntry(AppleCryptoNative_NwIdentityRelease)
     DllImportEntry(AppleCryptoNative_NwConnectionCreate)
     DllImportEntry(AppleCryptoNative_NwConnectionStart)
     DllImportEntry(AppleCryptoNative_NwFramerDeliverInput)

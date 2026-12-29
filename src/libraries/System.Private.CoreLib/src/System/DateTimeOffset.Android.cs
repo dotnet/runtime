@@ -18,7 +18,6 @@ namespace System
         // On Android, loading AndroidTZData is expensive for startup performance.
         // The fast result relies on `System.TimeZoneInfo.LocalDateTimeOffset` being set
         // in the App Context's properties as the appropriate local date time offset from UTC.
-        // monovm_initialize(_preparsed) can be leveraged to do so.
         // However, to handle timezone changes during the app lifetime, AndroidTZData needs to be loaded.
         // So, on first call, we return the fast path and start a background thread to load
         // the TimeZoneInfo Local cache implementation which loads AndroidTZData.
@@ -34,7 +33,7 @@ namespace System
                 }
 
                 object? localDateTimeOffset = AppContext.GetData("System.TimeZoneInfo.LocalDateTimeOffset");
-                if (localDateTimeOffset == null) // If no offset property provided through monovm app context, default
+                if (localDateTimeOffset == null) // If no offset property provided through app context, default
                 {
                     // no need to create the thread, load tzdata now
                     s_androidTZDataLoaded = 1;

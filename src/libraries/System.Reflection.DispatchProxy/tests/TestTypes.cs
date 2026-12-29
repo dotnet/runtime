@@ -157,41 +157,41 @@ public interface TypeType_GenericMethod
     T Echo<T>(T messages);
 }
 
-public unsafe interface TestType_IPointerService
+public interface TestType_IPointerService
 {
-    int* Echo(int* p);
-    void Ref(ref int* p);
-    void Out(out int* p);
-    T* EchoGeneric<T>(T* p) where T : unmanaged;
-    void* EchoVoid(void* p);
-    int** EchoPointerPointer(int** p);
-    void In(in int* p);
+    unsafe int* Echo(int* p);
+    unsafe void Ref(ref int* p);
+    unsafe void Out(out int* p);
+    unsafe T* EchoGeneric<T>(T* p) where T : unmanaged;
+    unsafe void* EchoVoid(void* p);
+    unsafe int** EchoPointerPointer(int** p);
+    unsafe void In(in int* p);
 }
 
-public unsafe class TestType_PointerService : TestType_IPointerService
+public class TestType_PointerService : TestType_IPointerService
 {
-    public int* Echo(int* p) => p + 1;
-    public void Ref(ref int* p) => p++;
-    public void Out(out int* p) => p = null;
-    public T* EchoGeneric<T>(T* p) where T : unmanaged => p + 1;
-    public void* EchoVoid(void* p) => (byte*)p + 1;
-    public int** EchoPointerPointer(int** p) => p + 1;
-    public void In(in int* p) { }
+    public unsafe int* Echo(int* p) => p + 1;
+    public unsafe void Ref(ref int* p) => p++;
+    public unsafe void Out(out int* p) => p = null;
+    public unsafe T* EchoGeneric<T>(T* p) where T : unmanaged => p + 1;
+    public unsafe void* EchoVoid(void* p) => (byte*)p + 1;
+    public unsafe int** EchoPointerPointer(int** p) => p + 1;
+    public unsafe void In(in int* p) { }
 }
 
-public unsafe interface TestType_IPointerReturnService
+public interface TestType_IPointerReturnService
 {
-    int* Get();
+    unsafe int* Get();
 }
 
-public unsafe interface TestType_IPointerArgumentService
+public interface TestType_IPointerArgumentService
 {
-    void Set(int* p);
+    unsafe void Set(int* p);
 }
 
-public unsafe interface TestType_IPointerRefService
+public interface TestType_IPointerRefService
 {
-    void Ref(ref int* p);
+    unsafe void Ref(ref int* p);
 }
 
 // Negative -- demonstrates trying to use a class for the interface type for the proxy

@@ -5,6 +5,9 @@
 #include "nativelibrary.h"
 #ifdef HOST_UNIX
 #include <dlfcn.h>
+#if __has_include(<gnu/lib-names.h>)
+#include <gnu/lib-names.h>
+#endif
 #endif
 
 #include "clr/fs/path.h"
@@ -160,6 +163,30 @@ namespace
         SString  m_message;
     };  // class LoadLibErrorTracker
 
+#ifdef TARGET_UNIX
+    // dlopen("libc.so") fails on glibc because libc.so is a linker script, so map
+    // "libc" to the name of the actual library.
+    LPCSTR FixLibCName(LPCSTR name)
+    {
+        if (strcmp(name, "libc") != 0)
+        {
+            return name;
+        }
+#if defined(__APPLE__)
+        return "/usr/lib/libc.dylib";
+#elif defined(__FreeBSD__)
+        return "libc.so.7";
+#elif defined(__HAIKU__)
+        return "libroot.so";
+#elif defined(LIBC_SO)
+        return LIBC_SO;
+#else
+        return "libc.so";
+#endif
+    }
+
+#endif // TARGET_UNIX
+
     // Load the library directly and return the raw system handle
     NATIVE_LIBRARY_HANDLE LocalLoadLibraryHelper( LPCWSTR name, DWORD flags, LoadLibErrorTracker *pErrorTracker )
     {
@@ -187,7 +214,8 @@ namespace
         hmod = CLRLoadLibraryEx(name, NULL, flags & 0xFF);
 
 #else // !TARGET_UNIX
-        hmod = PAL_LoadLibraryDirect(name);
+        StackSString nameString(name);
+        hmod = dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
 #endif // !TARGET_UNIX
 
         if (hmod == NULL)
@@ -572,7 +600,7 @@ namespace
 #else
             if (u16_strcmp(wszLibName, W("libhostpolicy")) == 0)
             {
-                return PAL_LoadLibraryDirect(NULL);
+                return dlopen(NULL, RTLD_LAZY);
             }
 #endif
         }

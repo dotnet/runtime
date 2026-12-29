@@ -478,21 +478,51 @@ The OS unwinder uses the `RUNTIME_FUNCTION` extents to determine which function 
 
 # Profiler Hooks
 
-If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*), with an optional indirection (used for NGEN). This parameter is always the first argument to all of the call-outs (thus placed in the usual first argument register `RCX` (AMD64) or `R0` (ARM, ARM64)).
+If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*). This parameter, and on most targets the caller's stack pointer, are passed to the call-outs in these registers:
+
+| Target | Enter | Leave and Tailcall |
+| --- | --- | --- |
+| Windows x64 | `RCX` (parameter), `RDX` (caller's SP) | `RCX`, `RDX` |
+| Unix x64 | `R14` (parameter), `R15` (caller's SP) | `RDI`, `RSI` |
+| ARM64 | `X10` (parameter), `X11` (caller's SP) | `X10`, `X11` |
+| ARM | `R0` (parameter) | `R0` |
+| LoongArch64 | `T1` (parameter), `T2` (caller's SP) | `T1`, `T2` |
+| RISC-V 64 | `T0` (parameter), `T1` (caller's SP) | `T0`, `T1` |
+
+On Unix x64 the Enter call-out does not use the first argument register, because the method's own incoming arguments are still live in the argument registers at that point. On x86 the JIT pushes the parameter on the stack before each call-out, and the call-out is responsible for removing it from the stack.
 
 Outside of the prolog (in a GC interruptible location), the JIT injects a call to `CORINFO_HELP_PROF_FCN_ENTER`. For AMD64,  on Windows all argument registers will be homed into their caller-allocated stack locations (similar to varargs), on Unix all argument registers will be stored in the inner structure. For ARM and ARM64, all arguments are prespilled (again similar to varargs).
 
 After computing the return value and storing it in the correct register, but before any epilog code (including before a possible GS cookie check), the JIT injects a call to `CORINFO_HELP_PROF_FCN_LEAVE`. For AMD64 this call must preserve the return register: `RAX` or `XMM0` on Windows and `RAX` and `RDX` or `XMM0` and `XMM1` on Unix. For ARM, the return value will be moved from `R0` to `R2` (if it was in `R0`), `R1`, `R2`, and `S0/D0` must be preserved by the callee (longs will be `R2`, `R1` - note the unusual ordering of the registers, floats in `S0`, doubles in `D0`, smaller integrals in `R2`).
 
-TODO: describe ARM64 profile leave conventions.
+For ARM64, the JIT leaves register return values in place. The Leave call-out must preserve the integer and floating-point argument registers and the return buffer register, which include the return registers `X0`, `X1` and `V0` through `V3`.
 
-Before the argument setup (but after any argument side-effects) for any tail calls or jump calls, the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL`. Note that it is NOT called for self-recursive tail calls turned into loops.
+For any tail calls or jump calls (made by the IL `jmp` instruction), the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL` after any argument side-effects. The outgoing arguments may already be set up at that point, so the call-out must follow the register rules below in either case. Note that it is NOT called for self-recursive tail calls turned into loops.
 
-For ARM tail calls, the JIT actually loads the outgoing arguments first, and then just before the profiler call-out, spills the argument in `R0` to another non-volatile register, makes the call (passing the callback parameter in `R0`), and then restores `R0`.
+On ARM, the JIT does not make fast tail calls in a method that has profiler hooks; it makes those calls as ordinary calls, directly or through the tail call helpers, so only jump calls get the Tailcall call-out. The JIT spills the register arguments before that call-out, so `R0` is free for the callback parameter.
 
-For AMD64, all probes receive a second parameter (passed in `RDX` according to the default argument rules) which is the address of the start of the arguments' home location (equivalent to the value of the caller's stack pointer).
+For AMD64, all probes receive a second parameter, the caller's stack pointer (on Windows, this is also the address of the start of the arguments' home location). It is passed in `RDX` on Windows, and on Unix in `R15` for Enter and `RSI` for Leave and Tailcall (see the table above).
 
-TODO: describe ARM64 tail call convention.
+For ARM64 tail calls and jump calls, the call-out receives its parameter in `X10` and the caller's stack pointer in `X11`, as Enter and Leave do, and may modify the same registers.
+
+## Registers the call-outs may modify
+
+A call-out may modify only the registers listed below. It must preserve all other registers, including, for Leave, the registers that hold the return value.
+
+| Target | Enter may modify | Leave and Tailcall may modify |
+| --- | --- | --- |
+| Windows x64 | all volatile registers | volatile registers except `RAX` and `XMM0` |
+| Unix x64 | volatile registers except the integer and floating-point argument registers | volatile registers except `RAX`, `RDX`, `XMM0` and `XMM1` |
+| ARM64 | volatile registers except the integer and floating-point argument registers and the return buffer register | the same set as Enter |
+| ARM | none | none |
+| x86 | none | Leave: none; Tailcall: volatile registers except the argument registers `ECX` and `EDX` |
+| LoongArch64 | `T0` through `T8` | the same set as Enter |
+| RISC-V 64 | volatile registers except the integer and floating-point argument registers | the same set as Enter |
+
+Who has to honour this depends on how the profiler registered its hooks:
+
+- With `SetEnterLeaveFunctionHooks3WithInfo`, `SetEnterLeaveFunctionHooks2` or `SetEnterLeaveFunctionHooks`, the call-outs are the runtime's `ProfileEnterNaked`, `ProfileLeaveNaked` and `ProfileTailcallNaked` stubs. They save the state the JIT relies on, then call a runtime helper that calls the profiler's hook as an ordinary function. The profiler's hook does not need to preserve volatile registers.
+- With `SetEnterLeaveFunctionHooks3`, jitted code calls the profiler's hooks directly. Each hook must follow the argument-passing and register preservation conventions described above. For example, on Unix x64 the Enter hook receives its parameter in `R14` and must preserve the method's incoming argument registers. A C or C++ compiler does not guarantee these conventions for an ordinary function.
 
 JIT32 only generates one epilog (and causes all returns to branch to it) when there are profiler hooks.
 

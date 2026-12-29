@@ -17,7 +17,14 @@ internal static partial class Interop
                 SetHandle(value);
             }
 
-            protected override bool ReleaseHandle() => LsaDeregisterLogonProcess(handle) == 0;
+            protected override bool ReleaseHandle()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return LsaDeregisterLogonProcess(handle) == 0;
+                }
+            }
         }
     }
 }

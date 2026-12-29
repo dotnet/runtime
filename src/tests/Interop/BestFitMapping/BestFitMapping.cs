@@ -910,32 +910,35 @@ public class BestFitMapping
         TestMethod_SLPStr_InOutRef();
         TestMethod_SLPStr_DelegatePInvoke();
 
-        //Cdecl Delegate
-        DoCCallBack_LPSTR_In(new CCallBackIn(TestMethod_CCallBackIn));
-        // https://github.com/dotnet/runtime/issues/123529
-        if (!Utilities.IsNativeAot)
+        if (PlatformDetection.IsDynamicEntrypointSupported)
         {
-            DoCCallBack_LPSTR_Out(new CCallBackOut(TestMethod_CCallBackOut));
+            //Cdecl Delegate
+            DoCCallBack_LPSTR_In(new CCallBackIn(TestMethod_CCallBackIn));
+            // https://github.com/dotnet/runtime/issues/123529
+            if (!Utilities.IsNativeAot)
+            {
+                DoCCallBack_LPSTR_Out(new CCallBackOut(TestMethod_CCallBackOut));
+            }
+            DoCCallBack_LPSTR_InOut(new CCallBackInOut(TestMethod_CCallBackInOut));
+
+            DoCCallBack_LPSTR_InByRef(new CCallBackInByRef(TestMethod_CCallBackInByRef));
+            DoCCallBack_LPSTR_OutByRef(new CCallBackOutByRef(TestMethod_CCallBackOutByRef));
+            DoCCallBack_LPSTR_InOutByRef(new CCallBackInOutByRef(TestMethod_CCallBackInOutByRef));
+
+
+            //Stdcall Delegate
+            DoSCallBack_LPSTR_In(new SCallBackIn(TestMethod_SCallBackIn));
+            // https://github.com/dotnet/runtime/issues/123529
+            if (!Utilities.IsNativeAot)
+            {
+                DoSCallBack_LPSTR_Out(new SCallBackOut(TestMethod_SCallBackOut));
+            }
+            DoSCallBack_LPSTR_InOut(new SCallBackInOut(TestMethod_SCallBackInOut));
+
+            DoSCallBack_LPSTR_InByRef(new SCallBackInByRef(TestMethod_SCallBackInByRef));
+            DoSCallBack_LPSTR_OutByRef(new SCallBackOutByRef(TestMethod_SCallBackOutByRef));
+            DoSCallBack_LPSTR_InOutByRef(new SCallBackInOutByRef(TestMethod_SCallBackInOutByRef));
         }
-        DoCCallBack_LPSTR_InOut(new CCallBackInOut(TestMethod_CCallBackInOut));
-
-        DoCCallBack_LPSTR_InByRef(new CCallBackInByRef(TestMethod_CCallBackInByRef));
-        DoCCallBack_LPSTR_OutByRef(new CCallBackOutByRef(TestMethod_CCallBackOutByRef));
-        DoCCallBack_LPSTR_InOutByRef(new CCallBackInOutByRef(TestMethod_CCallBackInOutByRef));
-
-
-        //Stdcall Delegate
-        DoSCallBack_LPSTR_In(new SCallBackIn(TestMethod_SCallBackIn));
-        // https://github.com/dotnet/runtime/issues/123529
-        if (!Utilities.IsNativeAot)
-        {
-            DoSCallBack_LPSTR_Out(new SCallBackOut(TestMethod_SCallBackOut));
-        }
-        DoSCallBack_LPSTR_InOut(new SCallBackInOut(TestMethod_SCallBackInOut));
-
-        DoSCallBack_LPSTR_InByRef(new SCallBackInByRef(TestMethod_SCallBackInByRef));
-        DoSCallBack_LPSTR_OutByRef(new SCallBackOutByRef(TestMethod_SCallBackOutByRef));
-        DoSCallBack_LPSTR_InOutByRef(new SCallBackInOutByRef(TestMethod_SCallBackInOutByRef));
 
         //GetResult() return error occurred in Native Side,Fails is equal to errors occurred in ManagedSide
         if (GetResult() > 0 || Fails > 0)

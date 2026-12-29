@@ -93,7 +93,7 @@ The following shows how to run tests for a specific library
     ```
 - Makefile target `run-browser-tests-<test>`
     ```
-    make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 ### Passing arguments to xharness
@@ -102,9 +102,9 @@ The following shows how to run tests for a specific library
 
     Example: `WasmXHarnessArgsCli="--set-web-server-http-env=DOTNET_TEST_WEBSOCKETHOST"` -> becomes `dotnet xharness wasm test --set-web-server-http-env=DOTNET_TEST_WEBSOCKETHOST`
 
-- `$(WasmXHarnessMonoArgs)` - arguments and variables for mono
+- `$(WasmXHarnessRuntimeArgs)` - arguments and environment variables passed to the runtime and test application
 
-    Example: `WasmXHarnessMonoArgs="--runtime-arg=--trace=E --setenv=MONO_LOG_LEVEL=debug"`
+    Example: `WasmXHarnessRuntimeArgs="--setenv=DOTNET_MODIFIABLE_ASSEMBLIES=debug"`
 
 - `$(WasmTestAppArgs)` - arguments for the test app itself
 
@@ -120,7 +120,7 @@ To run all tests, including "outer loop" tests (which are typically slower and i
 - Makefile target `run-browser-tests-<test>`
 
     ```
-    MSBUILD_ARGS=/p:OuterLoop=true make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    MSBUILD_ARGS=/p:OuterLoop=true make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 ### Running tests using different Browsers
@@ -134,7 +134,7 @@ It's possible to set a Browser explicitly by adding `--browser=` command line ar
 - Makefile target `run-browser-tests-<test>`
 
     ```
-    XHARNESS_BROWSER=firefox make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    XHARNESS_BROWSER=firefox make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 At the moment supported values are:
@@ -161,7 +161,7 @@ Run a library suite with trimmed ReadyToRun images:
 ```bash
 XHARNESS_COMMAND=test-browser ./dotnet.sh build /t:Test \
   src/libraries/System.Runtime/tests/System.IO.UnmanagedMemoryStream.Tests/System.IO.UnmanagedMemoryStream.Tests.csproj \
-  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:RuntimeFlavor=CoreCLR /p:Configuration=Release \
+  /p:TargetOS=browser /p:TargetArchitecture=wasm /p:Configuration=Release \
   /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
@@ -182,7 +182,7 @@ For the existing CoreCLR library smoke set, use:
 
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
@@ -205,19 +205,24 @@ To run a library suite with per-assembly ReadyToRun images instead, add
 ```bash
 XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release \
   --projects $PWD/src/libraries/System.Memory/tests/System.Memory.Tests.csproj \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
+  /p:TestWasmReadyToRun=true /p:PublishReadyToRunComposite=false \
   /p:EnableAggressiveTrimming=true /p:Scenario=WasmTestOnChrome /p:InstallChromeForTests=true
 ```
 
 As with other mode switches, clean the project-specific `bin` and `obj` outputs when
 switching between composite and per-assembly images.
 
-For CoreCLR browser applications, ReadyToRun remains opt-in: set
-`PublishReadyToRun=true` to publish a single composite ReadyToRun image and component
-WebCIL stubs. Set `PublishReadyToRunComposite=false` to retain per-assembly images.
+CoreCLR browser applications targeting .NET 12 or later publish composite ReadyToRun by default.
+Set `PublishReadyToRun=false` for IL-only output or `PublishReadyToRunComposite=false`
+for per-assembly ReadyToRun. Normal builds do not run per-app crossgen2;
+Debug builds still stage prebuilt framework R2R from the runtime pack.
+Library CI keeps separate interpreter and R2R jobs, passing `TestWasmReadyToRun=false`
+or `true` to both build and Helix submission.
 Publishing requires a wasm-capable crossgen2. Composite publishing additionally requires
 ReadyToRun SDK tasks that support wasm composite output naming and WebCIL enabled;
 the composite is loaded before the runtime starts.
+With a wasm-R2R-capable SDK that lacks the default compiler request, pass
+`PublishReadyToRun=true` explicitly during restore/publish or update the SDK.
 `ReadyToRunTests.PublishRunAllPagesComposite` exercises the default mode with trimmed, untrimmed, and
 native-relinked publishes in a browser, including asset fingerprinting when
 `USE_FINGERPRINTING_FOR_TESTS=true`.
@@ -233,7 +238,7 @@ Then run the focused WASI smoke suite with trimmed composite ReadyToRun images:
 
 ```bash
 XHARNESS_COMMAND=test ./build.sh libs.tests -test -os wasi -c Release \
-  /p:RuntimeFlavor=CoreCLR /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
+  /p:TestWasmReadyToRun=true /p:EnableAggressiveTrimming=true \
   /p:RunSmokeTestsOnly=true /p:Scenario=WasmTestOnWasmtime
 ```
 

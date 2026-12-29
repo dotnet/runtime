@@ -105,6 +105,7 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
 
         public void Encode(string str)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* start = str)
@@ -122,6 +123,7 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
         {
             ValidateBufferBounds(buffer, offset, count);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* bufferStart = buffer)
@@ -203,6 +205,7 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
 
         public void EncodeWithLineBreakNormalization(string str)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* start = str)
@@ -227,6 +230,7 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
         {
             ValidateBufferBounds(buffer, offset, count);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* bufferStart = buffer)
@@ -240,6 +244,7 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
 
         public void EncodeWithTranslation(string str, XmlStringType valueType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* start = str)
@@ -254,60 +259,64 @@ namespace System.Runtime.Serialization.Xml.Canonicalization.Tests
         {
             for (char* p = start; p < end; p++)
             {
-                switch (*p)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    case '&':
-                        Encode("&amp;");
-                        break;
-                    case '<':
-                        Encode("&lt;");
-                        break;
-                    case '>':
-                        if (valueType != XmlStringType.AttributeValue)
-                        {
-                            Encode("&gt;");
-                        }
-                        else
-                        {
+                    switch (*p)
+                    {
+                        case '&':
+                            Encode("&amp;");
+                            break;
+                        case '<':
+                            Encode("&lt;");
+                            break;
+                        case '>':
+                            if (valueType != XmlStringType.AttributeValue)
+                            {
+                                Encode("&gt;");
+                            }
+                            else
+                            {
+                                Encode(*p);
+                            }
+                            break;
+                        case Char13:
+                            Encode(Char13EntityReference);
+                            break;
+                        case Char10:
+                            if (valueType == XmlStringType.AttributeValue)
+                            {
+                                Encode("&#xA;");
+                            }
+                            else
+                            {
+                                Encode(*p);
+                            }
+                            break;
+                        case Char9:
+                            if (valueType == XmlStringType.AttributeValue)
+                            {
+                                Encode("&#x9;");
+                            }
+                            else
+                            {
+                                Encode(*p);
+                            }
+                            break;
+                        case '\"':
+                            if (valueType == XmlStringType.AttributeValue)
+                            {
+                                Encode("&quot;");
+                            }
+                            else
+                            {
+                                Encode(*p);
+                            }
+                            break;
+                        default:
                             Encode(*p);
-                        }
-                        break;
-                    case Char13:
-                        Encode(Char13EntityReference);
-                        break;
-                    case Char10:
-                        if (valueType == XmlStringType.AttributeValue)
-                        {
-                            Encode("&#xA;");
-                        }
-                        else
-                        {
-                            Encode(*p);
-                        }
-                        break;
-                    case Char9:
-                        if (valueType == XmlStringType.AttributeValue)
-                        {
-                            Encode("&#x9;");
-                        }
-                        else
-                        {
-                            Encode(*p);
-                        }
-                        break;
-                    case '\"':
-                        if (valueType == XmlStringType.AttributeValue)
-                        {
-                            Encode("&quot;");
-                        }
-                        else
-                        {
-                            Encode(*p);
-                        }
-                        break;
-                    default:
-                        Encode(*p);
-                        break;
+                            break;
+                    }
                 }
             }
         }

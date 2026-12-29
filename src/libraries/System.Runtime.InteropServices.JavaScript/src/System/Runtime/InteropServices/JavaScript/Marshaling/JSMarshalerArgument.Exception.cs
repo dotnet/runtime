@@ -17,26 +17,26 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out Exception? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            if (slot.Type == MarshalerType.Exception)
+            if (slot.Kind == MarshalerKind.Exception)
             {
                 // this is managed exception round-trip
 #pragma warning disable CS8600 // Converting null literal or possible null value to non-nullable type.
-                value = (Exception)((GCHandle)slot.GCHandle).Target;
+                value = (Exception)((GCHandle)slot.Value.GCHandle.Value).Target;
 #pragma warning restore CS8600 // Converting null literal or possible null value to non-nullable type.
                 return;
             }
 
             JSObject? jsException = null;
-            if (slot.JSHandle != IntPtr.Zero)
+            if (slot.Value.JSHandle.Value != IntPtr.Zero)
             {
                 // this is JSException round-trip
                 var ctx = ToManagedContext;
-                jsException = ctx.CreateCSOwnedProxy(slot.JSHandle);
+                jsException = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
             }
 
             string? message;
@@ -57,7 +57,7 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
             else
             {
@@ -86,16 +86,16 @@ namespace System.Runtime.InteropServices.JavaScript
                     }
 #endif
                     // this is JSException roundtrip
-                    slot.Type = MarshalerType.JSException;
-                    slot.JSHandle = jsException.JSHandle;
+                    slot.Kind = MarshalerKind.JSException;
+                    slot.Value.JSHandle.Value = jsException.JSHandle;
                 }
                 else
                 {
                     ToJS(cpy.Message);
-                    slot.Type = MarshalerType.Exception;
+                    slot.Kind = MarshalerKind.Exception;
 
                     var ctx = ToJSContext;
-                    slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(cpy);
+                    slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cpy);
                 }
             }
         }

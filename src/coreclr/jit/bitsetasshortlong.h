@@ -532,14 +532,14 @@ public:
 #endif
             for (;;)
             {
-                DWORD nextBit;
-                bool  hasBit;
+                uint32_t nextBit;
+                bool     hasBit;
 #ifdef HOST_64BIT
                 static_assert(sizeof(size_t) == 8);
-                hasBit = BitScanForward64(&nextBit, m_bits);
+                hasBit = minipal_bit_scan_forward64(&nextBit, m_bits);
 #else
                 static_assert(sizeof(size_t) == 4);
-                hasBit = BitScanForward(&nextBit, m_bits);
+                hasBit = minipal_bit_scan_forward(&nextBit, m_bits);
 #endif
 
                 // If there's a bit, doesn't matter if we're short or long.
@@ -588,15 +588,15 @@ public:
     static bool VisitBits(Env env, BitSetShortLongRep bs, TFunc func)
     {
 #ifdef HOST_64BIT
-#define BitScanForwardSizeT BitScanForward64
+#define BitScanForwardSizeT minipal_bit_scan_forward64
 #else
-#define BitScanForwardSizeT BitScanForward
+#define BitScanForwardSizeT minipal_bit_scan_forward
 #endif
 
         if (BitSetOps::IsShort(env))
         {
-            size_t bits = reinterpret_cast<size_t>(bs);
-            DWORD  index;
+            size_t   bits = reinterpret_cast<size_t>(bs);
+            uint32_t index;
             while (BitScanForwardSizeT(&index, bits))
             {
                 if (!func(index))
@@ -610,8 +610,8 @@ public:
             unsigned len = BitSetTraits::GetArrSize(env);
             for (unsigned i = 0; i < len; i++)
             {
-                size_t bits = bs[i];
-                DWORD  index;
+                size_t   bits = bs[i];
+                uint32_t index;
                 while (BitScanForwardSizeT(&index, bits))
                 {
                     if (!func(i * BitsInSizeT + index))
@@ -647,15 +647,15 @@ public:
     static bool VisitBitsReverse(Env env, BitSetShortLongRep bs, TFunc func)
     {
 #ifdef HOST_64BIT
-#define BitScanReverseSizeT BitScanReverse64
+#define BitScanReverseSizeT minipal_bit_scan_reverse64
 #else
-#define BitScanReverseSizeT BitScanReverse
+#define BitScanReverseSizeT minipal_bit_scan_reverse
 #endif
 
         if (BitSetOps::IsShort(env))
         {
-            size_t bits = reinterpret_cast<size_t>(bs);
-            DWORD  index;
+            size_t   bits = reinterpret_cast<size_t>(bs);
+            uint32_t index;
             while (BitScanReverseSizeT(&index, bits))
             {
                 if (!func(index))
@@ -669,8 +669,8 @@ public:
             unsigned len = BitSetTraits::GetArrSize(env);
             for (unsigned i = len; i != 0; i--)
             {
-                size_t bits = bs[i - 1];
-                DWORD  index;
+                size_t   bits = bs[i - 1];
+                uint32_t index;
                 while (BitScanReverseSizeT(&index, bits))
                 {
                     if (!func((i - 1) * BitsInSizeT + index))

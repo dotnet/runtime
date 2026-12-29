@@ -28,7 +28,7 @@ namespace System.Diagnostics
                     return Interop.Sys.GetThreadPriorityFromNiceValue(Interop.Process.GetThreadInfo(_processId, Id).nice);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     return GetThreadPriorityFromSysPri(GetThreadInfo().Priority);
                 }
@@ -56,7 +56,7 @@ namespace System.Diagnostics
                 throw new PlatformNotSupportedException();
             }
 
-            if (ProcessManager.IsSunOS())
+            if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
             {
                 Interop.procfs.ThreadInfo threadInfo = GetThreadInfo();
 
@@ -92,7 +92,7 @@ namespace System.Diagnostics
                     return Process.TicksToTimeSpan(Interop.Process.GetThreadInfo(_processId, Id).systemTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     // procfs lwpsinfo only reports the total; it is all counted as user time.
                     return TimeSpan.Zero;
@@ -126,7 +126,7 @@ namespace System.Diagnostics
                     return Process.TicksToTimeSpan(stat.userTime + stat.systemTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     Interop.procfs.ThreadInfo threadInfo = GetThreadInfo();
                     return TimeSpan.FromSeconds(threadInfo.CpuTotalTime) +
@@ -158,7 +158,7 @@ namespace System.Diagnostics
                     return Process.TicksToTimeSpan(Interop.Process.GetThreadInfo(_processId, Id).userTime);
                 }
 
-                if (ProcessManager.IsSunOS())
+                if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
                 {
                     // procfs lwpsinfo only reports the total; it is all counted as user time.
                     return TotalProcessorTime;
