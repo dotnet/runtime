@@ -4103,20 +4103,23 @@ CALL_INTERP_METHOD:
                 }
                 INTOP_CASE(INTOP_NEWARR)
                 {
-                    pFrame->ip = ip;
                     int32_t length = LOCAL_VAR(ip[2], int32_t);
 
                     MethodTable* arrayClsHnd = (MethodTable*)pMethod->pDataItems[ip[3]];
                     HELPER_FTN_NEWARR helper = GetPossiblyIndirectHelper<HELPER_FTN_NEWARR>(pMethod, ip[4]);
 
-                    Object* arr = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
-                    LOCAL_VAR(ip[1], Object*) = arr;
-
+                    int32_t resultVar = ip[1];
+                    // Same as INTOP_CALL_HELPER_P_P: the stack walk treats the ip as a return address and moves it back by
+                    // STACKWALK_CONTROLPC_ADJUST_OFFSET, so record the ip of the next instruction.
                     ip += 5;
+                    pFrame->ip = ip;
+                    LOCAL_VAR(resultVar, Object*) = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
                     INTOP_NEXT;
                 }
                 INTOP_CASE(INTOP_NEWARR_GENERIC)
                 {
+                    // DoGenericLookup can throw and trigger a GC. Its exceptions mark this frame faulting, so for them
+                    // the ip is not adjusted and has to point inside this instruction.
                     pFrame->ip = ip;
                     int32_t length = LOCAL_VAR(ip[3], int32_t);
 
@@ -4125,10 +4128,10 @@ CALL_INTERP_METHOD:
 
                     HELPER_FTN_NEWARR helper = GetPossiblyIndirectHelper<HELPER_FTN_NEWARR>(pMethod, ip[4]);
 
-                    Object* arr = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
-                    LOCAL_VAR(ip[1], Object*) = arr;
-
+                    int32_t resultVar = ip[1];
                     ip += 6;
+                    pFrame->ip = ip;
+                    LOCAL_VAR(resultVar, Object*) = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
                     INTOP_NEXT;
                 }
 #define LDELEM(dtype,etype)                                                    \
