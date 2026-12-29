@@ -40,16 +40,24 @@ namespace System.Net.NetworkInformation
         {
             Context* context = (Context*)pContext;
 
-            context->_interfaceSet.Add(Utf8StringMarshaller.ConvertToManaged(ifaceName)!);
-            context->_numIPAddresses++;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context->_interfaceSet.Add(Utf8StringMarshaller.ConvertToManaged(ifaceName)!);
+                context->_numIPAddresses++;
+            }
         }
 
-        public unsafe BsdIPv4GlobalStatistics()
+        public BsdIPv4GlobalStatistics()
         {
             Interop.Sys.IPv4GlobalStatistics statistics;
-            if (Interop.Sys.GetIPv4GlobalStatistics(&statistics) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetIPv4GlobalStatistics(&statistics) == -1)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _outboundPackets = (long)statistics.OutboundPackets;
@@ -71,11 +79,15 @@ namespace System.Net.NetworkInformation
             context._numIPAddresses = 0;
             context._interfaceSet = new HashSet<string>();
 
-            Interop.Sys.EnumerateInterfaceAddresses(
-                &context,
-                &ProcessIpv4Address,
-                null,
-                null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.EnumerateInterfaceAddresses(
+                    &context,
+                    &ProcessIpv4Address,
+                    null,
+                    null);
+            }
 
             _numInterfaces = context._interfaceSet.Count;
             _numIPAddresses = context._numIPAddresses;
