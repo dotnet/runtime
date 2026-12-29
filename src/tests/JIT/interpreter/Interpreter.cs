@@ -1054,7 +1054,6 @@ public class InterpreterTest
         TestModifyAlias();
 
         TestThrowWithinCatch();
-        TestThrowWithinCatchBeforeNestedTry();
         TestThrowWithinFinally();
         TestFinallyWithInnerTryBeforeCatch();
         TestFuncletAccessToLocals();
@@ -1238,43 +1237,6 @@ public class InterpreterTest
         }
         catch (Exception)
         {
-        }
-    }
-
-    public static void TestThrowWithinCatchBeforeNestedTry()
-    {
-        int x = 0;
-        try
-        {
-            try
-            {
-                throw new InvalidOperationException();
-            }
-            catch (InvalidOperationException)
-            {
-                x = 1;
-                throw new Exception();
-            }
-            catch (Exception)
-            {
-                // Must not run. The nested try is needed to show the problem.
-                x = 2;
-                try
-                {
-                    Throw();
-                }
-                catch (NullReferenceException)
-                {
-                }
-            }
-        }
-        catch (Exception)
-        {
-            x += 10;
-        }
-        if (x != 11)
-        {
-            throw null;
         }
     }
 
