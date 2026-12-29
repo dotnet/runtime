@@ -54,6 +54,8 @@ As a consequence:
 * Adjacent non-volatile reads from the same location can be coalesced.
 * Adjacent non-volatile writes to the same location can be coalesced.
 
+For a location that may be accessed by other threads, neither form of coalescing is permitted if a volatile read or write is evaluated between the two accesses in program order. This applies even if the volatile access is to thread-local memory or is elided.
+
 The practical motivations for these rules are:
 - We can't allow speculative writes as we consider changing the value to be observable, thus effects of a speculative write may not be possible to undo.
 - A read cannot be re-done, since it could fetch a different value and thus introduce a data race that the program did not have.
@@ -95,11 +97,9 @@ The effects of ordinary reads and writes can be reordered as long as that preser
      - No read or write that is later in the program order may be speculatively executed before the reads performed by `volatile. cpblk`
      - `cpblk` may be implemented as a sequence of reads and writes. The granularity and mutual order of such reads and writes is unspecified.
 
-Note that volatile semantics does not by itself imply that operation is atomic or has any effect on how soon the operation is committed to the coherent memory. It only specifies the order of effects when they eventually become observable.
+Note that volatile semantics does not by itself imply that operation is atomic or has any effect on how soon the operation is committed to the coherent memory. It specifies the order of effects when they eventually become observable.
 
 `volatile.` and `unaligned.` IL prefixes can be combined where both are permitted.
-
-It may be possible for an optimizing compiler to prove that some data is accessible only by a single thread. In such case it is permitted to omit volatile semantics when accessing such data.
 
 * **Full-fence operations**
   Full-fence operations have "full-fence semantics" - effects of reads and writes must be observable no later or no earlier than a full-fence operation according to their relative program order.
