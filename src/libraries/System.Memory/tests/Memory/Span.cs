@@ -82,10 +82,14 @@ namespace System.MemoryTests
             ReadOnlyMemory<char> memory;
 
             memory = a.AsMemory();
-            MemoryMarshal.AsMemory(memory).Span.Validate('1', '2', '3', '4', '-');
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsMemory(memory).Span.Validate('1', '2', '3', '4', '-');
 
-            memory = a.AsMemory(0, a.Length);
-            MemoryMarshal.AsMemory(memory).Span.Validate('1', '2', '3', '4', '-');
+                memory = a.AsMemory(0, a.Length);
+                MemoryMarshal.AsMemory(memory).Span.Validate('1', '2', '3', '4', '-');
+            }
         }
 
         [Fact]

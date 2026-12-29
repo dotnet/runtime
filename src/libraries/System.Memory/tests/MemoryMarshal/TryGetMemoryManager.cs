@@ -13,7 +13,12 @@ namespace System.MemoryTests
         public static void TryGetMemoryManagerFromDefaultMemory()
         {
             ReadOnlyMemory<int> memory = default;
-            Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out MemoryManager<int> manager));
+            MemoryManager<int> manager;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out manager));
+            }
             Assert.Null(manager);
         }
 
@@ -24,13 +29,18 @@ namespace System.MemoryTests
             MemoryManager<int> originalManager = new CustomMemoryForTest<int>(array);
             ReadOnlyMemory<int> memory = originalManager.Memory;
 
-            Assert.True(MemoryMarshal.TryGetMemoryManager(memory, out CustomMemoryForTest<int> customManager));
-            Assert.Same(originalManager, customManager);
 
-            Assert.True(MemoryMarshal.TryGetMemoryManager(memory, out MemoryManager<int> manager));
-            Assert.Same(originalManager, manager);
+            OtherMemoryForTest<int> notManager;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetMemoryManager(memory, out CustomMemoryForTest<int> customManager));
+                Assert.Same(originalManager, customManager);
 
-            Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out OtherMemoryForTest<int> notManager));
+                Assert.True(MemoryMarshal.TryGetMemoryManager(memory, out MemoryManager<int> manager));
+                Assert.Same(originalManager, manager);
+                Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out notManager));
+            }
             Assert.Null(notManager);
         }
 
@@ -38,7 +48,14 @@ namespace System.MemoryTests
         public static void TryGetMemoryManagerFromDefaultMemory_IndexLength()
         {
             ReadOnlyMemory<int> memory = default;
-            Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out MemoryManager<int> manager, out int index, out int length));
+            MemoryManager<int> manager;
+            int index;
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryGetMemoryManager(memory, out manager, out index, out length));
+            }
             Assert.Equal(0, index);
             Assert.Equal(0, length);
             Assert.Null(manager);
@@ -53,7 +70,14 @@ namespace System.MemoryTests
 
             for (int i = 0; i < array.Length; i++)
             {
-                Assert.True(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out CustomMemoryForTest<int> customOwner, out int index, out int length));
+                CustomMemoryForTest<int> customOwner;
+                int index;
+                int length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out customOwner, out index, out length));
+                }
                 Assert.Same(originalManager, customOwner);
                 Assert.Equal(i, index);
                 Assert.Equal(array.Length - i, length);
@@ -61,7 +85,14 @@ namespace System.MemoryTests
 
             for (int i = 0; i < array.Length; i++)
             {
-                Assert.True(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out MemoryManager<int> manager, out int index, out int length));
+                MemoryManager<int> manager;
+                int index;
+                int length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out manager, out index, out length));
+                }
                 Assert.Same(originalManager, manager);
                 Assert.Equal(i, index);
                 Assert.Equal(array.Length - i, length);
@@ -69,7 +100,12 @@ namespace System.MemoryTests
 
             for (int i = 0; i < array.Length; i++)
             {
-                Assert.False(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out OtherMemoryForTest<int> notManager, out int index, out int length));
+                OtherMemoryForTest<int> notManager;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.False(MemoryMarshal.TryGetMemoryManager(memory.Slice(i), out notManager, out int index, out int length));
+                }
                 Assert.Null(notManager);
             }
         }

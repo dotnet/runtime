@@ -76,7 +76,11 @@ namespace System.SpanTests
             Span<T> span = boundedMem.Span;
             span.Clear();
 
-            span = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(span), span.Length + 4096);
+            // SAFETY: To be audited
+            unsafe
+            {
+                span = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(span), span.Length + 4096);
+            }
 
             for (int i = 0; i < needle.Length; i++)
             {
@@ -95,7 +99,11 @@ namespace System.SpanTests
             Span<T> span = boundedMem.Span;
             span.Clear();
 
-            span = MemoryMarshal.CreateSpan(ref Unsafe.Subtract(ref MemoryMarshal.GetReference(span), 4096), span.Length + 4096);
+            // SAFETY: To be audited
+            unsafe
+            {
+                span = MemoryMarshal.CreateSpan(ref Unsafe.Subtract(ref MemoryMarshal.GetReference(span), 4096), span.Length + 4096);
+            }
 
             for (int i = 0; i < needle.Length; i++)
             {
