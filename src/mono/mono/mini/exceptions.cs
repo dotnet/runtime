@@ -49,6 +49,36 @@ class Tests
 		return 1;
 	}
 
+	[MethodImpl (MethodImplOptions.NoInlining)]
+	static int CheckStringCtorCount (int n)
+	{
+		// Throwing inside the protected block disables SSA in the interpreter.
+		try {
+			if (n < 0)
+				throw new ArgumentOutOfRangeException ();
+		} catch (ArgumentOutOfRangeException) {
+			return 1;
+		}
+
+		// The constructor must not overwrite the result of the subtraction.
+		foreach (int len in new int[] { 5, 8, 17 }) {
+			string s = new string ('x', len - 2);
+			if (s.Length != len - 2)
+				return 2;
+		}
+		return 0;
+	}
+
+	public static int test_0_string_ctor_count_without_ssa ()
+	{
+		for (int i = 0; i < 1000; i++) {
+			int result = CheckStringCtorCount (i);
+			if (result != 0)
+				return result;
+		}
+		return 0;
+	}
+
 	public static int test_0_finally_without_exc () {
 		int x;
 		
