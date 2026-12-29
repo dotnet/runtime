@@ -5750,6 +5750,9 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 GenTree* value = impPopStack().val;
                 GenTree* addr  = impPopStack().val;
 
+                value = impImplicitIorI4Cast(value, type);
+                value = impImplicitR4orR8Cast(value, type);
+
                 retNode = gtNewStoreIndNode(type, addr, value, GTF_IND_VOLATILE);
                 break;
             }
