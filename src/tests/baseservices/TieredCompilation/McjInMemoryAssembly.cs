@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -43,7 +44,8 @@ public static class McjInMemoryAssembly
                 passed &= RunProcess(scenario + "-play", profile, lib);
             }
 
-            // The player loads the assembly by name, the Resolving handler of the default load context loads it from memory
+            // The player loads the assembly by name, the Resolving handler of the default load context loads it from memory. The player
+            // must not use the copy in a collectible load context instead, which is already loaded.
             passed &= RunProcess("default-resolve-play", profile, lib);
 
             // The recording has a collectible assembly
@@ -98,15 +100,28 @@ public static class McjInMemoryAssembly
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
-        Func<int> libRun = resolve ? null : GetRun(LoadLib(context, lib));
+        Func<int> libRun = null;
+        AssemblyLoadContext collectible = null;
+        if (resolve)
+        {
+            collectible = new AssemblyLoadContext("collectible", isCollectible: true);
+            LoadLib(collectible, lib);
+        }
+        else
+        {
+            libRun = GetRun(LoadLib(context, lib));
+        }
 
         context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
         context.StartProfileOptimization(profile);
 
-        if (play)
+        if (play && !WaitForPlayback())
         {
-            WaitForPlayback(() => !resolve || Volatile.Read(ref resolved) != null);
+            Console.WriteLine($"{scenario}: the multi-core JIT thread didn't get to the end of the profile");
+            return 1;
         }
+
+        GC.KeepAlive(collectible);
 
         if (resolve)
         {
@@ -121,6 +136,10 @@ public static class McjInMemoryAssembly
 
         long libMethods = CountCompiledMethods(libRun, out int libResult);
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
+        if (!play)
+        {
+            UseLastAssembly();
+        }
 
         // Stop, this also writes the recorded profile
         context.StartProfileOptimization(null);
@@ -188,17 +207,14 @@ public static class McjInMemoryAssembly
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for two seconds, and until the player has loaded the library if it has to
-    private static void WaitForPlayback(Func<bool> isReady)
-    {
-        long last = -1;
-        int unchanged = 0;
-        for (int i = 0; i < 120 && unchanged < 4; i++)
-        {
-            Thread.Sleep(500);
-            long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            unchanged = current != 0 && current == last && isReady() ? unchanged + 1 : 0;
-            last = current;
-        }
-    }
+    // Nothing else in this test uses the assembly of NameValueCollection. The runtime loads it when it compiles this method.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type UseLastAssembly() => typeof(NameValueCollection);
+
+    // The multi-core JIT thread goes through the profile in the recorded order. UseLastAssembly is called at the end of the recording,
+    // so when the thread loads that assembly, it is done with all other methods.
+    private static bool WaitForPlayback()
+        => SpinWait.SpinUntil(
+            () => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized"),
+            TimeSpan.FromMinutes(1));
 }
