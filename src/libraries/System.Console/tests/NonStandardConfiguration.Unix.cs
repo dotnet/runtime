@@ -19,7 +19,11 @@ namespace System.Tests
                 char[] data = Enumerable.Repeat('a', 1024).ToArray();
 
                 const int StdoutFd = 1;
-                Assert.Equal(0, Interop.Sys.Fcntl.DangerousSetIsNonBlocking((IntPtr)StdoutFd, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.Fcntl.DangerousSetIsNonBlocking((IntPtr)StdoutFd, 1));
+                }
 
                 for (int i = 0; i < 10_000; i++)
                 {

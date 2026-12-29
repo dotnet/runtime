@@ -982,10 +982,14 @@ SingleResponse ::= SEQUENCE {
                     // The use of AsBytes means that the hash value will differ between Big and Little Endian
                     // platforms, but that's OK: a failing test in a given configuration will continue to fail
                     // in that configuration.
-                    hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<PkiOptions>(ref pkiOptions)));
-                    hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(ref intermediateAuthorityCount)));
-                    hasher.AppendData(MemoryMarshal.AsBytes(testName.AsSpan()));
-                    hasher.AppendData(MemoryMarshal.AsBytes(keyFactoryHashSubjectName.AsSpan()));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<PkiOptions>(ref pkiOptions)));
+                        hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(ref intermediateAuthorityCount)));
+                        hasher.AppendData(MemoryMarshal.AsBytes(testName.AsSpan()));
+                        hasher.AppendData(MemoryMarshal.AsBytes(keyFactoryHashSubjectName.AsSpan()));
+                    }
 
                     Span<byte> hash = stackalloc byte[256 / 8];
                     int written = hasher.GetCurrentHash(hash);

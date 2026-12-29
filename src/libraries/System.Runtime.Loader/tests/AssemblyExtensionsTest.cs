@@ -7,7 +7,7 @@ using System.Reflection;
 
 namespace System.Runtime.Loader.Tests
 {
-    public unsafe class AssemblyExtensionsTest
+    public class AssemblyExtensionsTest
     {
         [Fact]
         public void TryGetRawMetadata()
@@ -15,7 +15,14 @@ namespace System.Runtime.Loader.Tests
             bool supportsRawMetadata = PlatformDetection.IsNotNativeAot;
 
             Assembly assembly = typeof(AssemblyExtensionsTest).Assembly;
-            bool hasMetadata = assembly.TryGetRawMetadata(out byte* blob, out int length);
+            byte* blob;
+            int length;
+            bool hasMetadata;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasMetadata = assembly.TryGetRawMetadata(out blob, out length);
+            }
 
             Assert.Equal(supportsRawMetadata, hasMetadata);
             Assert.Equal(supportsRawMetadata, blob != null);
@@ -23,7 +30,12 @@ namespace System.Runtime.Loader.Tests
 
             if (supportsRawMetadata)
             {
-                var metadataReader = new MetadataReader(blob, length);
+                MetadataReader metadataReader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    metadataReader = new MetadataReader(blob, length);
+                }
                 string assemblyName = metadataReader.GetString(metadataReader.GetAssemblyDefinition().Name);
                 Assert.Equal(assembly.GetName().Name, assemblyName);
             }

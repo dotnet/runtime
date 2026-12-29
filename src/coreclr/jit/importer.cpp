@@ -1006,7 +1006,7 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
 
     if (store->OperIs(GT_STORE_LCL_VAR) && src->IsMultiRegNode())
     {
-        lvaGetDesc(store->AsLclVar())->SetIsMultiRegDest();
+        lvaGetDesc(store->AsLclVar())->lvIsMultiRegRet = true;
     }
 
     return store;
@@ -1373,7 +1373,7 @@ GenTree* Compiler::impLookupToTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleF
 //
 bool Compiler::impIsCastHelperEligibleForClassProbe(GenTree* tree)
 {
-    if (!opts.IsInstrumented() || (JitConfig.JitProfileCasts() != 1))
+    if (!opts.IsInstrumented() || (IsAot() && !fgR2RCastProfiling) || (JitConfig.JitProfileCasts() != 1))
     {
         return false;
     }
@@ -7398,6 +7398,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     implReadyToRunUnsupported();
                 }
 
+#ifdef TARGET_WASM
+                if (IsNativeAot())
+                {
+                    // TODO-WASM: Implement jmp. See https://github.com/dotnet/runtime/issues/69919
+                    IMPL_LIMITATION("Jmp not supported on WASM");
+                }
+#endif // TARGET_WASM
+
                 if ((info.compFlags & CORINFO_FLG_SYNCH) || block->hasTryIndex() || block->hasHndIndex())
                 {
                     /* CEE_JMP does not make sense in some "protected" regions. */
@@ -11697,7 +11705,7 @@ GenTree* Compiler::impStoreMultiRegValueToVar(GenTree*                    op,
 
     LclVarDsc* varDsc = lvaGetDesc(tmpNum);
 
-    varDsc->SetIsMultiRegDest();
+    varDsc->lvIsMultiRegRet = true;
 
     GenTreeLclVar* ret = gtNewLclvNode(tmpNum, varDsc->lvType);
 

@@ -284,7 +284,11 @@ namespace System.Reflection.Emit.Tests
 
                     for (int i = 0; i < dataToVerify.Length; i++)
                     {
-                        Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                        }
                     }
                     Assert.Equal(name + "_0" + "_" + address.ToString(), name + "_" + (address % minAlignmentRequired).ToString() + "_" + address.ToString());
                 }

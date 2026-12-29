@@ -30,7 +30,7 @@ namespace System.Net
             }
         }
 
-        internal static unsafe IPAddress? Parse<TChar>(ReadOnlySpan<TChar> ipSpan, bool tryParse)
+        internal static IPAddress? Parse<TChar>(ReadOnlySpan<TChar> ipSpan, bool tryParse)
             where TChar : unmanaged, IBinaryInteger<TChar>
         {
             Debug.Assert(typeof(TChar) == typeof(byte) || typeof(TChar) == typeof(char));
@@ -99,15 +99,23 @@ namespace System.Net
                 // scopeId is a numeric value
                 if (typeof(TChar) == typeof(byte))
                 {
-                    ReadOnlySpan<byte> castScopeIdSpan = MemoryMarshal.Cast<TChar, byte>(scopeIdSpan);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> castScopeIdSpan = MemoryMarshal.Cast<TChar, byte>(scopeIdSpan);
 
-                    parsedNumericScope = uint.TryParse(castScopeIdSpan, NumberStyles.None, CultureInfo.InvariantCulture, out scope);
+                        parsedNumericScope = uint.TryParse(castScopeIdSpan, NumberStyles.None, CultureInfo.InvariantCulture, out scope);
+                    }
                 }
                 else
                 {
-                    ReadOnlySpan<char> castScopeIdSpan = MemoryMarshal.Cast<TChar, char>(scopeIdSpan);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> castScopeIdSpan = MemoryMarshal.Cast<TChar, char>(scopeIdSpan);
 
-                    parsedNumericScope = uint.TryParse(castScopeIdSpan, NumberStyles.None, CultureInfo.InvariantCulture, out scope);
+                        parsedNumericScope = uint.TryParse(castScopeIdSpan, NumberStyles.None, CultureInfo.InvariantCulture, out scope);
+                    }
                 }
 
                 if (parsedNumericScope)
@@ -209,9 +217,14 @@ namespace System.Net
                 destination[pos++] = TChar.CreateTruncating('%');
 
                 int bytesWritten;
-                bool formatted = typeof(TChar) == typeof(byte) ?
-                    scopeId.TryFormat(MemoryMarshal.Cast<TChar, byte>(destination).Slice(pos), out bytesWritten) :
-                    scopeId.TryFormat(MemoryMarshal.Cast<TChar, char>(destination).Slice(pos), out bytesWritten);
+                bool formatted;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    formatted = typeof(TChar) == typeof(byte) ?
+                        scopeId.TryFormat(MemoryMarshal.Cast<TChar, byte>(destination).Slice(pos), out bytesWritten) :
+                        scopeId.TryFormat(MemoryMarshal.Cast<TChar, char>(destination).Slice(pos), out bytesWritten);
+                }
 
                 Debug.Assert(formatted);
                 pos += bytesWritten;

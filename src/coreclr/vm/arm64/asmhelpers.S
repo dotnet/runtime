@@ -2481,12 +2481,41 @@ LEAF_END Load_Q1_Q2_Q3_Q4_Q5_Q6_Q7
 // 2. call the target method
 // 3. put the return value of the target method to the interpreter stack
 
+// Prolog and epilog shared by the CallJittedMethodRet* helpers.
+// On Apple platforms the routines may make Swift calls, which modify x20 and x21
+// (the Swift self and error registers). Both are callee-saved, and the C++ caller
+// relies on them, so they are preserved here. Any Swift error capture reads x21
+// before CallJittedMethodEpilog restores it.
+#ifdef TARGET_APPLE
+.macro CallJittedMethodProlog
+    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -64
+    PROLOG_SAVE_REG_PAIR x20, x21, 48
+.endm
+
+.macro CallJittedMethodEpilog
+    EPILOG_STACK_RESTORE
+    EPILOG_RESTORE_REG_PAIR x20, x21, 48
+    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 64
+    EPILOG_RETURN
+.endm
+#else
+.macro CallJittedMethodProlog
+    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+.endm
+
+.macro CallJittedMethodEpilog
+    EPILOG_STACK_RESTORE
+    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
+    EPILOG_RETURN
+.endm
+#endif
+
 // X0 - routines array
 // X1 - interpreter stack args location
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetVoid, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     str x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2504,9 +2533,7 @@ LOCAL_LABEL(CallJittedMethodRetVoid_NoSwiftError):
 #endif
     ldr x4, [fp, #16]
     str x2, [x4]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetVoid, _TEXT
 
 // X0 - routines array
@@ -2515,7 +2542,7 @@ NESTED_END CallJittedMethodRetVoid, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetBuff, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     str x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2534,9 +2561,7 @@ LOCAL_LABEL(CallJittedMethodRetBuff_NoSwiftError):
 #endif
     ldr x4, [fp, #16]
     str x2, [x4]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetBuff, _TEXT
 
 // X0 - routines array
@@ -2545,7 +2570,7 @@ NESTED_END CallJittedMethodRetBuff, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetI1, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2566,9 +2591,7 @@ LOCAL_LABEL(CallJittedMethodRetI1_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str x0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetI1, _TEXT
 
 // X0 - routines array
@@ -2577,7 +2600,7 @@ NESTED_END CallJittedMethodRetI1, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetI2, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2598,9 +2621,7 @@ LOCAL_LABEL(CallJittedMethodRetI2_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str x0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetI2, _TEXT
 
 // X0 - routines array
@@ -2609,7 +2630,7 @@ NESTED_END CallJittedMethodRetI2, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetI8, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2629,9 +2650,7 @@ LOCAL_LABEL(CallJittedMethodRetI8_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str x0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetI8, _TEXT
 
 // X0 - routines array
@@ -2640,7 +2659,7 @@ NESTED_END CallJittedMethodRetI8, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetU1, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2661,9 +2680,7 @@ LOCAL_LABEL(CallJittedMethodRetU1_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str x0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetU1, _TEXT
 
 // X0 - routines array
@@ -2672,7 +2689,7 @@ NESTED_END CallJittedMethodRetU1, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetU2, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2693,9 +2710,7 @@ LOCAL_LABEL(CallJittedMethodRetU2_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str x0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetU2, _TEXT
 
 // X0 - routines array
@@ -2704,7 +2719,7 @@ NESTED_END CallJittedMethodRetU2, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet2I8, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2724,9 +2739,7 @@ LOCAL_LABEL(CallJittedMethodRet2I8_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     stp x0, x1, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet2I8, _TEXT
 
 // X0 - routines array
@@ -2735,7 +2748,7 @@ NESTED_END CallJittedMethodRet2I8, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetDouble, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2755,9 +2768,7 @@ LOCAL_LABEL(CallJittedMethodRetDouble_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str d0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetDouble, _TEXT
 
 // X0 - routines array
@@ -2766,7 +2777,7 @@ NESTED_END CallJittedMethodRetDouble, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet2Double, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2786,9 +2797,7 @@ LOCAL_LABEL(CallJittedMethodRet2Double_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     stp d0, d1, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet2Double, _TEXT
 
 // X0 - routines array
@@ -2797,7 +2806,7 @@ NESTED_END CallJittedMethodRet2Double, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet3Double, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2818,9 +2827,7 @@ LOCAL_LABEL(CallJittedMethodRet3Double_NoSwiftError):
     ldr x9, [fp, #16]
     stp d0, d1, [x9], #16
     str d2, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet3Double, _TEXT
 
 // X0 - routines array
@@ -2829,7 +2836,7 @@ NESTED_END CallJittedMethodRet3Double, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet4Double, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2850,9 +2857,7 @@ LOCAL_LABEL(CallJittedMethodRet4Double_NoSwiftError):
     ldr x9, [fp, #16]
     stp d0, d1, [x9], #16
     stp d2, d3, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet4Double, _TEXT
 
 // X0 - routines array
@@ -2861,7 +2866,7 @@ NESTED_END CallJittedMethodRet4Double, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetFloat, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2881,9 +2886,7 @@ LOCAL_LABEL(CallJittedMethodRetFloat_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str s0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetFloat, _TEXT
 
 // X0 - routines array
@@ -2892,7 +2895,7 @@ NESTED_END CallJittedMethodRetFloat, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet2Float, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2912,9 +2915,7 @@ LOCAL_LABEL(CallJittedMethodRet2Float_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     stp s0, s1, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet2Float, _TEXT
 
 // X0 - routines array
@@ -2923,7 +2924,7 @@ NESTED_END CallJittedMethodRet2Float, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet3Float, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2944,9 +2945,7 @@ LOCAL_LABEL(CallJittedMethodRet3Float_NoSwiftError):
     ldr x9, [fp, #16]
     stp s0, s1, [x9], #8
     str s2, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet3Float, _TEXT
 
 // X0 - routines array
@@ -2955,7 +2954,7 @@ NESTED_END CallJittedMethodRet3Float, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet4Float, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -2976,9 +2975,7 @@ LOCAL_LABEL(CallJittedMethodRet4Float_NoSwiftError):
     ldr x9, [fp, #16]
     stp s0, s1, [x9], #8
     stp s2, s3, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet4Float, _TEXT
 
 // X0 - routines array
@@ -2987,7 +2984,7 @@ NESTED_END CallJittedMethodRet4Float, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetVector64, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3007,9 +3004,7 @@ LOCAL_LABEL(CallJittedMethodRetVector64_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str d0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetVector64, _TEXT
 
 // X0 - routines array
@@ -3018,7 +3013,7 @@ NESTED_END CallJittedMethodRetVector64, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet2Vector64, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3039,9 +3034,7 @@ LOCAL_LABEL(CallJittedMethodRet2Vector64_NoSwiftError):
     ldr x9, [fp, #16]
     str d0, [x9], #8
     str d1, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet2Vector64, _TEXT
 
 // X0 - routines array
@@ -3050,7 +3043,7 @@ NESTED_END CallJittedMethodRet2Vector64, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet3Vector64, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3072,9 +3065,7 @@ LOCAL_LABEL(CallJittedMethodRet3Vector64_NoSwiftError):
     str d0, [x9], #8
     str d1, [x9], #8
     str d2, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet3Vector64, _TEXT
 
 // X0 - routines array
@@ -3083,7 +3074,7 @@ NESTED_END CallJittedMethodRet3Vector64, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet4Vector64, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3106,9 +3097,7 @@ LOCAL_LABEL(CallJittedMethodRet4Vector64_NoSwiftError):
     str d1, [x9], #8
     str d2, [x9], #8
     str d3, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet4Vector64, _TEXT
 
 // X0 - routines array
@@ -3117,7 +3106,7 @@ NESTED_END CallJittedMethodRet4Vector64, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetVector128, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3137,9 +3126,7 @@ LOCAL_LABEL(CallJittedMethodRetVector128_NoSwiftError):
     str x2, [x9]
     ldr x9, [fp, #16]
     str q0, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRetVector128, _TEXT
 
 // X0 - routines array
@@ -3148,7 +3135,7 @@ NESTED_END CallJittedMethodRetVector128, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet2Vector128, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3169,9 +3156,7 @@ LOCAL_LABEL(CallJittedMethodRet2Vector128_NoSwiftError):
     ldr x9, [fp, #16]
     str q0, [x9], #16
     str q1, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet2Vector128, _TEXT
 
 // X0 - routines array
@@ -3180,7 +3165,7 @@ NESTED_END CallJittedMethodRet2Vector128, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet3Vector128, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3202,9 +3187,7 @@ LOCAL_LABEL(CallJittedMethodRet3Vector128_NoSwiftError):
     str q0, [x9], #16
     str q1, [x9], #16
     str q2, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet3Vector128, _TEXT
 
 // X0 - routines array
@@ -3213,7 +3196,7 @@ NESTED_END CallJittedMethodRet3Vector128, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRet4Vector128, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -48
+    CallJittedMethodProlog
     stp x2, x4, [fp, #16]
 #ifdef TARGET_APPLE
     str xzr, [fp, #40]
@@ -3236,9 +3219,7 @@ LOCAL_LABEL(CallJittedMethodRet4Vector128_NoSwiftError):
     str q1, [x9], #16
     str q2, [x9], #16
     str q3, [x9]
-    EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 48
-    EPILOG_RETURN
+    CallJittedMethodEpilog
 NESTED_END CallJittedMethodRet4Vector128, _TEXT
 
 #ifdef TARGET_APPLE
@@ -3249,7 +3230,8 @@ NESTED_END CallJittedMethodRet4Vector128, _TEXT
 // X3 - stack arguments size (properly aligned)
 // X4 - address of continuation return value
 NESTED_ENTRY CallJittedMethodRetSwiftLowered, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -64
+    PROLOG_SAVE_REG_PAIR_INDEXED fp, lr, -80
+    PROLOG_SAVE_REG_PAIR x20, x21, 64
     stp x2, x4, [fp, #16]
     str xzr, [fp, #40]
     // Store the return address for the terminator to use
@@ -3276,7 +3258,8 @@ LOCAL_LABEL(CallJittedMethodRetSwiftLowered_NoSwiftError):
     br x11
 LOCAL_LABEL(CallJittedMethodRetSwiftLowered_Epilog):
     EPILOG_STACK_RESTORE
-    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 64
+    EPILOG_RESTORE_REG_PAIR x20, x21, 64
+    EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, 80
     EPILOG_RETURN
 NESTED_END CallJittedMethodRetSwiftLowered, _TEXT
 

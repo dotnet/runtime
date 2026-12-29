@@ -11,13 +11,20 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        private static partial SocketError bind(
+        private static unsafe partial SocketError bind(
             SafeSocketHandle socketHandle,
             ReadOnlySpan<byte> socketAddress,
             int socketAddressSize);
 
         internal static SocketError bind(
             SafeSocketHandle socketHandle,
-            ReadOnlySpan<byte> socketAddress) => bind(socketHandle, socketAddress, socketAddress.Length);
+            ReadOnlySpan<byte> socketAddress)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return bind(socketHandle, socketAddress, socketAddress.Length);
+            }
+        }
     }
 }

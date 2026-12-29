@@ -22,7 +22,8 @@ using MethodCodeNode = Internal.Runtime.JitSupport.JitMethodCodeNode;
 using RyuJitCompilation = ILCompiler.Compilation;
 #endif
 
-#pragma warning disable IDE0060
+// Generated callbacks call instance methods and pass arguments the implementation may not use.
+#pragma warning disable CA1822, IDE0060
 
 namespace Internal.JitInterface
 {
@@ -1921,9 +1922,7 @@ namespace Internal.JitInterface
             throw new NotImplementedException("allocPgoInstrumentationBySchema");
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_CLASS_STRUCT_* getLikelyClass(CORINFO_METHOD_STRUCT_* ftnHnd, CORINFO_CLASS_STRUCT_* baseHnd, uint IlOffset, ref uint pLikelihood, ref uint pNumberOfClasses)
-#pragma warning restore CA1822 // Mark members as static
         {
             return null;
         }
@@ -2053,21 +2052,15 @@ namespace Internal.JitInterface
             _ehClauses[EHnumber] = clause;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportInliningDecision(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void updateEntryPointForTailCall(ref CORINFO_CONST_LOOKUP entryPoint)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
@@ -2478,28 +2471,20 @@ namespace Internal.JitInterface
             pInfo->tlsGetAddrFtnPtr = CreateConstLookupToSymbol(_compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.TlsGetAddr));
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool notifyMethodInfoUsage(CORINFO_METHOD_STRUCT_* ftn)
-#pragma warning restore CA1822 // Mark members as static
         {
             return true;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordCallSite(uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordWasmManagedCallSig(CORINFO_SIG_INFO* callSig)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordWasmVirtualFunctionPointerLookup(CORINFO_METHOD_STRUCT_* method)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
     }

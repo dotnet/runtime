@@ -119,9 +119,7 @@ internal sealed partial class GrammarActions
         if (!_entityRegistry.IsCoreLibrary && typeName.ContainingTypeName is null)
         {
             (string ns, string name) = NameHelpers.SplitDottedNameToNamespaceAndName(typeName.DottedName);
-            if (ns == "System" && name is "String" or "Object" or "ValueType" or "Enum"
-                or "Type" or "Array" or "Delegate" or "MulticastDelegate"
-                or "Exception" or "Attribute")
+            if (ns == "System" && name is "String" or "Object" or "ValueType" or "Enum")
             {
                 return _entityRegistry.GetOrCreateTypeReference(_entityRegistry.GetCoreLibAssemblyReference(), typeName);
             }

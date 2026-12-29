@@ -205,7 +205,7 @@
 
 #include "perfmap.h"
 
-#include "diagnosticserveradapter.h"
+#include <eventpipe/eventpipe-interface.h>
 #include "eventpipeadapter.h"
 
 #ifndef TARGET_UNIX
@@ -617,7 +617,7 @@ void EESocketCleanupHelper(bool isExecutingOnAltStack)
 
     // Close the diagnostic server socket.
 #ifdef FEATURE_PERFTRACING
-    DiagnosticServerAdapter::Shutdown();
+    DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
 }
 #endif // TARGET_UNIX
@@ -764,7 +764,7 @@ void EEStartupHelper()
 
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.
-        EventPipeAdapter::Initialize();
+        EventPipe_Initialize();
 #endif // FEATURE_PERFTRACING
 
 #ifdef TARGET_UNIX
@@ -796,8 +796,8 @@ void EEStartupHelper()
 #endif
 
 #ifdef FEATURE_PERFTRACING
-        DiagnosticServerAdapter::Initialize();
-        DiagnosticServerAdapter::PauseForDiagnosticsMonitor();
+        DiagnosticServer_Initialize();
+        DiagnosticServer_PauseForDiagnosticsMonitor();
 #endif // FEATURE_PERFTRACING
 
 #ifdef FEATURE_GDBJIT
@@ -1022,7 +1022,7 @@ void EEStartupHelper()
         // Finish setting up rest of EventPipe - specifically enable SampleProfiler if it was requested at startup.
         // SampleProfiler needs to cooperate with the GC which hasn't fully finished setting up in the first part of the
         // EventPipe initialization, so this is done after the GC has been fully initialized.
-        EventPipeAdapter::FinishInitialize();
+        EventPipe_FinishInitialize();
 #endif // FEATURE_PERFTRACING
 #ifdef FEATURE_GCGENANALYSIS
         GenAnalysis::Initialize();
@@ -1288,8 +1288,8 @@ void STDMETHODCALLTYPE EEShutDownHelper(BOOL fIsDllUnloading)
         ETW::EnumerationLog::ProcessShutdown();
 
 #ifdef FEATURE_PERFTRACING
-        EventPipeAdapter::Shutdown();
-        DiagnosticServerAdapter::Shutdown();
+        EventPipe_Shutdown();
+        DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
     }
 

@@ -10,6 +10,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SetSendTimeout")]
-        internal static partial Error SetSendTimeout(SafeHandle socket, int millisecondsTimeout);
+        internal static unsafe partial Error SetSendTimeout(SafeHandle socket, int millisecondsTimeout);
     }
 }

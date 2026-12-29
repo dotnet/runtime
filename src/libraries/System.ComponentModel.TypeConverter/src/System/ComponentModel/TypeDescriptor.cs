@@ -1750,28 +1750,32 @@ namespace System.ComponentModel
             {
                 Type type = instance.GetType();
 
-                if (type.IsCOMObject)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (!IsComObjectDescriptorSupported)
+                    if (type.IsCOMObject)
                     {
-                        throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        if (!IsComObjectDescriptorSupported)
+                        {
+                            throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        }
+                        type = ComObjectType;
                     }
-                    type = ComObjectType;
-                }
-                else if (OperatingSystem.IsWindows()
-                    && ComWrappers.TryGetComInstance(instance, out nint unknown))
-                {
-                    if (!IsComObjectDescriptorSupported)
+                    else if (OperatingSystem.IsWindows()
+                        && ComWrappers.TryGetComInstance(instance, out nint unknown))
                     {
-                        throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        if (!IsComObjectDescriptorSupported)
+                        {
+                            throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        }
+                        // ComObjectType uses the Windows Forms provided ComNativeDescriptor. It currently has hard Win32
+                        // API dependencies. Even though ComWrappers work with other platforms, restricting to Windows until
+                        // such time that the ComNativeDescriptor can handle basic COM types on other platforms.
+                        //
+                        // Tracked with https://github.com/dotnet/winforms/issues/9291
+                        Marshal.Release(unknown);
+                        type = ComObjectType;
                     }
-                    // ComObjectType uses the Windows Forms provided ComNativeDescriptor. It currently has hard Win32
-                    // API dependencies. Even though ComWrappers work with other platforms, restricting to Windows until
-                    // such time that the ComNativeDescriptor can handle basic COM types on other platforms.
-                    //
-                    // Tracked with https://github.com/dotnet/winforms/issues/9291
-                    Marshal.Release(unknown);
-                    type = ComObjectType;
                 }
 
                 if (createDelegator)
@@ -3051,12 +3055,16 @@ namespace System.ComponentModel
                     throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
                 }
 
-                _comNativeDescriptor = (TypeDescriptionProvider)CreateComNativeDescriptor();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _comNativeDescriptor = (TypeDescriptionProvider)CreateComNativeDescriptor();
+                }
 
                 [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
                 [return: UnsafeAccessorType("System.Windows.Forms.ComponentModel.Com2Interop.ComNativeDescriptor, System.Windows.Forms")]
                 [MethodImpl(MethodImplOptions.NoInlining)]
-                static extern object CreateComNativeDescriptor();
+                static extern unsafe object CreateComNativeDescriptor();
             }
 
             [return: NotNullIfNotNull(nameof(instance))]

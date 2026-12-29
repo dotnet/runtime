@@ -94,8 +94,14 @@ namespace System.Security.Cryptography.X509Certificates
 
         public MLKem? GetMLKemPrivateKey()
         {
-            // MLKem is not supported on Windows.
-            return null;
+            return GetPrivateKey<MLKem>(
+                _ =>
+                {
+                    Debug.Fail("CryptoApi does not support ML-KEM.");
+                    throw new PlatformNotSupportedException();
+                },
+                cngKey => new MLKemCng(cngKey, transferOwnership: true)
+            );
         }
 
         public SlhDsa? GetSlhDsaPrivateKey()
@@ -194,10 +200,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         public ICertificatePal CopyWithPrivateKey(MLDsa privateKey) => CertificateHelpers.CopyWithPrivateKey(this, privateKey);
 
-        public ICertificatePal CopyWithPrivateKey(MLKem privateKey)
-        {
-            throw new PlatformNotSupportedException(SR.Format(SR.Cryptography_AlgorithmNotSupported, nameof(MLKem)));
-        }
+        public ICertificatePal CopyWithPrivateKey(MLKem privateKey) => CertificateHelpers.CopyWithPrivateKey(this, privateKey);
 
         public ICertificatePal CopyWithPrivateKey(SlhDsa privateKey)
         {
@@ -247,7 +250,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private unsafe CertificatePal? CopyWithPersistedCapiKey(CspKeyContainerInfo keyContainerInfo)
+        private CertificatePal? CopyWithPersistedCapiKey(CspKeyContainerInfo keyContainerInfo)
         {
             if (string.IsNullOrEmpty(keyContainerInfo.KeyContainerName))
             {
@@ -261,21 +264,29 @@ namespace System.Security.Cryptography.X509Certificates
             fixed (char* keyName = keyContainerInfo.KeyContainerName)
             fixed (char* provName = keyContainerInfo.ProviderName)
             {
-                keyProvInfo.pwszContainerName = keyName;
-                keyProvInfo.pwszProvName = provName;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    keyProvInfo.pwszContainerName = keyName;
+                    keyProvInfo.pwszProvName = provName;
+                }
                 keyProvInfo.dwFlags = keyContainerInfo.MachineKeyStore ? Interop.Crypt32.CryptAcquireContextFlags.CRYPT_MACHINE_KEYSET : 0;
                 keyProvInfo.dwProvType = keyContainerInfo.ProviderType;
                 keyProvInfo.dwKeySpec = (int)keyContainerInfo.KeyNumber;
 
-                if (!Interop.Crypt32.CertSetCertificateContextProperty(
-                    pal._certContext,
-                    Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
-                    Interop.Crypt32.CertSetPropertyFlags.None,
-                    &keyProvInfo))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Exception e = Marshal.GetLastPInvokeError().ToCryptographicException();
-                    pal.Dispose();
-                    throw e;
+                    if (!Interop.Crypt32.CertSetCertificateContextProperty(
+                        pal._certContext,
+                        Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
+                        Interop.Crypt32.CertSetPropertyFlags.None,
+                        &keyProvInfo))
+                    {
+                        Exception e = Marshal.GetLastPInvokeError().ToCryptographicException();
+                        pal.Dispose();
+                        throw e;
+                    }
                 }
             }
 

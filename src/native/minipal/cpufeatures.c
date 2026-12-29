@@ -744,11 +744,6 @@ int minipal_getcpufeatures(void)
         result |= ARM64IntrinsicConstants_Sve2;
     }
 
-    if (IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE))
-    {
-        result |= ARM64IntrinsicConstants_Sha3;
-    }
-
     if (IsProcessorFeaturePresent(PF_ARM_SVE_AES_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveAes;
@@ -758,6 +753,12 @@ int minipal_getcpufeatures(void)
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SHA3_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveSha3;
+        // Older Windows builds may expose SVE SHA3 without the later-added scalar SHA3 flag.
+        result |= ARM64IntrinsicConstants_Sha3;
+    }
+    else if (IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE))
+    {
+        result |= ARM64IntrinsicConstants_Sha3;
     }
 
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SM4_INSTRUCTIONS_AVAILABLE))

@@ -174,13 +174,21 @@ namespace System.Net.Primitives.Functional.Tests
             try
             {
                 ptr = Marshal.SecureStringToGlobalAllocUnicode(sstr);
-                result = Marshal.PtrToStringUni(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Marshal.PtrToStringUni(ptr);
+                }
             }
             finally
             {
                 if (ptr != IntPtr.Zero)
                 {
-                    Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                    }
                 }
             }
             return result;

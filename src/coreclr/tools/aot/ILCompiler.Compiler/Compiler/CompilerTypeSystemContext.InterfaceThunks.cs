@@ -69,6 +69,7 @@ namespace ILCompiler
         /// </summary>
         public MethodDesc GetDefaultInterfaceMethodImplementationTarget(MethodDesc targetMethod, TypeDesc implementingClass, DefType interfaceOnDefinition, out int interfaceIndex)
         {
+            Debug.Assert(targetMethod.IsSharedByGenericInstantiations);
             Debug.Assert(!targetMethod.HasInstantiation);
             Debug.Assert(interfaceOnDefinition.GetTypeDefinition() == targetMethod.OwningType.GetTypeDefinition());
             Debug.Assert(targetMethod.OwningType.IsInterface);
@@ -83,7 +84,6 @@ namespace ILCompiler
                 return targetMethod;
             }
 
-            Debug.Assert(targetMethod.IsSharedByGenericInstantiations);
             bool useContextFromRuntime = false;
             if (implementingClass.IsInterface)
             {

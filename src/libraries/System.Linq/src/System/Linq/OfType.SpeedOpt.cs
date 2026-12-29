@@ -160,7 +160,7 @@ namespace System.Linq
                             return selector((TResult)o);
                         };
 #else
-                        Unsafe.As<Func<object, TResult2>>(selector);
+                        /* SAFETY: To be audited */ unsafe(Unsafe.As<Func<object, TResult2>>(selector));
 #endif
 
                     // We can special-case arrays and IEnumerable to use the corresponding WhereSelectIterators because

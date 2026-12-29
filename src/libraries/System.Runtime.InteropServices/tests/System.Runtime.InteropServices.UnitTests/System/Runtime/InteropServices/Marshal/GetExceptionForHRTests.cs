@@ -6,7 +6,6 @@ using Xunit;
 
 namespace System.Runtime.InteropServices.Tests
 {
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
     public class GetExceptionForHRTests
     {
         [Theory]
@@ -67,6 +66,19 @@ namespace System.Runtime.InteropServices.Tests
                 Assert.Equal(ErrorCode, e.HResult);
                 Assert.Equal(e.HResult, getHRException.HResult);
             }
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x80131604), typeof(System.Reflection.TargetInvocationException))]
+        [InlineData(unchecked((int)0x80131602), typeof(System.Reflection.ReflectionTypeLoadException))]
+        [InlineData(unchecked((int)0x8013153E), typeof(System.Runtime.CompilerServices.RuntimeWrappedException))]
+        public void GetExceptionForHR_ExceptionWithoutPublicParameterlessConstructor_ReturnsMappedException(int errorCode, Type exceptionType)
+        {
+            ClearCurrentIErrorInfo();
+
+            Exception ex = Marshal.GetExceptionForHR(errorCode);
+            Assert.IsType(exceptionType, ex);
+            Assert.Equal(errorCode, ex.HResult);
         }
 
         [Theory]

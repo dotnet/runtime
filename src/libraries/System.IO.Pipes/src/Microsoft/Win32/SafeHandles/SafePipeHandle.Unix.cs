@@ -49,9 +49,14 @@ namespace Microsoft.Win32.SafeHandles
                 NullableBool isBlocking = _isBlocking;
                 if (isBlocking == NullableBool.Undefined)
                 {
-                    if (Interop.Sys.Fcntl.GetIsNonBlocking(this, out bool nonBlocking) != 0)
+                    bool nonBlocking;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                        if (Interop.Sys.Fcntl.GetIsNonBlocking(this, out nonBlocking) != 0)
+                        {
+                            throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                        }
                     }
 
                     _isBlocking = isBlocking = nonBlocking ? NullableBool.False : NullableBool.True;
@@ -65,9 +70,13 @@ namespace Microsoft.Win32.SafeHandles
         {
             if (_isBlocking != NullableBool.False)
             {
-                if (Interop.Sys.Fcntl.SetIsNonBlocking(this, 1) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    if (Interop.Sys.Fcntl.SetIsNonBlocking(this, 1) != 0)
+                    {
+                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    }
                 }
                 _isBlocking = NullableBool.False;
             }
@@ -110,7 +119,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            return (long)handle >= 0 && Interop.Sys.Close(handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (long)handle >= 0 && Interop.Sys.Close(handle) == 0;
+            }
         }
 
         public override bool IsInvalid
@@ -123,15 +136,20 @@ namespace Microsoft.Win32.SafeHandles
             base.SetHandle(descriptor);
         }
 
-        internal unsafe int GetSocketBufferSize(SocketOptionName optionName)
+        internal int GetSocketBufferSize(SocketOptionName optionName)
         {
             int value;
             int optLen = sizeof(int);
-            Interop.Error error = Interop.Sys.GetSockOpt(this, SocketOptionLevel.Socket, optionName, (byte*)&value, &optLen);
+            Interop.Error error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.GetSockOpt(this, SocketOptionLevel.Socket, optionName, (byte*)&value, &optLen);
+            }
             return error == Interop.Error.SUCCESS ? value : 0;
         }
 
-        internal unsafe int Read(Span<byte> buffer, PipeStream? stream)
+        internal int Read(Span<byte> buffer, PipeStream? stream)
         {
             int sequenceNumber = 0;
             bool isBlocking = IsBlocking;
@@ -157,7 +175,11 @@ namespace Microsoft.Win32.SafeHandles
             ReadOperation op = RentReadOperation();
             fixed (byte* bufPtr = &MemoryMarshal.GetReference(buffer))
             {
-                op.Init(bufPtr, buffer.Length, stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    op.Init(bufPtr, buffer.Length, stream);
+                }
 
                 SyncResult result = AsyncContext.Read(op, sequenceNumber, timeout: -1);
 
@@ -213,7 +235,7 @@ namespace Microsoft.Win32.SafeHandles
             throw new OperationCanceledException();
         }
 
-        internal unsafe void Write(ReadOnlySpan<byte> buffer, PipeStream? stream)
+        internal void Write(ReadOnlySpan<byte> buffer, PipeStream? stream)
         {
             int sequenceNumber = 0;
             bool isBlocking = IsBlocking;
@@ -240,7 +262,11 @@ namespace Microsoft.Win32.SafeHandles
             WriteOperation op = RentWriteOperation();
             fixed (byte* bufPtr = &MemoryMarshal.GetReference(buffer))
             {
-                op.Init(bufPtr, buffer.Length, stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    op.Init(bufPtr, buffer.Length, stream);
+                }
 
                 SyncResult result = AsyncContext.Write(op, sequenceNumber, timeout: -1);
 
@@ -294,14 +320,14 @@ namespace Microsoft.Win32.SafeHandles
             throw new OperationCanceledException();
         }
 
-        private sealed unsafe class ReadOperation : UnixHandleAsyncContext.Operation, IValueTaskSource<int>
+        private sealed class ReadOperation : UnixHandleAsyncContext.Operation, IValueTaskSource<int>
         {
             private readonly SafePipeHandle _owner;
             internal int BytesRead;
             internal Exception? Exception;
             private ManualResetValueTaskSourceCore<int> _mrvtsc;
             private Memory<byte> _buffer;
-            private byte* _syncBuffer;
+            private unsafe byte* _syncBuffer;
             private int _syncBufferLength;
             private PipeStream? _stream;
             private CancellationToken _cancellationToken;
@@ -312,9 +338,13 @@ namespace Microsoft.Win32.SafeHandles
             internal short Version
                 => _mrvtsc.Version;
 
-            internal void Init(byte* syncBuffer, int syncBufferLength, PipeStream? stream)
+            internal unsafe void Init(byte* syncBuffer, int syncBufferLength, PipeStream? stream)
             {
-                _syncBuffer = syncBuffer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _syncBuffer = syncBuffer;
+                }
                 _syncBufferLength = syncBufferLength;
                 _stream = stream;
             }
@@ -329,7 +359,11 @@ namespace Microsoft.Win32.SafeHandles
             internal void Reset()
             {
                 _buffer = default;
-                _syncBuffer = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _syncBuffer = null;
+                }
                 _stream = null;
                 _cancellationToken = default;
                 Exception = null;
@@ -340,24 +374,28 @@ namespace Microsoft.Win32.SafeHandles
             {
                 (int BytesRead, Interop.ErrorInfo ErrorInfo) readResult;
 
-                if (_syncBuffer != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(_syncBufferLength > 0);
-                    if (!_owner.TryCompleteRead(_syncBuffer, _syncBufferLength, _stream, out readResult))
+                    if (_syncBuffer != null)
                     {
-                        return false;
-                    }
-                }
-                else
-                {
-                    Span<byte> span = _buffer.Span;
-                    Debug.Assert(!span.IsEmpty);
-
-                    fixed (byte* bufPtr = &MemoryMarshal.GetReference(span))
-                    {
-                        if (!_owner.TryCompleteRead(bufPtr, span.Length, _stream, out readResult))
+                        Debug.Assert(_syncBufferLength > 0);
+                        if (!_owner.TryCompleteRead(_syncBuffer, _syncBufferLength, _stream, out readResult))
                         {
                             return false;
+                        }
+                    }
+                    else
+                    {
+                        Span<byte> span = _buffer.Span;
+                        Debug.Assert(!span.IsEmpty);
+
+                        fixed (byte* bufPtr = &MemoryMarshal.GetReference(span))
+                        {
+                            if (!_owner.TryCompleteRead(bufPtr, span.Length, _stream, out readResult))
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
@@ -387,7 +425,11 @@ namespace Microsoft.Win32.SafeHandles
                 {
                     Debug.Assert(result is OnCompletedResult.Canceled or OnCompletedResult.Aborted);
                     _buffer = default;
-                    _syncBuffer = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _syncBuffer = null;
+                    }
                     _stream = null;
                     _mrvtsc.SetException(result == OnCompletedResult.Canceled
                         ? new OperationCanceledException(_cancellationToken)
@@ -418,13 +460,13 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private sealed unsafe class WriteOperation : UnixHandleAsyncContext.Operation, IValueTaskSource
+        private sealed class WriteOperation : UnixHandleAsyncContext.Operation, IValueTaskSource
         {
             private readonly SafePipeHandle _owner;
             internal Exception? Exception;
             private ManualResetValueTaskSourceCore<bool> _mrvtsc;
             private ReadOnlyMemory<byte> _buffer;
-            private byte* _syncBuffer;
+            private unsafe byte* _syncBuffer;
             private int _syncRemaining;
             private PipeStream? _stream;
             private CancellationToken _cancellationToken;
@@ -435,9 +477,13 @@ namespace Microsoft.Win32.SafeHandles
             internal short Version
                 => _mrvtsc.Version;
 
-            internal void Init(byte* syncBuffer, int syncRemaining, PipeStream? stream)
+            internal unsafe void Init(byte* syncBuffer, int syncRemaining, PipeStream? stream)
             {
-                _syncBuffer = syncBuffer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _syncBuffer = syncBuffer;
+                }
                 _syncRemaining = syncRemaining;
                 _stream = stream;
             }
@@ -452,7 +498,11 @@ namespace Microsoft.Win32.SafeHandles
             internal void Reset()
             {
                 _buffer = default;
-                _syncBuffer = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _syncBuffer = null;
+                }
                 _stream = null;
                 _cancellationToken = default;
                 Exception = null;
@@ -463,28 +513,32 @@ namespace Microsoft.Win32.SafeHandles
             {
                 Interop.ErrorInfo errorInfo;
 
-                if (_syncBuffer != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(_syncRemaining > 0);
-
-                    if (!_owner.TryCompleteWrite(_syncBuffer, _syncRemaining, _stream, out int bytesWritten, out errorInfo))
+                    if (_syncBuffer != null)
                     {
-                        _syncBuffer += bytesWritten;
-                        _syncRemaining -= bytesWritten;
-                        return false;
-                    }
-                }
-                else
-                {
-                    ReadOnlySpan<byte> span = _buffer.Span;
-                    Debug.Assert(!span.IsEmpty);
+                        Debug.Assert(_syncRemaining > 0);
 
-                    fixed (byte* bufPtr = &MemoryMarshal.GetReference(span))
-                    {
-                        if (!_owner.TryCompleteWrite(bufPtr, span.Length, _stream, out int bytesWritten, out errorInfo))
+                        if (!_owner.TryCompleteWrite(_syncBuffer, _syncRemaining, _stream, out int bytesWritten, out errorInfo))
                         {
-                            _buffer = _buffer.Slice(bytesWritten);
+                            _syncBuffer += bytesWritten;
+                            _syncRemaining -= bytesWritten;
                             return false;
+                        }
+                    }
+                    else
+                    {
+                        ReadOnlySpan<byte> span = _buffer.Span;
+                        Debug.Assert(!span.IsEmpty);
+
+                        fixed (byte* bufPtr = &MemoryMarshal.GetReference(span))
+                        {
+                            if (!_owner.TryCompleteWrite(bufPtr, span.Length, _stream, out int bytesWritten, out errorInfo))
+                            {
+                                _buffer = _buffer.Slice(bytesWritten);
+                                return false;
+                            }
                         }
                     }
                 }
@@ -513,7 +567,11 @@ namespace Microsoft.Win32.SafeHandles
                 {
                     Debug.Assert(result is OnCompletedResult.Canceled or OnCompletedResult.Aborted);
                     _buffer = default;
-                    _syncBuffer = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _syncBuffer = null;
+                    }
                     _stream = null;
                     _mrvtsc.SetException(result == OnCompletedResult.Canceled
                         ? new OperationCanceledException(_cancellationToken)
@@ -544,17 +602,26 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private unsafe bool TryCompleteRead(Span<byte> buffer, PipeStream? stream, out (int BytesRead, Interop.ErrorInfo ErrorInfo) result)
+        private bool TryCompleteRead(Span<byte> buffer, PipeStream? stream, out (int BytesRead, Interop.ErrorInfo ErrorInfo) result)
         {
             fixed (byte* bufPtr = &MemoryMarshal.GetReference(buffer))
             {
-                return TryCompleteRead(bufPtr, buffer.Length, stream, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return TryCompleteRead(bufPtr, buffer.Length, stream, out result);
+                }
             }
         }
 
         private unsafe bool TryCompleteRead(byte* buffer, int length, PipeStream? stream, out (int BytesRead, Interop.ErrorInfo ErrorInfo) result)
         {
-            int bytesRead = Interop.Sys.Read(this, buffer, length);
+            int bytesRead;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytesRead = Interop.Sys.Read(this, buffer, length);
+            }
             if (bytesRead < 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -572,11 +639,15 @@ namespace Microsoft.Win32.SafeHandles
             return true;
         }
 
-        private unsafe bool TryCompleteWrite(ReadOnlySpan<byte> buffer, PipeStream? stream, out int bytesWritten, out Interop.ErrorInfo errorInfo)
+        private bool TryCompleteWrite(ReadOnlySpan<byte> buffer, PipeStream? stream, out int bytesWritten, out Interop.ErrorInfo errorInfo)
         {
             fixed (byte* bufPtr = &MemoryMarshal.GetReference(buffer))
             {
-                return TryCompleteWrite(bufPtr, buffer.Length, stream, out bytesWritten, out errorInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return TryCompleteWrite(bufPtr, buffer.Length, stream, out bytesWritten, out errorInfo);
+                }
             }
         }
 
@@ -585,7 +656,12 @@ namespace Microsoft.Win32.SafeHandles
             int totalBytesWritten = 0;
             while (true)
             {
-                int written = Interop.Sys.Write(this, buffer, length);
+                int written;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    written = Interop.Sys.Write(this, buffer, length);
+                }
                 if (written < 0)
                 {
                     errorInfo = Interop.Sys.GetLastErrorInfo();

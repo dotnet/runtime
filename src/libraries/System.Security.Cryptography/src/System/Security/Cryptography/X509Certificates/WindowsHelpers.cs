@@ -36,6 +36,7 @@ namespace Internal.Cryptography
                 oidStrings[i] = oids[i].Value!;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 int allocationSize = checked(oidStrings.Length * sizeof(void*));
@@ -69,15 +70,16 @@ namespace Internal.Cryptography
             }
         }
 
-        public unsafe delegate void DecodedObjectReceiver(void* pvDecodedObject, int cbDecodedObject);
-        public unsafe delegate TResult DecodedObjectReceiver<TResult>(void* pvDecodedObject, int cbDecodedObject);
-        public unsafe delegate TResult DecodedObjectReceiver<TState, TResult>(void* pvDecodedObject, int cbDecodedObject, TState state);
+        public delegate void DecodedObjectReceiver(void* pvDecodedObject, int cbDecodedObject);
+        public delegate TResult DecodedObjectReceiver<TResult>(void* pvDecodedObject, int cbDecodedObject);
+        public delegate TResult DecodedObjectReceiver<TState, TResult>(void* pvDecodedObject, int cbDecodedObject, TState state);
 
         public static TResult DecodeObject<TResult>(
             this byte[] encoded,
             CryptDecodeObjectStructType lpszStructType,
             DecodedObjectReceiver<TResult> receiver)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 int cb = 0;
@@ -121,23 +123,27 @@ namespace Internal.Cryptography
             }
         }
 
-        public static unsafe TResult DecodeObject<TResult>(
+        public static TResult DecodeObject<TResult>(
             this byte[] encoded,
             string lpszStructType,
             DecodedObjectReceiver<TResult> receiver)
         {
             int cb = 0;
 
-            if (!Interop.Crypt32.CryptDecodeObjectPointer(
-                Interop.Crypt32.CertEncodingType.All,
-                lpszStructType,
-                encoded,
-                encoded.Length,
-                Interop.Crypt32.CryptDecodeObjectFlags.None,
-                null,
-                ref cb))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                if (!Interop.Crypt32.CryptDecodeObjectPointer(
+                    Interop.Crypt32.CertEncodingType.All,
+                    lpszStructType,
+                    encoded,
+                    encoded.Length,
+                    Interop.Crypt32.CryptDecodeObjectFlags.None,
+                    null,
+                    ref cb))
+                {
+                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                }
             }
 
             const int MaxStackAllocSize = 256;
@@ -150,23 +156,27 @@ namespace Internal.Cryptography
 
             fixed (byte* pDecoded = decoded)
             {
-                if (!Interop.Crypt32.CryptDecodeObjectPointer(
-                    Interop.Crypt32.CertEncodingType.All,
-                    lpszStructType,
-                    encoded,
-                    encoded.Length,
-                    Interop.Crypt32.CryptDecodeObjectFlags.None,
-                    pDecoded,
-                    ref cb))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    if (!Interop.Crypt32.CryptDecodeObjectPointer(
+                        Interop.Crypt32.CertEncodingType.All,
+                        lpszStructType,
+                        encoded,
+                        encoded.Length,
+                        Interop.Crypt32.CryptDecodeObjectFlags.None,
+                        pDecoded,
+                        ref cb))
+                    {
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    }
                 }
 
                 return receiver(pDecoded, cb);
             }
         }
 
-        public static unsafe bool DecodeObjectNoThrow<TState, TResult>(
+        public static bool DecodeObjectNoThrow<TState, TResult>(
             this ReadOnlySpan<byte> encoded,
             CryptDecodeObjectStructType lpszStructType,
             TState state,
@@ -175,16 +185,20 @@ namespace Internal.Cryptography
         {
             int cb = 0;
 
-            if (!Interop.crypt32.CryptDecodeObjectPointer(
-                Interop.Crypt32.CertEncodingType.All,
-                lpszStructType,
-                encoded,
-                Interop.Crypt32.CryptDecodeObjectFlags.None,
-                null,
-                ref cb))
+            // SAFETY: To be audited
+            unsafe
             {
-                result = default;
-                return false;
+                if (!Interop.crypt32.CryptDecodeObjectPointer(
+                    Interop.Crypt32.CertEncodingType.All,
+                    lpszStructType,
+                    encoded,
+                    Interop.Crypt32.CryptDecodeObjectFlags.None,
+                    null,
+                    ref cb))
+                {
+                    result = default;
+                    return false;
+                }
             }
 
             const int MaxStackAllocSize = 256;
@@ -197,16 +211,20 @@ namespace Internal.Cryptography
 
             fixed (byte* pDecoded = decoded)
             {
-                if (!Interop.crypt32.CryptDecodeObjectPointer(
-                    Interop.Crypt32.CertEncodingType.All,
-                    lpszStructType,
-                    encoded,
-                    Interop.Crypt32.CryptDecodeObjectFlags.None,
-                    pDecoded,
-                    ref cb))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    result = default;
-                    return false;
+                    if (!Interop.crypt32.CryptDecodeObjectPointer(
+                        Interop.Crypt32.CertEncodingType.All,
+                        lpszStructType,
+                        encoded,
+                        Interop.Crypt32.CryptDecodeObjectFlags.None,
+                        pDecoded,
+                        ref cb))
+                    {
+                        result = default;
+                        return false;
+                    }
                 }
 
                 result = receiver(pDecoded, cb, state);

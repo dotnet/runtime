@@ -17,7 +17,12 @@ namespace System.Security.Cryptography.X509Certificates
 
             public static AndroidKeyStore OpenDefault(OpenFlags openFlags)
             {
-                SafeX509StoreHandle store = Interop.AndroidCrypto.X509StoreOpenDefault();
+                SafeX509StoreHandle store;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    store = Interop.AndroidCrypto.X509StoreOpenDefault();
+                }
                 if (store.IsInvalid)
                 {
                     store.Dispose();
@@ -59,11 +64,19 @@ namespace System.Security.Cryptography.X509Certificates
                         _ => throw new NotSupportedException(SR.NotSupported_KeyAlgorithm)
                     };
 
-                    success = Interop.AndroidCrypto.X509StoreAddCertificateWithPrivateKey(_keyStoreHandle, certPal.SafeHandle, certPal.PrivateKeyHandle, algorithm, hashString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.AndroidCrypto.X509StoreAddCertificateWithPrivateKey(_keyStoreHandle, certPal.SafeHandle, certPal.PrivateKeyHandle, algorithm, hashString);
+                    }
                 }
                 else
                 {
-                    success = Interop.AndroidCrypto.X509StoreAddCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.AndroidCrypto.X509StoreAddCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                    }
                 }
 
                 if (!success)
@@ -76,7 +89,12 @@ namespace System.Security.Cryptography.X509Certificates
                 AndroidCertificatePal certPal = (AndroidCertificatePal)cert;
                 if (_readOnly)
                 {
-                    bool containsCert = Interop.AndroidCrypto.X509StoreContainsCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                    bool containsCert;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        containsCert = Interop.AndroidCrypto.X509StoreContainsCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                    }
                     if (containsCert)
                         throw new CryptographicException(SR.Cryptography_X509_StoreReadOnly);
 
@@ -84,7 +102,12 @@ namespace System.Security.Cryptography.X509Certificates
                     return;
                 }
 
-                bool success = Interop.AndroidCrypto.X509StoreRemoveCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.AndroidCrypto.X509StoreRemoveCertificate(_keyStoreHandle, certPal.SafeHandle, hashString);
+                }
                 if (!success)
                     throw new CryptographicException(SR.Cryptography_X509_StoreRemoveFailure);
             }
@@ -93,6 +116,7 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 EnumCertificatesContext context = default;
                 context.Results = new HashSet<X509Certificate2>();
+                // SAFETY: To be audited
                 unsafe
                 {
                     bool success = Interop.AndroidCrypto.X509StoreEnumerateCertificates(
@@ -145,8 +169,12 @@ namespace System.Security.Cryptography.X509Certificates
                 }
 
                 var cert = new X509Certificate2(certPal);
-                if (!callbackContext->Results.Add(cert))
-                    cert.Dispose();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!callbackContext->Results.Add(cert))
+                        cert.Dispose();
+                }
             }
         }
     }

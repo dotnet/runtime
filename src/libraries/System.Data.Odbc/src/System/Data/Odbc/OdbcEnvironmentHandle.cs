@@ -14,23 +14,27 @@ namespace System.Data.Odbc
 
             //Set the expected driver manager version
             //
-            Interop.Odbc.SQLSetEnvAttr(
-                this,
-                ODBC32.SQL_ATTR.ODBC_VERSION,
-                ODBC32.SQL_OV_ODBC3,
-                ODBC32.SQL_IS.INTEGER);
-            // ignore retcode
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Odbc.SQLSetEnvAttr(
+                    this,
+                    ODBC32.SQL_ATTR.ODBC_VERSION,
+                    ODBC32.SQL_OV_ODBC3,
+                    ODBC32.SQL_IS.INTEGER);
+                // ignore retcode
 
-            //Turn on connection pooling
-            //Note: the env handle controls pooling.  Only those connections created under that
-            //handle are pooled.  So we have to keep it alive and not create a new environment
-            //for   every connection.
-            //
-            retcode = Interop.Odbc.SQLSetEnvAttr(
-                this,
-                ODBC32.SQL_ATTR.CONNECTION_POOLING,
-                ODBC32.SQL_CP_ONE_PER_HENV,
-                ODBC32.SQL_IS.INTEGER);
+                //Turn on connection pooling
+                //Note: the env handle controls pooling.  Only those connections created under that
+                //handle are pooled.  So we have to keep it alive and not create a new environment
+                //for   every connection.
+                //
+                retcode = Interop.Odbc.SQLSetEnvAttr(
+                    this,
+                    ODBC32.SQL_ATTR.CONNECTION_POOLING,
+                    ODBC32.SQL_CP_ONE_PER_HENV,
+                    ODBC32.SQL_IS.INTEGER);
+            }
 
             switch (retcode)
             {

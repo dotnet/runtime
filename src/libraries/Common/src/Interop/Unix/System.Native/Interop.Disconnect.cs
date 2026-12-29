@@ -9,6 +9,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Disconnect")]
-        internal static partial Error Disconnect(IntPtr socket);
+        internal static unsafe partial Error Disconnect(IntPtr socket);
     }
 }

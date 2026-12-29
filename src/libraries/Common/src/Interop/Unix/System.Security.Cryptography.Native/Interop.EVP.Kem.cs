@@ -36,7 +36,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemDecapsulate")]
-        private static partial int CryptoNative_EvpKemDecapsulate(
+        private static unsafe partial int CryptoNative_EvpKemDecapsulate(
             SafeEvpPKeyHandle kem,
             IntPtr extraHandle,
             ReadOnlySpan<byte> ciphertext,
@@ -45,38 +45,38 @@ internal static partial class Interop
             int sharedSecretLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemGetPalId")]
-        private static partial int CryptoNative_EvpKemGetPalId(
+        private static unsafe partial int CryptoNative_EvpKemGetPalId(
             SafeEvpPKeyHandle kem,
             out PalKemAlgorithmId kemId,
             out int hasSeed,
             out int hasDecapsulationKey);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemGeneratePkey", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_EvpKemGeneratePkey(
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_EvpKemGeneratePkey(
             string kemName,
             ReadOnlySpan<byte> seed,
             int seedLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemExportPrivateSeed")]
-        private static partial int CryptoNative_EvpKemExportPrivateSeed(
+        private static unsafe partial int CryptoNative_EvpKemExportPrivateSeed(
             SafeEvpPKeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemExportDecapsulationKey")]
-        private static partial int CryptoNative_EvpKemExportDecapsulationKey(
+        private static unsafe partial int CryptoNative_EvpKemExportDecapsulationKey(
             SafeEvpPKeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemExportEncapsulationKey")]
-        private static partial int CryptoNative_EvpKemExportEncapsulationKey(
+        private static unsafe partial int CryptoNative_EvpKemExportEncapsulationKey(
             SafeEvpPKeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemEncapsulate")]
-        private static partial int CryptoNative_EvpKemEncapsulate(
+        private static unsafe partial int CryptoNative_EvpKemEncapsulate(
             SafeEvpPKeyHandle kem,
             IntPtr extraHandle,
             Span<byte> ciphertext,
@@ -86,7 +86,12 @@ internal static partial class Interop
 
         internal static SafeEvpPKeyHandle EvpKemGeneratePkey(string kemName)
         {
-            SafeEvpPKeyHandle handle = CryptoNative_EvpKemGeneratePkey(kemName, ReadOnlySpan<byte>.Empty, 0);
+            SafeEvpPKeyHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CryptoNative_EvpKemGeneratePkey(kemName, ReadOnlySpan<byte>.Empty, 0);
+            }
 
             if (handle.IsInvalid)
             {
@@ -106,7 +111,12 @@ internal static partial class Interop
                 throw new CryptographicException();
             }
 
-            SafeEvpPKeyHandle handle = CryptoNative_EvpKemGeneratePkey(kemName, seed, seed.Length);
+            SafeEvpPKeyHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CryptoNative_EvpKemGeneratePkey(kemName, seed, seed.Length);
+            }
 
             if (handle.IsInvalid)
             {
@@ -126,11 +136,19 @@ internal static partial class Interop
             const int Success = 1;
             const int Yes = 1;
             const int Fail = 0;
-            int result = CryptoNative_EvpKemGetPalId(
-                key,
-                out PalKemAlgorithmId kemId,
-                out int pKeyHasSeed,
-                out int pKeyHasDecapsulationKey);
+            PalKemAlgorithmId kemId;
+            int pKeyHasSeed;
+            int pKeyHasDecapsulationKey;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_EvpKemGetPalId(
+                    key,
+                    out kemId,
+                    out pKeyHasSeed,
+                    out pKeyHasDecapsulationKey);
+            }
 
             switch (result)
             {
@@ -151,7 +169,12 @@ internal static partial class Interop
             const int Success = 1;
             const int Fail = 0;
 
-            int ret = CryptoNative_EvpKemDecapsulate(key, GetExtraHandle(key), ciphertext, ciphertext.Length, sharedSecret, sharedSecret.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpKemDecapsulate(key, GetExtraHandle(key), ciphertext, ciphertext.Length, sharedSecret, sharedSecret.Length);
+            }
 
             switch (ret)
             {
@@ -167,21 +190,44 @@ internal static partial class Interop
             }
         }
 
-        internal static void EvpKemExportPrivateSeed(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportPrivateSeed);
+        internal static void EvpKemExportPrivateSeed(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportPrivateSeed);
+            }
+        }
 
-        internal static void EvpKemExportDecapsulationKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportDecapsulationKey);
+        internal static void EvpKemExportDecapsulationKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportDecapsulationKey);
+            }
+        }
 
-        internal static void EvpKemExportEncapsulationKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportEncapsulationKey);
+        internal static void EvpKemExportEncapsulationKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_EvpKemExportEncapsulationKey);
+            }
+        }
 
         internal static void EvpKemEncapsulate(SafeEvpPKeyHandle key, Span<byte> ciphertext, Span<byte> sharedSecret)
         {
             const int Success = 1;
             const int Fail = 0;
 
-            int ret = CryptoNative_EvpKemEncapsulate(key, GetExtraHandle(key), ciphertext, ciphertext.Length, sharedSecret, sharedSecret.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpKemEncapsulate(key, GetExtraHandle(key), ciphertext, ciphertext.Length, sharedSecret, sharedSecret.Length);
+            }
 
             switch (ret)
             {

@@ -1,0 +1,38 @@
+<Project>
+    <PropertyGroup>
+        <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+        <UseMonoRuntime>false</UseMonoRuntime>
+        <WasmSdkPack>$(RestorePackagesPath)\microsoft.net.sdk.webassembly.pack\$(RuntimeFrameworkVersion)</WasmSdkPack>
+        <_WebAssemblyPropsFile>$(WasmSdkPack)\build\Microsoft.NET.Sdk.WebAssembly.Browser.props</_WebAssemblyPropsFile>
+    </PropertyGroup>
+    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" />
+    <PropertyGroup>
+        <AssemblyName>WasmNativeDiffsFixture</AssemblyName>
+        <TargetFramework>net12.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <WasmMainJSPath>main.mjs</WasmMainJSPath>
+        <WasmBuildNative>false</WasmBuildNative>
+        <WasmFingerprintAssets>false</WasmFingerprintAssets>
+        <WasmEnableHotReload>false</WasmEnableHotReload>
+        <CompressionEnabled>false</CompressionEnabled>
+        <PublishTrimmed>false</PublishTrimmed>
+        <PublishReadyToRun>true</PublishReadyToRun>
+        <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+        <TargetingPackVersion>$(RuntimeFrameworkVersion)</TargetingPackVersion>
+        <_WebAssemblyTargetsFile>$(WasmSdkPack)\build\Microsoft.NET.Sdk.WebAssembly.Browser.targets</_WebAssemblyTargetsFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <KnownFrameworkReference Update="Microsoft.NETCore.App">
+            <TargetingPackVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '$(TargetFramework)'">$(RuntimeFrameworkVersion)</TargetingPackVersion>
+            <LatestRuntimeFrameworkVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '$(TargetFramework)'">$(RuntimeFrameworkVersion)</LatestRuntimeFrameworkVersion>
+            <RuntimePackRuntimeIdentifiers Condition="'%(KnownFrameworkReference.TargetFramework)' == '$(TargetFramework)'">browser-wasm;%(KnownFrameworkReference.RuntimePackRuntimeIdentifiers)</RuntimePackRuntimeIdentifiers>
+        </KnownFrameworkReference>
+    </ItemGroup>
+    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" />
+    <Target Name="SetFixtureCrossgen2Options" BeforeTargets="_PrepareForReadyToRunCompilation">
+        <PropertyGroup>
+            <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs.Replace('--wasm-debug-info=none', '--wasm-debug-info=all'));--jitpath:$(FixtureJitPath);$(FixtureJitOptions)</PublishReadyToRunCrossgen2ExtraArgs>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(IntermediateOutputPath)FixtureCrossgen2Path.txt" Lines="@(Crossgen2Tool)" Overwrite="true" />
+    </Target>
+</Project>

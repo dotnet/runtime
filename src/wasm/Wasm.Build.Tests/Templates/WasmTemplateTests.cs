@@ -46,7 +46,7 @@ namespace Wasm.Build.Tests
                 Assert.Equal(version, Assert.Single(reference.Elements("TargetingPackVersion")).Value);
                 Assert.Equal(version, Assert.Single(reference.Elements("LatestRuntimeFrameworkVersion")).Value);
 
-                foreach (string metadataName in new[] { "WebAssemblySdkPackVersion", "Crossgen2PackVersion" })
+                foreach (string metadataName in new[] { "WebAssemblySdkPackVersion", "Crossgen2PackVersion", "ILCompilerPackVersion" })
                 {
                     XElement metadata = Assert.Single(project.Descendants(metadataName),
                         item => item.Attribute("Condition")?.Value.Contains(frameworkCondition, StringComparison.Ordinal) is true);

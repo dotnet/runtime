@@ -19,19 +19,19 @@ internal static partial class Interop
     internal static partial class Ssl
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxCreate")]
-        internal static partial SafeSslContextHandle SslCtxCreate(IntPtr method);
+        internal static unsafe partial SafeSslContextHandle SslCtxCreate(IntPtr method);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxDestroy")]
-        internal static partial void SslCtxDestroy(IntPtr ctx);
+        internal static unsafe partial void SslCtxDestroy(IntPtr ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxGetData")]
-        internal static partial IntPtr SslCtxGetData(IntPtr ctx);
+        internal static unsafe partial IntPtr SslCtxGetData(IntPtr ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxSetData")]
-        internal static partial int SslCtxSetData(SafeSslContextHandle ctx, IntPtr data);
+        internal static unsafe partial int SslCtxSetData(SafeSslContextHandle ctx, IntPtr data);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxSetData")]
-        internal static partial int SslCtxSetData(IntPtr ctx, IntPtr data);
+        internal static unsafe partial int SslCtxSetData(IntPtr ctx, IntPtr data);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslCtxSetAlpnSelectCb")]
         internal static unsafe partial void SslCtxSetAlpnSelectCb(SafeSslContextHandle ctx, delegate* unmanaged<IntPtr, byte**, byte*, byte*, uint, IntPtr, int> callback, IntPtr arg);
@@ -50,13 +50,22 @@ internal static partial class Interop
             // send pre-computed list of intermediates.
             for (int i = 0; i < chain.Count; i++)
             {
-                SafeX509Handle dupCertHandle = Crypto.X509UpRef(chain[i].Handle);
-                Crypto.CheckValidOpenSslHandle(dupCertHandle);
-                if (!SslCtxAddExtraChainCert(ctx, dupCertHandle))
+                SafeX509Handle dupCertHandle;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Crypto.ErrClearError();
-                    dupCertHandle.Dispose(); // we still own the safe handle; clean it up
-                    return false;
+                    dupCertHandle = Crypto.X509UpRef(chain[i].Handle);
+                }
+                Crypto.CheckValidOpenSslHandle(dupCertHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!SslCtxAddExtraChainCert(ctx, dupCertHandle))
+                    {
+                        Crypto.ErrClearError();
+                        dupCertHandle.Dispose(); // we still own the safe handle; clean it up
+                        return false;
+                    }
                 }
                 dupCertHandle.SetHandleAsInvalid(); // ownership has been transferred to sslHandle; do not free via this safe handle
             }
@@ -68,10 +77,10 @@ internal static partial class Interop
         internal static unsafe partial void SslCtxSetCertVerifyCallback(SafeSslContextHandle ctx, delegate* unmanaged<IntPtr, IntPtr, int> callback);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreCtxGetSslPtr")]
-        internal static partial IntPtr X509StoreCtxGetSslPtr(IntPtr storeCtx);
+        internal static unsafe partial IntPtr X509StoreCtxGetSslPtr(IntPtr storeCtx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreCtxSetError")]
-        internal static partial void X509StoreCtxSetError(IntPtr storeCtx, int error);
+        internal static unsafe partial void X509StoreCtxSetError(IntPtr storeCtx, int error);
     }
 }
 
@@ -155,7 +164,11 @@ namespace Microsoft.Win32.SafeHandles
                 // The SSL_CTX is ref counted and may not immediately die when we call SslCtxDestroy()
                 // Since there is no relation between SafeSslContextHandle and SafeSslHandle `this`
                 // can be released while we still have SSL session using it.
-                Interop.Ssl.SslCtxSetData(handle, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslCtxSetData(handle, IntPtr.Zero);
+                }
 
                 lock (_sslSessions)
                 {
@@ -163,7 +176,11 @@ namespace Microsoft.Win32.SafeHandles
                     {
                         foreach (CachedSession cached in sessions)
                         {
-                            Interop.Ssl.SessionFree(cached.Session);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Ssl.SessionFree(cached.Session);
+                            }
                         }
                     }
 
@@ -171,10 +188,18 @@ namespace Microsoft.Win32.SafeHandles
                 }
 
                 Debug.Assert(_gch.IsAllocated);
-                _gch.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _gch.Free();
+                }
             }
 
-            Interop.Ssl.SslCtxDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SslCtxDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
 
             return true;
@@ -188,7 +213,11 @@ namespace Microsoft.Win32.SafeHandles
             _gch = GCHandle.Alloc(this);
             Debug.Assert(_gch.IsAllocated);
             // This is needed so we can find the handle from session in SessionRemove callback.
-            Interop.Ssl.SslCtxSetData(this, (IntPtr)_gch);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SslCtxSetData(this, (IntPtr)_gch);
+            }
         }
 
         internal unsafe bool TryAddSession(byte* namePtr, IntPtr session, bool isTls13)
@@ -211,7 +240,11 @@ namespace Microsoft.Win32.SafeHandles
             // We do this only for lookup in RemoveSession.
             // Since this is part of cache manipulation and no function impact it is done here.
             // This will use strdup() so it is safe to pass in raw pointer.
-            Interop.Ssl.SessionSetHostname(session, namePtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SessionSetHostname(session, namePtr);
+            }
 
             // A TLS 1.2 session stays usable after a resumption and is never replaced by a
             // new one (OpenSSL skips new_session_cb on resumed TLS 1.2 handshakes), so a
@@ -254,8 +287,12 @@ namespace Microsoft.Win32.SafeHandles
                 // session_remove_cb, we need to do this outside of the _sslSessions lock to
                 // avoid deadlock with another thread which could be holding the SSL_CTX lock
                 // and trying to acquire _sslSessions.
-                Interop.Ssl.SslCtxRemoveSession(this, evicted![i]);
-                Interop.Ssl.SessionFree(evicted[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SslCtxRemoveSession(this, evicted![i]);
+                    Interop.Ssl.SessionFree(evicted[i]);
+                }
             }
 
             return true;
@@ -305,7 +342,11 @@ namespace Microsoft.Win32.SafeHandles
             {
                 // It seems like we may be called more than once. Since we grabbed only one
                 // reference when added to the cache, we will also drop exactly one when removed.
-                Interop.Ssl.SessionFree(session);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ssl.SessionFree(session);
+                }
             }
         }
 
@@ -335,15 +376,19 @@ namespace Microsoft.Win32.SafeHandles
                 // it guarantees one.
                 bool singleUse = cached.IsTls13 && sessions.Count > 1;
 
-                if (singleUse)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Taking the entry out of the cache transfers the cache's reference to us.
-                    // The pool holds more than one entry here, so it cannot become empty.
-                    sessions.RemoveAt(0);
-                }
-                else if (Interop.Ssl.SessionUpRef(cached.Session) != 1)
-                {
-                    return false;
+                    if (singleUse)
+                    {
+                        // Taking the entry out of the cache transfers the cache's reference to us.
+                        // The pool holds more than one entry here, so it cannot become empty.
+                        sessions.RemoveAt(0);
+                    }
+                    else if (Interop.Ssl.SessionUpRef(cached.Session) != 1)
+                    {
+                        return false;
+                    }
                 }
 
                 owned = cached.Session;
@@ -352,8 +397,13 @@ namespace Microsoft.Win32.SafeHandles
             // Held outside the lock: RemoveSession frees on a callback OpenSSL raises while
             // holding the SSL_CTX lock, so the reference taken above, not the lock, is what
             // keeps the session alive across this call.
-            bool set = Interop.Ssl.SslSetSession(sslHandle, owned) == 1;
-            Interop.Ssl.SessionFree(owned);
+            bool set;
+            // SAFETY: To be audited
+            unsafe
+            {
+                set = Interop.Ssl.SslSetSession(sslHandle, owned) == 1;
+                Interop.Ssl.SessionFree(owned);
+            }
 
             return set;
         }

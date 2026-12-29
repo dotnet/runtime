@@ -35,13 +35,13 @@ namespace System.Runtime.InteropServices
                 Architecture.X86
 #elif TARGET_AMD64
                 Architecture.X64
-#elif TARGET_ARMV6
-                Architecture.Armv6
 #elif TARGET_ARM
                 Architecture.Arm
 #elif TARGET_ARM64
                 Architecture.Arm64
-#elif TARGET_WASMARCH
+#elif TARGET_WASM64
+                Architecture.Wasm64
+#elif TARGET_WASM
                 Architecture.Wasm
 #elif TARGET_S390X
                 Architecture.S390x

@@ -46,7 +46,11 @@ namespace ILLink.CodeFix.UnsafeContext
     /// Wraps an expression in <c>/* SAFETY: To be audited */ unsafe(...)</c>, merging the placeholder wrappers inside
     /// it. Failures are attributed to the whole <paramref name="clause"/> (e.g. the statement) the wrapper belongs to.
     /// </summary>
-    internal sealed class ExpressionWrapEdit(ExpressionSyntax expression, SyntaxNode clause) : UnsafeContextEdit
+    /// <param name="delegateType">
+    /// The delegate type a method group converts to. A method group has no type of its own, so <c>unsafe(M)</c> leaves
+    /// the conversion outside the context; the wrapper then converts explicitly: <c>unsafe((D)M)</c>.
+    /// </param>
+    internal sealed class ExpressionWrapEdit(ExpressionSyntax expression, SyntaxNode clause, TypeSyntax? delegateType = null) : UnsafeContextEdit
     {
         public override TextSpan Span => clause.Span;
 
@@ -58,10 +62,13 @@ namespace ILLink.CodeFix.UnsafeContext
             bool withMarker = !PlaceholderContexts.HasMarkerOnPreviousToken(expression);
             ExpressionSyntax merged = PlaceholderContexts.Unwrap(expression);
             session.Editor.ReplaceNode(expression, (current, _) =>
-                UnsafeContextFacts.CreateUnsafeExpression(merged == expression ? (ExpressionSyntax)current : merged, session.ParseOptions, withMarker)
+                UnsafeContextFacts.CreateUnsafeExpression(Convert(merged == expression ? (ExpressionSyntax)current : merged), session.ParseOptions, withMarker)
                     .WithAdditionalAnnotations(annotation));
             session.Editor.ReplaceNode(clause, (current, _) => current.WithAdditionalAnnotations(annotation));
         }
+
+        private ExpressionSyntax Convert(ExpressionSyntax operand) =>
+            delegateType is null ? operand : SyntaxFactory.CastExpression(delegateType, operand.WithoutTrivia()).WithTriviaFrom(operand);
     }
 
     /// <summary>Converts an expression body (<c>=&gt; expr</c>) into a block body holding one unsafe block.</summary>

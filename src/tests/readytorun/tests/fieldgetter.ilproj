@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="fieldgetter.il" />
+    <Compile Include="staticinterface.il" />
   </ItemGroup>
 </Project>

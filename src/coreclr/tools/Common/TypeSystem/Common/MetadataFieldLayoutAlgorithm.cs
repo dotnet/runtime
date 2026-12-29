@@ -142,15 +142,16 @@ namespace Internal.TypeSystem
                 return result;
             }
 
+            // Enums can't specify a layout (sequential, explicit, or extended), matching the CoreCLR VM
+            if (type.IsEnum && !type.IsAutoLayout)
+            {
+                ThrowHelper.ThrowTypeLoadException(ExceptionStringID.ClassLoadBadFormat, type);
+            }
+
             // If the type has layout, read its packing and size info
             // If the type has explicit layout, also read the field offset info
             if (type.IsExplicitLayout || type.IsSequentialLayout)
             {
-                if (type.IsEnum)
-                {
-                    ThrowHelper.ThrowTypeLoadException(ExceptionStringID.ClassLoadBadFormat, type);
-                }
-
                 var layoutMetadata = type.GetClassLayout();
                 // If packing is out of range or not a power of two, throw that the size is invalid
                 int packing = layoutMetadata.PackingSize;

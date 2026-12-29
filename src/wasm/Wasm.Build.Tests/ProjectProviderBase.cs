@@ -47,15 +47,15 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
     {
         EnsureProjectDirIsSet();
         var dotnetFiles = FindAndAssertDotnetFiles(assertOptions);
+        BootJsonData bootJson = AssertBootJson(assertOptions);
+        bool hasComponentBundle = ((AssetsData)bootJson.resources).coreAssembly.Any(asset => asset.isBundle == true);
 
         TestUtils.AssertFilesExist(assertOptions.BinFrameworkDir,
                                    new[] { "System.Private.CoreLib.dll" },
-                                   expectToExist: IsFingerprintingEnabled ? false : !BuildTestBase.UseWebcil);
+                                   expectToExist: !IsFingerprintingEnabled && !hasComponentBundle && !BuildTestBase.UseWebcil);
         TestUtils.AssertFilesExist(assertOptions.BinFrameworkDir,
                                    new[] { "System.Private.CoreLib.wasm" },
-                                   expectToExist: IsFingerprintingEnabled ? false : BuildTestBase.UseWebcil);
-
-        var bootJson = AssertBootJson(assertOptions);
+                                   expectToExist: !IsFingerprintingEnabled && !hasComponentBundle && BuildTestBase.UseWebcil);
 
         // icu
         if (assertOptions.AssertIcuAssets)
@@ -295,21 +295,15 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
             string file = fileInfo.Value.fullPath;
             string nameNoFingerprinting = fileInfo.Key;
             string[] filesMatchingName = GetFilesMatchingNameConsideringFingerprinting(file, nameNoFingerprinting);
-            if (filesMatchingName.Length > 1)
-            {
-                string? fileMatch = filesMatchingName.FirstOrDefault(f => f != file);
-                if (fileMatch != null)
-                {
-                    table.Add(nameNoFingerprinting, new FileStat(FullPath: fileMatch, Exists: true, LastWriteTimeUtc: File.GetLastWriteTimeUtc(fileMatch), Length: new FileInfo(fileMatch).Length));
-                }
-            }
-            if (filesMatchingName.Length == 0 || (filesMatchingName.Length == 1 && !File.Exists(file)))
+            // Prefer a newly fingerprinted file; publish may already have removed the superseded one.
+            string? fileMatch = filesMatchingName.FirstOrDefault(f => f != file) ?? filesMatchingName.FirstOrDefault();
+            if (fileMatch is null)
             {
                 table.Add(nameNoFingerprinting, new FileStat(FullPath: file, Exists: false, LastWriteTimeUtc: DateTime.MinValue, Length: 0));
             }
-            if (filesMatchingName.Length == 1 && File.Exists(file))
+            else
             {
-                table.Add(nameNoFingerprinting, new FileStat(FullPath: file, Exists: true, LastWriteTimeUtc: File.GetLastWriteTimeUtc(file), Length: new FileInfo(file).Length));
+                table.Add(nameNoFingerprinting, new FileStat(FullPath: fileMatch, Exists: true, LastWriteTimeUtc: File.GetLastWriteTimeUtc(fileMatch), Length: new FileInfo(fileMatch).Length));
             }
         }
         return table;
@@ -357,14 +351,8 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
         string[] generatedFiles =
         [
             "callhelpers-generator.rsp",
-            "callhelpers-interp-to-managed.cpp",
-            "callhelpers-interp-to-managed.o",
-            "callhelpers-pinvoke.cpp",
-            "callhelpers-pinvoke.o",
-            "callhelpers-reverse.cpp",
-            "callhelpers-reverse.o",
+            CallHelpersObject.FileName,
             "dotnet.native.js.symbols",
-            "emcc-compile-generated.rsp",
             "emcc-link.rsp",
         ];
         TestUtils.AssertFilesExist(paths.ObjWasmDir, generatedFiles);
@@ -494,16 +482,19 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
         return match.Success && match.Groups.Count == 2 ? match.Groups[1].Value : null;
     }
 
+    protected static string GetPrelinkedNativeAssetPath(string name, MSBuildOptions buildOptions)
+        => RuntimePackAssets.GetPrelinkedNativePath(name, buildOptions.EnableDiagnostics ?? !buildOptions.IsPublish);
+
     public static void AssertDotNetJsSymbols(AssertBundleOptions assertOptions)
     {
         TestUtils.AssertFilesExist(assertOptions.BinFrameworkDir, new[] { "dotnet.native.js.symbols" }, expectToExist: assertOptions.ExpectSymbolsFile);
 
         if (assertOptions.BuildOptions.ExpectedFileType == NativeFilesType.FromRuntimePack)
         {
-            TestUtils.AssertFile(
-                    Path.Combine(BuildTestBase.s_buildEnv.GetRuntimeNativeDir(assertOptions.BuildOptions.TargetFramework, assertOptions.BuildOptions.RuntimeType), "dotnet.native.js.symbols"),
-                    Path.Combine(assertOptions.BinFrameworkDir, "dotnet.native.js.symbols"),
-                    same: true);
+            var runtimePack = new RuntimePackAssets(assertOptions.RuntimePackDir ??
+                BuildTestBase.s_buildEnv.GetRuntimePackDir(assertOptions.BuildOptions.TargetFramework, assertOptions.BuildOptions.RuntimeType));
+            runtimePack.AssertFileSize(GetPrelinkedNativeAssetPath("dotnet.native.js.symbols", assertOptions.BuildOptions),
+                Path.Combine(assertOptions.BinFrameworkDir, "dotnet.native.js.symbols"));
         }
     }
 
@@ -641,8 +632,11 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
         string spcExpectedFilename = $"System.Private.CoreLib{WasmAssemblyExtension}";
 
         string? spcActualFilename = assets.coreAssembly.SingleOrDefault(a => a.virtualPath == spcExpectedFilename)?.name;
-        if (spcActualFilename is null)
+        WebcilAsset? bundle = assets.coreAssembly.SingleOrDefault(a => a.isBundle == true);
+        if (spcActualFilename is null && bundle is null)
             throw new XunitException($"Could not find an assembly named System.Private.CoreLib.* in {bootJsonPath}");
+        if (bundle is not null)
+            Assert.True(File.Exists(Path.Combine(options.BinFrameworkDir, bundle.name)), $"Could not find the Webcil component bundle '{bundle.name}'.");
 
         var bootJsonEntries = assets.jsModuleNative.Select(a => a.name)
             .Union(assets.wasmNative.Select(a => a.name))

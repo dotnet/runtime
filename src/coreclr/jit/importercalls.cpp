@@ -10620,7 +10620,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
 
                     call->gtCallMethHnd = unboxedEntryMethod;
-                    INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
+                    call->gtCallMoreFlags |= GTF_CALL_M_UNBOXED;
 
                     if (unboxedEntrySig.hasTypeArg())
                     {
@@ -10798,7 +10798,7 @@ void Compiler::impConsiderCallProbe(GenTreeCall* call, IL_OFFSET ilOffset)
 //
 Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
 {
-    if (!opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR) || IsAot())
+    if (!opts.IsInstrumented())
     {
         return GDVProbeType::None;
     }
@@ -10806,7 +10806,7 @@ Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
     bool createTypeHistogram = false;
     if (JitConfig.JitClassProfiling() > 0)
     {
-        createTypeHistogram = call->IsVirtualStub() || call->IsVirtualVtable() || call->IsGenericVirtual(this);
+        createTypeHistogram = call->IsVirtual() || call->IsR2RInterfaceLdvirtftn() || call->IsGenericVirtual(this);
 
         // Cast helpers may conditionally (depending on whether the class is
         // exact or not) have probes. For those helpers we do not use this
@@ -10816,9 +10816,19 @@ Compiler::GDVProbeType Compiler::compClassifyGDVProbeType(GenTreeCall* call)
                                                       (call->gtHandleHistogramProfileCandidateInfo != nullptr));
     }
 
+    const bool createDelegateHistogram = (JitConfig.JitDelegateProfiling() > 0) && call->IsDelegateInvoke();
+    if (IsAot())
+    {
+        if (!compR2RPgoInstrumentation())
+        {
+            return GDVProbeType::None;
+        }
+        return createDelegateHistogram ? GDVProbeType::MethodProfile
+                                       : (createTypeHistogram ? GDVProbeType::ClassProfile : GDVProbeType::None);
+    }
+
     bool createMethodHistogram =
-        ((JitConfig.JitDelegateProfiling() > 0) && call->IsDelegateInvoke()) ||
-        ((JitConfig.JitVTableProfiling() > 0) && call->IsVirtualVtable()) ||
+        createDelegateHistogram || ((JitConfig.JitVTableProfiling() > 0) && call->IsVirtualVtable()) ||
         ((JitConfig.JitGenericVirtualProfiling() > 0) && createTypeHistogram && call->IsGenericVirtual(this));
 
     if (createTypeHistogram && createMethodHistogram)
@@ -11052,7 +11062,7 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
         return true;
     }
 
-#ifdef TARGET_64BIT
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     // Jit64 compat:
     if (callerRetType == TYP_VOID)
     {
@@ -11082,7 +11092,7 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
     {
         return (varTypeIsIntegral(calleeRetType) || isCalleeRetTypMBEnreg) && (callerRetTypeSize == calleeRetTypeSize);
     }
-#endif // TARGET_64BIT
+#endif // defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
     return false;
 }

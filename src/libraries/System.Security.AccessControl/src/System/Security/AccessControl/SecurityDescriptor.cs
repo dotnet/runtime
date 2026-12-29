@@ -452,51 +452,63 @@ namespace System.Security.AccessControl
 
             try
             {
-                if (!Interop.Advapi32.ConvertStringSdToSd(
-                        sddlForm,
-                        GenericSecurityDescriptor.Revision,
-                        out byteArray,
-                        ref byteArraySize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    error = Marshal.GetLastPInvokeError();
+                    if (!Interop.Advapi32.ConvertStringSdToSd(
+                            sddlForm,
+                            GenericSecurityDescriptor.Revision,
+                            out byteArray,
+                            ref byteArraySize))
+                    {
+                        error = Marshal.GetLastPInvokeError();
 
-                    if (error == Interop.Errors.ERROR_INVALID_PARAMETER ||
-                        error == Interop.Errors.ERROR_INVALID_ACL ||
-                        error == Interop.Errors.ERROR_INVALID_SECURITY_DESCR ||
-                        error == Interop.Errors.ERROR_UNKNOWN_REVISION)
-                    {
-                        throw new ArgumentException(
-                            SR.ArgumentException_InvalidSDSddlForm,
-                            nameof(sddlForm));
-                    }
-                    else if (error == Interop.Errors.ERROR_NOT_ENOUGH_MEMORY)
-                    {
-                        throw new OutOfMemoryException();
-                    }
-                    else if (error == Interop.Errors.ERROR_INVALID_SID)
-                    {
-                        throw new ArgumentException(
-                            SR.AccessControl_InvalidSidInSDDLString,
-                            nameof(sddlForm));
-                    }
-                    else if (error != Interop.Errors.ERROR_SUCCESS)
-                    {
-                        Debug.Fail($"Unexpected error out of Win32.ConvertStringSdToSd: {error}");
-                        throw new Win32Exception(error, SR.Format(SR.AccessControl_UnexpectedError, error));
+                        if (error == Interop.Errors.ERROR_INVALID_PARAMETER ||
+                            error == Interop.Errors.ERROR_INVALID_ACL ||
+                            error == Interop.Errors.ERROR_INVALID_SECURITY_DESCR ||
+                            error == Interop.Errors.ERROR_UNKNOWN_REVISION)
+                        {
+                            throw new ArgumentException(
+                                SR.ArgumentException_InvalidSDSddlForm,
+                                nameof(sddlForm));
+                        }
+                        else if (error == Interop.Errors.ERROR_NOT_ENOUGH_MEMORY)
+                        {
+                            throw new OutOfMemoryException();
+                        }
+                        else if (error == Interop.Errors.ERROR_INVALID_SID)
+                        {
+                            throw new ArgumentException(
+                                SR.AccessControl_InvalidSidInSDDLString,
+                                nameof(sddlForm));
+                        }
+                        else if (error != Interop.Errors.ERROR_SUCCESS)
+                        {
+                            Debug.Fail($"Unexpected error out of Win32.ConvertStringSdToSd: {error}");
+                            throw new Win32Exception(error, SR.Format(SR.AccessControl_UnexpectedError, error));
+                        }
                     }
                 }
 
                 binaryForm = new byte[byteArraySize];
 
                 // Extract the data from the returned pointer
-                Marshal.Copy(byteArray, binaryForm, 0, (int)byteArraySize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(byteArray, binaryForm, 0, (int)byteArraySize);
+                }
             }
             finally
             {
                 // Now is a good time to get rid of the returned pointer
                 if (byteArray != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(byteArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(byteArray);
+                    }
                 }
             }
 

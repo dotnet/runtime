@@ -16,6 +16,10 @@
 #endif
 #include <zlib.h>
 
+#ifdef AUTOLINK_SYSTEM_ZLIB
+PAL_AUTOLINK_LIBRARY("z");
+#endif
+
 c_static_assert(PAL_Z_NOFLUSH == Z_NO_FLUSH);
 c_static_assert(PAL_Z_FINISH == Z_FINISH);
 

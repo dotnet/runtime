@@ -38,7 +38,7 @@ namespace Tracing.Tests.WriteEventVarargs
 
     public class WriteEventVarargs
     {
-        [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
+        [ActiveIssue("This test requires diagnostic IPC.", TestPlatforms.Browser | TestPlatforms.Wasi)]
         [Fact]
         public static int TestEntryPoint()
         {

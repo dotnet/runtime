@@ -53,6 +53,35 @@ namespace Wasm.Build.Tests;
 			Assert.Equal(expectedDisableIntegrityCheck, actual);
 		}
 
+        [Theory]
+        [InlineData("v12.0", true, true)]
+        [InlineData("v11.0", true, true)]
+        [InlineData("v10.0", true, null)]
+        [InlineData("v12.0", false, null)]
+        [InlineData("v11.0", false, null)]
+        public void DevToolsInstrumentationConfiguration(string framework, bool devToolsInstrumentation, bool? expectedDevToolsInstrumentation)
+        {
+            using var dir = new TempDirectory();
+            string path = Path.Combine(dir.Path, "boot.json");
+            var task = new GenerateWasmBootJson
+            {
+                BuildEngine = new TestBuildEngine(),
+                AssemblyPath = typeof(GenerateWasmBootJsonTests).Assembly.Location,
+                Resources = [],
+                Endpoints = [],
+                TargetFrameworkVersion = framework,
+                UseMonoRuntime = "false",
+                DevToolsInstrumentation = devToolsInstrumentation,
+                OutputPath = path
+            };
+            Assert.True(task.Execute());
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+            bool? actual = document.RootElement.TryGetProperty("devToolsInstrumentation", out JsonElement value)
+                ? value.GetBoolean()
+                : null;
+            Assert.Equal(expectedDevToolsInstrumentation, actual);
+        }
+
         [Fact]
         public void Net12RejectsMonoRuntime()
         {

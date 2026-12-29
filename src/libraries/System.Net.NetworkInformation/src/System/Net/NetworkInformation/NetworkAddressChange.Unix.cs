@@ -171,7 +171,7 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private static unsafe void CreateSocket()
+        private static void CreateSocket()
         {
             Debug.Assert(Monitor.IsEntered(s_gate));
             Debug.Assert(Socket == null, "Socket is not null, must close existing socket before opening another.");
@@ -179,7 +179,12 @@ namespace System.Net.NetworkInformation
             var sh = new SafeSocketHandle();
 
             IntPtr newSocket;
-            Interop.Error result = Interop.Sys.CreateNetworkChangeListenerSocket(&newSocket);
+            Interop.Error result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.CreateNetworkChangeListenerSocket(&newSocket);
+            }
             if (result != Interop.Error.SUCCESS)
             {
                 string message = Interop.Sys.GetLastErrorInfo().GetErrorMessage();
@@ -238,8 +243,14 @@ namespace System.Net.NetworkInformation
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(ex);
             }
 
-            static unsafe Interop.Error ReadEvents(Socket socket)
-                => Interop.Sys.ReadEvents(socket.SafeHandle, &ProcessEvent);
+            static Interop.Error ReadEvents(Socket socket)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.ReadEvents(socket.SafeHandle, &ProcessEvent);
+                }
+            }
         }
 
         [UnmanagedCallersOnly]

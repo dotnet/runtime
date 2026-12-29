@@ -256,7 +256,11 @@ namespace System.Collections.Frozen.Tests
 
                     Assert.False(frozen.TryGetValue(first.Key, out TValue value));
                     Assert.Equal(default, value);
-                    Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(first.Key))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(first.Key))));
+                    }
                     Assert.Throws<KeyNotFoundException>(() => frozen[first.Key]);
                 }
             }

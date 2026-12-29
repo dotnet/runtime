@@ -42,7 +42,11 @@ namespace System.Reflection.Internal
             {
                 if (Interlocked.Exchange(ref _isValid, 0) != 0)
                 {
-                    _handle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _handle.Free();
+                    }
                 }
             }
         }

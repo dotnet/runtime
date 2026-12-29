@@ -51,9 +51,13 @@ namespace System.Collections.Immutable.Tests
                 Assert.Equal(17, immutableArray.Length);
 
                 ref T expectedRef = ref array[0];
-                ref T actualRef = ref Unsafe.AsRef(in immutableArray.ItemRef(0));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref T actualRef = ref Unsafe.AsRef(in immutableArray.ItemRef(0));
 
-                Assert.True(Unsafe.AreSame(ref expectedRef, ref actualRef));
+                    Assert.True(Unsafe.AreSame(ref expectedRef, ref actualRef));
+                }
             }
 
             Test<int>();
@@ -117,10 +121,14 @@ namespace System.Collections.Immutable.Tests
                 Assert.NotNull(array);
                 Assert.Equal(17, array.Length);
 
-                ref T expectedRef = ref Unsafe.AsRef(in immutableArray.ItemRef(0));
-                ref T actualRef = ref array[0];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref T expectedRef = ref Unsafe.AsRef(in immutableArray.ItemRef(0));
+                    ref T actualRef = ref array[0];
 
-                Assert.True(Unsafe.AreSame(ref expectedRef, ref actualRef));
+                    Assert.True(Unsafe.AreSame(ref expectedRef, ref actualRef));
+                }
             }
 
             Test<int>();
@@ -140,7 +148,12 @@ namespace System.Collections.Immutable.Tests
         {
             Memory<Guid> m = ImmutableCollectionsMarshal.AsMemory<Guid>(null);
             Assert.True(m.IsEmpty);
-            Assert.True(MemoryMarshal.TryGetArray(m, out ArraySegment<Guid> segment));
+            ArraySegment<Guid> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(m, out segment));
+            }
             Assert.NotNull(segment.Array);
             Assert.Equal(0, segment.Array.Length);
             Assert.Equal(0, segment.Offset);
@@ -152,7 +165,12 @@ namespace System.Collections.Immutable.Tests
         {
             Memory<string> m = ImmutableCollectionsMarshal.AsMemory(ImmutableArray.CreateBuilder<string>());
             Assert.True(m.IsEmpty);
-            Assert.True(MemoryMarshal.TryGetArray(m, out ArraySegment<string> segment));
+            ArraySegment<string> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(m, out segment));
+            }
             Assert.NotNull(segment.Array);
             Assert.Equal(0, segment.Offset);
             Assert.Equal(0, segment.Count);
@@ -169,7 +187,12 @@ namespace System.Collections.Immutable.Tests
             Memory<int> m1 = ImmutableCollectionsMarshal.AsMemory(builder);
             Assert.Equal(3, m1.Length);
 
-            Assert.True(MemoryMarshal.TryGetArray(m1, out ArraySegment<int> segment1));
+            ArraySegment<int> segment1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(m1, out segment1));
+            }
             Assert.NotNull(segment1.Array);
             Assert.Equal(0, segment1.Offset);
             Assert.Equal(3, segment1.Count);
@@ -181,7 +204,12 @@ namespace System.Collections.Immutable.Tests
 
             Memory<int> m2 = ImmutableCollectionsMarshal.AsMemory(builder);
             Assert.Equal(3, m2.Length);
-            Assert.True(MemoryMarshal.TryGetArray(m2, out ArraySegment<int> segment2));
+            ArraySegment<int> segment2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(m2, out segment2));
+            }
 
             Assert.Same(segment1.Array, segment2.Array);
             Assert.Equal(segment1.Offset, segment2.Offset);

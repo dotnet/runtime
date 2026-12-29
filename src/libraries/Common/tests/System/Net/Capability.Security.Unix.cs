@@ -22,21 +22,31 @@ namespace System.Net.Test.Common
         }
 
         // Initial server challenges do not require the NTLM response generation affected by OpenSSL 3.
-        public static bool IsNtlmServerAvailable() =>
-            !OperatingSystem.IsBrowser() &&
-            !OperatingSystem.IsWasi() &&
-            // Apple platforms advertise NTLM but do not support default NTLM acceptor credentials.
-            !OperatingSystem.IsMacOS() &&
-            !OperatingSystem.IsMacCatalyst() &&
-            !OperatingSystem.IsIOS() &&
-            CheckHasSystemNetSecurityNative() &&
-            Interop.NetSecurityNative.IsNtlmInstalled();
+        public static bool IsNtlmServerAvailable()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !OperatingSystem.IsBrowser() &&
+                !OperatingSystem.IsWasi() &&
+                // Apple platforms advertise NTLM but do not support default NTLM acceptor credentials.
+                !OperatingSystem.IsMacOS() &&
+                !OperatingSystem.IsMacCatalyst() &&
+                !OperatingSystem.IsIOS() &&
+                CheckHasSystemNetSecurityNative() &&
+                Interop.NetSecurityNative.IsNtlmInstalled();
+            }
+        }
 
         private static bool CheckHasSystemNetSecurityNative()
         {
             try
             {
-                _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                }
                 return true;
             }
             catch (Exception e) when (e is EntryPointNotFoundException || e is DllNotFoundException || e is TypeInitializationException)
@@ -46,9 +56,15 @@ namespace System.Net.Test.Common
             }
         }
 
-        public static bool IsGssGetNameAttributeSupported() =>
-            !OperatingSystem.IsBrowser() &&
-            !OperatingSystem.IsWasi() &&
-            Interop.NetSecurityNative.IsGetNameAttributeSupported();
+        public static bool IsGssGetNameAttributeSupported()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !OperatingSystem.IsBrowser() &&
+                !OperatingSystem.IsWasi() &&
+                Interop.NetSecurityNative.IsGetNameAttributeSupported();
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -12,10 +13,17 @@ namespace System.Diagnostics
     [DebuggerDisplay("Name = {Name}")]
     public class ActivitySource : IDisposable
     {
-        private static readonly SynchronizedList<ActivitySource> s_activeSources = new SynchronizedList<ActivitySource>();
-        private static readonly SynchronizedList<ActivityListener> s_allListeners = new SynchronizedList<ActivityListener>();
-        private static readonly SynchronizedList<ActivityListener> s_disposedListeners = new SynchronizedList<ActivityListener>();
         private SynchronizedList<ActivityListener>? _listeners;
+
+        [FeatureSwitchDefinition("System.Diagnostics.ActivitySource.IsSupported")]
+        internal static bool IsSupported { get; } = AppContext.TryGetSwitch("System.Diagnostics.ActivitySource.IsSupported", out bool isSupported) ? isSupported : true;
+
+        private static class ListenerRegistry
+        {
+            internal static readonly SynchronizedList<ActivitySource> ActiveSources = new();
+            internal static readonly SynchronizedList<ActivityListener> AllListeners = new();
+            internal static readonly SynchronizedList<ActivityListener> DisposedListeners = new();
+        }
 
         /// <summary>
         /// Construct an ActivitySource object with the input name
@@ -62,9 +70,14 @@ namespace System.Diagnostics
                 Tags = tagList.AsReadOnly();
             }
 
-            s_activeSources.Add(this);
+            if (!IsSupported)
+            {
+                return;
+            }
 
-            s_allListeners.EnumWithAction((listener, source) =>
+            ListenerRegistry.ActiveSources.Add(this);
+
+            ListenerRegistry.AllListeners.EnumWithAction((listener, source) =>
             {
                 Func<ActivitySource, bool>? shouldListenTo = listener.ShouldListenTo;
                 if (shouldListenTo != null)
@@ -82,7 +95,7 @@ namespace System.Diagnostics
             // resurrected on us. Sweep our own listeners and detach any disposed entries; the
             // per-list ops are idempotent so racing Dispose's walk per listener is safe.
             SynchronizedList<ActivityListener>? listeners = Volatile.Read(ref _listeners);
-            if (listeners is not null && !ReferenceEquals(listeners, s_disposedListeners))
+            if (listeners is not null && !ReferenceEquals(listeners, ListenerRegistry.DisposedListeners))
             {
                 listeners.EnumWithAction((listener, source) =>
                 {
@@ -93,7 +106,10 @@ namespace System.Diagnostics
                 }, this);
             }
 
-            GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            if (EventSourceBridge.IsSupported)
+            {
+                GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            }
         }
 
         /// <summary>
@@ -129,9 +145,14 @@ namespace System.Diagnostics
         /// </summary>
         public bool HasListeners()
         {
+            if (!IsSupported)
+            {
+                return false;
+            }
+
             SynchronizedList<ActivityListener>? listeners = _listeners;
             return listeners != null
-                && !ReferenceEquals(listeners, s_disposedListeners)
+                && !ReferenceEquals(listeners, ListenerRegistry.DisposedListeners)
                 && listeners.Count > 0;
         }
 
@@ -271,6 +292,11 @@ namespace System.Diagnostics
         private Activity? CreateActivity(string name, ActivityKind kind, ActivityContext context, string? parentId, IEnumerable<KeyValuePair<string, object?>>? tags,
                                             IEnumerable<ActivityLink>? links, DateTimeOffset startTime, bool startIt = true, ActivityIdFormat idFormat = ActivityIdFormat.Unknown)
         {
+            if (!IsSupported)
+            {
+                return null;
+            }
+
             // _listeners can get assigned to the disposed sentinel in Dispose.
             SynchronizedList<ActivityListener>? listeners = _listeners;
             if (listeners == null || listeners.Count == 0)
@@ -278,7 +304,7 @@ namespace System.Diagnostics
                 return null;
             }
 
-            Debug.Assert(!ReferenceEquals(listeners, s_disposedListeners));
+            Debug.Assert(!ReferenceEquals(listeners, ListenerRegistry.DisposedListeners));
 
             Activity? activity = null;
             ActivityTagsCollection? samplerTags;
@@ -412,9 +438,9 @@ namespace System.Diagnostics
 
         protected virtual void Dispose(bool disposing)
         {
-            if (Interlocked.Exchange(ref _listeners, s_disposedListeners) != s_disposedListeners)
+            if (IsSupported && Interlocked.Exchange(ref _listeners, ListenerRegistry.DisposedListeners) != ListenerRegistry.DisposedListeners)
             {
-                s_activeSources.Remove(this);
+                ListenerRegistry.ActiveSources.Remove(this);
             }
         }
 
@@ -426,9 +452,9 @@ namespace System.Diagnostics
         {
             ArgumentNullException.ThrowIfNull(listener);
 
-            if (s_allListeners.AddIfNotExist(listener))
+            if (IsSupported && ListenerRegistry.AllListeners.AddIfNotExist(listener))
             {
-                s_activeSources.EnumWithAction((source, obj) => {
+                ListenerRegistry.ActiveSources.EnumWithAction((source, obj) => {
                     var shouldListenTo = ((ActivityListener)obj).ShouldListenTo;
                     if (shouldListenTo != null && shouldListenTo(source))
                     {
@@ -455,14 +481,19 @@ namespace System.Diagnostics
         {
             ArgumentNullException.ThrowIfNull(listener);
 
+            if (!IsSupported)
+            {
+                return;
+            }
+
             // Register first so any ActivitySource constructed after this point sees us
-            // in s_allListeners and self-attaches via its own walk (see the ActivitySource
-            // ctor walking s_allListeners). Without this, a source created during the
+            // in AllListeners and self-attaches via its own walk (see the ActivitySource
+            // ctor walking AllListeners). Without this, a source created during the
             // iteration below could be missed by both us and itself.
-            s_allListeners.AddIfNotExist(listener);
+            ListenerRegistry.AllListeners.AddIfNotExist(listener);
 
             List<Exception>? predicateFailures = null;
-            s_activeSources.EnumWithAction((source, obj) =>
+            ListenerRegistry.ActiveSources.EnumWithAction((source, obj) =>
             {
                 var ls = (ActivityListener)obj;
                 bool listen;
@@ -515,7 +546,7 @@ namespace System.Diagnostics
         internal void AddListener(ActivityListener listener)
         {
             SynchronizedList<ActivityListener>? listeners = Volatile.Read(ref _listeners);
-            if (ReferenceEquals(listeners, s_disposedListeners))
+            if (ReferenceEquals(listeners, ListenerRegistry.DisposedListeners))
             {
                 return;
             }
@@ -530,7 +561,7 @@ namespace System.Diagnostics
                     return;
                 }
 
-                if (ReferenceEquals(listeners, s_disposedListeners))
+                if (ReferenceEquals(listeners, ListenerRegistry.DisposedListeners))
                 {
                     return;
                 }
@@ -542,7 +573,7 @@ namespace System.Diagnostics
         internal void RemoveListener(ActivityListener listener)
         {
             SynchronizedList<ActivityListener>? listeners = Volatile.Read(ref _listeners);
-            if (listeners is null || ReferenceEquals(listeners, s_disposedListeners))
+            if (listeners is null || ReferenceEquals(listeners, ListenerRegistry.DisposedListeners))
             {
                 return;
             }
@@ -552,8 +583,11 @@ namespace System.Diagnostics
 
         internal static void DetachListener(ActivityListener listener)
         {
-            s_allListeners.Remove(listener);
-            s_activeSources.EnumWithAction((source, obj) => source.RemoveListener((ActivityListener)obj), listener);
+            if (IsSupported)
+            {
+                ListenerRegistry.AllListeners.Remove(listener);
+                ListenerRegistry.ActiveSources.EnumWithAction((source, obj) => source.RemoveListener((ActivityListener)obj), listener);
+            }
         }
 
         internal void NotifyActivityStart(Activity activity)
@@ -564,7 +598,7 @@ namespace System.Diagnostics
             SynchronizedList<ActivityListener>? listeners = _listeners;
             if (listeners != null && listeners.Count > 0)
             {
-                Debug.Assert(!ReferenceEquals(listeners, s_disposedListeners));
+                Debug.Assert(!ReferenceEquals(listeners, ListenerRegistry.DisposedListeners));
                 listeners.EnumWithAction((listener, obj) => listener.ActivityStarted?.Invoke((Activity)obj), activity);
             }
         }
@@ -577,7 +611,7 @@ namespace System.Diagnostics
             SynchronizedList<ActivityListener>? listeners = _listeners;
             if (listeners != null && listeners.Count > 0)
             {
-                Debug.Assert(!ReferenceEquals(listeners, s_disposedListeners));
+                Debug.Assert(!ReferenceEquals(listeners, ListenerRegistry.DisposedListeners));
                 listeners.EnumWithAction((listener, obj) => listener.ActivityStopped?.Invoke((Activity)obj), activity);
             }
         }
@@ -590,7 +624,7 @@ namespace System.Diagnostics
             SynchronizedList<ActivityListener>? listeners = _listeners;
             if (listeners != null && listeners.Count > 0)
             {
-                Debug.Assert(!ReferenceEquals(listeners, s_disposedListeners));
+                Debug.Assert(!ReferenceEquals(listeners, ListenerRegistry.DisposedListeners));
                 listeners.EnumWithExceptionNotification(activity, exception, ref tags);
             }
         }

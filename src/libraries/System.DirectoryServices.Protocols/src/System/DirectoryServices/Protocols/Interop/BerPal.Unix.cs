@@ -5,13 +5,41 @@ namespace System.DirectoryServices.Protocols
 {
     internal static class BerPal
     {
-        internal static void FreeBervalArray(IntPtr ptrResult) => Interop.Ldap.ber_bvecfree(ptrResult);
+        internal static void FreeBervalArray(IntPtr ptrResult)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ber_bvecfree(ptrResult);
+            }
+        }
 
-        internal static void FreeBerval(IntPtr flattenptr) => Interop.Ldap.ber_bvfree(flattenptr);
+        internal static void FreeBerval(IntPtr flattenptr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ber_bvfree(flattenptr);
+            }
+        }
 
-        internal static void FreeBerElement(IntPtr berelement, int option) => Interop.Ldap.ber_free(berelement, option);
+        internal static void FreeBerElement(IntPtr berelement, int option)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ber_free(berelement, option);
+            }
+        }
 
-        internal static int FlattenBerElement(SafeBerHandle berElement, ref IntPtr flattenptr) => Interop.Ldap.ber_flatten(berElement, ref flattenptr);
+        internal static int FlattenBerElement(SafeBerHandle berElement, ref IntPtr flattenptr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Ldap.ber_flatten(berElement, ref flattenptr);
+            }
+        }
 
         internal static int PrintBerArray(SafeBerHandle berElement, string format, IntPtr value, nuint tag) => Interop.Ldap.ber_printf_berarray(berElement, format, value, tag);
 

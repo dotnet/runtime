@@ -16,17 +16,30 @@ namespace System.DirectoryServices
             IntPtr ppObjectNative = IntPtr.Zero;
             try
             {
-                int hr = global::Interop.Activeds.ADsOpenObject(path, userName, password, flags, ref iid, out ppObjectNative);
+                int hr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hr = global::Interop.Activeds.ADsOpenObject(path, userName, password, flags, ref iid, out ppObjectNative);
+                }
                 try
                 {
-                    ppObject = ppObjectNative != IntPtr.Zero ? Marshal.GetObjectForIUnknown(ppObjectNative) : null!;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ppObject = ppObjectNative != IntPtr.Zero ? Marshal.GetObjectForIUnknown(ppObjectNative) : null!;
+                    }
                     return hr;
                 }
                 finally
                 {
                     if (ppObjectNative != IntPtr.Zero)
                     {
-                        Marshal.Release(ppObjectNative);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.Release(ppObjectNative);
+                        }
                     }
                 }
             }

@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace System.Text
 {
-    internal unsafe struct DecoderFallbackBufferHelper
+    internal struct DecoderFallbackBufferHelper
     {
         // Internal items to help us figure out what we're doing as far as error messages, etc.
         // These help us with our performance and messages internally
@@ -16,21 +16,33 @@ namespace System.Text
         public DecoderFallbackBufferHelper(DecoderFallbackBuffer? fallbackBuffer)
         {
             _fallbackBuffer = fallbackBuffer;
-            byteStart = null;
-            charEnd = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteStart = null;
+                charEnd = null;
+            }
         }
 
         internal void InternalReset()
         {
             Debug.Assert(_fallbackBuffer != null);
-            byteStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteStart = null;
+            }
             _fallbackBuffer!.Reset();
         }
 
-        internal void InternalInitialize(byte* _byteStart, char* _charEnd)
+        internal unsafe void InternalInitialize(byte* _byteStart, char* _charEnd)
         {
-            byteStart = _byteStart;
-            charEnd = _charEnd;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteStart = _byteStart;
+                charEnd = _charEnd;
+            }
         }
 
         // Fallback the current byte by sticking it into the remaining char buffer.
@@ -41,54 +53,62 @@ namespace System.Text
         // Right now this has both bytes and bytes[], since we might have extra bytes, hence the
         // array, and we might need the index, hence the byte*
         // Don't touch ref chars unless we succeed
-        internal bool InternalFallback(byte[] bytes, byte* pBytes, ref char* chars)
+        internal unsafe bool InternalFallback(byte[] bytes, byte* pBytes, ref char* chars)
         {
-            Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            }
             Debug.Assert(_fallbackBuffer != null);
 
             // See if there's a fallback character and we have an output buffer then copy our string.
-            if (_fallbackBuffer!.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Copy the chars to our output
-                char ch;
-                char* charTemp = chars;
-                bool bHighSurrogate = false;
-                while ((ch = _fallbackBuffer.GetNextChar()) != 0)
+                if (_fallbackBuffer!.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
                 {
-                    // Make sure no mixed up surrogates
-                    if (char.IsSurrogate(ch))
+                    // Copy the chars to our output
+                    char ch;
+                    char* charTemp = chars;
+                    bool bHighSurrogate = false;
+                    while ((ch = _fallbackBuffer.GetNextChar()) != 0)
                     {
-                        if (char.IsHighSurrogate(ch))
+                        // Make sure no mixed up surrogates
+                        if (char.IsSurrogate(ch))
                         {
-                            // High Surrogate
-                            if (bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = true;
+                            if (char.IsHighSurrogate(ch))
+                            {
+                                // High Surrogate
+                                if (bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = true;
+                            }
+                            else
+                            {
+                                // Low surrogate
+                                if (!bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = false;
+                            }
                         }
-                        else
+
+                        if (charTemp >= charEnd)
                         {
-                            // Low surrogate
-                            if (!bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = false;
+                            // No buffer space
+                            return false;
                         }
+
+                        *(charTemp++) = ch;
                     }
 
-                    if (charTemp >= charEnd)
-                    {
-                        // No buffer space
-                        return false;
-                    }
+                    // Need to make sure that bHighSurrogate isn't true
+                    if (bHighSurrogate)
+                        throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
 
-                    *(charTemp++) = ch;
+                    // Now we aren't going to be false, so its OK to update chars
+                    chars = charTemp;
                 }
-
-                // Need to make sure that bHighSurrogate isn't true
-                if (bHighSurrogate)
-                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-
-                // Now we aren't going to be false, so its OK to update chars
-                chars = charTemp;
             }
 
             return true;
@@ -99,45 +119,53 @@ namespace System.Text
         // array, and we might need the index, hence the byte*
         internal unsafe int InternalFallback(byte[] bytes, byte* pBytes)
         {
-            Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            }
             Debug.Assert(_fallbackBuffer != null);
 
             // See if there's a fallback character and we have an output buffer then copy our string.
-            if (_fallbackBuffer!.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
+            // SAFETY: To be audited
+            unsafe
             {
-                int count = 0;
-
-                char ch;
-                bool bHighSurrogate = false;
-                while ((ch = _fallbackBuffer.GetNextChar()) != 0)
+                if (_fallbackBuffer!.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
                 {
-                    // Make sure no mixed up surrogates
-                    if (char.IsSurrogate(ch))
+                    int count = 0;
+
+                    char ch;
+                    bool bHighSurrogate = false;
+                    while ((ch = _fallbackBuffer.GetNextChar()) != 0)
                     {
-                        if (char.IsHighSurrogate(ch))
+                        // Make sure no mixed up surrogates
+                        if (char.IsSurrogate(ch))
                         {
-                            // High Surrogate
-                            if (bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = true;
+                            if (char.IsHighSurrogate(ch))
+                            {
+                                // High Surrogate
+                                if (bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = true;
+                            }
+                            else
+                            {
+                                // Low surrogate
+                                if (!bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = false;
+                            }
                         }
-                        else
-                        {
-                            // Low surrogate
-                            if (!bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = false;
-                        }
+
+                        count++;
                     }
 
-                    count++;
+                    // Need to make sure that bHighSurrogate isn't true
+                    if (bHighSurrogate)
+                        throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+
+                    return count;
                 }
-
-                // Need to make sure that bHighSurrogate isn't true
-                if (bHighSurrogate)
-                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-
-                return count;
             }
 
             // If no fallback return 0

@@ -58,10 +58,11 @@ public unsafe class Runtime_76194
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static byte* GetPointerNearPageEndFor<T>(byte* ptr, nuint pageSize) => ptr + pageSize - sizeof(T);
 
+    public static bool SupportsGuardPages => !PlatformDetection.IsWasm;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-    [Fact]
+    [ConditionalFact(nameof(SupportsGuardPages))]
     public static void TestEntryPoint()
     {
         nuint pageSize = (nuint)Environment.SystemPageSize;

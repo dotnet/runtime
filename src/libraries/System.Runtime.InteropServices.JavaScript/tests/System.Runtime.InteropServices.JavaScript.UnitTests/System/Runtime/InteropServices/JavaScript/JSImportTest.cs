@@ -17,7 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public unsafe void StructSize()
         {
-            Assert.Equal(32, sizeof(JSMarshalerArgument));
+            Assert.Equal(IntPtr.Size == 8 ? 56 : 32, sizeof(JSMarshalerArgument));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupportedOrNodeJS))] // not V8 shell
@@ -175,6 +175,142 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task RejectNull()
         {
             var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(null));
+        }
+
+        // JS can throw, or reject a Promise with, a value that is not an Error. The text is what the value stringifies to.
+        // C# gets a JSException for an Error that wraps the value, so the message is "Error: " followed by the text.
+        public static IEnumerable<object[]> ThrownValueCases => new[]
+        {
+            new object[] { "null", "null" },
+            new object[] { "undefined", "undefined" },
+            new object[] { "zero", "0" },
+            new object[] { "false", "false" },
+            new object[] { "number", "42" },
+            new object[] { "true", "true" },
+            new object[] { "bigint", "1" },
+            new object[] { "zero-bigint", "0" },
+            new object[] { "symbol", "Symbol(thrown)" },
+            new object[] { "nan", "NaN" },
+            new object[] { "empty-string", "" },
+            new object[] { "empty-array", "" },
+            new object[] { "string", "boom" },
+            new object[] { "object", "[object Object]" },
+            new object[] { "function", "thrownFunction" },
+            new object[] { "error", "thrown" },
+            // String() cannot read these: the text comes from Object.prototype.toString, or from the fallback when that throws too
+            new object[] { "no-prototype", "[object Object]" },
+            new object[] { "throwing-tostring", "[object Object]" },
+            new object[] { "revoked-proxy", "object failed to convert to string" },
+        };
+
+        public static IEnumerable<object[]> ThrownValueKinds
+        {
+            get
+            {
+                foreach (object[] thrownCase in ThrownValueCases)
+                {
+                    yield return new object[] { thrownCase[0] };
+                }
+            }
+        }
+
+        private static void AssertThrownMessage(string text, string message)
+        {
+            // an empty text leaves just the name of the Error
+            Assert.StartsWith(text.Length == 0 ? "Error" : "Error: ", message);
+            Assert.Contains(text, message);
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public void ThrowNonError(string kind, string text)
+        {
+            var ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowValue(kind));
+            AssertThrownMessage(text, ex.Message);
+            // reads the stack of the JS value behind the exception, which used to throw for 0, false, NaN and ""
+            _ = ex.StackTrace;
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public async Task RejectNonError(string kind, string text)
+        {
+            var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.RejectValue(kind));
+            AssertThrownMessage(text, ex.Message);
+            _ = ex.StackTrace;
+        }
+
+        [Theory]
+        [MemberData(nameof(ThrownValueCases))]
+        public void ThrowNonErrorFromDelegate(string kind, string text)
+        {
+            Func<int> thrower = JavaScriptTestHelper.ThrowingFunction(kind);
+            var ex = Assert.Throws<JSException>(() => thrower());
+            AssertThrownMessage(text, ex.Message);
+        }
+
+        // C# creates the Task before the call, so a throw before JS returns a promise must fault the call, not leave a Task pending
+        [Theory]
+        [InlineData("null", "null")]
+        [InlineData("undefined", "undefined")]
+        [InlineData("zero", "0")]
+        [InlineData("number", "42")]
+        [InlineData("string", "boom")]
+        public async Task ThrowNonErrorBeforePromise(string kind, string text)
+        {
+            var ex = await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.ThrowValueBeforePromise(kind));
+            AssertThrownMessage(text, ex.Message);
+        }
+
+        // rethrown by C# into JS, an Error comes back as itself and any other value as an Error that has it as its cause
+        [Theory]
+        [MemberData(nameof(ThrownValueKinds))]
+        public void ThrownValueRoundTrip(string kind)
+        {
+            var ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowValue(kind));
+            Assert.True(JavaScriptTestHelper.IsThrownValue(kind, ex));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CrossRealmErrorRoundTrip(bool reject)
+        {
+            using JSObject frame = JavaScriptTestHelper.CreateErrorFrame();
+            try
+            {
+                using JSObject error = frame.GetPropertyAsJSObject("testError")!;
+                JSException ex = reject
+                    ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
+                    : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
+
+                Assert.Equal("TypeError: cross-realm error", ex.Message);
+                Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
+            }
+            finally
+            {
+                JavaScriptTestHelper.RemoveErrorFrame(frame);
+            }
+        }
+
+        // a falsy result is a result, not a rejection
+        [Theory]
+        [InlineData("zero", 0.0)]
+        [InlineData("false", false)]
+        [InlineData("empty-string", "")]
+        [InlineData("null", null)]
+        public async Task ResolveFalsyValue(string kind, object? expected)
+        {
+            Assert.Equal(expected, await JavaScriptTestHelper.ResolveValue(kind));
+        }
+
+        // only a throw or a rejection is wrapped in an Error: a null result stays null
+        [Theory]
+        [InlineData("null")]
+        [InlineData("undefined")]
+        public async Task ResolveNullException(string kind)
+        {
+            Assert.Null(await JavaScriptTestHelper.ResolveValueAsException(kind));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
@@ -544,6 +680,59 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(actual0.IsFaulted);
             var actualEx = await Assert.ThrowsAsync<Exception>(async () => await actual0);
             Assert.Same(exex, actualEx);
+        }
+
+        [Fact]
+        public async Task JsImportObjectArrayPendingTaskObjectWithArrayResult()
+        {
+            // C# completes the Task after JS got it, so JS learns the result's element type from the result's own slot
+            var tcs = new TaskCompletionSource<object>();
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(new object[] { tcs.Task });
+            var actual0 = Assert.IsType<Task<object>>(actual[0]);
+            Assert.False(actual0.IsCompleted);
+            tcs.SetResult(new int[] { 1, 2 });
+            Assert.Equal(new int[] { 1, 2 }, Assert.IsType<int[]>(await actual0));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportObjectArrayTaskObjectWithNullResult(bool completed)
+        {
+            // a Task<object> that JS doesn't know the result type of: null goes through the dynamic converter, both ways
+            var tcs = new TaskCompletionSource<object?>();
+            if (completed)
+            {
+                tcs.SetResult(null);
+            }
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(new object[] { tcs.Task });
+            var actual0 = Assert.IsType<Task<object>>(actual[0]);
+            tcs.TrySetResult(null);
+            Assert.Null(await actual0);
+        }
+
+        [Fact]
+        public void JsImportJSObjectArrayWithNullElement()
+        {
+            JSObject data = JavaScriptTestHelper.createData("test");
+            JSObject[] expected = new JSObject[] { null!, data };
+            var actual = JavaScriptTestHelper.echo1_JSObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(2, actual.Length);
+            Assert.Null(actual[0]);
+            Assert.Same(data, actual[1]);
+            Assert.Null(JavaScriptTestHelper.store_JSObjectArray(expected, 0));
+        }
+
+        [Fact]
+        public void JsImportObjectArrayOfArraysWithNullElements()
+        {
+            // the inner arrays have no type in the signature, so their elements go through the dynamic array converters
+            object[] expected = new object[] { new object[] { null!, "a" }, new string[] { null!, "b" } };
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(new object[] { null!, "a" }, Assert.IsType<object[]>(actual[0]));
+            Assert.Equal(new object[] { null!, "b" }, Assert.IsType<object[]>(actual[1]));
         }
 
         #endregion
@@ -977,6 +1166,17 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("number", actualJsType);
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess))]
+        [InlineData(long.MaxValue)]
+        [InlineData(long.MinValue)]
+        [InlineData(1L << 53)]
+        [InlineData(-(1L << 53))]
+        public void JsImportIntPtrBeyondNumberPrecision(long value)
+        {
+            JSException ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.store1_IntPtr((IntPtr)value));
+            Assert.Contains("cannot be represented exactly as a JavaScript number", ex.Message);
+        }
+
         #endregion VoidPtr
 
         #region Datetime
@@ -1247,6 +1447,56 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task JsImportSleep()
         {
             await JavaScriptTestHelper.sleep(100);
+        }
+
+        // C# never reads the result of a Task without a result, so whatever its promise resolves to must not be marshaled.
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task JsImportTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            await JavaScriptTestHelper.ResolveVoidTaskWith(kind);
+        }
+
+        // C# completes a Task without a result with Void, which JS resolves to undefined: bound, and through object
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskWithoutResultResolvesToUndefined(bool completed)
+        {
+            var tcs = new TaskCompletionSource();
+            if (completed)
+            {
+                tcs.SetResult();
+            }
+            Task<string> bound = JavaScriptTestHelper.describeTaskResult(tcs.Task);
+            Task<string> dynamic = JavaScriptTestHelper.describeFirstTaskResult(new object[] { tcs.Task });
+            tcs.TrySetResult();
+            Assert.Equal("undefined", await bound);
+            Assert.Equal("undefined", await dynamic);
+        }
+
+        // the manual API can also say that the result of the Task is void
+        [Fact]
+        public async Task JsImportTaskOfVoidResultIgnoresResolvedValue()
+        {
+            await ResolveTaskOfVoidResultWith("bigint");
+        }
+
+        private static Task ResolveTaskOfVoidResultWith(string kind)
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("resolvePromiseWith", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.Void), JSMarshalerType.String]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(kind);
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out Task? task);
+            return task!;
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))] // slow

@@ -133,7 +133,12 @@ namespace Internal.Cryptography
             foreach (CmsRecipient recipient in recipients)
             {
                 X509Certificate2 originalCert = recipient.Certificate;
-                X509Certificate2 certCopy = new X509Certificate2(originalCert.Handle);
+                X509Certificate2 certCopy;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    certCopy = new X509Certificate2(originalCert.Handle);
+                }
                 CmsRecipient recipientCopy;
 
 #if NET11_0_OR_GREATER

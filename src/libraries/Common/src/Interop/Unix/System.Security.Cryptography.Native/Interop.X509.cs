@@ -14,85 +14,89 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NotBefore")]
-        internal static partial IntPtr GetX509NotBefore(SafeX509Handle x509);
+        internal static unsafe partial IntPtr GetX509NotBefore(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NotAfter")]
-        internal static partial IntPtr GetX509NotAfter(SafeX509Handle x509);
+        internal static unsafe partial IntPtr GetX509NotAfter(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509SignatureAlgorithm")]
-        internal static partial IntPtr GetX509SignatureAlgorithm(SafeX509Handle x509);
+        internal static unsafe partial IntPtr GetX509SignatureAlgorithm(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509PublicKeyAlgorithm")]
-        internal static partial IntPtr GetX509PublicKeyAlgorithm(SafeX509Handle x509);
+        internal static unsafe partial IntPtr GetX509PublicKeyAlgorithm(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509PublicKeyBytes")]
-        internal static partial IntPtr GetX509PublicKeyBytes(SafeX509Handle x509);
+        internal static unsafe partial IntPtr GetX509PublicKeyBytes(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509EvpPublicKey")]
-        internal static partial SafeEvpPKeyHandle GetX509EvpPublicKey(SafeX509Handle x509);
+        internal static unsafe partial SafeEvpPKeyHandle GetX509EvpPublicKey(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_DecodeX509Crl")]
-        internal static partial SafeX509CrlHandle DecodeX509Crl(byte[] buf, int len);
+        internal static unsafe partial SafeX509CrlHandle DecodeX509Crl(byte[] buf, int len);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_DecodeX509")]
-        internal static partial SafeX509Handle DecodeX509(ref byte buf, int len);
+        internal static unsafe partial SafeX509Handle DecodeX509(ref byte buf, int len);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509DerSize")]
-        internal static partial int GetX509DerSize(SafeX509Handle x);
+        internal static unsafe partial int GetX509DerSize(SafeX509Handle x);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EncodeX509")]
-        internal static partial int EncodeX509(SafeX509Handle x, byte[] buf);
+        internal static unsafe partial int EncodeX509(SafeX509Handle x, byte[] buf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509Destroy")]
-        internal static partial void X509Destroy(IntPtr a);
+        internal static unsafe partial void X509Destroy(IntPtr a);
 
         /// <summary>
         /// Increment the native reference count of the certificate to protect against
         /// a free from another pointer-holder.
         /// </summary>
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509UpRef")]
-        internal static partial SafeX509Handle X509UpRef(IntPtr handle);
+        internal static unsafe partial SafeX509Handle X509UpRef(IntPtr handle);
 
         /// <summary>
         /// Increment the native reference count of the certificate to protect against
         /// a free from another pointer-holder.
         /// </summary>
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509UpRef")]
-        internal static partial SafeX509Handle X509UpRef(SafeX509Handle handle);
+        internal static unsafe partial SafeX509Handle X509UpRef(SafeX509Handle handle);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PemReadX509FromBio")]
-        internal static partial SafeX509Handle PemReadX509FromBio(SafeBioHandle bio);
+        internal static unsafe partial SafeX509Handle PemReadX509FromBio(SafeBioHandle bio);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PemReadX509FromBioAux")]
-        internal static partial SafeX509Handle PemReadX509FromBioAux(SafeBioHandle bio);
+        internal static unsafe partial SafeX509Handle PemReadX509FromBioAux(SafeBioHandle bio);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeSharedAsn1IntegerHandle CryptoNative_X509GetSerialNumber(SafeX509Handle x);
+        private static unsafe partial SafeSharedAsn1IntegerHandle CryptoNative_X509GetSerialNumber(SafeX509Handle x);
 
         internal static SafeSharedAsn1IntegerHandle X509GetSerialNumber(SafeX509Handle x)
         {
             CheckValidOpenSslHandle(x);
 
-            return SafeInteriorHandle.OpenInteriorHandle(
-                CryptoNative_X509GetSerialNumber,
-                x);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeInteriorHandle.OpenInteriorHandle(
+                    CryptoNative_X509GetSerialNumber,
+                    x);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509GetIssuerName")]
-        internal static partial IntPtr X509GetIssuerName(SafeX509Handle x);
+        internal static unsafe partial IntPtr X509GetIssuerName(SafeX509Handle x);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509GetSubjectName")]
-        internal static partial IntPtr X509GetSubjectName(SafeX509Handle x);
+        internal static unsafe partial IntPtr X509GetSubjectName(SafeX509Handle x);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509CheckPurpose")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X509CheckPurpose(SafeX509Handle x, int id, int ca);
+        internal static unsafe partial bool X509CheckPurpose(SafeX509Handle x, int id, int ca);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509IssuerNameHash")]
-        internal static partial ulong X509IssuerNameHash(SafeX509Handle x);
+        internal static unsafe partial ulong X509IssuerNameHash(SafeX509Handle x);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeSharedAsn1OctetStringHandle CryptoNative_X509FindExtensionData(
+        private static unsafe partial SafeSharedAsn1OctetStringHandle CryptoNative_X509FindExtensionData(
             SafeX509Handle x,
             int extensionNid);
 
@@ -100,38 +104,47 @@ internal static partial class Interop
         {
             CheckValidOpenSslHandle(x);
 
-            return SafeInteriorHandle.OpenInteriorHandle(
-                CryptoNative_X509FindExtensionData,
-                x,
-                extensionNid);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeInteriorHandle.OpenInteriorHandle(
+                    CryptoNative_X509FindExtensionData,
+                    x,
+                    extensionNid);
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509GetExtCount")]
-        internal static partial int X509GetExtCount(SafeX509Handle x);
+        internal static unsafe partial int X509GetExtCount(SafeX509Handle x);
 
         // Returns a pointer already being tracked by the SafeX509Handle, shouldn't be SafeHandle tracked/freed.
         // Bounds checking is in place for "loc", IntPtr.Zero is returned on violations.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509GetExt")]
-        internal static partial IntPtr X509GetExt(SafeX509Handle x, int loc);
+        internal static unsafe partial IntPtr X509GetExt(SafeX509Handle x, int loc);
 
         // Returns a pointer already being tracked by a SafeX509Handle, shouldn't be SafeHandle tracked/freed.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509ExtensionGetOid")]
-        internal static partial IntPtr X509ExtensionGetOid(IntPtr ex);
+        internal static unsafe partial IntPtr X509ExtensionGetOid(IntPtr ex);
 
         // Returns a pointer already being tracked by a SafeX509Handle, shouldn't be SafeHandle tracked/freed.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509ExtensionGetData")]
-        internal static partial IntPtr X509ExtensionGetData(IntPtr ex);
+        internal static unsafe partial IntPtr X509ExtensionGetData(IntPtr ex);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509ExtensionGetCritical")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X509ExtensionGetCritical(IntPtr ex);
+        internal static unsafe partial bool X509ExtensionGetCritical(IntPtr ex);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeX509StoreHandle CryptoNative_X509ChainNew(SafeX509StackHandle systemTrust, SafeX509StackHandle userTrust);
+        private static unsafe partial SafeX509StoreHandle CryptoNative_X509ChainNew(SafeX509StackHandle systemTrust, SafeX509StackHandle userTrust);
 
         internal static SafeX509StoreHandle X509ChainNew(SafeX509StackHandle systemTrust, SafeX509StackHandle userTrust)
         {
-            SafeX509StoreHandle store = CryptoNative_X509ChainNew(systemTrust, userTrust);
+            SafeX509StoreHandle store;
+            // SAFETY: To be audited
+            unsafe
+            {
+                store = CryptoNative_X509ChainNew(systemTrust, userTrust);
+            }
 
             if (store.IsInvalid)
             {
@@ -144,38 +157,47 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreDestroy")]
-        internal static partial void X509StoreDestroy(IntPtr v);
+        internal static unsafe partial void X509StoreDestroy(IntPtr v);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreAddCrl")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X509StoreAddCrl(SafeX509StoreHandle ctx, SafeX509CrlHandle x);
+        internal static unsafe partial bool X509StoreAddCrl(SafeX509StoreHandle ctx, SafeX509CrlHandle x);
 
         [LibraryImport(Libraries.CryptoNative)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CryptoNative_X509StoreSetRevocationFlag(SafeX509StoreHandle ctx, X509RevocationFlag revocationFlag);
+        private static unsafe partial bool CryptoNative_X509StoreSetRevocationFlag(SafeX509StoreHandle ctx, X509RevocationFlag revocationFlag);
 
         internal static void X509StoreSetRevocationFlag(SafeX509StoreHandle ctx, X509RevocationFlag revocationFlag)
         {
-            if (!CryptoNative_X509StoreSetRevocationFlag(ctx, revocationFlag))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (!CryptoNative_X509StoreSetRevocationFlag(ctx, revocationFlag))
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreCtxInit")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X509StoreCtxInit(
+        internal static unsafe partial bool X509StoreCtxInit(
             SafeX509StoreCtxHandle ctx,
             SafeX509StoreHandle store,
             SafeX509Handle x509,
             SafeX509StackHandle extraCerts);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_X509VerifyCert(SafeX509StoreCtxHandle ctx);
+        private static unsafe partial int CryptoNative_X509VerifyCert(SafeX509StoreCtxHandle ctx);
 
         internal static bool X509VerifyCert(SafeX509StoreCtxHandle ctx)
         {
-            int result = CryptoNative_X509VerifyCert(ctx);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_X509VerifyCert(ctx);
+            }
 
             if (result < 0)
             {
@@ -186,30 +208,43 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        internal static partial int CryptoNative_X509StoreCtxGetError(SafeX509StoreCtxHandle ctx);
+        internal static unsafe partial int CryptoNative_X509StoreCtxGetError(SafeX509StoreCtxHandle ctx);
 
         internal static X509VerifyStatusCode X509StoreCtxGetError(SafeX509StoreCtxHandle ctx)
         {
-            return (X509VerifyStatusCode)CryptoNative_X509StoreCtxGetError(ctx);
-        }
-
-        [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_X509StoreCtxReset(SafeX509StoreCtxHandle ctx);
-
-        internal static void X509StoreCtxReset(SafeX509StoreCtxHandle ctx)
-        {
-            if (CryptoNative_X509StoreCtxReset(ctx) != 1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                return (X509VerifyStatusCode)CryptoNative_X509StoreCtxGetError(ctx);
             }
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_X509StoreCtxRebuildChain(SafeX509StoreCtxHandle ctx);
+        private static unsafe partial int CryptoNative_X509StoreCtxReset(SafeX509StoreCtxHandle ctx);
+
+        internal static void X509StoreCtxReset(SafeX509StoreCtxHandle ctx)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (CryptoNative_X509StoreCtxReset(ctx) != 1)
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
+            }
+        }
+
+        [LibraryImport(Libraries.CryptoNative)]
+        private static unsafe partial int CryptoNative_X509StoreCtxRebuildChain(SafeX509StoreCtxHandle ctx);
 
         internal static bool X509StoreCtxRebuildChain(SafeX509StoreCtxHandle ctx)
         {
-            int result = CryptoNative_X509StoreCtxRebuildChain(ctx);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_X509StoreCtxRebuildChain(ctx);
+            }
 
             if (result < 0)
             {
@@ -220,44 +255,52 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreCtxGetErrorDepth")]
-        internal static partial int X509StoreCtxGetErrorDepth(SafeX509StoreCtxHandle ctx);
+        internal static unsafe partial int X509StoreCtxGetErrorDepth(SafeX509StoreCtxHandle ctx);
 
         [LibraryImport(Libraries.CryptoNative)]
         private static unsafe partial int CryptoNative_X509StoreCtxSetVerifyCallback(SafeX509StoreCtxHandle ctx, delegate* unmanaged<int, IntPtr, int> callback, void* appData);
 
         internal static unsafe void X509StoreCtxSetVerifyCallback(SafeX509StoreCtxHandle ctx, delegate* unmanaged<int, IntPtr, int> callback, void* appData)
         {
-            if (CryptoNative_X509StoreCtxSetVerifyCallback(ctx, callback, appData) != 1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateOpenSslCryptographicException();
+                if (CryptoNative_X509StoreCtxSetVerifyCallback(ctx, callback, appData) != 1)
+                {
+                    throw CreateOpenSslCryptographicException();
+                }
             }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509StoreCtxGetAppData")]
         internal static unsafe partial void* X509StoreCtxGetAppData(SafeX509StoreCtxHandle ctx);
 
-        internal static unsafe string GetX509VerifyCertErrorString(int n)
+        internal static string GetX509VerifyCertErrorString(int n)
         {
-            return Utf8StringMarshaller.ConvertToManaged(CryptoNative_X509VerifyCertErrorString(n))!;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Utf8StringMarshaller.ConvertToManaged(CryptoNative_X509VerifyCertErrorString(n))!;
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative)]
         private static unsafe partial byte* CryptoNative_X509VerifyCertErrorString(int n);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X509CrlDestroy")]
-        internal static partial void X509CrlDestroy(IntPtr a);
+        internal static unsafe partial void X509CrlDestroy(IntPtr a);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PemWriteBioX509Crl")]
-        internal static partial int PemWriteBioX509Crl(SafeBioHandle bio, SafeX509CrlHandle crl);
+        internal static unsafe partial int PemWriteBioX509Crl(SafeBioHandle bio, SafeX509CrlHandle crl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PemReadBioX509Crl")]
-        internal static partial SafeX509CrlHandle PemReadBioX509Crl(SafeBioHandle bio);
+        internal static unsafe partial SafeX509CrlHandle PemReadBioX509Crl(SafeBioHandle bio);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509SubjectPublicKeyInfoDerSize")]
-        internal static partial int GetX509SubjectPublicKeyInfoDerSize(SafeX509Handle x509);
+        internal static unsafe partial int GetX509SubjectPublicKeyInfoDerSize(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EncodeX509SubjectPublicKeyInfo")]
-        internal static partial int EncodeX509SubjectPublicKeyInfo(SafeX509Handle x509, byte[] buf);
+        internal static unsafe partial int EncodeX509SubjectPublicKeyInfo(SafeX509Handle x509, byte[] buf);
 
         internal enum X509VerifyStatusCodeUniversal
         {
