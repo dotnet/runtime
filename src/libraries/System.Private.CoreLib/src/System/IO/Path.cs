@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
@@ -1003,16 +1002,14 @@ namespace System.IO
             return TryRemoveRedundantSegmentsCore(path, destination, out charsWritten);
         }
 
-        private ref struct RedundantSegmentBuffer : IDisposable
+        private ref struct RedundantSegmentBuffer
         {
             private Span<(int Offset, int Length)> _segments;
-            private long[]? _rental;
             private int _count;
 
-            public RedundantSegmentBuffer(Span<long> initialBuffer)
+            public RedundantSegmentBuffer(Span<(int Offset, int Length)> initialBuffer)
             {
-                _segments = MemoryMarshal.Cast<long, ValueTuple<int, int>>(initialBuffer);
-                _rental = null;
+                _segments = initialBuffer;
                 _count = 0;
             }
 
@@ -1034,16 +1031,8 @@ namespace System.IO
 
                 if (++_count > _segments.Length)
                 {
-                    long[]? oldRental = _rental;
-                    long[] newRental = ArrayPool<long>.Shared.Rent((int)BitOperations.RoundUpToPowerOf2((uint)_count));
-                    Span<(int, int)> newSpan = MemoryMarshal.Cast<long, ValueTuple<int, int>>(newRental.AsSpan());
+                    Span<(int Offset, int Length)> newSpan = new (int Offset, int Length)[(int)BitOperations.RoundUpToPowerOf2((uint)_count)];
                     _segments.CopyTo(newSpan);
-                    if (oldRental is not null)
-                    {
-                        ArrayPool<long>.Shared.Return(oldRental);
-                    }
-
-                    _rental = newRental;
                     _segments = newSpan;
                 }
 
@@ -1065,15 +1054,6 @@ namespace System.IO
                 }
 
                 return destination;
-            }
-
-            public void Dispose()
-            {
-                if (_rental is not null)
-                {
-                    ArrayPool<long>.Shared.Return(_rental);
-                    _rental = null;
-                }
             }
         }
     }

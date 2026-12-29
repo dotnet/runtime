@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace System.IO
@@ -388,30 +387,23 @@ namespace System.IO
                 out ReadOnlySpan<char> server,
                 out ReadOnlySpan<char> volume);
 
-            Span<long> stackBuffer = stackalloc long[32];
+            Span<(int Offset, int Length)> stackBuffer = stackalloc ValueTuple<int, int>[32];
             var info = new WindowsRedundantSegmentsInfo(body, stackBuffer, startsWithSeparator, endsWithSeparator, prefix, drivePrefix, server, volume, hasAltSeparator);
-            try
+            int answerLength = info.Initialize();
+            if (originalPath is not null && !info.HasBeenChanged && answerLength >= originalPath.Length)
             {
-                int answerLength = info.Initialize();
-                if (originalPath is not null && !info.HasBeenChanged && answerLength >= originalPath.Length)
-                {
-                    return originalPath;
-                }
-
-                if (answerLength <= 0)
-                {
-                    return string.Empty;
-                }
-
-                int resultLength = path.Length < answerLength ? path.Length : answerLength;
-                string result = string.FastAllocateString(resultLength);
-                info.Write(new Span<char>(ref result.GetRawStringData(), resultLength));
-                return result;
+                return originalPath;
             }
-            finally
+
+            if (answerLength <= 0)
             {
-                info.Dispose();
+                return string.Empty;
             }
+
+            int resultLength = path.Length < answerLength ? path.Length : answerLength;
+            string result = string.FastAllocateString(resultLength);
+            info.Write(new Span<char>(ref result.GetRawStringData(), resultLength));
+            return result;
         }
 
         [SkipLocalsInit]
@@ -461,54 +453,36 @@ namespace System.IO
                 out ReadOnlySpan<char> server,
                 out ReadOnlySpan<char> volume);
 
-            Span<long> stackBuffer = stackalloc long[32];
+            Span<(int Offset, int Length)> stackBuffer = stackalloc ValueTuple<int, int>[32];
             var info = new WindowsRedundantSegmentsInfo(body, stackBuffer, startsWithSeparator, endsWithSeparator, prefix, drivePrefix, server, volume, hasAltSeparator);
-            try
+            int answerLength = info.Initialize();
+            if (answerLength <= 0)
             {
-                int answerLength = info.Initialize();
-                if (answerLength <= 0)
-                {
-                    charsWritten = 0;
-                    return true;
-                }
-
-                if (answerLength > destination.Length)
-                {
-                    charsWritten = 0;
-                    return false;
-                }
-
-                if (path.Overlaps(destination))
-                {
-                    char[]? rented = null;
-                    Span<char> temp = answerLength <= 260
-                        ? stackalloc char[answerLength]
-                        : (rented = ArrayPool<char>.Shared.Rent(answerLength)).AsSpan(0, answerLength);
-                    try
-                    {
-                        info.Write(temp);
-                        temp.CopyTo(destination);
-                    }
-                    finally
-                    {
-                        if (rented is not null)
-                        {
-                            ArrayPool<char>.Shared.Return(rented);
-                        }
-                    }
-                }
-                else
-                {
-                    info.Write(destination.Slice(0, answerLength));
-                }
-
-                charsWritten = answerLength;
+                charsWritten = 0;
                 return true;
             }
-            finally
+
+            if (answerLength > destination.Length)
             {
-                info.Dispose();
+                charsWritten = 0;
+                return false;
             }
+
+            if (path.Overlaps(destination))
+            {
+                Span<char> temp = answerLength <= 260
+                    ? stackalloc char[answerLength]
+                    : new char[answerLength];
+                info.Write(temp);
+                temp.CopyTo(destination);
+            }
+            else
+            {
+                info.Write(destination.Slice(0, answerLength));
+            }
+
+            charsWritten = answerLength;
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -608,7 +582,7 @@ namespace System.IO
             return first;
         }
 
-        private ref struct WindowsRedundantSegmentsInfo : IDisposable
+        private ref struct WindowsRedundantSegmentsInfo
         {
             private readonly ReadOnlySpan<char> _textSpan;
             private RedundantSegmentBuffer _segments;
@@ -642,7 +616,7 @@ namespace System.IO
             private readonly byte _drivePrefix;
             public static bool ShouldPreserveTrailingDots(Prefix prefix) => prefix > Prefix.Unc;
 
-            public WindowsRedundantSegmentsInfo(ReadOnlySpan<char> textSpan, Span<long> stackBuffer, bool startsWithSeparator, bool endsWithSeparator, Prefix prefix, byte drivePrefix, ReadOnlySpan<char> uncServer, ReadOnlySpan<char> uncVolume, bool hasBeenChanged)
+            public WindowsRedundantSegmentsInfo(ReadOnlySpan<char> textSpan, Span<(int Offset, int Length)> stackBuffer, bool startsWithSeparator, bool endsWithSeparator, Prefix prefix, byte drivePrefix, ReadOnlySpan<char> uncServer, ReadOnlySpan<char> uncVolume, bool hasBeenChanged)
             {
                 _textSpan = textSpan;
                 _segments = new RedundantSegmentBuffer(stackBuffer);
@@ -655,8 +629,6 @@ namespace System.IO
                 _server = uncServer;
                 _volume = uncVolume;
             }
-
-            public void Dispose() => _segments.Dispose();
 
             public int Initialize()
             {
