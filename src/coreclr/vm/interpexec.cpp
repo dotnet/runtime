@@ -1492,6 +1492,10 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
 
     _ASSERTE(targetMethod != NULL);
 
+    // Exceptions thrown while preparing the callee mark this frame faulting, so the stack walk doesn't
+    // adjust its ip. Point the ip inside of the call instruction, like the adjustment would for an
+    // exception thrown by the callee. Otherwise the exception would be attributed to the next instruction.
+    pFrame->ip = ip - 1;
     // This is an optimization to ensure that the stack walk will not have to search
     // for the topmost frame in the current InterpExecMethod. It is not required
     // for correctness, as the stack walk will find the topmost frame anyway. But it
@@ -1499,7 +1503,6 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
     // An alternative approach would be to update the topmost frame during stack walk
     // to make the probability that the next stack walk will need to search only a
     // small subset of frames high.
-    pFrame->ip = ip;
     pInterpreterFrame->SetTopInterpMethodContextFrame(pFrame);
 
 #ifdef FEATURE_PORTABLE_ENTRYPOINTS
@@ -1542,6 +1545,9 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
         pOriginalMethod->SetInterpreterCode(targetIp);
     }
 #endif
+
+    // The ip of the next instruction is where the call returns to
+    pFrame->ip = ip;
 
     return targetIp;
 }
@@ -3625,8 +3631,10 @@ SWITCH_OPCODE:
                     int32_t targetArgsSize = ip[5];
                     ip += 6;
 
+                    // The null checks below run after ip is advanced, so they throw with the ip of this instruction
                     DELEGATEREF delegateObj = (DELEGATEREF)LOCAL_VAR_OBJREF(callArgsOffset);
-                    NULL_CHECK(delegateObj);
+                    if (delegateObj == NULL)
+                        InterpThrow(pFrame, ip - 6, kNullReferenceException);
                     PCODE targetAddress = delegateObj->GetMethodPtr();
                     DelegateEEClass *pDelClass = (DelegateEEClass*)delegateObj->GetMethodTable()->GetClass();
                     if (pDelClass->m_pInstRetBuffCallStub == targetAddress ||
@@ -3653,7 +3661,8 @@ SWITCH_OPCODE:
                         if (isOpenVirtual)
                         {
                             Object *pThisObj = LOCAL_VAR(callArgsOffset + INTERP_STACK_SLOT_SIZE, Object*);
-                            NULL_CHECK(pThisObj);
+                            if (pThisObj == NULL)
+                                InterpThrow(pFrame, ip - 6, kNullReferenceException);
                             targetMethod = ResolveOpenVirtualDelegateTarget(delegateObj, pThisObj);
                         }
                         else
