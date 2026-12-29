@@ -76,6 +76,14 @@ public:
         return _rangeListType;
     }
 
+#ifndef DACCESS_COMPILE
+    void RemoveAllRanges()
+    {
+        WRAPPER_NO_CONTRACT;
+        RemoveRangesWorker(_id);
+    }
+#endif // !DACCESS_COMPILE
+
 private:
 #ifndef DACCESS_COMPILE
     void AddRangeWorkerHelper(TADDR start, TADDR end, void* id)
@@ -833,6 +841,9 @@ public:
 
     void InitVirtualCallStubManager();
     void UninitVirtualCallStubManager();
+
+    // The EE has to be suspended, see ExecutionManager::DeleteRange
+    void RemovePrecodeRanges();
 
     inline PTR_VirtualCallStubManager GetVirtualCallStubManager()
     {

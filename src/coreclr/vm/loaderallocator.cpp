@@ -704,6 +704,7 @@ void LoaderAllocator::GCLoaderAllocators(LoaderAllocator* pOriginalLoaderAllocat
 
         ExecutionManager::Unload(pDomainLoaderAllocatorDestroyIterator);
         pDomainLoaderAllocatorDestroyIterator->UninitVirtualCallStubManager();
+        pDomainLoaderAllocatorDestroyIterator->RemovePrecodeRanges();
 
 #ifdef FEATURE_INTERPRETER
         InterpDispatchCache_ClearForLoaderAllocator(pDomainLoaderAllocatorDestroyIterator);
@@ -1725,6 +1726,19 @@ void LoaderAllocator::UninitVirtualCallStubManager()
     }
 }
 
+
+void LoaderAllocator::RemovePrecodeRanges()
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    m_stubPrecodeRangeList.RemoveAllRanges();
+    m_fixupPrecodeRangeList.RemoveAllRanges();
+}
 
 EEMarshalingData *LoaderAllocator::GetMarshalingData()
 {
