@@ -10,23 +10,57 @@ namespace System.Threading.Tasks.Tests
 {
     public class AsyncEnumerableToBlockingEnumerableTests
     {
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
-        [InlineData(false, false)]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        public static void UnsupportedEnumerationThrowsOnlyOnMoveNext(bool nullSource, bool canceled)
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static async Task IncompleteOperationThrowsWithoutBlocking(bool blockOnDispose)
         {
-            var source = new InstrumentedAsyncEnumerable<int>(AsyncEnumerable.Range(0, 1));
-            IEnumerable<int> enumerable = (nullSource ? null : source).ToBlockingEnumerable(new CancellationToken(canceled));
-            using IEnumerator<int> enumerator = enumerable.GetEnumerator();
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var source = new InstrumentedAsyncEnumerable<int>(CreateSourceEnumerable());
+            using IEnumerator<int> enumerator = source.ToBlockingEnumerable().GetEnumerator();
             Assert.Equal(0, source.TotalGetAsyncEnumeratorCalls);
-            Assert.Throws<PlatformNotSupportedException>(() => enumerator.MoveNext());
-            Assert.Equal(0, source.TotalGetAsyncEnumeratorCalls);
-            Assert.Equal(0, source.TotalMoveNextAsyncCalls);
-            Assert.Equal(0, source.TotalDisposeAsyncCalls);
+
+            if (blockOnDispose)
+            {
+                Assert.True(enumerator.MoveNext());
+                Assert.Equal(42, enumerator.Current);
+                Assert.Throws<PlatformNotSupportedException>(enumerator.Dispose);
+            }
+            else
+            {
+                Assert.Throws<PlatformNotSupportedException>(() => enumerator.MoveNext());
+            }
+
+            Assert.Equal(1, source.TotalGetAsyncEnumeratorCalls);
+            Assert.False(disposed.Task.IsCompleted);
+            gate.SetResult();
+            await disposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            async IAsyncEnumerable<int> CreateSourceEnumerable()
+            {
+                try
+                {
+                    if (!blockOnDispose)
+                    {
+                        await gate.Task;
+                    }
+
+                    yield return 42;
+                }
+                finally
+                {
+                    if (blockOnDispose)
+                    {
+                        await gate.Task;
+                    }
+
+                    disposed.SetResult();
+                }
+            }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [Fact]
         public static void EmptyAsyncEnumerable()
         {
             var source = new InstrumentedAsyncEnumerable<int>(CreateSourceEnumerable());
@@ -49,7 +83,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [Fact]
         public static void SimpleAsyncEnumerable()
         {
             var source = new InstrumentedAsyncEnumerable<int>(AsyncEnumerable.Range(0, 10));

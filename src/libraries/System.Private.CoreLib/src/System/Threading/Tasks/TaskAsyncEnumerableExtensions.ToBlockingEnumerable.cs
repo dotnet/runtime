@@ -17,9 +17,14 @@ namespace System.Threading.Tasks
         /// <param name="cancellationToken">The <see cref="CancellationToken"/> to use.</param>
         /// <returns>An <see cref="IEnumerable{T}"/> instance that enumerates the source <see cref="IAsyncEnumerable{T}"/> in a blocking manner.</returns>
         /// <remarks>
-        /// This method is implemented by using deferred execution. The underlying <see cref="IAsyncEnumerable{T}"/> will not be enumerated
-        /// unless the returned <see cref="IEnumerable{T}"/> is enumerated by calling its <see cref="IEnumerable{T}.GetEnumerator"/> method.
-        /// Async enumeration does not happen in the background; each MoveNext call will invoke the underlying <see cref="IAsyncEnumerator{T}.MoveNextAsync"/> exactly once.
+        /// The underlying <see cref="IAsyncEnumerable{T}"/> is not accessed until the first call to
+        /// <see cref="System.Collections.IEnumerator.MoveNext"/>, which calls the source's
+        /// <see cref="IAsyncEnumerator{T}.MoveNextAsync"/> at most once per advance.
+        ///
+        /// On single-threaded runtimes, advancing and disposing the enumerator must complete synchronously;
+        /// otherwise, the corresponding call throws <see cref="PlatformNotSupportedException"/>.
+        /// A pending operation may finish after the exception is thrown. If an advance is pending,
+        /// the adapter waits asynchronously for it to finish before attempting to dispose the source enumerator.
         /// </remarks>
         [UnsupportedOSPlatform("browser")]
         public static IEnumerable<T> ToBlockingEnumerable<T>(this IAsyncEnumerable<T> source, CancellationToken cancellationToken = default) =>
