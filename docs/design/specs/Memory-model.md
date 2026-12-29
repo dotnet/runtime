@@ -56,6 +56,34 @@ As a consequence:
 
 For a location that may be accessed by other threads, neither form of coalescing is permitted if a volatile read or write is evaluated between the two accesses in program order. This applies even if the volatile access is to thread-local memory or is elided.
 
+**Example:** The compiler may coalesce the first two reads of `s_data` and fold the first loop test to `true`, but not the subsequent reads and tests.
+
+```cs
+public static class Example
+{
+    public struct S
+    {
+        public volatile int volatile_field;
+    }
+
+    public static int s_data;
+
+    public static void Test()
+    {
+        S s = default;
+        int a = s_data;
+        while (a == s_data)
+        {
+            // The compiler need not to emit a fetch for the unused value of s.volatile_field.
+            // However, the formal evaluation of this volatile read still prevents the next 
+            // loop test from reusing the previous value of s_data. Reusing it would make
+            // the loop unable to terminate even if another thread changed s_data.
+            _ = s.volatile_field;
+        }
+    }
+}
+```
+
 The practical motivations for these rules are:
 - We can't allow speculative writes as we consider changing the value to be observable, thus effects of a speculative write may not be possible to undo.
 - A read cannot be re-done, since it could fetch a different value and thus introduce a data race that the program did not have.
@@ -72,15 +100,13 @@ It may be possible for an optimizing compiler to prove that some data is accessi
 * **Ordinary memory accesses**
 The effects of ordinary reads and writes can be reordered as long as that preserves single-thread consistency. Such reordering can happen both due to code generation strategy of the compiler or due to weak memory ordering in the hardware.
 
-* **Volatile reads** have "acquire semantics" - no read or write that is later in the program order may be speculatively executed ahead of a volatile read.
+* **Volatile reads** have "acquire semantics" - reads and writes that follow a volatile read in program order must appear to occur after the volatile read. This applies even when the result of the volatile read is unused.
   Operations with acquire semantics:
      - IL load instructions with `volatile.` prefix when instruction supports such prefix
      - `System.Threading.Volatile.Read`
      - `System.Threading.Thread.VolatileRead`
      - `System.Threading.Volatile.ReadBarrier` (applies to all prior reads)
      - Acquiring a lock (`System.Threading.Monitor.Enter` or entering a synchronized method, applies to all prior reads)
-
-  Discarding the result of a volatile read does not discard its acquire semantics. The implementation does not have to load from the original location if the result is unused. Another operation may provide the acquire semantics instead.
 
 * **Volatile writes** have "release semantics" - the effects of a volatile write will not be observable before effects of all previous, in program order, reads and writes become observable.
   Operations with release semantics:
@@ -94,7 +120,7 @@ The effects of ordinary reads and writes can be reordered as long as that preser
 
 * **volatile. cpblk** combines ordering semantics of a volatile read and write with respect to the read and written memory locations.
      - The writes performed by `volatile. cpblk` will not be observable earlier than the effects of preceding reads and writes.
-     - No read or write that is later in the program order may be speculatively executed before the reads performed by `volatile. cpblk`
+     - Reads and writes that follow `volatile. cpblk` in program order must appear to occur after the reads performed by `volatile. cpblk`.
      - `cpblk` may be implemented as a sequence of reads and writes. The granularity and mutual order of such reads and writes is unspecified.
 
 Note that volatile semantics does not by itself imply that operation is atomic or has any effect on how soon the operation is committed to the coherent memory. It specifies the order of effects when they eventually become observable.
