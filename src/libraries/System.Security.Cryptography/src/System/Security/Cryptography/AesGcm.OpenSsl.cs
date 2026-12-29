@@ -19,7 +19,11 @@ namespace System.Security.Cryptography
         [MemberNotNull(nameof(_ctxHandle))]
         private partial void ImportKey(ReadOnlySpan<byte> key)
         {
-            _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(GetCipher(key.Length * 8));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctxHandle = Interop.Crypto.EvpCipherCreatePartial(GetCipher(key.Length * 8));
+            }
 
             Interop.Crypto.CheckValidOpenSslHandle(_ctxHandle);
             Interop.Crypto.EvpCipherSetKeyAndIV(
@@ -125,9 +129,9 @@ namespace System.Security.Cryptography
         {
             switch (keySizeInBits)
             {
-                case 128: return Interop.Crypto.EvpAes128Gcm();
-                case 192: return Interop.Crypto.EvpAes192Gcm();
-                case 256: return Interop.Crypto.EvpAes256Gcm();
+                case 128: return /* SAFETY: To be audited */ unsafe(Interop.Crypto.EvpAes128Gcm());
+                case 192: return /* SAFETY: To be audited */ unsafe(Interop.Crypto.EvpAes192Gcm());
+                case 256: return /* SAFETY: To be audited */ unsafe(Interop.Crypto.EvpAes256Gcm());
                 default:
                     Debug.Fail("Key size should already be validated");
                     return IntPtr.Zero;

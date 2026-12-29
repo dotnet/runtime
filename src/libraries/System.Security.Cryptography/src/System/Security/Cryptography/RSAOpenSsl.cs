@@ -74,9 +74,13 @@ namespace System.Security.Cryptography
 
             ThrowIfNotSupported();
 
-            if (Interop.Crypto.EvpPKeyType(pkeyHandle) != Interop.Crypto.EvpAlgorithmId.RSA)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new CryptographicException(SR.Cryptography_OpenInvalidHandle);
+                if (Interop.Crypto.EvpPKeyType(pkeyHandle) != Interop.Crypto.EvpAlgorithmId.RSA)
+                {
+                    throw new CryptographicException(SR.Cryptography_OpenInvalidHandle);
+                }
             }
 
             SafeEvpPKeyHandle newKey = pkeyHandle.DuplicateHandle();

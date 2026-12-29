@@ -11,7 +11,11 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(count > 0);
 
-            Interop.GetCryptographicallySecureRandomBytes(pbBuffer, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.GetCryptographicallySecureRandomBytes(pbBuffer, count);
+            }
         }
     }
 }

@@ -29,14 +29,19 @@ internal static partial class Interop
             }
 
             [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKemAvailable", StringMarshalling = StringMarshalling.Utf8)]
-            private static partial int CryptoNative_EvpKemAvailable(string algorithm);
+            private static unsafe partial int CryptoNative_EvpKemAvailable(string algorithm);
 
             private static string? EvpKemAvailable(string algorithm)
             {
                 const int Available = 1;
                 const int NotAvailable = 0;
 
-                int ret = CryptoNative_EvpKemAvailable(algorithm);
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = CryptoNative_EvpKemAvailable(algorithm);
+                }
                 return ret switch
                 {
                     Available => algorithm,

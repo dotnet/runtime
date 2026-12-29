@@ -217,7 +217,12 @@ namespace System.Security.Cryptography
                 //
                 // Public import should go off without a hitch.
                 SafeSecKeyRefHandle privateKey = ImportKey(parameters);
-                SafeSecKeyRefHandle publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                SafeSecKeyRefHandle publicKey;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                }
                 newKeys = SecKeyPair.PublicPrivatePair(publicKey, privateKey);
             }
             else
@@ -264,7 +269,12 @@ namespace System.Security.Cryptography
 
         private static int GetKeySize(SecKeyPair newKeys)
         {
-            int size = Interop.AppleCrypto.EccGetKeySizeInBits(newKeys.PublicKey);
+            int size;
+            // SAFETY: To be audited
+            unsafe
+            {
+                size = Interop.AppleCrypto.EccGetKeySizeInBits(newKeys.PublicKey);
+            }
             Debug.Assert(size == 256 || size == 384 || size == 521, $"Unknown keysize ({size})");
             return size;
         }

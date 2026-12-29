@@ -12,7 +12,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.BCrypt, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial NTSTATUS BCryptOpenAlgorithmProvider(
+        internal static unsafe partial NTSTATUS BCryptOpenAlgorithmProvider(
             out SafeBCryptAlgorithmHandle phAlgorithm,
             string pszAlgId,
             string? pszImplementation,
@@ -23,11 +23,17 @@ internal static partial class Interop
             string? pszImplementation = null,
             BCryptOpenAlgorithmProviderFlags dwFlags = 0)
         {
-            NTSTATUS status = BCryptOpenAlgorithmProvider(
-                out SafeBCryptAlgorithmHandle hAlgorithm,
-                pszAlgId,
-                pszImplementation,
-                dwFlags);
+            SafeBCryptAlgorithmHandle hAlgorithm;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptOpenAlgorithmProvider(
+                    out hAlgorithm,
+                    pszAlgId,
+                    pszImplementation,
+                    dwFlags);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {
