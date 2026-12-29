@@ -12,11 +12,16 @@ namespace System.Net.NetworkInformation
 
         private SystemUdpStatistics() { }
 
-        internal unsafe SystemUdpStatistics(AddressFamily family)
+        internal SystemUdpStatistics(AddressFamily family)
         {
             fixed (Interop.IpHlpApi.MibUdpStats* pStats = &_stats)
             {
-                uint result = Interop.IpHlpApi.GetUdpStatisticsEx(pStats, family);
+                uint result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetUdpStatisticsEx(pStats, family);
+                }
                 if (result != Interop.IpHlpApi.ERROR_SUCCESS)
                 {
                     throw new NetworkInformationException((int)result);

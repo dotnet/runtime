@@ -32,6 +32,76 @@ namespace System.Globalization.Tests
         }
 
         [Fact]
+        public void YearBoundaries()
+        {
+            // Year starts are derived independently from the leap year list, starting at the calendar epoch.
+            PersianCalendar calendar = new PersianCalendar();
+            HashSet<int> leapYears = new HashSet<int>(s_leapYears);
+            DateTime yearStart = new DateTime(0622, 03, 22);
+            for (int year = 1; year <= 9378; year++)
+            {
+                Assert.Equal(yearStart, calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0));
+                AssertDateParts(calendar, yearStart, year, 1, 1, 1);
+                AssertDateParts(calendar, yearStart.AddTicks(TimeSpan.TicksPerDay - 1), year, 1, 1, 1);
+
+                if (year > 1)
+                {
+                    int lastDay = leapYears.Contains(year - 1) ? 30 : 29;
+                    AssertDateParts(calendar, yearStart.AddTicks(-1), year - 1, 12, lastDay, 336 + lastDay);
+                }
+
+                if (year < 9378)
+                {
+                    yearStart = yearStart.AddDays(leapYears.Contains(year) ? 366 : 365);
+                }
+            }
+
+            AssertDateParts(calendar, DateTime.MaxValue, 9378, 10, 13, 289);
+        }
+
+        [Fact]
+        public void DerivedCalendar_DatePartsUseOverriddenToDateTime()
+        {
+            ShiftedPersianCalendar calendar = new ShiftedPersianCalendar();
+            DateTime date = new PersianCalendar().ToDateTime(1403, 5, 10, 0, 0, 0, 0);
+
+            Assert.Equal(1403, calendar.GetYear(date));
+            Assert.Empty(calendar.ToDateTimeCalls);
+
+            // The override moves the first day of the year one day later, so the date parts move one day earlier.
+            Assert.Equal(133, calendar.GetDayOfYear(date));
+            Assert.Equal(new[] { (1403, 1, 1) }, calendar.ToDateTimeCalls);
+
+            calendar.ToDateTimeCalls.Clear();
+            Assert.Equal(5, calendar.GetMonth(date));
+            Assert.Equal(9, calendar.GetDayOfMonth(date));
+            Assert.Equal(new[] { (1403, 1, 1), (1403, 1, 1) }, calendar.ToDateTimeCalls);
+
+            calendar.ToDateTimeCalls.Clear();
+            Assert.Equal(new PersianCalendar().ToDateTime(1403, 6, 9, 0, 0, 0, 0), calendar.AddMonths(date, 1));
+            Assert.Equal(new[] { (1403, 1, 1) }, calendar.ToDateTimeCalls);
+        }
+
+        private static void AssertDateParts(Calendar calendar, DateTime time, int year, int month, int day, int dayOfYear)
+        {
+            Assert.Equal(year, calendar.GetYear(time));
+            Assert.Equal(month, calendar.GetMonth(time));
+            Assert.Equal(day, calendar.GetDayOfMonth(time));
+            Assert.Equal(dayOfYear, calendar.GetDayOfYear(time));
+        }
+
+        private sealed class ShiftedPersianCalendar : PersianCalendar
+        {
+            public List<(int Year, int Month, int Day)> ToDateTimeCalls { get; } = new List<(int Year, int Month, int Day)>();
+
+            public override DateTime ToDateTime(int year, int month, int day, int hour, int minute, int second, int millisecond, int era)
+            {
+                ToDateTimeCalls.Add((year, month, day));
+                return base.ToDateTime(year, month, day, hour, minute, second, millisecond, era).AddDays(1);
+            }
+        }
+
+        [Fact]
         public void IsLeapYear()
         {
             PersianCalendar calendar = new PersianCalendar();
