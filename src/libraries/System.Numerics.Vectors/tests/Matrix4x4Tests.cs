@@ -455,6 +455,13 @@ namespace System.Numerics.Tests
             DecomposeTest(0, 0, 0, new Vector3(10, 20, 30), new Vector3(0, 1, 1));
             DecomposeTest(0, 0, 0, new Vector3(10, 20, 30), new Vector3(1, 0, 1));
             DecomposeTest(0, 0, 0, new Vector3(10, 20, 30), new Vector3(1, 1, 0));
+            // Zero scales with rotation (flat scales in every axis ordering).
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(-2, -3, 0));
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(3, 2, 0));
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(2, 0, 3));
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(0, 3, 2));
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(0, 2, 3));
+            DecomposeTest(10, 20, 30, new Vector3(10, 20, 30), new Vector3(3, 0, 2));
 
             // Negative scales.
             DecomposeTest(0, 0, 0, new Vector3(10, 20, 30), new Vector3(-1, -1, -1));
