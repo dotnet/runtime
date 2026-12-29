@@ -169,7 +169,7 @@ internal sealed class TestTarget : Target
                 return kv.Value.AsSpan((int)(address - start), length);
             }
         }
-        throw new InvalidOperationException($"TestTarget: no allocation covers [0x{address:x}, 0x{address + (ulong)length:x}).");
+        throw new VirtualReadException($"TestTarget: no allocation covers [0x{address:x}, 0x{address + (ulong)length:x}).");
     }
 
     // --- Primitive reads called by extension methods ----------------

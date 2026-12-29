@@ -26,7 +26,11 @@ namespace System.DirectoryServices.ActiveDirectory
             _syncTime = DateTime.FromFileTime(time);
 
             // get the dn
-            _serverDN = Marshal.PtrToStringUni(dn);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _serverDN = Marshal.PtrToStringUni(dn);
+            }
 
             _advanced = true;
 

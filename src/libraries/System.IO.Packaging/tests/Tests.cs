@@ -1445,7 +1445,7 @@ namespace System.IO.Packaging.Tests
         [Fact]
         public void OpenInternalTargetRelationships()
         {
-            // This is to test different behavior on Mono vs .NET Core
+            // Verify that a root-relative internal target round-trips with the package root as its source.
             using (var ms = new MemoryStream())
             {
                 using (var package = Package.Open(ms, FileMode.OpenOrCreate, FileAccess.ReadWrite))

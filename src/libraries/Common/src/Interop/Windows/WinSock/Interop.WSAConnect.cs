@@ -11,7 +11,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        private static partial SocketError WSAConnect(
+        private static unsafe partial SocketError WSAConnect(
             SafeSocketHandle socketHandle,
             ReadOnlySpan<byte> socketAddress,
             int socketAddressSize,
@@ -26,7 +26,13 @@ internal static partial class Interop
             IntPtr inBuffer,
             IntPtr outBuffer,
             IntPtr sQOS,
-            IntPtr gQOS) =>
-            WSAConnect(socketHandle, socketAddress, socketAddress.Length, inBuffer, outBuffer, sQOS, gQOS);
+            IntPtr gQOS)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return WSAConnect(socketHandle, socketAddress, socketAddress.Length, inBuffer, outBuffer, sQOS, gQOS);
+            }
+        }
     }
 }

@@ -40,8 +40,6 @@
 #define PORTABLE_RID_ARCH "arm"
 #elif defined(TARGET_ARM64)
 #define PORTABLE_RID_ARCH "arm64"
-#elif defined(TARGET_ARMV6)
-#define PORTABLE_RID_ARCH "armv6"
 #elif defined(TARGET_LOONGARCH64)
 #define PORTABLE_RID_ARCH "loongarch64"
 #elif defined(TARGET_MIPS64)
@@ -52,7 +50,7 @@
 #define PORTABLE_RID_ARCH "riscv64"
 #elif defined(TARGET_S390X)
 #define PORTABLE_RID_ARCH "s390x"
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 #define PORTABLE_RID_ARCH "wasm"
 #elif defined(TARGET_X86)
 #define PORTABLE_RID_ARCH "x86"

@@ -7,6 +7,8 @@
 #include <dlfcn.h>
 #include <pthread.h>
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t AppleCryptoNative_X509ImportCertificate(uint8_t* pbData,
                                                 int32_t cbData,
                                                 PAL_X509ContentType contentType,

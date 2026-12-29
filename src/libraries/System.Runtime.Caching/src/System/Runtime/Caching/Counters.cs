@@ -7,21 +7,17 @@ using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Threading;
 
 namespace System.Runtime.Caching
 {
-#if NET
-    [UnsupportedOSPlatform("browser")]
-#endif
     internal sealed class Counters : EventSource
     {
 #if NET
         private const string EVENT_SOURCE_NAME_ROOT = "System.Runtime.Caching.";
         private const int NUM_COUNTERS = 7;
 
-        private DiagnosticCounter[] _counters;
+        private DiagnosticCounter[]? _counters;
 
         // Backing storage for the raw counter values.
         //
@@ -49,14 +45,19 @@ namespace System.Runtime.Caching
         [StructLayout(LayoutKind.Explicit, Size = CacheLineSize * 4)]
         private struct CounterValues
         {
-            [FieldOffset(CacheLineSize * 0)] public long Entries;
-            [FieldOffset(CacheLineSize * 0 + 8)] public long Turnover;
+            // SAFETY: Overlaps no other field.
+            [FieldOffset(CacheLineSize * 0)] public safe long Entries;
+            // SAFETY: Overlaps no other field.
+            [FieldOffset(CacheLineSize * 0 + 8)] public safe long Turnover;
 
-            [FieldOffset(CacheLineSize * 1)] public long Hits;
+            // SAFETY: Overlaps no other field.
+            [FieldOffset(CacheLineSize * 1)] public safe long Hits;
 
-            [FieldOffset(CacheLineSize * 2)] public long Misses;
+            // SAFETY: Overlaps no other field.
+            [FieldOffset(CacheLineSize * 2)] public safe long Misses;
 
-            [FieldOffset(CacheLineSize * 3)] public long Trims;
+            // SAFETY: Overlaps no other field.
+            [FieldOffset(CacheLineSize * 3)] public safe long Trims;
         }
 
         internal Counters(string cacheName) : base(EVENT_SOURCE_NAME_ROOT + (cacheName ?? throw new ArgumentNullException(nameof(cacheName))))
@@ -120,7 +121,7 @@ namespace System.Runtime.Caching
 
         public new void Dispose()
         {
-            DiagnosticCounter[] counters = _counters;
+            DiagnosticCounter[]? counters = _counters;
 
             // ensure this only happens once
             if (counters != null && Interlocked.CompareExchange(ref _counters, null, counters) == counters)

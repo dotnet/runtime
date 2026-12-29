@@ -27,17 +27,23 @@ namespace System.Buffers.Binary.Tests
             }
 
             Span<byte> span;
+            // SAFETY: To be audited
             unsafe
             {
                 span = new Span<byte>(&value, sizeof(UInt128));
             }
 
-            Assert.Equal<byte>(0x11, MemoryMarshal.Read<byte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte byteValue));
-            Assert.Equal(0x11, byteValue);
+            byte byteValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal<byte>(0x11, MemoryMarshal.Read<byte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byteValue));
+                Assert.Equal(0x11, byteValue);
 
-            Assert.Equal<sbyte>(0x11, MemoryMarshal.Read<sbyte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte sbyteValue));
+                Assert.Equal<sbyte>(0x11, MemoryMarshal.Read<sbyte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byte sbyteValue));
+            }
             Assert.Equal(0x11, byteValue);
 
             Assert.Equal<ushort>(0x1122, ReadUInt16BigEndian(span));
@@ -197,17 +203,23 @@ namespace System.Buffers.Binary.Tests
             }
 
             ReadOnlySpan<byte> span;
+            // SAFETY: To be audited
             unsafe
             {
                 span = new ReadOnlySpan<byte>(&value, sizeof(UInt128));
             }
 
-            Assert.Equal<byte>(0x11, MemoryMarshal.Read<byte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte byteValue));
-            Assert.Equal(0x11, byteValue);
+            byte byteValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal<byte>(0x11, MemoryMarshal.Read<byte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byteValue));
+                Assert.Equal(0x11, byteValue);
 
-            Assert.Equal<sbyte>(0x11, MemoryMarshal.Read<sbyte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte sbyteValue));
+                Assert.Equal<sbyte>(0x11, MemoryMarshal.Read<sbyte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byte sbyteValue));
+            }
             Assert.Equal(0x11, byteValue);
 
             Assert.Equal<ushort>(0x1122, ReadUInt16BigEndian(span));
@@ -357,44 +369,217 @@ namespace System.Buffers.Binary.Tests
         {
             Span<byte> span = new byte[] { 1 };
 
-            Assert.Equal<byte>(1, MemoryMarshal.Read<byte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte byteValue));
+            byte byteValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal<byte>(1, MemoryMarshal.Read<byte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byteValue));
+            }
             Assert.Equal(1, byteValue);
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<short>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out short shortValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<int>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out int intValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<long>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out long longValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<nint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out nint nintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<Int128>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out Int128 int128Value));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<short>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out short shortValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<int>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out int intValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<long>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out long longValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<nint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out nint nintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<Int128>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out Int128 int128Value));
+            }
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<ushort>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out ushort ushortValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<uint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out uint uintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<ulong>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out ulong ulongValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<nuint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out nuint nuintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<UInt128>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out UInt128 uint128Value));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<ushort>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out ushort ushortValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<uint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out uint uintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<ulong>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out ulong ulongValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<nuint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out nuint nuintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<UInt128>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out UInt128 uint128Value));
+            }
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<BFloat16>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out BFloat16 bFloat16Value));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<Half>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out Half halfValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<float>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out float floatValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<double>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out double doubleValue));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<BFloat16>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out BFloat16 bFloat16Value));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<Half>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out Half halfValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<float>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out float floatValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<double>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out double doubleValue));
+            }
 
             Span<byte> largeSpan = new byte[100];
-            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) => MemoryMarshal.Read<TestHelpers.TestValueTypeWithReference>(_span));
-            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) => MemoryMarshal.TryRead(_span, out TestHelpers.TestValueTypeWithReference stringValue));
+            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<TestHelpers.TestValueTypeWithReference>(_span);
+                }
+            });
+            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.TryRead(_span, out TestHelpers.TestValueTypeWithReference stringValue);
+                }
+            });
         }
 
         [Fact]
@@ -402,44 +587,217 @@ namespace System.Buffers.Binary.Tests
         {
             ReadOnlySpan<byte> span = new byte[] { 1 };
 
-            Assert.Equal<byte>(1, MemoryMarshal.Read<byte>(span));
-            Assert.True(MemoryMarshal.TryRead(span, out byte byteValue));
+            byte byteValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal<byte>(1, MemoryMarshal.Read<byte>(span));
+                Assert.True(MemoryMarshal.TryRead(span, out byteValue));
+            }
             Assert.Equal(1, byteValue);
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<short>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out short shortValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<int>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out int intValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<long>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out long longValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<nint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out nint nintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<Int128>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out Int128 int128Value));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<short>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out short shortValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<int>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out int intValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<long>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out long longValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<nint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out nint nintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<Int128>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out Int128 int128Value));
+            }
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<ushort>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out ushort ushortValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<uint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out uint uintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<ulong>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out ulong ulongValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<nuint>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out nuint nuintValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<UInt128>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out UInt128 uint128Value));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<ushort>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out ushort ushortValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<uint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out uint uintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<ulong>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out ulong ulongValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<nuint>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out nuint nuintValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<UInt128>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out UInt128 uint128Value));
+            }
 
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<BFloat16>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out BFloat16 bFloat16Value));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<Half>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out Half halfValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<float>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out float floatValue));
-            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) => MemoryMarshal.Read<double>(_span));
-            Assert.False(MemoryMarshal.TryRead(span, out double doubleValue));
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<BFloat16>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out BFloat16 bFloat16Value));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<Half>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out Half halfValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<float>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out float floatValue));
+            }
+            TestHelpers.AssertThrows<ArgumentOutOfRangeException, byte>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<double>(_span);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryRead(span, out double doubleValue));
+            }
 
             ReadOnlySpan<byte> largeSpan = new byte[100];
-            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) => MemoryMarshal.Read<TestHelpers.TestValueTypeWithReference>(_span));
-            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) => MemoryMarshal.TryRead(_span, out TestHelpers.TestValueTypeWithReference stringValue));
+            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Read<TestHelpers.TestValueTypeWithReference>(_span);
+                }
+            });
+            TestHelpers.AssertThrows<ArgumentException, byte>(largeSpan, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.TryRead(_span, out TestHelpers.TestValueTypeWithReference stringValue);
+                }
+            });
         }
 
         [Fact]
@@ -721,104 +1079,117 @@ namespace System.Buffers.Binary.Tests
         {
             Span<byte> spanBE = new byte[sizeof(TestHelpers.TestStructExplicit)];
 
-            var testExplicitStruct = new TestHelpers.TestStructExplicit
+            TestHelpers.TestStructExplicit testExplicitStruct;
+            // SAFETY: To be audited
+            unsafe
             {
-                S0 = short.MaxValue,
-                I0 = int.MaxValue,
-                L0 = long.MaxValue,
-                US0 = ushort.MaxValue,
-                UI0 = uint.MaxValue,
-                UL0 = ulong.MaxValue,
-                S1 = short.MinValue,
-                I1 = int.MinValue,
-                L1 = long.MinValue,
-                US1 = ushort.MinValue,
-                UI1 = uint.MinValue,
-                UL1 = ulong.MinValue
-            };
+                testExplicitStruct = new TestHelpers.TestStructExplicit
+                {
+                    S0 = short.MaxValue,
+                    I0 = int.MaxValue,
+                    L0 = long.MaxValue,
+                    US0 = ushort.MaxValue,
+                    UI0 = uint.MaxValue,
+                    UL0 = ulong.MaxValue,
+                    S1 = short.MinValue,
+                    I1 = int.MinValue,
+                    L1 = long.MinValue,
+                    US1 = ushort.MinValue,
+                    UI1 = uint.MinValue,
+                    UL1 = ulong.MinValue
+                };
 
-            WriteInt16BigEndian(spanBE, testExplicitStruct.S0);
-            WriteInt32BigEndian(spanBE.Slice(2), testExplicitStruct.I0);
-            WriteInt64BigEndian(spanBE.Slice(6), testExplicitStruct.L0);
-            WriteUInt16BigEndian(spanBE.Slice(14), testExplicitStruct.US0);
-            WriteUInt32BigEndian(spanBE.Slice(16), testExplicitStruct.UI0);
-            WriteUInt64BigEndian(spanBE.Slice(20), testExplicitStruct.UL0);
-            WriteInt16BigEndian(spanBE.Slice(28), testExplicitStruct.S1);
-            WriteInt32BigEndian(spanBE.Slice(30), testExplicitStruct.I1);
-            WriteInt64BigEndian(spanBE.Slice(34), testExplicitStruct.L1);
-            WriteUInt16BigEndian(spanBE.Slice(42), testExplicitStruct.US1);
-            WriteUInt32BigEndian(spanBE.Slice(44), testExplicitStruct.UI1);
-            WriteUInt64BigEndian(spanBE.Slice(48), testExplicitStruct.UL1);
+                WriteInt16BigEndian(spanBE, testExplicitStruct.S0);
+                WriteInt32BigEndian(spanBE.Slice(2), testExplicitStruct.I0);
+                WriteInt64BigEndian(spanBE.Slice(6), testExplicitStruct.L0);
+                WriteUInt16BigEndian(spanBE.Slice(14), testExplicitStruct.US0);
+                WriteUInt32BigEndian(spanBE.Slice(16), testExplicitStruct.UI0);
+                WriteUInt64BigEndian(spanBE.Slice(20), testExplicitStruct.UL0);
+                WriteInt16BigEndian(spanBE.Slice(28), testExplicitStruct.S1);
+                WriteInt32BigEndian(spanBE.Slice(30), testExplicitStruct.I1);
+                WriteInt64BigEndian(spanBE.Slice(34), testExplicitStruct.L1);
+                WriteUInt16BigEndian(spanBE.Slice(42), testExplicitStruct.US1);
+                WriteUInt32BigEndian(spanBE.Slice(44), testExplicitStruct.UI1);
+                WriteUInt64BigEndian(spanBE.Slice(48), testExplicitStruct.UL1);
+            }
 
             Assert.Equal(56, spanBE.Length);
 
             ReadOnlySpan<byte> readOnlySpanBE = new ReadOnlySpan<byte>(spanBE.ToArray());
 
-            TestHelpers.TestStructExplicit readStructAndReverse = MemoryMarshal.Read<TestHelpers.TestStructExplicit>(spanBE);
-            if (BitConverter.IsLittleEndian)
+            TestHelpers.TestStructExplicit readStructAndReverse;
+
+            TestHelpers.TestStructExplicit readStructFieldByField;
+
+            TestHelpers.TestStructExplicit readStructAndReverseFromReadOnlySpan;
+
+            TestHelpers.TestStructExplicit readStructFieldByFieldFromReadOnlySpan;
+            // SAFETY: To be audited
+            unsafe
             {
-                readStructAndReverse.S0 = ReverseEndianness(readStructAndReverse.S0);
-                readStructAndReverse.I0 = ReverseEndianness(readStructAndReverse.I0);
-                readStructAndReverse.L0 = ReverseEndianness(readStructAndReverse.L0);
-                readStructAndReverse.US0 = ReverseEndianness(readStructAndReverse.US0);
-                readStructAndReverse.UI0 = ReverseEndianness(readStructAndReverse.UI0);
-                readStructAndReverse.UL0 = ReverseEndianness(readStructAndReverse.UL0);
-                readStructAndReverse.S1 = ReverseEndianness(readStructAndReverse.S1);
-                readStructAndReverse.I1 = ReverseEndianness(readStructAndReverse.I1);
-                readStructAndReverse.L1 = ReverseEndianness(readStructAndReverse.L1);
-                readStructAndReverse.US1 = ReverseEndianness(readStructAndReverse.US1);
-                readStructAndReverse.UI1 = ReverseEndianness(readStructAndReverse.UI1);
-                readStructAndReverse.UL1 = ReverseEndianness(readStructAndReverse.UL1);
+                readStructAndReverse = MemoryMarshal.Read<TestHelpers.TestStructExplicit>(spanBE);
+                if (BitConverter.IsLittleEndian)
+                {
+                    readStructAndReverse.S0 = ReverseEndianness(readStructAndReverse.S0);
+                    readStructAndReverse.I0 = ReverseEndianness(readStructAndReverse.I0);
+                    readStructAndReverse.L0 = ReverseEndianness(readStructAndReverse.L0);
+                    readStructAndReverse.US0 = ReverseEndianness(readStructAndReverse.US0);
+                    readStructAndReverse.UI0 = ReverseEndianness(readStructAndReverse.UI0);
+                    readStructAndReverse.UL0 = ReverseEndianness(readStructAndReverse.UL0);
+                    readStructAndReverse.S1 = ReverseEndianness(readStructAndReverse.S1);
+                    readStructAndReverse.I1 = ReverseEndianness(readStructAndReverse.I1);
+                    readStructAndReverse.L1 = ReverseEndianness(readStructAndReverse.L1);
+                    readStructAndReverse.US1 = ReverseEndianness(readStructAndReverse.US1);
+                    readStructAndReverse.UI1 = ReverseEndianness(readStructAndReverse.UI1);
+                    readStructAndReverse.UL1 = ReverseEndianness(readStructAndReverse.UL1);
+                }
+                readStructFieldByField = new TestHelpers.TestStructExplicit
+                {
+                    S0 = ReadInt16BigEndian(spanBE),
+                    I0 = ReadInt32BigEndian(spanBE.Slice(2)),
+                    L0 = ReadInt64BigEndian(spanBE.Slice(6)),
+                    US0 = ReadUInt16BigEndian(spanBE.Slice(14)),
+                    UI0 = ReadUInt32BigEndian(spanBE.Slice(16)),
+                    UL0 = ReadUInt64BigEndian(spanBE.Slice(20)),
+                    S1 = ReadInt16BigEndian(spanBE.Slice(28)),
+                    I1 = ReadInt32BigEndian(spanBE.Slice(30)),
+                    L1 = ReadInt64BigEndian(spanBE.Slice(34)),
+                    US1 = ReadUInt16BigEndian(spanBE.Slice(42)),
+                    UI1 = ReadUInt32BigEndian(spanBE.Slice(44)),
+                    UL1 = ReadUInt64BigEndian(spanBE.Slice(48))
+                };
+                readStructAndReverseFromReadOnlySpan = MemoryMarshal.Read<TestHelpers.TestStructExplicit>(readOnlySpanBE);
+                if (BitConverter.IsLittleEndian)
+                {
+                    readStructAndReverseFromReadOnlySpan.S0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.S0);
+                    readStructAndReverseFromReadOnlySpan.I0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.I0);
+                    readStructAndReverseFromReadOnlySpan.L0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.L0);
+                    readStructAndReverseFromReadOnlySpan.US0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.US0);
+                    readStructAndReverseFromReadOnlySpan.UI0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UI0);
+                    readStructAndReverseFromReadOnlySpan.UL0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UL0);
+                    readStructAndReverseFromReadOnlySpan.S1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.S1);
+                    readStructAndReverseFromReadOnlySpan.I1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.I1);
+                    readStructAndReverseFromReadOnlySpan.L1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.L1);
+                    readStructAndReverseFromReadOnlySpan.US1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.US1);
+                    readStructAndReverseFromReadOnlySpan.UI1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UI1);
+                    readStructAndReverseFromReadOnlySpan.UL1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UL1);
+                }
+                readStructFieldByFieldFromReadOnlySpan = new TestHelpers.TestStructExplicit
+                {
+                    S0 = ReadInt16BigEndian(readOnlySpanBE),
+                    I0 = ReadInt32BigEndian(readOnlySpanBE.Slice(2)),
+                    L0 = ReadInt64BigEndian(readOnlySpanBE.Slice(6)),
+                    US0 = ReadUInt16BigEndian(readOnlySpanBE.Slice(14)),
+                    UI0 = ReadUInt32BigEndian(readOnlySpanBE.Slice(16)),
+                    UL0 = ReadUInt64BigEndian(readOnlySpanBE.Slice(20)),
+                    S1 = ReadInt16BigEndian(readOnlySpanBE.Slice(28)),
+                    I1 = ReadInt32BigEndian(readOnlySpanBE.Slice(30)),
+                    L1 = ReadInt64BigEndian(readOnlySpanBE.Slice(34)),
+                    US1 = ReadUInt16BigEndian(readOnlySpanBE.Slice(42)),
+                    UI1 = ReadUInt32BigEndian(readOnlySpanBE.Slice(44)),
+                    UL1 = ReadUInt64BigEndian(readOnlySpanBE.Slice(48))
+                };
             }
-
-            var readStructFieldByField = new TestHelpers.TestStructExplicit
-            {
-                S0 = ReadInt16BigEndian(spanBE),
-                I0 = ReadInt32BigEndian(spanBE.Slice(2)),
-                L0 = ReadInt64BigEndian(spanBE.Slice(6)),
-                US0 = ReadUInt16BigEndian(spanBE.Slice(14)),
-                UI0 = ReadUInt32BigEndian(spanBE.Slice(16)),
-                UL0 = ReadUInt64BigEndian(spanBE.Slice(20)),
-                S1 = ReadInt16BigEndian(spanBE.Slice(28)),
-                I1 = ReadInt32BigEndian(spanBE.Slice(30)),
-                L1 = ReadInt64BigEndian(spanBE.Slice(34)),
-                US1 = ReadUInt16BigEndian(spanBE.Slice(42)),
-                UI1 = ReadUInt32BigEndian(spanBE.Slice(44)),
-                UL1 = ReadUInt64BigEndian(spanBE.Slice(48))
-            };
-
-            TestHelpers.TestStructExplicit readStructAndReverseFromReadOnlySpan = MemoryMarshal.Read<TestHelpers.TestStructExplicit>(readOnlySpanBE);
-            if (BitConverter.IsLittleEndian)
-            {
-                readStructAndReverseFromReadOnlySpan.S0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.S0);
-                readStructAndReverseFromReadOnlySpan.I0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.I0);
-                readStructAndReverseFromReadOnlySpan.L0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.L0);
-                readStructAndReverseFromReadOnlySpan.US0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.US0);
-                readStructAndReverseFromReadOnlySpan.UI0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UI0);
-                readStructAndReverseFromReadOnlySpan.UL0 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UL0);
-                readStructAndReverseFromReadOnlySpan.S1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.S1);
-                readStructAndReverseFromReadOnlySpan.I1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.I1);
-                readStructAndReverseFromReadOnlySpan.L1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.L1);
-                readStructAndReverseFromReadOnlySpan.US1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.US1);
-                readStructAndReverseFromReadOnlySpan.UI1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UI1);
-                readStructAndReverseFromReadOnlySpan.UL1 = ReverseEndianness(readStructAndReverseFromReadOnlySpan.UL1);
-            }
-
-            var readStructFieldByFieldFromReadOnlySpan = new TestHelpers.TestStructExplicit
-            {
-                S0 = ReadInt16BigEndian(readOnlySpanBE),
-                I0 = ReadInt32BigEndian(readOnlySpanBE.Slice(2)),
-                L0 = ReadInt64BigEndian(readOnlySpanBE.Slice(6)),
-                US0 = ReadUInt16BigEndian(readOnlySpanBE.Slice(14)),
-                UI0 = ReadUInt32BigEndian(readOnlySpanBE.Slice(16)),
-                UL0 = ReadUInt64BigEndian(readOnlySpanBE.Slice(20)),
-                S1 = ReadInt16BigEndian(readOnlySpanBE.Slice(28)),
-                I1 = ReadInt32BigEndian(readOnlySpanBE.Slice(30)),
-                L1 = ReadInt64BigEndian(readOnlySpanBE.Slice(34)),
-                US1 = ReadUInt16BigEndian(readOnlySpanBE.Slice(42)),
-                UI1 = ReadUInt32BigEndian(readOnlySpanBE.Slice(44)),
-                UL1 = ReadUInt64BigEndian(readOnlySpanBE.Slice(48))
-            };
 
             Assert.Equal(testExplicitStruct, readStructAndReverse);
             Assert.Equal(testExplicitStruct, readStructFieldByField);

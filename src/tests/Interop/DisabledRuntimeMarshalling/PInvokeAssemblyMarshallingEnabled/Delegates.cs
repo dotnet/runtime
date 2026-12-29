@@ -15,6 +15,7 @@ public unsafe class DelegatesFromExternalAssembly
     public static bool IsNotWindowsX86Process => !IsWindowsX86Process;
 
     [ConditionalFact(typeof(DelegatesFromExternalAssembly), nameof(IsNotWindowsX86Process))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void StructWithDefaultNonBlittableFields()
     {
         short s = 42;

@@ -10,22 +10,26 @@ internal static partial class Interop
     {
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_IsNtlmInstalled")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsNtlmInstalled();
+        internal static unsafe partial bool IsNtlmInstalled();
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_IsGetNameAttributeSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsGetNameAttributeSupported();
+        internal static unsafe partial bool IsGetNameAttributeSupported();
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_EnsureGssInitialized")]
-        private static partial int EnsureGssInitialized();
+        private static unsafe partial int EnsureGssInitialized();
 
         private const string GssApiLibraryName = "libgssapi_krb5.so.2";
 
         static NetSecurityNative()
         {
-            if (EnsureGssInitialized() != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new DllNotFoundException(GssApiLibraryName);
+                if (EnsureGssInitialized() != 0)
+                {
+                    throw new DllNotFoundException(GssApiLibraryName);
+                }
             }
         }
     }

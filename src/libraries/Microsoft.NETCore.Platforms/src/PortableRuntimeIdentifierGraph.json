@@ -47,6 +47,11 @@
         "browser"
       ]
     },
+    "browser-wasm64": {
+      "#import": [
+        "browser"
+      ]
+    },
     "freebsd": {
       "#import": [
         "unix"
@@ -56,6 +61,12 @@
       "#import": [
         "freebsd",
         "unix-arm64"
+      ]
+    },
+    "freebsd-ppc64le": {
+      "#import": [
+        "freebsd",
+        "unix-ppc64le"
       ]
     },
     "freebsd-x64": {

@@ -2,8 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 .intel_syntax noprefix
-#include "unixasmmacros.inc"
 #include "asmconstants.h"
+#include "unixasmmacros.inc"
 
 
 //
@@ -32,7 +32,7 @@ NESTED_ENTRY JIT_PInvokeBegin, _TEXT, NoHandler
         mov             r14, rdi
 
         // Get current thread and cache it in current frame
-        call            C_FUNC(GetThreadHelper)
+        INLINE_GETTHREAD
         mov             qword ptr [r14 + OFFSETOF__InlinedCallFrame__m_pThread], rax
 
         // pFrame->m_Next = pThread->m_pFrame;
@@ -49,34 +49,3 @@ NESTED_ENTRY JIT_PInvokeBegin, _TEXT, NoHandler
         ret
 
 NESTED_END JIT_PInvokeBegin, _TEXT
-
-//
-// IN:
-// InlinedCallFrame (rdi) = pointer to the InlinedCallFrame data
-//
-//
-LEAF_ENTRY JIT_PInvokeEnd, _TEXT
-
-        mov             rsi, qword ptr [rdi + OFFSETOF__InlinedCallFrame__m_pThread]
-
-        // rdi = pFrame
-        // rsi = pThread
-
-        // pThread->m_fPreemptiveGCDisabled = 1
-        mov             dword ptr [rsi + OFFSETOF__Thread__m_fPreemptiveGCDisabled], 1
-
-        // Check return trap
-        PREPARE_EXTERNAL_VAR g_TrapReturningThreads, rax
-        cmp             dword ptr [rax], 0
-        jnz             RarePath
-
-        // pThread->m_pFrame = pFrame->m_Next
-        mov             rax, qword ptr [rdi + OFFSETOF__Frame__m_Next]
-        mov             qword ptr [rsi + OFFSETOF__Thread__m_pFrame], rax
-
-        ret
-
-RarePath:
-        jmp             C_FUNC(JIT_PInvokeEndRarePath)
-
-LEAF_END JIT_PInvokeEnd, _TEXT

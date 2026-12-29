@@ -3,6 +3,15 @@ parameters:
     type: object
   - name: testBuildArgs
     type: string
+  - name: extraHelixArguments
+    type: string
+    default: ''
+  - name: extraBuildArgs
+    type: string
+    default: ''
+  - name: useHelixMonitor
+    type: boolean
+    default: true
 
 jobs:
 # Build CoreCLR + libraries for wasm, build the wasm HardwareIntrinsics tests,
@@ -12,7 +21,6 @@ jobs:
     jobTemplate: /eng/pipelines/common/global-build-job.yml
     helixQueuesTemplate: /eng/pipelines/coreclr/templates/helix-queues-setup.yml
     buildConfig: Release
-    runtimeFlavor: coreclr
     platforms: ${{ parameters.platforms }}
     variables:
       - name: timeoutPerTestInMinutes
@@ -22,7 +30,7 @@ jobs:
     jobParameters:
       testGroup: outerloop
       nameSuffix: CoreCLR
-      buildArgs: -s clr+libs+packs -c $(_BuildConfig) /p:TestAssemblies=false
+      buildArgs: -s clr+libs+packs -c $(_BuildConfig) /p:TestAssemblies=false ${{ parameters.extraBuildArgs }}
       timeoutInMinutes: 180
       postBuildSteps:
         - template: /eng/pipelines/common/templates/runtimes/build-runtime-tests-and-send-to-helix.yml
@@ -32,6 +40,8 @@ jobs:
             testRunNamePrefixSuffix: CoreCLR_R2R
             # The CoreCLR interpreter does not implement Wasm SIMD; ReadyToRun code does.
             readyToRun: true
+            extraHelixArguments: ${{ parameters.extraHelixArguments }}
+            useHelixMonitor: ${{ parameters.useHelixMonitor }}
       extraVariablesTemplates:
         - template: /eng/pipelines/common/templates/runtimes/test-variables.yml
           parameters:

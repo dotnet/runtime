@@ -4,12 +4,12 @@ project(InProcCrashReportNative)
 if(CLR_CMAKE_TARGET_WIN32 OR
    CLR_CMAKE_TARGET_ANDROID OR
    (CLR_CMAKE_TARGET_APPLE_MOBILE AND NOT CRASH_REPORT_APPLE_APP) OR
-   CLR_CMAKE_TARGET_ARCH_WASM)
+   CLR_CMAKE_TARGET_ARCH_WASMARCH)
     return()
 endif()
 
 # Native discovery runs independently of the managed project's runtime exclusions.
-if(CLR_CMAKE_TEST_RUNTIME_FLAVOR STREQUAL "mono" OR CLR_CMAKE_TEST_BUILD_MODE STREQUAL "nativeaot")
+if(CLR_CMAKE_TEST_BUILD_MODE STREQUAL "nativeaot")
     return()
 endif()
 
@@ -57,7 +57,7 @@ if(CLR_CMAKE_TARGET_OSX)
     endforeach()
 elseif(CLR_CMAKE_TARGET_LINUX)
     target_link_libraries(InProcCrashReportNative PRIVATE gcc_s pthread rt dl)
-    if(CLR_CMAKE_TARGET_LINUX_MUSL AND (CLR_CMAKE_TARGET_ARCH_I386 OR CLR_CMAKE_TARGET_ARCH_POWERPC64))
+    if(CLR_CMAKE_TARGET_LINUX_MUSL AND CLR_CMAKE_TARGET_ARCH_POWERPC64)
         target_link_libraries(InProcCrashReportNative PRIVATE ucontext)
     endif()
 elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_NETBSD OR CLR_CMAKE_TARGET_SUNOS)

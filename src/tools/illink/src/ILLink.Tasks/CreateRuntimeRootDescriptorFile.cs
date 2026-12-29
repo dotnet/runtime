@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Microsoft.Build.Framework; // ITaskItem
 using Microsoft.Build.Utilities; // Task
@@ -13,6 +14,11 @@ namespace ILLink.Tasks
 {
     public class CreateRuntimeRootILLinkDescriptorFile : Task
     {
+#pragma warning disable SYSLIB1045 // GeneratedRegexAttribute is not available for the .NET Framework target.
+        static readonly Regex metasigDefinitionRegex = new Regex(@"^\s*DEFINE_METASIG(?:_T)?\s*\(\s*(IM|SM|GM)\s*\(\s*(\w+)\s*,(.*)\)\s*\)\s*$", RegexOptions.Compiled);
+        static readonly Regex metasigTokenRegex = new Regex(@"\w+|\S", RegexOptions.Compiled);
+#pragma warning restore SYSLIB1045
+
         /// <summary>
         ///   The path to namespace.h.
         /// </summary>
@@ -24,6 +30,12 @@ namespace ILLink.Tasks
         /// </summary>
         [Required]
         public ITaskItem MscorlibFilePath { get; set; }
+
+        /// <summary>
+        ///   The path to metasig.h.
+        /// </summary>
+        [Required]
+        public ITaskItem MetasigFilePath { get; set; }
 
         /// <summary>
         ///   The path to cortypeinfo.h.
@@ -54,7 +66,7 @@ namespace ILLink.Tasks
         sealed class ClassMembers
         {
             public bool keepAllFields;
-            public HashSet<string> methods;
+            public HashSet<(string Value, bool IsSignature)> methods;
             public HashSet<string> fields;
         }
 
@@ -120,6 +132,13 @@ namespace ILLink.Tasks
                 return false;
             }
 
+            string metasigFilePath = MetasigFilePath.ItemSpec;
+            if (!File.Exists(metasigFilePath))
+            {
+                Log.LogError($"File '{metasigFilePath}' doesn't exist.");
+                return false;
+            }
+
             var rexcepFilePath = RexcepFilePath.ItemSpec;
             if (!File.Exists(rexcepFilePath))
             {
@@ -138,11 +157,14 @@ namespace ILLink.Tasks
 
             ProcessNamespaces(namespaceFilePath);
 
-            ProcessMscorlib(mscorlibFilePath);
+            ProcessMscorlib(mscorlibFilePath, ReadMetasigs(metasigFilePath));
 
             ProcessCoreTypes(cortypeFilePath);
 
             ProcessExceptionTypes(rexcepFilePath);
+
+            if (Log.HasLoggedErrors)
+                return false;
 
             OutputXml(iLLinkTrimXmlFilePath, RuntimeRootDescriptorFilePath.ItemSpec);
 
@@ -151,43 +173,17 @@ namespace ILLink.Tasks
 
         void ProcessNamespaces(string namespaceFile)
         {
-            string[] namespaces = File.ReadAllLines(namespaceFile);
-
-            // Process definitions of the form
-            // #define g_SystemNS          "System"
-            // from namespace.h
-            foreach (string namespaceDef in namespaces)
-            {
-                if (namespaceDef.StartsWith("#define"))
-                {
-                    char[] separators = { '"', ' ', '\t' };
-                    string[] namespaceDefElements = namespaceDef.Split(separators, StringSplitOptions.RemoveEmptyEntries);
-                    int startIndex = "g_".Length;
-                    // E.g., if namespaceDefElements [1] is "g_RuntimeNS", lhs is "Runtime".
-                    string lhs = namespaceDefElements[1].Substring(startIndex, namespaceDefElements[1].LastIndexOf('N') - startIndex);
-                    if (namespaceDefElements.Length == 3)
-                    {
-                        // E.G., #define g_SystemNS          "System"
-                        // "System" --> "System"
-                        namespaceDictionary[lhs] = namespaceDefElements[2];
-                    }
-                    else
-                    {
-                        // E.g., #define g_RuntimeNS         g_SystemNS ".Runtime"
-                        // "Runtime" --> "System.Runtime"
-                        string prefix = namespaceDefElements[2].Substring(startIndex, namespaceDefElements[2].LastIndexOf('N') - startIndex);
-                        namespaceDictionary[lhs] = namespaceDictionary[prefix] + namespaceDefElements[3];
-                    }
-                }
-            }
+            foreach (KeyValuePair<string, string> ns in ReadNamespaces(File.ReadLines(namespaceFile)))
+                namespaceDictionary[ns.Key] = ns.Value;
         }
 
-        void ProcessMscorlib(string typeFile)
+        void ProcessMscorlib(string typeFile, Dictionary<string, string> metasigs)
         {
             string[] types = File.ReadAllLines(typeFile);
-            DefineTracker defineTracker = new DefineTracker(defineConstants, Log, typeFile);
+            var defineTracker = new DefineTracker(defineConstants, message => Log.LogError(message), typeFile);
             string classId;
             FeatureSwitchMembers? currentFeatureSwitch = null;
+            var methods = new List<(string Name, string ClassId, string Metasig, FeatureSwitchMembers? Feature)>();
 
             foreach (string def in types)
             {
@@ -265,9 +261,15 @@ namespace ILLink.Tasks
                 else if (def.StartsWith("DEFINE_METHOD("))
                 {
                     // E.g., DEFINE_METHOD(APP_DOMAIN,           ON_ASSEMBLY_LOAD,       OnAssemblyLoadEvent,        IM_Assembly_RetVoid)
+                    if (defElements.Length < 5)
+                    {
+                        Log.LogError($"DEFINE_METHOD is not formatted correctly in '{typeFile}' for line {def}.");
+                        continue;
+                    }
+
                     string methodName = defElements[3]; // OnAssemblyLoadEvent
                     classId = defElements[1];           // APP_DOMAIN
-                    AddMethod(methodName, classId, null, null, currentFeatureSwitch);
+                    methods.Add((methodName, classId, defElements[4], currentFeatureSwitch));
                 }
                 else if (def.StartsWith("DEFINE_PROPERTY(") || def.StartsWith("DEFINE_STATIC_PROPERTY("))
                 {
@@ -275,23 +277,175 @@ namespace ILLink.Tasks
                     // or    DEFINE_STATIC_PROPERTY(THREAD,      CURRENT_THREAD,         CurrentThread,              Thread)
                     string propertyName = defElements[3];          // Length or CurrentThread
                     classId = defElements[1];                      // ARRAY or THREAD
-                    AddMethod("get_" + propertyName, classId, null, null, currentFeatureSwitch);
+                    methods.Add(("get_" + propertyName, classId, "NoSig", currentFeatureSwitch));
                 }
                 else if (def.StartsWith("DEFINE_SET_PROPERTY("))
                 {
                     // E.g., DEFINE_SET_PROPERTY(THREAD,         UI_CULTURE,             CurrentUICulture,           CultureInfo)
                     string propertyName = defElements[3]; // CurrentUICulture
                     classId = defElements[1];             // THREAD
-                    AddMethod("get_" + propertyName, classId, null, null, currentFeatureSwitch);
-                    AddMethod("set_" + propertyName, classId, null, null, currentFeatureSwitch);
+                    methods.Add(("get_" + propertyName, classId, "NoSig", currentFeatureSwitch));
+                    methods.Add(("set_" + propertyName, classId, "NoSig", currentFeatureSwitch));
                 }
+            }
+
+            defineTracker.Complete();
+
+            if (Log.HasLoggedErrors)
+                return;
+
+            // A metasig can refer to binder classes that are declared later in corelib.h.
+            foreach (var method in methods)
+            {
+                if (method.Metasig == "NoSig")
+                {
+                    AddMethod(method.Name, method.ClassId, featureSwitch: method.Feature);
+                }
+                else if (!metasigs.TryGetValue(method.Metasig, out string body))
+                {
+                    Log.LogError($"Unknown metasig '{method.Metasig}' for method '{method.ClassId}.{method.Name}' in '{typeFile}'.");
+                }
+                else if (method.Metasig.StartsWith("GM_", StringComparison.Ordinal))
+                {
+                    // Descriptor signatures do not encode method generic arity or generic parameter indices.
+                    AddMethod(method.Name, method.ClassId, featureSwitch: method.Feature);
+                }
+                else
+                {
+                    try
+                    {
+                        AddMethod(FormatMetasig(method.Name, body), method.ClassId, featureSwitch: method.Feature, isSignature: true);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        Log.LogError($"Invalid metasig '{method.Metasig}' for method '{method.ClassId}.{method.Name}' in '{typeFile}': {ex.Message}");
+                    }
+                }
+            }
+        }
+
+        Dictionary<string, string> ReadMetasigs(string filePath)
+        {
+            var signatures = new Dictionary<string, string>(StringComparer.Ordinal);
+            var defines = new HashSet<string>(defineConstants, StringComparer.Ordinal) { "DEFINE_METASIG" };
+            var tracker = new DefineTracker(defines, message => Log.LogError(message), filePath);
+            foreach (string line in File.ReadLines(filePath))
+            {
+                if (tracker.ProcessLine(line) || !tracker.IsActiveSection)
+                    continue;
+
+                int comment = line.IndexOf("//", StringComparison.Ordinal);
+                string definition = comment < 0 ? line : line.Substring(0, comment);
+                Match match = metasigDefinitionRegex.Match(definition);
+                if (!match.Success)
+                    continue;
+
+                string key = match.Groups[1].Value + "_" + match.Groups[2].Value;
+                if (signatures.ContainsKey(key))
+                    Log.LogError($"Duplicate metasig '{key}' in '{filePath}'.");
+                else
+                    signatures.Add(key, match.Groups[3].Value);
+            }
+
+            tracker.Complete();
+            return signatures;
+        }
+
+        string FormatMetasig(string name, string body)
+        {
+            string[] tokens = metasigTokenRegex.Matches(body).Cast<Match>().Select(match => match.Value).ToArray();
+            int position = 0;
+            var parameters = new List<string>();
+            if (position < tokens.Length && tokens[position] == "_")
+                position++;
+            else
+                while (position < tokens.Length && tokens[position] != ",")
+                    parameters.Add(ReadType());
+
+            Expect(",");
+            string returnType = ReadType();
+            if (position != tokens.Length)
+                throw new InvalidDataException($"Unexpected token '{tokens[position]}'.");
+
+            return $"{returnType} {name}({string.Join(",", parameters)})";
+
+            string ReadType()
+            {
+                string token = ReadToken();
+                switch (token)
+                {
+                    case "C":
+                    case "g":
+                        Expect("(");
+                        string classId = ReadToken();
+                        Expect(")");
+                        return classIdsToClassNames.TryGetValue(classId, out string className)
+                            ? className
+                            : throw new InvalidDataException($"Unknown binder class '{classId}'.");
+
+                    case "a":
+                    case "P":
+                    case "r":
+                        Expect("(");
+                        string element = ReadType();
+                        Expect(")");
+                        return element + (token == "a" ? "[]" : token == "P" ? "*" : "&");
+
+                    case "GI":
+                        Expect("(");
+                        string genericType = ReadType();
+                        Expect(",");
+                        string count = ReadToken();
+                        Expect(",");
+                        var arguments = new List<string>();
+                        while (position < tokens.Length && tokens[position] != ")")
+                            arguments.Add(ReadType());
+                        Expect(")");
+                        if (!int.TryParse(count, out int arity) || arity == 0 || arguments.Count != arity)
+                            throw new InvalidDataException($"Invalid generic argument count '{count}'.");
+                        return $"{genericType}<{string.Join(",", arguments)}>";
+
+                    default:
+                        return "System." + (token switch
+                        {
+                            "b" => "Byte",
+                            "u" => "Char",
+                            "d" => "Double",
+                            "f" => "Single",
+                            "i" => "Int32",
+                            "K" => "UInt32",
+                            "I" => "IntPtr",
+                            "U" => "UIntPtr",
+                            "l" => "Int64",
+                            "L" => "UInt64",
+                            "h" => "Int16",
+                            "H" => "UInt16",
+                            "v" => "Void",
+                            "B" => "SByte",
+                            "F" => "Boolean",
+                            "j" => "Object",
+                            "s" => "String",
+                            "T" => "TypedReference",
+                            _ => throw new InvalidDataException($"Unsupported signature token '{token}'.")
+                        });
+                }
+            }
+
+            string ReadToken() => position < tokens.Length ? tokens[position++] :
+                throw new InvalidDataException("Unexpected end of signature.");
+
+            void Expect(string expected)
+            {
+                string token = ReadToken();
+                if (token != expected)
+                    throw new InvalidDataException($"Expected '{expected}', found '{token}'.");
             }
         }
 
         public void ProcessCoreTypes(string corTypeFile)
         {
             string[] corTypes = File.ReadAllLines(corTypeFile);
-            DefineTracker defineTracker = new DefineTracker(defineConstants, Log, corTypeFile);
+            var defineTracker = new DefineTracker(defineConstants, message => Log.LogError(message), corTypeFile);
 
             foreach (string def in corTypes)
             {
@@ -309,12 +463,14 @@ namespace ILLink.Tasks
                     AddClass(classNamespace, className, classId);
                 }
             }
+
+            defineTracker.Complete();
         }
 
         public void ProcessExceptionTypes(string excTypeFile)
         {
             string[] excTypes = File.ReadAllLines(excTypeFile);
-            DefineTracker defineTracker = new DefineTracker(defineConstants, Log, excTypeFile);
+            var defineTracker = new DefineTracker(defineConstants, message => Log.LogError(message), excTypeFile);
 
             foreach (string def in excTypes)
             {
@@ -330,9 +486,11 @@ namespace ILLink.Tasks
                     string classNamespace = defElements[1]; // g_InteropNS
                     string className = defElements[2];      // MarshalDirectiveException
                     AddClass(classNamespace, className, classId);
-                    AddMethod(".ctor", classId, classNamespace, className);
+                    AddMethod("System.Void .ctor()", classId, classNamespace, className, isSignature: true);
                 }
             }
+
+            defineTracker.Complete();
         }
 
         void OutputXml(string iLLinkTrimXmlFilePath, string outputFileName)
@@ -427,12 +585,10 @@ namespace ILLink.Tasks
 
                 if (members.methods != null)
                 {
-                    foreach (string method in members.methods)
+                    foreach (var method in members.methods)
                     {
                         XmlElement methodNode = doc.CreateElement("method");
-                        XmlAttribute methodName = doc.CreateAttribute("name");
-                        methodName.Value = method;
-                        methodNode.Attributes.Append(methodName);
+                        methodNode.SetAttribute(method.IsSignature ? "signature" : "name", method.Value);
                         typeNode.AppendChild(methodNode);
                     }
                 }
@@ -491,7 +647,7 @@ namespace ILLink.Tasks
             members.fields.Add(fieldName);
         }
 
-        void AddMethod(string methodName, string classId, string classNamespace = null, string className = null, FeatureSwitchMembers? featureSwitch = null)
+        void AddMethod(string methodName, string classId, string classNamespace = null, string className = null, FeatureSwitchMembers? featureSwitch = null, bool isSignature = false)
         {
             string fullClassName;
             if (classId != null)
@@ -514,8 +670,8 @@ namespace ILLink.Tasks
                 members = featureSwitchMembers[featureSwitch.Value][fullClassName];
             }
 
-            members.methods ??= new HashSet<string>();
-            members.methods.Add(methodName);
+            members.methods ??= new HashSet<(string, bool)>();
+            members.methods.Add((methodName, isSignature));
         }
 
         string GetFullClassName(string classNamespace, string className)
@@ -556,24 +712,69 @@ namespace ILLink.Tasks
                 defineConstants.Add(item.ItemSpec.Trim());
         }
 
-        sealed class DefineTracker
+#nullable enable
+        internal static Dictionary<string, string> ReadNamespaces(IEnumerable<string> lines)
         {
-            readonly HashSet<string> defineConstants;
-            readonly TaskLoggingHelper log;
-            readonly string filePath;
-            readonly Stack<bool?> activeSections = new Stack<bool?>();
-            int linenum;
-
-            public DefineTracker(HashSet<string> defineConstants, TaskLoggingHelper log, string filePath)
+            var namespaces = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string sourceLine in lines)
             {
-                this.defineConstants = defineConstants;
-                this.log = log;
-                this.filePath = filePath;
+                string line = sourceLine.Trim();
+                if (!line.StartsWith("#define "))
+                    continue;
+
+                int commentIndex = line.IndexOf("//", StringComparison.Ordinal);
+                if (commentIndex >= 0)
+                    line = line.Substring(0, commentIndex);
+                char[] separators = { '"', ' ', '\t' };
+                string[] elements = line.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+                int startIndex = "g_".Length;
+                if ((elements.Length != 3 && elements.Length != 4) ||
+                    !elements[1].StartsWith("g_", StringComparison.Ordinal) ||
+                    !elements[1].EndsWith("NS", StringComparison.Ordinal))
+                    throw new InvalidDataException($"Invalid namespace definition: {line}");
+                string name = elements[1].Substring(startIndex, elements[1].LastIndexOf('N') - startIndex);
+                if (elements.Length == 3)
+                {
+                    namespaces[name] = elements[2];
+                }
+                else
+                {
+                    if (!elements[2].StartsWith("g_", StringComparison.Ordinal) ||
+                        !elements[2].EndsWith("NS", StringComparison.Ordinal))
+                        throw new InvalidDataException($"Invalid namespace prefix: {line}");
+                    string prefix = elements[2].Substring(startIndex, elements[2].LastIndexOf('N') - startIndex);
+                    if (!namespaces.TryGetValue(prefix, out string? value))
+                        throw new InvalidDataException($"Unknown namespace prefix {prefix}: {line}");
+                    namespaces[name] = value + elements[3];
+                }
             }
 
-            public bool ProcessLine(string line)
+            return namespaces;
+        }
+
+        internal sealed class DefineTracker
+        {
+            readonly HashSet<string> _defineConstants;
+            readonly Action<string> _logError;
+            readonly string _filePath;
+            readonly Stack<bool?> _activeSections = new Stack<bool?>();
+            readonly Stack<bool> _elseSections = new Stack<bool>();
+            int _lineNumber;
+
+            internal DefineTracker(HashSet<string> defineConstants, Action<string> logError, string filePath)
             {
-                linenum++;
+                _defineConstants = defineConstants;
+                _logError = logError;
+                _filePath = filePath;
+            }
+
+            internal bool ProcessLine(string line)
+            {
+                _lineNumber++;
+                line = line.Trim();
+                int commentIndex = line.IndexOf('/');
+                if (commentIndex >= 0 && line[0] == '#')
+                    line = line.Substring(0, commentIndex).TrimEnd();
 
                 int ifdefLength = 0;
                 bool negativeIfDef = false;
@@ -593,62 +794,95 @@ namespace ILLink.Tasks
 
                 if (ifdefLength > 0)
                 {
-                    if (activeSections.Count > 0 && activeSections.Peek() != true)
+                    string defineName = line.Substring(ifdefLength).Trim();
+                    if (ifdefLength == 4 && defineName.StartsWith("defined(", StringComparison.Ordinal) &&
+                        defineName[defineName.Length - 1] == ')')
                     {
-                        activeSections.Push(null);
+                        defineName = defineName.Substring("defined(".Length, defineName.Length - "defined(".Length - 1).Trim();
+                    }
+                    if (!IsIdentifier(defineName))
+                    {
+                        _logError($"Unsupported preprocessor condition in '{_filePath}' at line {_lineNumber}: {line}");
+                        return true;
+                    }
+
+                    _elseSections.Push(false);
+                    if (_activeSections.Count > 0 && _activeSections.Peek() != true)
+                    {
+                        _activeSections.Push(null);
                     }
                     else
                     {
-                        string defineName = line.Substring(ifdefLength);
-                        int commentIndex = defineName.IndexOf('/');
-                        if (commentIndex >= 0)
-                            defineName = defineName.Substring(0, commentIndex);
-
-                        defineName = defineName.Trim();
-                        if (defineConstants.Contains(defineName))
-                            activeSections.Push(!negativeIfDef);
-                        else
-                            activeSections.Push(negativeIfDef);
+                        _activeSections.Push(_defineConstants.Contains(defineName) != negativeIfDef);
                     }
 
                     return true;
                 }
 
-                if (line.StartsWith("#else"))
+                if (line == "#else")
                 {
-                    if (activeSections.Count == 0)
+                    if (_activeSections.Count == 0 || _elseSections.Peek())
                     {
-                        log.LogError($"Could not figure out ifdefs in '{filePath}' around line {linenum}.");
+                        _logError($"Could not figure out ifdefs in '{_filePath}' around line {_lineNumber}.");
                     }
                     else
                     {
-                        bool? activeSection = activeSections.Pop();
-                        if (activeSection == null)
-                            activeSections.Push(null);
-                        else
-                            activeSections.Push(!activeSection.Value);
+                        _elseSections.Pop();
+                        _elseSections.Push(true);
+                        bool? activeSection = _activeSections.Pop();
+                        _activeSections.Push(activeSection.HasValue ? !activeSection.Value : (bool?)null);
                     }
 
                     return true;
                 }
 
-                if (line.StartsWith("#endif"))
+                if (line == "#endif")
                 {
-                    if (activeSections.Count == 0)
-                        log.LogError($"Could not figure out ifdefs in '{filePath}' around line {linenum}.");
+                    if (_activeSections.Count == 0)
+                        _logError($"Could not figure out ifdefs in '{_filePath}' around line {_lineNumber}.");
                     else
-                        activeSections.Pop();
+                    {
+                        _activeSections.Pop();
+                        _elseSections.Pop();
+                    }
 
+                    return true;
+                }
+
+                if (line.StartsWith("#if") || line.StartsWith("#else") ||
+                    line.StartsWith("#elif") || line.StartsWith("#endif"))
+                {
+                    _logError($"Unsupported preprocessor directive in '{_filePath}' at line {_lineNumber}: {line}");
                     return true;
                 }
 
                 return false;
             }
 
-            public bool IsActiveSection
+            internal void Complete()
             {
-                get => activeSections.Count == 0 || activeSections.Peek() == true;
+                if (_activeSections.Count != 0)
+                    _logError($"Unterminated preprocessor condition in '{_filePath}' at line {_lineNumber}.");
+            }
+
+            internal bool IsActiveSection => _activeSections.Count == 0 || _activeSections.Peek() == true;
+
+            static bool IsIdentifier(string text)
+            {
+                if (text.Length == 0)
+                    return false;
+
+                for (int i = 0; i < text.Length; i++)
+                {
+                    char c = text[i];
+                    if (c != '_' && !(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') &&
+                        !(i > 0 && c >= '0' && c <= '9'))
+                        return false;
+                }
+
+                return true;
             }
         }
+#nullable restore
     }
 }

@@ -10,6 +10,7 @@
 
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "dbginterface.h"
 #include "dllimport.h"
 #include "eeconfig.h"
@@ -763,9 +764,10 @@ HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     if( newFrameSize > oldFrameSize)
     {
         DWORD frameIncrement = newFrameSize - oldFrameSize;
-        // alloca() has __attribute__((warn_unused_result)) in glibc, for which gcc 11+ issue `-Wunused-result` even with `(void)alloca(..)`,
-        // so we use additional NOT(!) operator to force unused-result suppression.
-        (void)!alloca(frameIncrement);
+        // Keep the stack reservation live so initializing the expanded method frame
+        // does not overwrite FixContextAndResume's locals.
+        volatile BYTE* pStackReserve = (BYTE*)alloca(frameIncrement);
+        *pStackReserve = 0;
     }
 
     // Ask the EECodeManager to actually fill in the context and stack for the new frame so that
@@ -1490,7 +1492,7 @@ void EnCSyncBlockInfo::Cleanup()
     {
         NOTHROW;
         GC_NOTRIGGER;
-        MODE_ANY;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
     // Walk our linked list of all the fields that were added
@@ -1720,7 +1722,7 @@ EncApproxFieldDescIterator::EncApproxFieldDescIterator(MethodTable *pMT, int ite
 #ifndef DACCESS_COMPILE
     // can't fixup for EnC on the debugger thread
     _ASSERTE(g_pDebugInterface == nullptr ||
-             (g_pDebugInterface->GetRCThreadId() != GetCurrentThreadId()) || !(m_flags & FixUpEncFields));
+             (g_pDebugInterface->GetRCThreadId() != (DWORD)minipal_get_current_thread_id()) || !(m_flags & FixUpEncFields));
 #endif
 
     m_pCurrListElem = NULL;
@@ -1782,7 +1784,7 @@ PTR_FieldDesc EncApproxFieldDescIterator::Next()
     // this list. Can't simply fixup the field always because loading triggers GC and many
     // code paths can't tolerate that.
     _ASSERTE( !(pFD->NeedsFixup()) ||
-              (g_pDebugInterface != nullptr && g_pDebugInterface->GetRCThreadId() == GetCurrentThreadId()) );
+              (g_pDebugInterface != nullptr && g_pDebugInterface->GetRCThreadId() == (DWORD)minipal_get_current_thread_id()) );
 #endif
 
     return dac_cast<PTR_FieldDesc>(pFD);

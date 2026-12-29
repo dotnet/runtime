@@ -177,7 +177,7 @@ namespace System.ServiceProcess
         /// <summary>
         /// The set of services that depend on this service. These are the services that will be stopped if this service is stopped.
         /// </summary>
-        public unsafe ServiceController[] DependentServices
+        public ServiceController[] DependentServices
         {
             get
             {
@@ -187,8 +187,13 @@ namespace System.ServiceProcess
                     // figure out how big a buffer we need to get the info
                     int bytesNeeded = 0;
                     int numEnumerated = 0;
-                    bool result = Interop.Advapi32.EnumDependentServices(serviceHandle, Interop.Advapi32.ServiceState.SERVICE_STATE_ALL, IntPtr.Zero, 0,
-                        ref bytesNeeded, ref numEnumerated);
+                    bool result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.Advapi32.EnumDependentServices(serviceHandle, Interop.Advapi32.ServiceState.SERVICE_STATE_ALL, IntPtr.Zero, 0,
+                            ref bytesNeeded, ref numEnumerated);
+                    }
                     if (result)
                     {
                         _dependentServices = Array.Empty<ServiceController>();
@@ -205,8 +210,12 @@ namespace System.ServiceProcess
                     try
                     {
                         // get all the info
-                        result = Interop.Advapi32.EnumDependentServices(serviceHandle, Interop.Advapi32.ServiceState.SERVICE_STATE_ALL, enumBuffer, bytesNeeded,
-                            ref bytesNeeded, ref numEnumerated);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Advapi32.EnumDependentServices(serviceHandle, Interop.Advapi32.ServiceState.SERVICE_STATE_ALL, enumBuffer, bytesNeeded,
+                                ref bytesNeeded, ref numEnumerated);
+                        }
                         if (!result)
                             throw new Win32Exception();
 
@@ -217,13 +226,21 @@ namespace System.ServiceProcess
                         {
                             Interop.Advapi32.ENUM_SERVICE_STATUS status = new Interop.Advapi32.ENUM_SERVICE_STATUS();
                             IntPtr structPtr = (IntPtr)(pEnumBuffer + ((nint)i * Marshal.SizeOf<Interop.Advapi32.ENUM_SERVICE_STATUS>()));
-                            Marshal.PtrToStructure(structPtr, status);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(structPtr, status);
+                            }
                             _dependentServices[i] = new ServiceController(_machineName, status);
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(enumBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(enumBuffer);
+                        }
                     }
                 }
 
@@ -294,7 +311,7 @@ namespace System.ServiceProcess
         /// <summary>
         /// A set of services on which the given service object is dependent upon.
         /// </summary>
-        public unsafe ServiceController[] ServicesDependedOn
+        public ServiceController[] ServicesDependedOn
         {
             get
             {
@@ -302,7 +319,13 @@ namespace System.ServiceProcess
                     return _servicesDependedOn;
 
                 using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_QUERY_CONFIG);
-                bool success = Interop.Advapi32.QueryServiceConfig(serviceHandle, IntPtr.Zero, 0, out int bytesNeeded);
+                int bytesNeeded;
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.QueryServiceConfig(serviceHandle, IntPtr.Zero, 0, out bytesNeeded);
+                }
                 if (success)
                 {
                     _servicesDependedOn = Array.Empty<ServiceController>();
@@ -317,43 +340,60 @@ namespace System.ServiceProcess
                 IntPtr bufPtr = Marshal.AllocHGlobal((IntPtr)bytesNeeded);
                 try
                 {
-                    success = Interop.Advapi32.QueryServiceConfig(serviceHandle, bufPtr, bytesNeeded, out bytesNeeded);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Advapi32.QueryServiceConfig(serviceHandle, bufPtr, bytesNeeded, out bytesNeeded);
+                    }
                     if (!success)
                         throw new Win32Exception();
 
                     Interop.Advapi32.QUERY_SERVICE_CONFIG config = new Interop.Advapi32.QUERY_SERVICE_CONFIG();
-                    Marshal.PtrToStructure(bufPtr, config);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(bufPtr, config);
+                    }
                     Dictionary<string, ServiceController>? dependencyHash = null;
 
-                    char* dependencyChar = config.lpDependencies;
+                    char* dependencyChar;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dependencyChar = config.lpDependencies;
+                    }
                     if (dependencyChar != null)
                     {
                         // lpDependencies points to the start of multiple null-terminated strings. The list is
                         // double-null terminated.
                         int length = 0;
                         dependencyHash = new Dictionary<string, ServiceController>();
-                        while (*(dependencyChar + length) != '\0')
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            length++;
-                            if (*(dependencyChar + length) == '\0')
+                            while (*(dependencyChar + length) != '\0')
                             {
-                                string dependencyNameStr = new string(dependencyChar, 0, length);
-                                dependencyChar = dependencyChar + length + 1;
-                                length = 0;
-                                if (dependencyNameStr.StartsWith('+'))
+                                length++;
+                                if (*(dependencyChar + length) == '\0')
                                 {
-                                    // this entry is actually a service load group
-                                    Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS[] loadGroup = GetServicesInGroup(_machineName, dependencyNameStr.Substring(1));
-                                    foreach (Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS groupMember in loadGroup)
+                                    string dependencyNameStr = new string(dependencyChar, 0, length);
+                                    dependencyChar = dependencyChar + length + 1;
+                                    length = 0;
+                                    if (dependencyNameStr.StartsWith('+'))
                                     {
-                                        if (!dependencyHash.ContainsKey(groupMember.serviceName!))
-                                            dependencyHash.Add(groupMember.serviceName!, new ServiceController(MachineName, groupMember));
+                                        // this entry is actually a service load group
+                                        Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS[] loadGroup = GetServicesInGroup(_machineName, dependencyNameStr.Substring(1));
+                                        foreach (Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS groupMember in loadGroup)
+                                        {
+                                            if (!dependencyHash.ContainsKey(groupMember.serviceName!))
+                                                dependencyHash.Add(groupMember.serviceName!, new ServiceController(MachineName, groupMember));
+                                        }
                                     }
-                                }
-                                else
-                                {
-                                    if (!dependencyHash.ContainsKey(dependencyNameStr))
-                                        dependencyHash.Add(dependencyNameStr, new ServiceController(dependencyNameStr, MachineName));
+                                    else
+                                    {
+                                        if (!dependencyHash.ContainsKey(dependencyNameStr))
+                                            dependencyHash.Add(dependencyNameStr, new ServiceController(dependencyNameStr, MachineName));
+                                    }
                                 }
                             }
                         }
@@ -373,7 +413,11 @@ namespace System.ServiceProcess
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(bufPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(bufPtr);
+                    }
                 }
             }
         }
@@ -386,7 +430,13 @@ namespace System.ServiceProcess
                     return _startType;
 
                 using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_QUERY_CONFIG);
-                bool success = Interop.Advapi32.QueryServiceConfig(serviceHandle, IntPtr.Zero, 0, out int bytesNeeded);
+                int bytesNeeded;
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.QueryServiceConfig(serviceHandle, IntPtr.Zero, 0, out bytesNeeded);
+                }
 
                 int lastError = Marshal.GetLastPInvokeError();
                 if (lastError != Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
@@ -396,19 +446,31 @@ namespace System.ServiceProcess
                 IntPtr bufPtr = Marshal.AllocHGlobal((IntPtr)bytesNeeded);
                 try
                 {
-                    success = Interop.Advapi32.QueryServiceConfig(serviceHandle, bufPtr, bytesNeeded, out bytesNeeded);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Advapi32.QueryServiceConfig(serviceHandle, bufPtr, bytesNeeded, out bytesNeeded);
+                    }
                     if (!success)
                         throw new Win32Exception();
 
                     Interop.Advapi32.QUERY_SERVICE_CONFIG config = new Interop.Advapi32.QUERY_SERVICE_CONFIG();
-                    Marshal.PtrToStructure(bufPtr, config);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(bufPtr, config);
+                    }
 
                     _startType = (ServiceStartMode)config.dwStartType;
                     _startTypeInitialized = true;
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(bufPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(bufPtr);
+                    }
                 }
 
                 return _startType;
@@ -488,7 +550,7 @@ namespace System.ServiceProcess
             base.Dispose(disposing);
         }
 
-        private unsafe void GenerateStatus()
+        private void GenerateStatus()
         {
             if (_statusGenerated)
             {
@@ -497,7 +559,12 @@ namespace System.ServiceProcess
 
             using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_QUERY_STATUS);
             Interop.Advapi32.SERVICE_STATUS svcStatus = default;
-            bool success = Interop.Advapi32.QueryServiceStatus(serviceHandle, &svcStatus);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Advapi32.QueryServiceStatus(serviceHandle, &svcStatus);
+            }
             if (!success)
                 throw new Win32Exception();
 
@@ -565,7 +632,7 @@ namespace System.ServiceProcess
         /// Gets service name (key name) from service display name.
         /// Returns null if service is not found.
         /// </summary>
-        private unsafe string? GetServiceKeyName(SafeServiceHandle? SCMHandle, string serviceDisplayName)
+        private string? GetServiceKeyName(SafeServiceHandle? SCMHandle, string serviceDisplayName)
         {
             var builder = new ValueStringBuilder(stackalloc char[256]);
             int bufLen;
@@ -574,8 +641,12 @@ namespace System.ServiceProcess
                 bufLen = builder.Capacity;
                 fixed (char* c = builder)
                 {
-                    if (Interop.Advapi32.GetServiceKeyName(SCMHandle, serviceDisplayName, c, ref bufLen))
-                        break;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.Advapi32.GetServiceKeyName(SCMHandle, serviceDisplayName, c, ref bufLen))
+                            break;
+                    }
                 }
 
                 int lastError = Marshal.GetLastPInvokeError();
@@ -596,7 +667,7 @@ namespace System.ServiceProcess
             return builder.ToString();
         }
 
-        private unsafe string? GetServiceDisplayName(SafeServiceHandle? scmHandle, string serviceName)
+        private string? GetServiceDisplayName(SafeServiceHandle? scmHandle, string serviceName)
         {
             var builder = new ValueStringBuilder(4096);
             int bufLen;
@@ -605,8 +676,12 @@ namespace System.ServiceProcess
                 bufLen = builder.Capacity;
                 fixed (char* c = builder)
                 {
-                    if (Interop.Advapi32.GetServiceDisplayName(scmHandle, serviceName, c, ref bufLen))
-                        break;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.Advapi32.GetServiceDisplayName(scmHandle, serviceName, c, ref bufLen))
+                            break;
+                    }
                 }
 
                 int lastError = Marshal.GetLastPInvokeError();
@@ -629,9 +704,13 @@ namespace System.ServiceProcess
         private static SafeServiceHandle GetDataBaseHandleWithAccess(string machineName, int serviceControlManagerAccess)
         {
             var databaseHandle = new SafeServiceHandle();
-            Marshal.InitHandle(databaseHandle, machineName.Equals(DefaultMachineName) || machineName.Length == 0 ?
-                Interop.Advapi32.OpenSCManager(null, null, serviceControlManagerAccess) :
-                Interop.Advapi32.OpenSCManager(machineName, null, serviceControlManagerAccess));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.InitHandle(databaseHandle, machineName.Equals(DefaultMachineName) || machineName.Length == 0 ?
+                    Interop.Advapi32.OpenSCManager(null, null, serviceControlManagerAccess) :
+                    Interop.Advapi32.OpenSCManager(machineName, null, serviceControlManagerAccess));
+            }
 
             if (databaseHandle.IsInvalid)
             {
@@ -683,7 +762,11 @@ namespace System.ServiceProcess
             GetDataBaseHandleWithConnectAccess();
 
             var serviceHandle = new SafeServiceHandle();
-            Marshal.InitHandle(serviceHandle, Interop.Advapi32.OpenService(_serviceManagerHandle, ServiceName, desiredAccess));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.InitHandle(serviceHandle, Interop.Advapi32.OpenService(_serviceManagerHandle, ServiceName, desiredAccess));
+            }
             if (serviceHandle.IsInvalid)
             {
                 Exception inner = new Win32Exception();
@@ -739,24 +822,30 @@ namespace System.ServiceProcess
         }
 
         /// Helper for GetDevices, GetServices, and ServicesDependedOn
-        private static unsafe T[] GetServices<T>(string machineName, int serviceType, string? group, Func<Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS, T> selector)
+        private static T[] GetServices<T>(string machineName, int serviceType, string? group, Func<Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS, T> selector)
         {
             int resumeHandle = 0;
 
             T[] services;
 
             using SafeServiceHandle databaseHandle = GetDataBaseHandleWithAccess(machineName, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ENUMERATE_SERVICE);
-            Interop.Advapi32.EnumServicesStatusEx(
-                databaseHandle,
-                Interop.Advapi32.ServiceControllerOptions.SC_ENUM_PROCESS_INFO,
-                serviceType,
-                Interop.Advapi32.StatusOptions.STATUS_ALL,
-                IntPtr.Zero,
-                0,
-                out int bytesNeeded,
-                out int servicesReturned,
-                ref resumeHandle,
-                group);
+            int bytesNeeded;
+            int servicesReturned;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Advapi32.EnumServicesStatusEx(
+                    databaseHandle,
+                    Interop.Advapi32.ServiceControllerOptions.SC_ENUM_PROCESS_INFO,
+                    serviceType,
+                    Interop.Advapi32.StatusOptions.STATUS_ALL,
+                    IntPtr.Zero,
+                    0,
+                    out bytesNeeded,
+                    out servicesReturned,
+                    ref resumeHandle,
+                    group);
+            }
 
             IntPtr memory = Marshal.AllocHGlobal((IntPtr)bytesNeeded);
             try
@@ -764,17 +853,21 @@ namespace System.ServiceProcess
                 //
                 // Get the set of services
                 //
-                Interop.Advapi32.EnumServicesStatusEx(
-                    databaseHandle,
-                    Interop.Advapi32.ServiceControllerOptions.SC_ENUM_PROCESS_INFO,
-                    serviceType,
-                    Interop.Advapi32.StatusOptions.STATUS_ALL,
-                    memory,
-                    bytesNeeded,
-                    out bytesNeeded,
-                    out servicesReturned,
-                    ref resumeHandle,
-                    group);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.EnumServicesStatusEx(
+                        databaseHandle,
+                        Interop.Advapi32.ServiceControllerOptions.SC_ENUM_PROCESS_INFO,
+                        serviceType,
+                        Interop.Advapi32.StatusOptions.STATUS_ALL,
+                        memory,
+                        bytesNeeded,
+                        out bytesNeeded,
+                        out servicesReturned,
+                        ref resumeHandle,
+                        group);
+                }
 
                 //
                 // Go through the block of memory it returned to us and select the results
@@ -785,13 +878,21 @@ namespace System.ServiceProcess
                 {
                     IntPtr structPtr = (IntPtr)(pMemory + ((nint)i * Marshal.SizeOf<Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS>()));
                     Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS status = new Interop.Advapi32.ENUM_SERVICE_STATUS_PROCESS();
-                    Marshal.PtrToStructure(structPtr, status);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(structPtr, status);
+                    }
                     services[i] = selector(status);
                 }
             }
             finally
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
             }
 
             return services;
@@ -800,11 +901,16 @@ namespace System.ServiceProcess
         /// <summary>
         /// Suspends a service's operation.
         /// </summary>
-        public unsafe void Pause()
+        public void Pause()
         {
             using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_PAUSE_CONTINUE);
             Interop.Advapi32.SERVICE_STATUS status = default;
-            bool result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_PAUSE, &status);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_PAUSE, &status);
+            }
 
             if (!result)
             {
@@ -816,11 +922,16 @@ namespace System.ServiceProcess
         /// <summary>
         /// Continues a service after it has been paused.
         /// </summary>
-        public unsafe void Continue()
+        public void Continue()
         {
             using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_PAUSE_CONTINUE);
             Interop.Advapi32.SERVICE_STATUS status = default;
-            bool result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_CONTINUE, &status);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_CONTINUE, &status);
+            }
             if (!result)
             {
                 Exception inner = new Win32Exception();
@@ -832,11 +943,16 @@ namespace System.ServiceProcess
         /// Executes the command.
         /// </summary>
         /// <param name="command">The command</param>
-        public unsafe void ExecuteCommand(int command)
+        public void ExecuteCommand(int command)
         {
             using var serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_USER_DEFINED_CONTROL);
             Interop.Advapi32.SERVICE_STATUS status = default;
-            bool result = Interop.Advapi32.ControlService(serviceHandle, command, &status);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.ControlService(serviceHandle, command, &status);
+            }
             if (!result)
             {
                 Exception inner = new Win32Exception();
@@ -886,7 +1002,13 @@ namespace System.ServiceProcess
             catch
             {
                 for (int j = 0; j < i; j++)
-                    Marshal.FreeHGlobal(argPtrs[i]);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(argPtrs[i]);
+                    }
+                }
                 throw;
             }
 
@@ -894,7 +1016,12 @@ namespace System.ServiceProcess
             try
             {
                 argPtrsHandle = GCHandle.Alloc(argPtrs, GCHandleType.Pinned);
-                bool result = Interop.Advapi32.StartService(serviceHandle, args.Length, argPtrsHandle.AddrOfPinnedObject());
+                bool result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Advapi32.StartService(serviceHandle, args.Length, argPtrsHandle.AddrOfPinnedObject());
+                }
                 if (!result)
                 {
                     Exception inner = new Win32Exception();
@@ -904,9 +1031,21 @@ namespace System.ServiceProcess
             finally
             {
                 for (i = 0; i < args.Length; i++)
-                    Marshal.FreeHGlobal(argPtrs[i]);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(argPtrs[i]);
+                    }
+                }
                 if (argPtrsHandle.IsAllocated)
-                    argPtrsHandle.Free();
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        argPtrsHandle.Free();
+                    }
+                }
             }
         }
 
@@ -935,7 +1074,7 @@ namespace System.ServiceProcess
 #else
         private
 #endif
-            unsafe void Stop(bool stopDependentServices)
+            void Stop(bool stopDependentServices)
         {
             using SafeServiceHandle serviceHandle = GetServiceHandle(Interop.Advapi32.ServiceOptions.SERVICE_STOP);
             if (stopDependentServices)
@@ -955,7 +1094,12 @@ namespace System.ServiceProcess
             }
 
             Interop.Advapi32.SERVICE_STATUS status = default;
-            bool result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_STOP, &status);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Advapi32.ControlService(serviceHandle, Interop.Advapi32.ControlOptions.CONTROL_STOP, &status);
+            }
             if (!result)
             {
                 Exception inner = new Win32Exception();

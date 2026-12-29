@@ -13,7 +13,6 @@ namespace System.Text.Json.SourceGeneration.UnitTests
 {
     [ActiveIssue("https://github.com/dotnet/runtime/issues/58226", TestPlatforms.Browser)]
     [SkipOnCoreClr("https://github.com/dotnet/runtime/issues/71962", ~RuntimeConfiguration.Release)]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/92467")]
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotX86Process))] // https://github.com/dotnet/runtime/issues/71962
     public class GeneratorTests(ITestOutputHelper logger)
     {
@@ -964,6 +963,38 @@ namespace System.Text.Json.SourceGeneration.UnitTests
 
                 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
                 [JsonSerializable(typeof(Model))]
+                internal partial class ModelContext : JsonSerializerContext
+                {
+                }
+                """;
+
+            Compilation compilation = CompilationHelper.CreateCompilation(source);
+            CompilationHelper.RunJsonSourceGenerator(compilation, logger: logger);
+        }
+
+        [Fact]
+        public void FastPathWithShadowedProperties_CompilesSuccessfully()
+        {
+            // Regression test for https://github.com/dotnet/runtime/issues/98634
+
+            string source = """
+                #nullable enable
+                using System.Text.Json.Serialization;
+
+                public class Base
+                {
+                    [JsonPropertyName("baseMoreData")]
+                    public string? MoreData { get; set; }
+                }
+
+                public class Derived : Base
+                {
+                    [JsonPropertyName("derivedMoreData")]
+                    public new string? MoreData { get; set; }
+                }
+
+                [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+                [JsonSerializable(typeof(Derived))]
                 internal partial class ModelContext : JsonSerializerContext
                 {
                 }

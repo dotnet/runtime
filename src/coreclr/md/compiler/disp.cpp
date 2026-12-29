@@ -34,7 +34,6 @@ Disp::Disp() : m_cRef(0)
     m_OptionValue.m_ErrorIfEmitOutOfOrder = MDErrorOutOfOrderDefault;
     m_OptionValue.m_ThreadSafetyOptions = MDThreadSafetyDefault;
     m_OptionValue.m_GenerateTCEAdapters = FALSE;
-    m_OptionValue.m_ImportOption = MDImportOptionDefault;
     m_OptionValue.m_LinkerOption = MDAssembly;
     m_OptionValue.m_RuntimeVersion = NULL;
     m_OptionValue.m_MetadataVersion = MDDefaultVersion;
@@ -365,77 +364,6 @@ HRESULT Disp::OpenScopeOnITypeInfo(     // Return code.
     return E_NOTIMPL;
 } // Disp::OpenScopeOnITypeInfo
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-//*****************************************************************************
-// Create a brand new scope which will be used for portable PDB metadata.
-// This is based on the CLSID that was used to get the dispenser.
-//
-// The existing DefineScope method cannot be used for the purpose of PDB
-// metadata generation, since it internally creates module and type def table
-// entries.
-//*****************************************************************************
-__checkReturn
-HRESULT
-Disp::DefinePortablePdbScope(
-    REFCLSID   rclsid,          // [in] What version to create.
-    DWORD      dwCreateFlags,   // [in] Flags on the create.
-    REFIID     riid,            // [in] The interface desired.
-    IUnknown** ppIUnk)          // [out] Return interface on success.
-{
-#ifdef FEATURE_METADATA_EMIT
-    HRESULT     hr = S_OK;
-
-    RegMeta* pMeta = 0;
-    OptionValue optionForNewScope = m_OptionValue;
-
-    LOG((LF_METADATA, LL_INFO10, "Disp::DefinePortablePdbScope(0x%08x, 0x%08x, 0x%08x, %p)\n", rclsid.Data1, dwCreateFlags, riid.Data1, (void*)ppIUnk));
-
-    if (dwCreateFlags)
-        IfFailGo(E_INVALIDARG);
-
-    // Currently the portable PDB tables are treated as an extension to the MDVersion2
-    // TODO: this extension might deserve its own version number e.g. 'MDVersion3'
-    if (rclsid == CLSID_CLR_v2_MetaData)
-    {
-        optionForNewScope.m_MetadataVersion = MDVersion2;
-    }
-    else
-    {
-        // If it is a version we don't understand, then we cannot continue.
-        IfFailGo(CLDB_E_FILE_OLDVER);
-    }
-
-    // Create a new coclass for this.
-    pMeta = new (nothrow) RegMeta();
-    IfNullGo(pMeta);
-
-    IfFailGo(pMeta->SetOption(&optionForNewScope));
-
-    // Create the MiniMd-style scope for portable pdb
-    IfFailGo(pMeta->CreateNewPortablePdbMD());
-
-    // Get the requested interface.
-    IfFailGo(pMeta->QueryInterface(riid, (void**)ppIUnk));
-
-    // Add the new RegMeta to the cache.
-    IfFailGo(pMeta->AddToCache());
-
-    LOG((LOGMD, "{%p} Created new emit scope\n", (void*)pMeta));
-
-ErrExit:
-    if (FAILED(hr))
-    {
-        if (pMeta != NULL)
-            delete pMeta;
-        *ppIUnk = NULL;
-    }
-
-    return hr;
-#else //!FEATURE_METADATA_EMIT
-    return E_NOTIMPL;
-#endif //!FEATURE_METADATA_EMIT
-} // Disp::DefineScope
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 
 //*****************************************************************************
 // IUnknown
@@ -464,12 +392,6 @@ HRESULT Disp::QueryInterface(REFIID riid, void **ppUnk)
         *ppUnk = (IMetaDataDispenser *) this;
     else if (riid == IID_IMetaDataDispenserEx)
         *ppUnk = (IMetaDataDispenserEx *) this;
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    else if (riid == IID_IMetaDataDispenserEx2)
-        *ppUnk = (IMetaDataDispenserEx2 *) this;
-    else if (riid == IID_IILAsmPortablePdbWriter)
-        *ppUnk = (IILAsmPortablePdbWriter *) this;
-#endif
     else
         return E_NOINTERFACE;
     AddRef();
@@ -558,6 +480,7 @@ Disp::SetOption(
         }
         m_OptionValue.m_NotifyRemap = (CorNotificationForTokenMovement)V_UI4(pvalue);
     }
+#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         if (V_VT(pvalue) != VT_UI4)
@@ -568,14 +491,14 @@ Disp::SetOption(
         m_OptionValue.m_UpdateMode = V_UI4(pvalue);
     }
     else if (optionid == MetaDataImportOption)
-    {   // Allows enumeration of EnC deleted items by Import API
+    {   // Accepted for compatibility; importers now enumerate all records.
         if (V_VT(pvalue) != VT_UI4)
         {
             _ASSERTE(!"Invalid Variant Type value!");
             IfFailGo(E_INVALIDARG);
         }
-        m_OptionValue.m_ImportOption = (CorImportOptions) V_UI4(pvalue);
     }
+#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Used only by code:RegMeta::UnmarkAll (code:IMetaDataFilter::UnmarkAll)
         if (V_VT(pvalue) != VT_UI4)
@@ -629,11 +552,12 @@ Disp::SetOption(
         }
         else
         {
-            INT32 len = WideCharToMultiByte(CP_UTF8, 0, V_BSTR(pvalue), -1, NULL, 0, NULL, NULL);
+            size_t cchVersion = u16_strlen(V_BSTR(pvalue)) + 1;
+            size_t len = minipal_get_length_utf16_to_utf8((const CHAR16_T*)V_BSTR(pvalue), cchVersion, 0);
             m_OptionValue.m_RuntimeVersion = new (nothrow) char[len];
             if (m_OptionValue.m_RuntimeVersion == NULL)
             IfFailGo(E_INVALIDARG);
-            WideCharToMultiByte(CP_UTF8, 0, V_BSTR(pvalue), -1, m_OptionValue.m_RuntimeVersion, len, NULL, NULL);
+            minipal_convert_utf16_to_utf8((const CHAR16_T*)V_BSTR(pvalue), cchVersion, m_OptionValue.m_RuntimeVersion, len, 0);
         }
     }
     else if (optionid == MetaDataInitialSize)
@@ -703,11 +627,13 @@ HRESULT Disp::GetOption(                // Return code.
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_NotifyRemap;
     }
+#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_UpdateMode;
     }
+#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Allows enumeration of EnC deleted items by Import API
         V_VT(pvalue) = VT_BOOL;

@@ -371,7 +371,11 @@ namespace System.Net
             }
             else
             {
-                MemoryMarshal.AsBytes<ushort>(numbers).CopyTo(destination);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.AsBytes<ushort>(numbers).CopyTo(destination);
+                }
             }
         }
 
@@ -379,7 +383,11 @@ namespace System.Net
         private void WriteIPv4Bytes(Span<byte> destination)
         {
             uint address = PrivateAddress;
-            MemoryMarshal.Write(destination, in address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.Write(destination, in address);
+            }
         }
 
         /// <devdoc>
@@ -457,7 +465,7 @@ namespace System.Net
         ///     or standard IPv6 representation.
         ///   </para>
         /// </devdoc>
-        public override unsafe string ToString()
+        public override string ToString()
         {
             string? toString = _toString;
             if (toString is null)
@@ -497,7 +505,7 @@ namespace System.Net
             // format and provider are explicitly ignored
             TryFormatCore(utf8Destination, out bytesWritten);
 
-        private unsafe bool TryFormatCore<TChar>(Span<TChar> destination, out int charsWritten) where TChar : unmanaged, IBinaryInteger<TChar>
+        private bool TryFormatCore<TChar>(Span<TChar> destination, out int charsWritten) where TChar : unmanaged, IBinaryInteger<TChar>
         {
             if (IsIPv4)
             {
@@ -719,13 +727,17 @@ namespace System.Net
                 // For IPv6 addresses, we also factor in scope ID.
                 if (IsIPv6)
                 {
-                    ReadOnlySpan<byte> numbers = MemoryMarshal.AsBytes<ushort>(_numbers).Slice(0, 16);
-                    _hashCode = HashCode.Combine(
-                        BitConverter.ToUInt32(numbers),
-                        BitConverter.ToUInt32(numbers.Slice(4)),
-                        BitConverter.ToUInt32(numbers.Slice(8)),
-                        BitConverter.ToUInt32(numbers.Slice(12)),
-                        _addressOrScopeId);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> numbers = MemoryMarshal.AsBytes<ushort>(_numbers).Slice(0, 16);
+                        _hashCode = HashCode.Combine(
+                            BitConverter.ToUInt32(numbers),
+                            BitConverter.ToUInt32(numbers.Slice(4)),
+                            BitConverter.ToUInt32(numbers.Slice(8)),
+                            BitConverter.ToUInt32(numbers.Slice(12)),
+                            _addressOrScopeId);
+                    }
                 }
                 else
                 {

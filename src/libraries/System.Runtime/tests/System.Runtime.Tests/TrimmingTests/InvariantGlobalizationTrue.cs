@@ -50,6 +50,12 @@ class Program
             return -3;
         }
 
+        if (CultureInfo.InvariantCulture.TextInfo.ListSeparator != ",")
+        {
+            Console.WriteLine("The invariant list separator should be a comma.");
+            return -6;
+        }
+
         // The rest of this code depends on a property of IL level trimming that keeps reflection
         // metadata for anything that is statically reachable. It's not applicable if we're not doing that
         // kind of trimming. Approximate what kind of trimming are we doing.
@@ -60,6 +66,12 @@ class Program
                 throw new Exception();
 
             return 100;
+        }
+
+        if (GetCoreLibType("System.Globalization.IcuLocaleData") is not null)
+        {
+            Console.WriteLine("System.Globalization.IcuLocaleData was not trimmed, but should have been.");
+            return -7;
         }
 
         // Ensure the internal GlobalizationMode class is trimmed correctly.

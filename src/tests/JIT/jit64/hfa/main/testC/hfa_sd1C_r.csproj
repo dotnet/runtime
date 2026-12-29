@@ -9,7 +9,7 @@
     <Compile Include="hfa_testC.cs" />
     <ProjectReference Include="..\dll\common.csproj" />
     <ProjectReference Include="..\dll\hfa_simple_f64_managed.csproj" />
-    <CMakeProjectReference Include="..\dll\CMakeLists.txt" />
+    <NativeProjectReference Include="..\dll\CMakeLists.txt" />
     <ProjectReference Include="..\dll\hfa_simple_f64_common.csproj" />
   </ItemGroup>
   <ItemGroup>

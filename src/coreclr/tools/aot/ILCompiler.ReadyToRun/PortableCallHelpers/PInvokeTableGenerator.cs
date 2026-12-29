@@ -12,252 +12,208 @@ using ILCompiler.DependencyAnalysis.Wasm;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
-using Internal.TypeSystem.Interop;
 
 namespace ILCompiler.PortableCallHelpers
 {
+    /// <summary>A native function the P/Invoke or QCall table resolves a name to.</summary>
+    internal readonly record struct NativeTableEntry(string Name, string Symbol, WasmFuncType Type);
+
+    /// <summary>The resolution tables <see cref="PInvokeTableGenerator.BuildPInvokeTable"/> settles on.</summary>
+    internal sealed class PInvokeTableModel
+    {
+        public List<(string Module, List<NativeTableEntry> Entries)> Modules { get; } = [];
+        public List<NativeTableEntry> QCalls { get; } = [];
+    }
+
     /// <summary>
-    /// Emits the static P/Invoke resolution table and the native-to-interpreter reverse thunks.
+    /// Computes the static P/Invoke and QCall resolution tables and validates the native-to-interpreter callbacks.
     /// </summary>
     internal sealed class PInvokeTableGenerator(InteropLogger log)
     {
-        public void EmitPInvokeTable(TextWriter w, TargetDetails target, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes)
+        public PInvokeTableModel BuildPInvokeTable(TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null)
         {
+            var model = new PInvokeTableModel();
+            var pointer = new WasmPointerType(target);
+            var linked = new DirectPInvokeSet(target, pinvokeModules, pinvokeModuleLists ?? []);
+
             // Modules an unresolved P/Invoke has already been reported for, so each is logged once.
-            // Only the logging is suppressed: a module a later P/Invoke does resolve - through
-            // [WasmImportLinkage], say - still has to make it into the table.
             var skippedModules = new HashSet<string>(StringComparer.Ordinal);
             var modules = new SortedSet<string>(StringComparer.Ordinal);
-
-            // Normalize what gets linked separately from the exact managed module names emitted into
-            // the table. Runtime lookup uses the latter, while availability accepts the same prefix
-            // and suffix variations as direct P/Invoke compilation.
-            var linkedModules = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string module in pinvokeModules)
-            {
-                foreach (string variation in MarshalHelpers.GetPInvokeModuleNameVariations(target, module))
-                {
-                    linkedModules.Add(variation);
-                }
-            }
+            var qcallImports = new List<PInvokeInfo>();
+            var linkedEntryPoints = new HashSet<PInvokeInfo>();
 
             foreach (PInvokeInfo pinvoke in pinvokes)
             {
+                // [WasmImportLinkage] P/Invokes resolve through the import table object instead.
+                if (pinvoke.WasmLinkage)
+                    continue;
+
+                if (pinvoke.Module == "QCall")
+                {
+                    if (pinvoke.Method.Module == systemModule)
+                        qcallImports.Add(pinvoke);
+                    continue;
+                }
+
                 if (modules.Contains(pinvoke.Module))
                     continue;
 
-                bool isLinked = false;
-                foreach (string variation in MarshalHelpers.GetPInvokeModuleNameVariations(target, pinvoke.Module))
-                {
-                    if (linkedModules.Contains(variation))
-                    {
-                        isLinked = true;
-                        break;
-                    }
-                }
-
-                if (isLinked)
+                // Linkage accepts module name variations; the table keys on the exact managed name.
+                if (linked.ContainsModule(pinvoke.Module))
                 {
                     modules.Add(pinvoke.Module);
                     continue;
                 }
 
-                // Handle special modules, and add them to the list of modules otherwise, skip them
-                // and throw an exception at runtime if they are called.
-                if (pinvoke.WasmLinkage)
+                if (linked.TryGetDirectEntryPoint(pinvoke.Method, out _))
                 {
-                    // WasmLinkage means we need to import the module
-                    modules.Add(pinvoke.Module);
-                    log.Verbose($"Adding module {pinvoke.Module} for WasmImportLinkage");
+                    linkedEntryPoints.Add(pinvoke);
                 }
-                else if (pinvoke.Module == "*")
+                else
                 {
-                    // Special case for * module to indicate static linking without specifying the module
-                    modules.Add(pinvoke.Module);
-                    log.Verbose($"Adding module {pinvoke.Module} for static linking");
-                }
-                else if (pinvoke.Module != "QCall")
-                {
-                    // Unresolved module: not statically linked, [WasmImportLinkage], "*" or QCall.
-                    // Skip it and throw at runtime if it is ever called, which is what Mono does too.
+                    // Unresolved module: not statically linked, "*" or QCall.
+                    // Skip it and throw at runtime if it is ever called.
                     // Deliberately not a warning: assemblies routinely carry P/Invokes for platforms they
                     // are not running on - a NuGet package with Windows and Linux entry points, say - and
                     // those are never reached on wasm. P/Invoke resolution failure is a runtime condition,
                     // so reporting it at build time produces false positives that have to be suppressed.
                     if (skippedModules.Add(pinvoke.Module))
-                        log.Verbose($"Skipping unresolved PInvoke module '{pinvoke.Module}' for method '{pinvoke.Method.OwningType}::{pinvoke.Method.Name.ToString()}' (not statically linked on wasm; will throw if called).");
+                        log.Verbose($"Skipping unresolved PInvoke '{pinvoke.Module}!{pinvoke.EntryPoint}' for method '{pinvoke.Method.OwningType}::{pinvoke.Method.Name.ToString()}' (not statically linked on wasm; will throw if called).");
                 }
             }
 
-            w.WriteLine(
-                """
-                //
-                // GENERATED FILE, DON'T EDIT
-                // Generated by coreclr callhelpers generator
-                //
+            // Whole-module linkage includes every P/Invoke of the module.
+            List<PInvokeInfo> emitted = pinvokes
+                .Where(pinvoke => !pinvoke.WasmLinkage
+                    && (modules.Contains(pinvoke.Module) || linkedEntryPoints.Contains(pinvoke)))
+                .ToList();
+            modules.UnionWith(linkedEntryPoints.Select(pinvoke => pinvoke.Module));
 
-                #include <callhelpers.hpp>
-                #include <minipal/entrypoints.h>
-
-                extern "C" {
-                """);
-
-            var pinvokesGroupedByEntryPoint = pinvokes
-                                                .Where(l => modules.Contains(l.Module))
-                                                .OrderBy(l => l.EntryPoint, StringComparer.Ordinal)
+            var pinvokesGroupedByEntryPoint = emitted
+                                                .OrderBy(pinvoke => pinvoke.EntryPoint, StringComparer.Ordinal)
                                                 .GroupBy(CEntryPoint, StringComparer.Ordinal);
 
             foreach (IGrouping<string, PInvokeInfo> group in pinvokesGroupedByEntryPoint)
             {
                 PInvokeInfo[] candidates = group.Distinct().ToArray();
                 PInvokeInfo first = candidates[0];
-                if (ShouldTreatAsVariadic(candidates))
+                // A P/Invoke failing to bind is a runtime error, so skip what can't be declared rather than failing
+                // the build. ReadyToRun doesn't bind these directly either (see IsDirectPInvoke).
+                MethodDesc[] methods = candidates.Select(c => (MethodDesc)c.Method).ToArray();
+                bool variadic = IsVariadic(methods);
+                if (variadic || LowerToDifferentSignatures(methods))
                 {
-                    string imports = string.Join(Environment.NewLine,
-                                                candidates.Select(
-                                                    p => $"    {p.Method} (in [{((EcmaAssembly)p.Method.Module).GetName().Name}] {p.Method.OwningType})"));
-                    log.Warning("WASM0001", $"Found a native function ({first.EntryPoint}) with varargs in {first.Module}." +
+                    string problem = variadic ? "with varargs" : "with signatures that lower to different WebAssembly signatures";
+                    log.Warning("WASM0001", $"Found a native function ({first.EntryPoint}) {problem} in {first.Module}." +
                                      " Calling such functions is not supported, and will fail at runtime." +
-                                    $" Managed DllImports: {Environment.NewLine}{imports}");
+                                    $" Managed DllImports: {Environment.NewLine}{ListImports(candidates)}");
 
                     foreach (PInvokeInfo candidate in candidates)
                         candidate.Skip = true;
-
-                    continue;
-                }
-
-                var decls = new HashSet<string>();
-                foreach (PInvokeInfo candidate in candidates)
-                {
-                    string decl = GenPInvokeDecl(candidate);
-                    if (decls.Add(decl))
-                        w.WriteLine(decl);
                 }
             }
 
-            w.Write(
-                """
-                } // extern "C"
-
-                """);
-
-            var moduleImports = new Dictionary<string, List<string>>();
             foreach (string module in modules)
             {
-                // the order here is not important, because we use hash tables, we want it to be stable though
-                List<string> imports = pinvokes
-                    .Where(l => l.Module == module && !l.Skip)
-                    .OrderBy(l => l.EntryPoint, StringComparer.Ordinal)
-                    .GroupBy(d => d.EntryPoint, StringComparer.Ordinal)
-                    .Select(l =>
-                    {
-                        PInvokeInfo p = l.First();
-                        // Runtime resolver looks up by managed EntryPoint.
-                        // [WasmImportLinkage] mangles the C symbol per module,
-                        // so emit the entry-point string explicitly rather than
-                        // stringifying the mangled name via DllImportEntry.
-                        if (p.WasmLinkage)
-                            return $"    {{ \"{EscapeLiteral(p.EntryPoint)}\", (void*)&{CEntryPoint(p)} }}, // {ListRefs(l)}{w.NewLine}";
-                        return $"    DllImportEntry({CEntryPoint(p)}) // {ListRefs(l)}{w.NewLine}";
-                    })
+                // The order here is not important to the runtime, but it has to be stable.
+                var groups = emitted
+                    .Where(pinvoke => pinvoke.Module == module && !pinvoke.Skip)
+                    .OrderBy(pinvoke => pinvoke.EntryPoint, StringComparer.Ordinal)
+                    .GroupBy(pinvoke => pinvoke.EntryPoint, StringComparer.Ordinal)
                     .ToList();
 
-                moduleImports[module] = imports;
-                w.Write(
-                    $$"""
+                if (groups.Count == 0)
+                    continue;
 
-                    static const Entry s_{{FixupSymbolName(module)}} [] = {
-                    {{string.Concat(imports)}}};
-
-                    """);
+                model.Modules.Add((module, groups
+                    .Select(group => new NativeTableEntry(group.Key, CEntryPoint(group.First()), GetNativeFuncType(group.First(), pointer)))
+                    .ToList()));
             }
 
-            w.Write(
-                $$"""
+            BuildQCallTable(target, pointer, qcallImports, model.QCalls);
+            return model;
 
-                typedef struct PInvokeTable {
-                    const char* LibraryName;
-                    const Entry* Entries;
-                    size_t EntryCount;
-                } PInvokeTable;
-
-                static PInvokeTable s_PInvokeTables[] = {
-                    {{string.Join($",{w.NewLine}    ", modules.Select(m => $"{{\"{EscapeLiteral(m)}\", s_{FixupSymbolName(m)}, {moduleImports[m].Count}}}"))}}
-                };
-                const size_t s_PInvokeTablesCount = sizeof(s_PInvokeTables) / sizeof(s_PInvokeTables[0]);
-
-                const void* callhelpers_pinvoke_override(const char* library_name, const char* entry_point_name)
-                {
-                    for (size_t i = 0; i < s_PInvokeTablesCount; i++)
-                    {
-                        if (strcmp(library_name, s_PInvokeTables[i].LibraryName) == 0)
-                        {
-                            LOG((LF_INTEROP, LL_INFO1000, "Wasm callhelpers PInvoke override for: lib: %s, entry: %s \n", library_name, entry_point_name));
-                            return minipal_resolve_dllimport(s_PInvokeTables[i].Entries, s_PInvokeTables[i].EntryCount, entry_point_name);
-                        }
-                    }
-
-                    return nullptr;
-                }
-
-                """);
-
-            static bool ShouldTreatAsVariadic(PInvokeInfo[] candidates)
-            {
-                if (candidates.Length < 2)
-                    return false;
-
-                // Detect possible vararg entrypoint usage, where the same entrypoint is used with
-                // different numbers of arguments.
-                int firstNumArgs = candidates[0].Method.Signature.Length;
-                for (int i = 1; i < candidates.Length; i++)
-                {
-                    if (candidates[i].Method.Signature.Length != firstNumArgs)
-                        return true;
-                }
-
-                return false;
-            }
-
-            static string ListRefs(IGrouping<string, PInvokeInfo> l)
-                => string.Join(", ", l.Select(c => ((EcmaAssembly)c.Method.Module).GetName().Name).Distinct().OrderBy(n => n, StringComparer.Ordinal));
+            static string ListImports(PInvokeInfo[] candidates)
+                => string.Join(Environment.NewLine, candidates.Select(
+                    p => $"    {p.Method} (in [{((EcmaAssembly)p.Method.Module).GetName().Name}] {p.Method.OwningType})"));
         }
 
-        public void EmitNativeToInterp(TextWriter w, List<PInvokeCallback> callbacks)
+        /// <summary>
+        /// Whether the P/Invokes of one native entry point can't share the single declaration the table holds:
+        /// they differ in arity, which suggests C varargs, or lower to different WebAssembly signatures.
+        /// </summary>
+        internal static bool HasIncompatibleSignatures(IReadOnlyList<MethodDesc> methods)
+            => IsVariadic(methods) || LowerToDifferentSignatures(methods);
+
+        private static bool IsVariadic(IReadOnlyList<MethodDesc> methods)
         {
-            // Generate the native->interpreter entry functions. Native code calls these directly, so
-            // each one carries the native signature its caller expects, taken from the
-            // [UnmanagedCallersOnly] method it wraps. Only blittable parameter and return types are
-            // supported.
-            //
-            // Each wrapper caches the MethodDesc it dispatches to in a static and hands the arguments to
-            // ExecuteInterpretedMethodFromUnmanaged. The g_ReverseThunks table emitted at the end maps
-            // the runtime's key for a method to its wrapper, and the runtime fills that static in as it
-            // hands the wrapper out. An export is not handed out that way, so it resolves the static
-            // itself, by name, on the first call.
-            // The R2R dispatch below is emitted only for callbacks exported by name, so its extern is too:
-            // native code reaches those wrappers directly, while every other reverse thunk is handed out by
-            // the runtime, which already prefers R2R code before falling back to the interpreter wrapper.
-            bool anyExport = callbacks.Any(cb => cb.IsExport);
-            string r2rExtern = anyExport
-                ? w.NewLine + "extern \"C\" void* GetR2RNativeCodeForUnmanagedCallersOnly(MethodDesc* pMD);"
-                : string.Empty;
-            w.Write(
-                $$"""
-                //
-                // GENERATED FILE, DON'T EDIT
-                // Generated by coreclr callhelpers generator
-                //
+            for (int i = 1; i < methods.Count; i++)
+            {
+                if (methods[i].Signature.Length != methods[0].Signature.Length)
+                    return true;
+            }
 
-                #include <callhelpers.hpp>
+            return false;
+        }
 
-                // WASM-TODO: The method lookup would ideally be fully qualified assembly and then methodDef token.
-                // The current approach has limitations with overloaded methods.
-                extern "C" void LookupUnmanagedCallersOnlyMethodByName(const char* fullQualifiedTypeName, const char* methodName, MethodDesc** ppMD);
-                extern "C" void ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* args, size_t argSize, int8_t* ret, PCODE callerIp);{{r2rExtern}}
+        private static bool LowerToDifferentSignatures(IReadOnlyList<MethodDesc> methods)
+        {
+            if (methods.Count < 2)
+                return false;
 
-                """);
+            // Compare the native function types: the richer interpreter signature also records
+            // struct sizes that don't change how the struct is passed.
+            WasmFuncType first = WasmLowering.GetSignature(methods[0].Signature, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly).FuncType;
+            for (int i = 1; i < methods.Count; i++)
+            {
+                if (!WasmLowering.GetSignature(methods[i].Signature, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly).FuncType.Equals(first))
+                    return true;
+            }
 
+            return false;
+        }
+
+        private static void BuildQCallTable(TargetDetails target, WasmPointerType pointer, List<PInvokeInfo> qcallImports, List<NativeTableEntry> entries)
+        {
+            var identities = new Dictionary<string, PInvokeInfo>(StringComparer.Ordinal);
+            foreach (PInvokeInfo entry in qcallImports)
+            {
+                if (identities.TryGetValue(entry.EntryPoint, out PInvokeInfo previous)
+                    && (entry.Method.IsInternalCall || previous.Method.IsInternalCall)
+                    && entry.Method != previous.Method)
+                {
+                    throw new LogAsErrorException(
+                        $"Native entrypoint '{entry.EntryPoint}' conflicts between '{previous.Method}' and '{entry.Method}'.");
+                }
+                identities[entry.EntryPoint] = entry;
+            }
+
+            // void* memmove(void*, const void*, size_t) and void* memset(void*, int, size_t), as string.h declares them.
+            WasmValueType p = pointer.ValueType;
+            var memmoveType = new WasmFuncType(new WasmResultType([p, p, p]), new WasmResultType([p]));
+            var memsetType = new WasmFuncType(new WasmResultType([p, WasmValueType.I32, p]), new WasmResultType([p]));
+            foreach (PInvokeInfo qcall in qcallImports
+                .OrderBy(p => p.EntryPoint, StringComparer.Ordinal)
+                .DistinctBy(p => p.EntryPoint, StringComparer.Ordinal))
+            {
+                if (qcall.EntryPoint is "memmove" or "memset")
+                {
+                    // Browser uses bulk-memory wrappers rather than the libc functions.
+                    string symbol = target.OperatingSystem == TargetOS.Browser ? "QCall_" + qcall.EntryPoint : qcall.EntryPoint;
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, symbol, qcall.EntryPoint == "memmove" ? memmoveType : memsetType));
+                }
+                else
+                {
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, CEntryPoint(qcall), GetNativeFuncType(qcall, pointer)));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sorts and validates the native-to-interpreter callbacks and assigns the symbols their wrappers use.
+        /// </summary>
+        public static void PrepareCallbacks(List<PInvokeCallback> callbacks)
+        {
             var callbackNames = new HashSet<string>();
             var keys = new HashSet<string>();
             callbacks.Sort(new PInvokeCallbackComparer());
@@ -283,106 +239,7 @@ namespace ILCompiler.PortableCallHelpers
                 // ever resolves these unambiguously, this rejection should go away with it.
                 if (cb.IsExport)
                     RejectAmbiguousExport(cb);
-
-                int parameterCount = cb.Parameters.Length;
-                string argsArgs = parameterCount > 0 ? "(int8_t*)args, sizeof(args)" : "nullptr, 0";
-                string[] parameterCTypes = ParameterTypes(cb.Parameters).Select(MapType).ToArray();
-                // A cast converts a float numerically, while the slot has to carry its bits, so copy
-                // those instead. Every other type this emits reaches the slot unchanged through a cast.
-                bool CarriesBits(int i) => parameterCTypes[i] is "float" or "double";
-                string argsDeclaration = parameterCount > 0
-                    ? $"\n\n    int64_t args[{parameterCount}] = {{ {string.Join(", ", Enumerable.Range(0, parameterCount).Select(i => CarriesBits(i) ? "0" : $"(int64_t)arg{i}"))} }};"
-                      + string.Concat(Enumerable.Range(0, parameterCount).Where(CarriesBits).Select(i => $"\n    memcpy(&args[{i}], &arg{i}, sizeof(arg{i}));"))
-                    : string.Empty;
-                // A struct the wasm C ABI returns by reference arrives as a hidden leading pointer to
-                // caller-owned storage, with no return value, so the interpreter writes straight into it.
-                bool returnsViaBuffer = IsPassedByReference(cb.ReturnType);
-                bool hasResult = !cb.IsVoid && !returnsViaBuffer;
-                string returnCType = returnsViaBuffer ? "void" : MapType(cb.ReturnType);
-                string retArg = returnsViaBuffer ? "(int8_t*)sret" : hasResult ? "(int8_t*)&result" : "nullptr";
-                string parametersDeclaration = string.Join(", ",
-                    (returnsViaBuffer ? ["void * sret"] : Array.Empty<string>())
-                    .Concat(parameterCTypes.Select((p, i) => $"{p} arg{i}")));
-                string arguments = string.Join(", ",
-                    (returnsViaBuffer ? ["sret"] : Array.Empty<string>())
-                    .Concat(Enumerable.Range(0, parameterCount).Select(i => $"arg{i}")));
-
-                // A partial R2R image can compile an UnmanagedCallersOnly callback to native code. That R2R
-                // code is the directly-callable native entrypoint (same ABI as this wrapper's parameters), so
-                // dispatch to it and skip the interpreter/interp->R2R path entirely.
-                //
-                // Only callbacks exported by name need this here: native code holds the extern "C" export and
-                // calls this wrapper directly, so the wrapper itself has to reach the R2R entrypoint. Every
-                // other reverse thunk is handed out by the runtime through GetUnmanagedCallersOnlyThunk, which
-                // already returns the R2R native code directly and only falls back to this interpreter wrapper
-                // when the method has no native code -- so the dispatch would be dead code there.
-                string paramTypesOnly = string.Join(", ",
-                    (returnsViaBuffer ? ["void *"] : Array.Empty<string>()).Concat(parameterCTypes));
-                string r2rDispatch = hasResult
-                    ? $"return (({returnCType}(*)({paramTypesOnly}))r2r)({arguments});"
-                    : $"((void(*)({paramTypesOnly}))r2r)({arguments});{w.NewLine}        return;";
-                // Cache the resolved entrypoint in a per-callback static, published with acquire/release
-                // atomics: these are native entry points that can be entered concurrently, and the value is
-                // computed identically on every call, so the racing read/write is benign but must not tear.
-                string r2rStaticDecl = cb.IsExport
-                    ? $"{w.NewLine}static void* R2RCode_{cb.EntrySymbol} = (void*)(intptr_t)-1;"
-                    : string.Empty;
-                string r2rSection = cb.IsExport
-                    ? w.NewLine + $$"""
-                            // Prefer the R2R native entrypoint when this callback was compiled (partial R2R).
-                            // Resolve once and cache; a method's native-code availability is fixed after first prepare.
-                            void* r2r = __atomic_load_n(&R2RCode_{{cb.EntrySymbol}}, __ATOMIC_ACQUIRE);
-                            if (r2r == (void*)(intptr_t)-1)
-                            {
-                                r2r = GetR2RNativeCodeForUnmanagedCallersOnly(MD_{{cb.EntrySymbol}});
-                                __atomic_store_n(&R2RCode_{{cb.EntrySymbol}}, r2r, __ATOMIC_RELEASE);
-                            }
-                            if (r2r != nullptr)
-                            {
-                                {{r2rDispatch}}
-                            }
-                        """
-                    : string.Empty;
-                string exportFunction = cb.IsExport ?
-                    $$"""
-
-
-                    extern "C" {{returnCType}} {{cb.EntryPoint}}({{parametersDeclaration}})
-                    {
-                        {{(hasResult ? "return " : "")}}Call_{{cb.EntrySymbol}}({{arguments}});
-                    }
-                    """ : string.Empty;
-                w.Write(
-                    $$"""
-
-                    static MethodDesc* MD_{{cb.EntrySymbol}} = nullptr;{{r2rStaticDecl}}
-                    static {{
-                    returnCType}} Call_{{cb.EntrySymbol}}({{parametersDeclaration}})
-                    {
-                        // Lazy lookup of MethodDesc for the function export scenario.
-                        if (!MD_{{cb.EntrySymbol}})
-                        {
-                            LookupUnmanagedCallersOnlyMethodByName("{{cb.TypeFullName}}, {{cb.AssemblyName}}", "{{cb.MethodName}}", &MD_{{cb.EntrySymbol}});
-                        }{{r2rSection}}{{argsDeclaration}}{{
-                        (hasResult ? $"{w.NewLine}    {returnCType} result;" : "")}}
-                        ExecuteInterpretedMethodFromUnmanaged(MD_{{cb.EntrySymbol}}, {{argsArgs}}, {{retArg}}, (PCODE)&Call_{{cb.EntrySymbol}});{{
-                        (hasResult ? $"{w.NewLine}    return result;" : "")}}
-                    }{{exportFunction}}
-
-                    """);
             }
-
-            w.Write(
-                $$"""
-
-                const ReverseThunkMapEntry g_ReverseThunks[] =
-                {
-                {{string.Join($",{w.NewLine}", callbacks.Select(ThunkMapEntryLine))}}
-                };
-
-                const size_t g_ReverseThunksCount = sizeof(g_ReverseThunks) / sizeof(g_ReverseThunks[0]);
-
-                """);
 
             // The runtime walks every [UnmanagedCallersOnly] method the type declares, so match that.
             static void RejectAmbiguousExport(PInvokeCallback cb)
@@ -440,41 +297,47 @@ namespace ILCompiler.PortableCallHelpers
             }
         }
 
-        private string CEntryPoint(PInvokeInfo pinvoke)
-        {
-            if (pinvoke.WasmLinkage)
-            {
-                // We mangle the name to avoid collisions with symbols in other modules
-                string namespaceName = TypeNames.GetNamespace(pinvoke.Method.OwningType);
-                return FixupSymbolName($"{namespaceName}#{pinvoke.Module}#{pinvoke.EntryPoint}");
-            }
+        private static string CEntryPoint(PInvokeInfo pinvoke) => FixupSymbolName(pinvoke.EntryPoint);
 
-            return FixupSymbolName(pinvoke.EntryPoint);
-        }
-
-        private string GenPInvokeDecl(PInvokeInfo pinvoke)
+        /// <summary>The wasm type of the native function a P/Invoke or QCall binds to.</summary>
+        private static WasmFuncType GetNativeFuncType(PInvokeInfo pinvoke, WasmPointerType pointer)
         {
             MethodSignature signature = pinvoke.Method.Signature;
             TypeDesc returnType = signature.ReturnType;
-            List<string> parameterTypes = [];
+            List<WasmValueType> parameters = [];
             foreach (TypeDesc parameter in ParameterTypes(signature))
-                parameterTypes.Add(MapType(parameter));
+                parameters.Add(CTypeToWasmType(MapType(parameter), pointer));
+
+            if (pinvoke.Method.IsInternalCall)
+            {
+                if (!signature.IsStatic)
+                    parameters.Insert(0, pointer.ValueType);
+                parameters.Insert(0, pointer.ValueType);
+                parameters.Add(pointer.ValueType);
+            }
 
             if (IsPassedByReference(returnType))
             {
                 returnType = pinvoke.Method.Context.GetWellKnownType(WellKnownType.Void);
-                parameterTypes.Insert(0, "void *");
+                parameters.Insert(0, pointer.ValueType);
             }
 
-            string importAttributes = pinvoke.WasmLinkage
-                ? $"__attribute__((import_module(\"{EscapeLiteral(pinvoke.Module)}\"),import_name(\"{EscapeLiteral(pinvoke.EntryPoint)}\"))) "
-                : "";
-            string externKeyword = pinvoke.WasmLinkage ? "extern " : "";
-
-            return $"    {importAttributes}{externKeyword}{MapType(returnType)} {CEntryPoint(pinvoke)} ({string.Join(", ", parameterTypes)});";
+            string returnCType = MapType(returnType);
+            return new WasmFuncType(new WasmResultType(parameters.ToArray()),
+                new WasmResultType(returnCType == "void" ? [] : [CTypeToWasmType(returnCType, pointer)]));
         }
 
-        private string FixedSymbolName(PInvokeCallback cb)
+        /// <summary>The wasm value type a C type that <see cref="MapType"/> produces lowers to.</summary>
+        internal static WasmValueType CTypeToWasmType(string cType, WasmPointerType pointer) => cType switch
+        {
+            "double" => WasmValueType.F64,
+            "float" => WasmValueType.F32,
+            "int64_t" or "uint64_t" => WasmValueType.I64,
+            "void *" => pointer.ValueType,
+            _ => WasmValueType.I32,
+        };
+
+        private static string FixedSymbolName(PInvokeCallback cb)
         {
             string paramTypes = cb.Parameters.Length > 0
                 ? string.Join("_", ParameterTypes(cb.Parameters).Select(TypeToNameType))
@@ -483,15 +346,12 @@ namespace ILCompiler.PortableCallHelpers
             return FixupSymbolName($"{cb.EntryName}_{paramTypes}_Ret{TypeToNameType(cb.ReturnType)}");
         }
 
-        private string ThunkMapEntryLine(PInvokeCallback cb)
-            => $"    {{ {HashString(cb.Key)}, \"{EscapeLiteral(cb.Key)}\", {{ &MD_{FixedSymbolName(cb)}, (void*)&Call_{cb.EntrySymbol} }} }}";
-
         /// <summary>
         /// Whether the wasm ABI moves a struct by reference instead of as a bare value. Padding,
         /// several fields, or a type too wide for one slot all force the hidden-pointer form, so the
         /// C declaration has to say <c>void *</c> rather than unwrap to the field's type.
         /// </summary>
-        private static bool IsPassedByReference(TypeDesc type)
+        internal static bool IsPassedByReference(TypeDesc type)
         {
             if (!type.IsValueType || type.IsPrimitive || type.IsEnum || type is FunctionPointerType)
                 return false;
@@ -510,7 +370,7 @@ namespace ILCompiler.PortableCallHelpers
             return InteropSignature.TokenToNameType(InteropSignature.GetAbiToken(type));
         }
 
-        private static string MapType(TypeDesc type) => type.Category switch
+        internal static string MapType(TypeDesc type) => type.Category switch
         {
             TypeFlags.Void => "void",
             TypeFlags.Double => "double",
@@ -563,12 +423,13 @@ namespace ILCompiler.PortableCallHelpers
         private static readonly char[] s_charsToReplace = ['.', '-', '+', '<', '>'];
 
         /// <summary><see cref="MethodSignature"/> is indexable but not enumerable; this makes it LINQ-friendly.</summary>
-        private static IEnumerable<TypeDesc> ParameterTypes(MethodSignature signature)
+        internal static IEnumerable<TypeDesc> ParameterTypes(MethodSignature signature)
         {
             for (int i = 0; i < signature.Length; i++)
                 yield return signature[i];
         }
 
+        // Keep in sync with Utils.FixupSymbolName in src/tasks/Common/Utils.cs
         /// <summary>
         /// Rewrites a name into something that can be used as a C identifier, reversibly enough that
         /// two different names cannot collide.
@@ -589,41 +450,11 @@ namespace ILCompiler.PortableCallHelpers
             return sb.ToString();
         }
 
-        private static string EscapeLiteral(string input)
-        {
-            if (input is null)
-                return string.Empty;
-
-            var sb = new StringBuilder();
-            for (int i = 0; i < input.Length; i++)
-            {
-                char c = input[i];
-
-                sb.Append(c switch
-                {
-                    '\\' => "\\\\",
-                    '\"' => "\\\"",
-                    '\n' => "\\n",
-                    '\r' => "\\r",
-                    '\t' => "\\t",
-                    // take special care with surrogate pairs to avoid
-                    // potential decoding issues in generated C literals
-                    _ when char.IsHighSurrogate(c) && i + 1 < input.Length && char.IsLowSurrogate(input[i + 1])
-                        => $"\\U{char.ConvertToUtf32(c, input[++i]):X8}",
-                    _ when char.IsControl(c) || c > 127
-                        => $"\\u{(int)c:X4}",
-                    _ => c.ToString()
-                });
-            }
-
-            return sb.ToString();
-        }
-
         /// <summary>
         /// Equivalent to <c>ULONG HashString(LPCWSTR szStr)</c> in the CoreCLR runtime,
         /// src/coreclr/inc/utilcode.h.
         /// </summary>
-        private static uint HashString(string str)
+        internal static uint HashString(string str)
         {
             uint hash = 5381;
             foreach (char c in str)

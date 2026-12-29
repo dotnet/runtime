@@ -41,8 +41,12 @@ namespace System.Net.Sockets
             Interop.Winsock.EnsureInitialized();
 
             socket = new SafeSocketHandle();
-            Marshal.InitHandle(socket, Interop.Winsock.WSASocketW(addressFamily, socketType, protocolType, IntPtr.Zero, 0, Interop.Winsock.SocketConstructorFlags.WSA_FLAG_OVERLAPPED |
-                                                                                                                Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.InitHandle(socket, Interop.Winsock.WSASocketW(addressFamily, socketType, protocolType, IntPtr.Zero, 0, Interop.Winsock.SocketConstructorFlags.WSA_FLAG_OVERLAPPED |
+                                                                                                                    Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT));
+            }
 
             if (socket.IsInvalid)
             {
@@ -56,7 +60,7 @@ namespace System.Net.Sockets
             return SocketError.Success;
         }
 
-        public static unsafe SocketError CreateSocket(
+        public static SocketError CreateSocket(
             SocketInformation socketInformation,
             out SafeSocketHandle socket,
             ref AddressFamily addressFamily,
@@ -80,14 +84,18 @@ namespace System.Net.Sockets
                 // Additionally, it looks like WSA_FLAG_NO_HANDLE_INHERIT has no effect when being used with the Protocol Info
                 // variant of WSASocketW, so it is being passed to that call only for consistency.
                 // Inheritance is being disabled with SetHandleInformation(...) after the WSASocketW call.
-                Marshal.InitHandle(socket, Interop.Winsock.WSASocketW(
-                    (AddressFamily)(-1),
-                    (SocketType)(-1),
-                    (ProtocolType)(-1),
-                    (IntPtr)protocolInfoBytes,
-                    0,
-                    Interop.Winsock.SocketConstructorFlags.WSA_FLAG_OVERLAPPED |
-                    Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.InitHandle(socket, Interop.Winsock.WSASocketW(
+                        (AddressFamily)(-1),
+                        (SocketType)(-1),
+                        (ProtocolType)(-1),
+                        (IntPtr)protocolInfoBytes,
+                        0,
+                        Interop.Winsock.SocketConstructorFlags.WSA_FLAG_OVERLAPPED |
+                        Interop.Winsock.SocketConstructorFlags.WSA_FLAG_NO_HANDLE_INHERIT));
+                }
 
                 if (socket.IsInvalid)
                 {
@@ -97,23 +105,31 @@ namespace System.Net.Sockets
                     return error;
                 }
 
-                if (!Interop.Kernel32.SetHandleInformation(socket, Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Returning SocketError for consistency, since the call site can deal with conversion, and
-                    // the most common SetHandleInformation error (AccessDenied) is included in SocketError anyways:
-                    SocketError error = GetLastSocketError();
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(null, $"SetHandleInformation failed with error {error}");
-                    socket.Dispose();
+                    if (!Interop.Kernel32.SetHandleInformation(socket, Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT, 0))
+                    {
+                        // Returning SocketError for consistency, since the call site can deal with conversion, and
+                        // the most common SetHandleInformation error (AccessDenied) is included in SocketError anyways:
+                        SocketError error = GetLastSocketError();
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(null, $"SetHandleInformation failed with error {error}");
+                        socket.Dispose();
 
-                    return error;
+                        return error;
+                    }
                 }
 
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, socket);
 
                 Interop.Winsock.WSAPROTOCOL_INFOW* protocolInfo = (Interop.Winsock.WSAPROTOCOL_INFOW*)protocolInfoBytes;
-                addressFamily = protocolInfo->iAddressFamily;
-                socketType = protocolInfo->iSocketType;
-                protocolType = protocolInfo->iProtocol;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    addressFamily = protocolInfo->iAddressFamily;
+                    socketType = protocolInfo->iSocketType;
+                    protocolType = protocolInfo->iProtocol;
+                }
 
                 return SocketError.Success;
             }
@@ -124,10 +140,14 @@ namespace System.Net.Sockets
             int intBlocking = shouldBlock ? 0 : -1;
 
             SocketError errorCode;
-            errorCode = Interop.Winsock.ioctlsocket(
-                handle,
-                Interop.Winsock.IoctlSocketConstants.FIONBIO,
-                ref intBlocking);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.ioctlsocket(
+                    handle,
+                    Interop.Winsock.IoctlSocketConstants.FIONBIO,
+                    ref intBlocking);
+            }
 
             if (errorCode == SocketError.SocketError)
             {
@@ -140,26 +160,41 @@ namespace System.Net.Sockets
 
         public static unsafe SocketError GetSockName(SafeSocketHandle handle, byte* buffer, int* nameLen)
         {
-            SocketError errorCode = Interop.Winsock.getsockname(handle, buffer, nameLen);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.getsockname(handle, buffer, nameLen);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
         public static SocketError GetAvailable(SafeSocketHandle handle, out int available)
         {
             int value = 0;
-            SocketError errorCode = Interop.Winsock.ioctlsocket(
-                handle,
-                Interop.Winsock.IoctlSocketConstants.FIONREAD,
-                ref value);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.ioctlsocket(
+                    handle,
+                    Interop.Winsock.IoctlSocketConstants.FIONREAD,
+                    ref value);
+            }
             available = value;
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
-        public static unsafe SocketError GetPeerName(SafeSocketHandle handle, Span<byte> buffer, ref int nameLen)
+        public static SocketError GetPeerName(SafeSocketHandle handle, Span<byte> buffer, ref int nameLen)
         {
             fixed (byte* rawBuffer = buffer)
             {
-                SocketError errorCode = Interop.Winsock.getpeername(handle, rawBuffer, ref nameLen);
+                SocketError errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.getpeername(handle, rawBuffer, ref nameLen);
+                }
                 return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
             }
         }
@@ -172,7 +207,12 @@ namespace System.Net.Sockets
 
         public static SocketError Listen(SafeSocketHandle handle, int backlog)
         {
-            SocketError errorCode = Interop.Winsock.listen(handle, backlog);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.listen(handle, backlog);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
@@ -180,7 +220,11 @@ namespace System.Net.Sockets
         {
             socket = new SafeSocketHandle();
             socketAddressSize = socketAddress.Length;
-            Marshal.InitHandle(socket, Interop.Winsock.accept(listenSocket, socketAddress.Span, ref socketAddressSize));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.InitHandle(socket, Interop.Winsock.accept(listenSocket, socketAddress.Span, ref socketAddressSize));
+            }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, socket);
 
@@ -199,7 +243,7 @@ namespace System.Net.Sockets
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
-        public static unsafe SocketError Send(SafeSocketHandle handle, IList<ArraySegment<byte>> buffers, SocketFlags socketFlags, out int bytesTransferred)
+        public static SocketError Send(SafeSocketHandle handle, IList<ArraySegment<byte>> buffers, SocketFlags socketFlags, out int bytesTransferred)
         {
             const int StackThreshold = 16; // arbitrary limit to avoid too much space on stack (note: may be over-sized, that's OK - length passed separately)
             int count = buffers.Count;
@@ -233,6 +277,7 @@ namespace System.Net.Sockets
                     WSABuffers[i].Pointer = Marshal.UnsafeAddrOfPinnedArrayElement(buffer.Array!, buffer.Offset);
                 }
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     SocketError errorCode = Interop.Winsock.WSASend(
@@ -258,7 +303,11 @@ namespace System.Net.Sockets
                 {
                     if (objectsToPin[i].IsAllocated)
                     {
-                        objectsToPin[i].Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            objectsToPin[i].Free();
+                        }
                     }
                 }
                 if (!useStack)
@@ -269,15 +318,19 @@ namespace System.Net.Sockets
             }
         }
 
-        public static unsafe SocketError Send(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags socketFlags, out int bytesTransferred) =>
+        public static SocketError Send(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags socketFlags, out int bytesTransferred) =>
             Send(handle, new ReadOnlySpan<byte>(buffer, offset, size), socketFlags, out bytesTransferred);
 
-        public static unsafe SocketError Send(SafeSocketHandle handle, ReadOnlySpan<byte> buffer, SocketFlags socketFlags, out int bytesTransferred)
+        public static SocketError Send(SafeSocketHandle handle, ReadOnlySpan<byte> buffer, SocketFlags socketFlags, out int bytesTransferred)
         {
             int bytesSent;
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                bytesSent = Interop.Winsock.send(handle, bufferPtr, buffer.Length, socketFlags);
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+                {
+                    bytesSent = Interop.Winsock.send(handle, bufferPtr, buffer.Length, socketFlags);
+                }
             }
 
             if (bytesSent == (int)SocketError.SocketError)
@@ -290,7 +343,7 @@ namespace System.Net.Sockets
             return SocketError.Success;
         }
 
-        public static unsafe SocketError SendFile(SafeSocketHandle handle, SafeFileHandle? fileHandle, ReadOnlySpan<byte> preBuffer, ReadOnlySpan<byte> postBuffer, TransmitFileOptions flags)
+        public static SocketError SendFile(SafeSocketHandle handle, SafeFileHandle? fileHandle, ReadOnlySpan<byte> preBuffer, ReadOnlySpan<byte> postBuffer, TransmitFileOptions flags)
         {
             fixed (byte* prePinnedBuffer = preBuffer)
             fixed (byte* postPinnedBuffer = postBuffer)
@@ -325,7 +378,12 @@ namespace System.Net.Sockets
                         int postBufferLen = isLastChunk ? postBuffer.Length : 0;
                         TransmitFileOptions currentFlags = isLastChunk ? flags : behaviorFlags;
 
-                        bool success = TransmitFileHelper(handle, fileHandle, null, preBufferPtr, preBufferLen, postBufferPtr, postBufferLen, currentFlags, chunkSize);
+                        bool success;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            success = TransmitFileHelper(handle, fileHandle, null, preBufferPtr, preBufferLen, postBufferPtr, postBufferLen, currentFlags, chunkSize);
+                        }
                         if (!success)
                         {
                             return GetLastSocketError();
@@ -340,7 +398,12 @@ namespace System.Net.Sockets
                 else
                 {
                     // File is small enough, use single call
-                    bool success = TransmitFileHelper(handle, fileHandle, null, (IntPtr)prePinnedBuffer, preBuffer.Length, (IntPtr)postPinnedBuffer, postBuffer.Length, flags);
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = TransmitFileHelper(handle, fileHandle, null, (IntPtr)prePinnedBuffer, preBuffer.Length, (IntPtr)postPinnedBuffer, postBuffer.Length, flags);
+                    }
                     return success ? SocketError.Success : GetLastSocketError();
                 }
             }
@@ -349,12 +412,16 @@ namespace System.Net.Sockets
         public static SocketError SendTo(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags socketFlags, ReadOnlyMemory<byte> peerAddress, out int bytesTransferred) =>
             SendTo(handle, buffer.AsSpan(offset, size), socketFlags, peerAddress, out bytesTransferred);
 
-        public static unsafe SocketError SendTo(SafeSocketHandle handle, ReadOnlySpan<byte> buffer, SocketFlags socketFlags, ReadOnlyMemory<byte> peerAddress, out int bytesTransferred)
+        public static SocketError SendTo(SafeSocketHandle handle, ReadOnlySpan<byte> buffer, SocketFlags socketFlags, ReadOnlyMemory<byte> peerAddress, out int bytesTransferred)
         {
             int bytesSent;
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                bytesSent = Interop.Winsock.sendto(handle, bufferPtr, buffer.Length, socketFlags, peerAddress.Span, peerAddress.Length);
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+                {
+                    bytesSent = Interop.Winsock.sendto(handle, bufferPtr, buffer.Length, socketFlags, peerAddress.Span, peerAddress.Length);
+                }
             }
 
             if (bytesSent == (int)SocketError.SocketError)
@@ -367,7 +434,7 @@ namespace System.Net.Sockets
             return SocketError.Success;
         }
 
-        public static unsafe SocketError Receive(SafeSocketHandle handle, IList<ArraySegment<byte>> buffers, SocketFlags socketFlags, out int bytesTransferred)
+        public static SocketError Receive(SafeSocketHandle handle, IList<ArraySegment<byte>> buffers, SocketFlags socketFlags, out int bytesTransferred)
         {
             const int StackThreshold = 16; // arbitrary limit to avoid too much space on stack (note: may be over-sized, that's OK - length passed separately)
             int count = buffers.Count;
@@ -401,6 +468,7 @@ namespace System.Net.Sockets
                     WSABuffers[i].Pointer = Marshal.UnsafeAddrOfPinnedArrayElement(buffer.Array!, buffer.Offset);
                 }
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     SocketError errorCode = Interop.Winsock.WSARecv(
@@ -426,7 +494,11 @@ namespace System.Net.Sockets
                 {
                     if (objectsToPin[i].IsAllocated)
                     {
-                        objectsToPin[i].Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            objectsToPin[i].Free();
+                        }
                     }
                 }
                 if (!useStack)
@@ -437,15 +509,19 @@ namespace System.Net.Sockets
             }
         }
 
-        public static unsafe SocketError Receive(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags socketFlags, out int bytesTransferred) =>
+        public static SocketError Receive(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags socketFlags, out int bytesTransferred) =>
             Receive(handle, new Span<byte>(buffer, offset, size), socketFlags, out bytesTransferred);
 
-        public static unsafe SocketError Receive(SafeSocketHandle handle, Span<byte> buffer, SocketFlags socketFlags, out int bytesTransferred)
+        public static SocketError Receive(SafeSocketHandle handle, Span<byte> buffer, SocketFlags socketFlags, out int bytesTransferred)
         {
             int bytesReceived;
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                bytesReceived = Interop.Winsock.recv(handle, bufferPtr, buffer.Length, socketFlags);
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+                {
+                    bytesReceived = Interop.Winsock.recv(handle, bufferPtr, buffer.Length, socketFlags);
+                }
             }
 
             if (bytesReceived == (int)SocketError.SocketError)
@@ -460,31 +536,39 @@ namespace System.Net.Sockets
 
         public static unsafe IPPacketInformation GetIPPacketInformation(Interop.Winsock.ControlData* controlBuffer)
         {
-            IPAddress address = controlBuffer->length == UIntPtr.Zero ? IPAddress.None : new IPAddress((long)controlBuffer->address);
-            return new IPPacketInformation(address, (int)controlBuffer->index);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IPAddress address = controlBuffer->length == UIntPtr.Zero ? IPAddress.None : new IPAddress((long)controlBuffer->address);
+                return new IPPacketInformation(address, (int)controlBuffer->index);
+            }
         }
 
         public static unsafe IPPacketInformation GetIPPacketInformation(Interop.Winsock.ControlDataIPv6* controlBuffer)
         {
-            if (controlBuffer->length == (UIntPtr)sizeof(Interop.Winsock.ControlData))
+            // SAFETY: To be audited
+            unsafe
             {
-                // IPv4 client connectiong to dual mode socket.
-                return GetIPPacketInformation((Interop.Winsock.ControlData*)controlBuffer);
+                if (controlBuffer->length == (UIntPtr)sizeof(Interop.Winsock.ControlData))
+                {
+                    // IPv4 client connectiong to dual mode socket.
+                    return GetIPPacketInformation((Interop.Winsock.ControlData*)controlBuffer);
+                }
+
+                IPAddress address = controlBuffer->length != UIntPtr.Zero ?
+                    new IPAddress(controlBuffer->address) :
+                    IPAddress.IPv6None;
+
+                return new IPPacketInformation(address, (int)controlBuffer->index);
             }
-
-            IPAddress address = controlBuffer->length != UIntPtr.Zero ?
-                new IPAddress(controlBuffer->address) :
-                IPAddress.IPv6None;
-
-            return new IPPacketInformation(address, (int)controlBuffer->index);
         }
 
-        public static unsafe SocketError ReceiveMessageFrom(Socket socket, SafeSocketHandle handle, byte[] buffer, int offset, int size, ref SocketFlags socketFlags, SocketAddress socketAddress, out SocketAddress receiveAddress, out IPPacketInformation ipPacketInformation, out int bytesTransferred)
+        public static SocketError ReceiveMessageFrom(Socket socket, SafeSocketHandle handle, byte[] buffer, int offset, int size, ref SocketFlags socketFlags, SocketAddress socketAddress, out SocketAddress receiveAddress, out IPPacketInformation ipPacketInformation, out int bytesTransferred)
         {
             return ReceiveMessageFrom(socket, handle, new Span<byte>(buffer, offset, size), ref socketFlags, socketAddress, out receiveAddress, out ipPacketInformation, out bytesTransferred);
         }
 
-        public static unsafe SocketError ReceiveMessageFrom(Socket socket, SafeSocketHandle handle, Span<byte> buffer, ref SocketFlags socketFlags, SocketAddress socketAddress, out SocketAddress receiveAddress, out IPPacketInformation ipPacketInformation, out int bytesTransferred)
+        public static SocketError ReceiveMessageFrom(Socket socket, SafeSocketHandle handle, Span<byte> buffer, ref SocketFlags socketFlags, SocketAddress socketAddress, out SocketAddress receiveAddress, out IPPacketInformation ipPacketInformation, out int bytesTransferred)
         {
             bool ipv4, ipv6;
             Socket.GetIPProtocolInformation(socket.AddressFamily, socketAddress, out ipv4, out ipv6);
@@ -492,81 +576,89 @@ namespace System.Net.Sockets
             bytesTransferred = 0;
             receiveAddress = socketAddress;
             ipPacketInformation = default(IPPacketInformation);
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
-            fixed (byte* ptrSocketAddress = &MemoryMarshal.GetReference(socketAddress.Buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Winsock.WSAMsg wsaMsg;
-                wsaMsg.socketAddress = (IntPtr)ptrSocketAddress;
-                wsaMsg.addressLength = (uint)socketAddress.Size;
-                wsaMsg.flags = socketFlags;
-
-                WSABuffer wsaBuffer;
-                wsaBuffer.Length = buffer.Length;
-                wsaBuffer.Pointer = (IntPtr)bufferPtr;
-                wsaMsg.buffers = (IntPtr)(&wsaBuffer);
-                wsaMsg.count = 1;
-
-                if (ipv4)
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
+                fixed (byte* ptrSocketAddress = &MemoryMarshal.GetReference(socketAddress.Buffer.Span))
                 {
-                    Interop.Winsock.ControlData controlBuffer;
-                    wsaMsg.controlBuffer.Pointer = (IntPtr)(&controlBuffer);
-                    wsaMsg.controlBuffer.Length = sizeof(Interop.Winsock.ControlData);
+                    Interop.Winsock.WSAMsg wsaMsg;
+                    wsaMsg.socketAddress = (IntPtr)ptrSocketAddress;
+                    wsaMsg.addressLength = (uint)socketAddress.Size;
+                    wsaMsg.flags = socketFlags;
 
-                    if (socket.WSARecvMsgBlocking(
-                        handle,
-                        (IntPtr)(&wsaMsg),
-                        out bytesTransferred) == SocketError.SocketError)
+                    WSABuffer wsaBuffer;
+                    wsaBuffer.Length = buffer.Length;
+                    wsaBuffer.Pointer = (IntPtr)bufferPtr;
+                    wsaMsg.buffers = (IntPtr)(&wsaBuffer);
+                    wsaMsg.count = 1;
+
+                    if (ipv4)
                     {
-                        return GetLastSocketError();
+                        Interop.Winsock.ControlData controlBuffer;
+                        wsaMsg.controlBuffer.Pointer = (IntPtr)(&controlBuffer);
+                        wsaMsg.controlBuffer.Length = sizeof(Interop.Winsock.ControlData);
+
+                        if (socket.WSARecvMsgBlocking(
+                            handle,
+                            (IntPtr)(&wsaMsg),
+                            out bytesTransferred) == SocketError.SocketError)
+                        {
+                            return GetLastSocketError();
+                        }
+
+                        ipPacketInformation = GetIPPacketInformation(&controlBuffer);
+                    }
+                    else if (ipv6)
+                    {
+                        Interop.Winsock.ControlDataIPv6 controlBuffer;
+                        wsaMsg.controlBuffer.Pointer = (IntPtr)(&controlBuffer);
+                        wsaMsg.controlBuffer.Length = sizeof(Interop.Winsock.ControlDataIPv6);
+
+                        if (socket.WSARecvMsgBlocking(
+                            handle,
+                            (IntPtr)(&wsaMsg),
+                            out bytesTransferred) == SocketError.SocketError)
+                        {
+                            return GetLastSocketError();
+                        }
+
+                        ipPacketInformation = GetIPPacketInformation(&controlBuffer);
+                    }
+                    else
+                    {
+                        wsaMsg.controlBuffer.Pointer = IntPtr.Zero;
+                        wsaMsg.controlBuffer.Length = 0;
+
+                        if (socket.WSARecvMsgBlocking(
+                            handle,
+                            (IntPtr)(&wsaMsg),
+                            out bytesTransferred) == SocketError.SocketError)
+                        {
+                            return GetLastSocketError();
+                        }
                     }
 
-                    ipPacketInformation = GetIPPacketInformation(&controlBuffer);
+                    socketFlags = wsaMsg.flags;
                 }
-                else if (ipv6)
-                {
-                    Interop.Winsock.ControlDataIPv6 controlBuffer;
-                    wsaMsg.controlBuffer.Pointer = (IntPtr)(&controlBuffer);
-                    wsaMsg.controlBuffer.Length = sizeof(Interop.Winsock.ControlDataIPv6);
-
-                    if (socket.WSARecvMsgBlocking(
-                        handle,
-                        (IntPtr)(&wsaMsg),
-                        out bytesTransferred) == SocketError.SocketError)
-                    {
-                        return GetLastSocketError();
-                    }
-
-                    ipPacketInformation = GetIPPacketInformation(&controlBuffer);
-                }
-                else
-                {
-                    wsaMsg.controlBuffer.Pointer = IntPtr.Zero;
-                    wsaMsg.controlBuffer.Length = 0;
-
-                    if (socket.WSARecvMsgBlocking(
-                        handle,
-                        (IntPtr)(&wsaMsg),
-                        out bytesTransferred) == SocketError.SocketError)
-                    {
-                        return GetLastSocketError();
-                    }
-                }
-
-                socketFlags = wsaMsg.flags;
             }
 
             return SocketError.Success;
         }
 
-        public static unsafe SocketError ReceiveFrom(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags _ /*socketFlags*/, Memory<byte> socketAddress, out int addressLength, out int bytesTransferred) =>
+        public static SocketError ReceiveFrom(SafeSocketHandle handle, byte[] buffer, int offset, int size, SocketFlags _ /*socketFlags*/, Memory<byte> socketAddress, out int addressLength, out int bytesTransferred) =>
             ReceiveFrom(handle, buffer.AsSpan(offset, size), SocketFlags.None, socketAddress, out addressLength, out bytesTransferred);
 
-        public static unsafe SocketError ReceiveFrom(SafeSocketHandle handle, Span<byte> buffer, SocketFlags socketFlags, Memory<byte> socketAddress, out int addressLength, out int bytesTransferred)
+        public static SocketError ReceiveFrom(SafeSocketHandle handle, Span<byte> buffer, SocketFlags socketFlags, Memory<byte> socketAddress, out int addressLength, out int bytesTransferred)
         {
             int bytesReceived;
 
             addressLength = socketAddress.Length;
-            bytesReceived = Interop.Winsock.recvfrom(handle, buffer, buffer.Length, socketFlags, socketAddress.Span, ref addressLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytesReceived = Interop.Winsock.recvfrom(handle, buffer, buffer.Length, socketFlags, socketAddress.Span, ref addressLength);
+            }
 
             if (bytesReceived == (int)SocketError.SocketError)
             {
@@ -585,20 +677,25 @@ namespace System.Net.Sockets
                 throw new InvalidOperationException(SR.net_sockets_useblocking);
             }
 
-            SocketError errorCode = Interop.Winsock.WSAIoctl_Blocking(
-                handle,
-                ioControlCode,
-                optionInValue,
-                optionInValue != null ? optionInValue.Length : 0,
-                optionOutValue,
-                optionOutValue != null ? optionOutValue.Length : 0,
-                out optionLength,
-                IntPtr.Zero,
-                IntPtr.Zero);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.WSAIoctl_Blocking(
+                    handle,
+                    ioControlCode,
+                    optionInValue,
+                    optionInValue != null ? optionInValue.Length : 0,
+                    optionOutValue,
+                    optionOutValue != null ? optionOutValue.Length : 0,
+                    out optionLength,
+                    IntPtr.Zero,
+                    IntPtr.Zero);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
-        public static unsafe SocketError SetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, int optionValue)
+        public static SocketError SetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, int optionValue)
         {
             SocketError errorCode;
             if (optionLevel == SocketOptionLevel.Tcp &&
@@ -609,17 +706,21 @@ namespace System.Net.Sockets
             }
             else
             {
-                errorCode = Interop.Winsock.setsockopt(
-                    handle,
-                    optionLevel,
-                    optionName,
-                    ref optionValue,
-                    sizeof(int));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.setsockopt(
+                        handle,
+                        optionLevel,
+                        optionName,
+                        ref optionValue,
+                        sizeof(int));
+                }
             }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
-        public static unsafe SocketError SetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, byte[] optionValue)
+        public static SocketError SetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, byte[] optionValue)
         {
             SocketError errorCode;
             if (optionLevel == SocketOptionLevel.Tcp &&
@@ -631,26 +732,35 @@ namespace System.Net.Sockets
 
             fixed (byte* optionValuePtr = optionValue)
             {
-                errorCode = Interop.Winsock.setsockopt(
-                    handle,
-                    optionLevel,
-                    optionName,
-                    optionValuePtr,
-                    optionValue != null ? optionValue.Length : 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.setsockopt(
+                        handle,
+                        optionLevel,
+                        optionName,
+                        optionValuePtr,
+                        optionValue != null ? optionValue.Length : 0);
+                }
                 return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
             }
         }
 
-        public static unsafe SocketError SetRawSockOpt(SafeSocketHandle handle, int optionLevel, int optionName, ReadOnlySpan<byte> optionValue)
+        public static SocketError SetRawSockOpt(SafeSocketHandle handle, int optionLevel, int optionName, ReadOnlySpan<byte> optionValue)
         {
             fixed (byte* optionValuePtr = optionValue)
             {
-                SocketError errorCode = Interop.Winsock.setsockopt(
-                    handle,
-                    (SocketOptionLevel)optionLevel,
-                    (SocketOptionName)optionName,
-                    optionValuePtr,
-                    optionValue.Length);
+                SocketError errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.setsockopt(
+                        handle,
+                        (SocketOptionLevel)optionLevel,
+                        (SocketOptionName)optionName,
+                        optionValuePtr,
+                        optionValue.Length);
+                }
                 return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
             }
         }
@@ -690,12 +800,17 @@ namespace System.Net.Sockets
 #endif
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.setsockopt(
-                handle,
-                SocketOptionLevel.IP,
-                optionName,
-                ref ipmr,
-                Interop.Winsock.IPMulticastRequest.Size);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.setsockopt(
+                    handle,
+                    SocketOptionLevel.IP,
+                    optionName,
+                    ref ipmr,
+                    Interop.Winsock.IPMulticastRequest.Size);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
@@ -707,12 +822,17 @@ namespace System.Net.Sockets
             ipmr.InterfaceIndex = unchecked((int)optionValue.InterfaceIndex);
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.setsockopt(
-                handle,
-                SocketOptionLevel.IPv6,
-                optionName,
-                ipmr,
-                Interop.Winsock.IPv6MulticastRequest.Size);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.setsockopt(
+                    handle,
+                    SocketOptionLevel.IPv6,
+                    optionName,
+                    ipmr,
+                    Interop.Winsock.IPv6MulticastRequest.Size);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
@@ -723,12 +843,17 @@ namespace System.Net.Sockets
             lngopt.Time = (ushort)optionValue.LingerTime;
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.setsockopt(
-                handle,
-                SocketOptionLevel.Socket,
-                SocketOptionName.Linger,
-                ref lngopt,
-                4);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.setsockopt(
+                    handle,
+                    SocketOptionLevel.Socket,
+                    SocketOptionName.Linger,
+                    ref lngopt,
+                    4);
+            }
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
@@ -737,7 +862,7 @@ namespace System.Net.Sockets
             socket.SetSocketOption(optionLevel, SocketOptionName.IPProtectionLevel, protectionLevel);
         }
 
-        public static unsafe SocketError GetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, out int optionValue)
+        public static SocketError GetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, out int optionValue)
         {
             if (optionLevel == SocketOptionLevel.Tcp &&
                 (optionName == SocketOptionName.TcpKeepAliveTime || optionName == SocketOptionName.TcpKeepAliveInterval) &&
@@ -749,18 +874,23 @@ namespace System.Net.Sockets
 
             int optionLength = sizeof(int);
             int tmpOptionValue = 0;
-            SocketError errorCode = Interop.Winsock.getsockopt(
-                handle,
-                optionLevel,
-                optionName,
-                (byte*)&tmpOptionValue,
-                ref optionLength);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.getsockopt(
+                    handle,
+                    optionLevel,
+                    optionName,
+                    (byte*)&tmpOptionValue,
+                    ref optionLength);
+            }
 
             optionValue = tmpOptionValue;
             return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
         }
 
-        public static unsafe SocketError GetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, byte[] optionValue, ref int optionLength)
+        public static SocketError GetSockOpt(SafeSocketHandle handle, SocketOptionLevel optionLevel, SocketOptionName optionName, byte[] optionValue, ref int optionLength)
         {
             if (optionLevel == SocketOptionLevel.Tcp &&
                 (optionName == SocketOptionName.TcpKeepAliveTime || optionName == SocketOptionName.TcpKeepAliveInterval) &&
@@ -771,29 +901,38 @@ namespace System.Net.Sockets
 
             fixed (byte* optionValuePtr = optionValue)
             {
-                SocketError errorCode = Interop.Winsock.getsockopt(
-                   handle,
-                   optionLevel,
-                   optionName,
-                   optionValuePtr,
-                   ref optionLength);
+                SocketError errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.getsockopt(
+                       handle,
+                       optionLevel,
+                       optionName,
+                       optionValuePtr,
+                       ref optionLength);
+                }
                 return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
             }
         }
 
-        public static unsafe SocketError GetRawSockOpt(SafeSocketHandle handle, int optionLevel, int optionName, Span<byte> optionValue, ref int optionLength)
+        public static SocketError GetRawSockOpt(SafeSocketHandle handle, int optionLevel, int optionName, Span<byte> optionValue, ref int optionLength)
         {
             Debug.Assert((uint)optionLength <= optionValue.Length);
 
             SocketError errorCode;
             fixed (byte* optionValuePtr = optionValue)
             {
-                errorCode = Interop.Winsock.getsockopt(
-                    handle,
-                    (SocketOptionLevel)optionLevel,
-                    (SocketOptionName)optionName,
-                    optionValuePtr,
-                    ref optionLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.getsockopt(
+                        handle,
+                        (SocketOptionLevel)optionLevel,
+                        (SocketOptionName)optionName,
+                        optionValuePtr,
+                        ref optionLength);
+                }
                 return errorCode == SocketError.SocketError ? GetLastSocketError() : SocketError.Success;
             }
         }
@@ -804,12 +943,17 @@ namespace System.Net.Sockets
             int optlen = Interop.Winsock.IPMulticastRequest.Size;
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.getsockopt(
-                handle,
-                SocketOptionLevel.IP,
-                optionName,
-                out ipmr,
-                ref optlen);
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.getsockopt(
+                    handle,
+                    SocketOptionLevel.IP,
+                    optionName,
+                    out ipmr,
+                    ref optlen);
+            }
 
             if (errorCode == SocketError.SocketError)
             {
@@ -834,12 +978,18 @@ namespace System.Net.Sockets
             int optlen = Interop.Winsock.IPv6MulticastRequest.Size;
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.getsockopt(
-                handle,
-                SocketOptionLevel.IP,
-                optionName,
-                out Interop.Winsock.IPv6MulticastRequest ipmr,
-                ref optlen);
+            Interop.Winsock.IPv6MulticastRequest ipmr;
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.getsockopt(
+                    handle,
+                    SocketOptionLevel.IP,
+                    optionName,
+                    out ipmr,
+                    ref optlen);
+            }
 
             if (errorCode == SocketError.SocketError)
             {
@@ -856,12 +1006,18 @@ namespace System.Net.Sockets
             int optlen = 4;
 
             // This can throw ObjectDisposedException.
-            SocketError errorCode = Interop.Winsock.getsockopt(
-                handle,
-                SocketOptionLevel.Socket,
-                SocketOptionName.Linger,
-                out Interop.Winsock.Linger lngopt,
-                ref optlen);
+            Interop.Winsock.Linger lngopt;
+            SocketError errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.getsockopt(
+                    handle,
+                    SocketOptionLevel.Socket,
+                    SocketOptionName.Linger,
+                    out lngopt,
+                    ref optlen);
+            }
 
             if (errorCode == SocketError.SocketError)
             {
@@ -873,7 +1029,7 @@ namespace System.Net.Sockets
             return SocketError.Success;
         }
 
-        public static unsafe SocketError Poll(SafeSocketHandle handle, int microseconds, SelectMode mode, out bool status)
+        public static SocketError Poll(SafeSocketHandle handle, int microseconds, SelectMode mode, out bool status)
         {
             bool refAdded = false;
             try
@@ -889,21 +1045,29 @@ namespace System.Net.Sockets
                 if (microseconds != -1)
                 {
                     MicrosecondsToTimeValue((long)(uint)microseconds, ref timeout);
-                    socketCount = Interop.Winsock.select(
-                            0,
-                            mode == SelectMode.SelectRead ? fileDescriptorSet : null,
-                            mode == SelectMode.SelectWrite ? fileDescriptorSet : null,
-                            mode == SelectMode.SelectError ? fileDescriptorSet : null,
-                            ref timeout);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        socketCount = Interop.Winsock.select(
+                                0,
+                                mode == SelectMode.SelectRead ? fileDescriptorSet : null,
+                                mode == SelectMode.SelectWrite ? fileDescriptorSet : null,
+                                mode == SelectMode.SelectError ? fileDescriptorSet : null,
+                                ref timeout);
+                    }
                 }
                 else
                 {
-                    socketCount = Interop.Winsock.select(
-                            0,
-                            mode == SelectMode.SelectRead ? fileDescriptorSet : null,
-                            mode == SelectMode.SelectWrite ? fileDescriptorSet : null,
-                            mode == SelectMode.SelectError ? fileDescriptorSet : null,
-                            IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        socketCount = Interop.Winsock.select(
+                                0,
+                                mode == SelectMode.SelectRead ? fileDescriptorSet : null,
+                                mode == SelectMode.SelectWrite ? fileDescriptorSet : null,
+                                mode == SelectMode.SelectError ? fileDescriptorSet : null,
+                                IntPtr.Zero);
+                    }
                 }
 
                 if ((SocketError)socketCount == SocketError.SocketError)
@@ -912,7 +1076,11 @@ namespace System.Net.Sockets
                     return GetLastSocketError();
                 }
 
-                status = (int)fileDescriptorSet[0] != 0 && fileDescriptorSet[1] == rawHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = (int)fileDescriptorSet[0] != 0 && fileDescriptorSet[1] == rawHandle;
+                }
                 return SocketError.Success;
             }
             finally
@@ -924,10 +1092,10 @@ namespace System.Net.Sockets
             }
         }
 
-        public static unsafe SocketError Select(IList? checkRead, IList? checkWrite, IList? checkError, int microseconds)
+        public static SocketError Select(IList? checkRead, IList? checkWrite, IList? checkError, int microseconds)
         {
             const int StackThreshold = 64; // arbitrary limit to avoid too much space on stack
-            static unsafe bool ShouldStackAlloc(IList? list, scoped ref IntPtr[]? lease, out Span<IntPtr> span)
+            static bool ShouldStackAlloc(IList? list, scoped ref IntPtr[]? lease, out Span<IntPtr> span)
             {
                 int count;
                 if (list == null || (count = list.Count) == 0)
@@ -970,30 +1138,34 @@ namespace System.Net.Sockets
                 // for example, (-2) specified for microseconds, will continue to get the same behavior.
 
                 int socketCount;
-                fixed (IntPtr* readPtr = &MemoryMarshal.GetReference(readfileDescriptorSet))
-                fixed (IntPtr* writePtr = &MemoryMarshal.GetReference(writefileDescriptorSet))
-                fixed (IntPtr* errPtr = &MemoryMarshal.GetReference(errfileDescriptorSet))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (microseconds != -1)
+                    fixed (IntPtr* readPtr = &MemoryMarshal.GetReference(readfileDescriptorSet))
+                    fixed (IntPtr* writePtr = &MemoryMarshal.GetReference(writefileDescriptorSet))
+                    fixed (IntPtr* errPtr = &MemoryMarshal.GetReference(errfileDescriptorSet))
                     {
-                        Interop.Winsock.TimeValue timeout = default;
-                        MicrosecondsToTimeValue((long)(uint)microseconds, ref timeout);
+                        if (microseconds != -1)
+                        {
+                            Interop.Winsock.TimeValue timeout = default;
+                            MicrosecondsToTimeValue((long)(uint)microseconds, ref timeout);
 
-                        socketCount = Interop.Winsock.select(
-                                0, // ignored value
-                                readPtr,
-                                writePtr,
-                                errPtr,
-                                ref timeout);
-                    }
-                    else
-                    {
-                        socketCount = Interop.Winsock.select(
-                                0, // ignored value
-                                readPtr,
-                                writePtr,
-                                errPtr,
-                                IntPtr.Zero);
+                            socketCount = Interop.Winsock.select(
+                                    0, // ignored value
+                                    readPtr,
+                                    writePtr,
+                                    errPtr,
+                                    ref timeout);
+                        }
+                        else
+                        {
+                            socketCount = Interop.Winsock.select(
+                                    0, // ignored value
+                                    readPtr,
+                                    writePtr,
+                                    errPtr,
+                                    IntPtr.Zero);
+                        }
                     }
                 }
                 if (NetEventSource.Log.IsEnabled())
@@ -1028,7 +1200,12 @@ namespace System.Net.Sockets
 
         public static SocketError Shutdown(SafeSocketHandle handle, bool isConnected, bool isDisconnected, SocketShutdown how)
         {
-            SocketError err = Interop.Winsock.shutdown(handle, (int)how);
+            SocketError err;
+            // SAFETY: To be audited
+            unsafe
+            {
+                err = Interop.Winsock.shutdown(handle, (int)how);
+            }
             if (err != SocketError.SocketError)
             {
                 handle.TrackShutdown(how);
@@ -1080,9 +1257,13 @@ namespace System.Net.Sockets
                     fileHandlePtr = fileHandle.DangerousGetHandle();
                 }
 
-                return Interop.Mswsock.TransmitFile(
-                    socket, fileHandlePtr, numberOfBytesToWrite, 0, overlapped,
-                    needTransmitFileBuffers ? &transmitFileBuffers : null, flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Mswsock.TransmitFile(
+                        socket, fileHandlePtr, numberOfBytesToWrite, 0, overlapped,
+                        needTransmitFileBuffers ? &transmitFileBuffers : null, flags);
+                }
             }
             finally
             {
@@ -1112,7 +1293,7 @@ namespace System.Net.Sockets
             return errorCode;
         }
 
-        internal static unsafe SocketError DuplicateSocket(SafeSocketHandle handle, int targetProcessId, out SocketInformation socketInformation)
+        internal static SocketError DuplicateSocket(SafeSocketHandle handle, int targetProcessId, out SocketInformation socketInformation)
         {
             socketInformation = new SocketInformation
             {
@@ -1122,12 +1303,17 @@ namespace System.Net.Sockets
             fixed (byte* protocolInfoBytes = socketInformation.ProtocolInformation)
             {
                 Interop.Winsock.WSAPROTOCOL_INFOW* lpProtocolInfo = (Interop.Winsock.WSAPROTOCOL_INFOW*)protocolInfoBytes;
-                int result = Interop.Winsock.WSADuplicateSocket(handle, (uint)targetProcessId, lpProtocolInfo);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Winsock.WSADuplicateSocket(handle, (uint)targetProcessId, lpProtocolInfo);
+                }
                 return result == 0 ? SocketError.Success : GetLastSocketError();
             }
         }
 
-        internal static unsafe bool HasNonBlockingConnectCompleted(SafeSocketHandle handle, out bool success)
+        internal static bool HasNonBlockingConnectCompleted(SafeSocketHandle handle, out bool success)
         {
             bool refAdded = false;
             try
@@ -1140,12 +1326,17 @@ namespace System.Net.Sockets
                 Interop.Winsock.TimeValue timeout = default;
                 MicrosecondsToTimeValue(0, ref timeout);
 
-                int socketCount = Interop.Winsock.select(
-                            0,
-                            null,
-                            writefds,
-                            exceptfds,
-                            ref timeout);
+                int socketCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    socketCount = Interop.Winsock.select(
+                                0,
+                                null,
+                                writefds,
+                                exceptfds,
+                                ref timeout);
+                }
 
                 if ((SocketError)socketCount == SocketError.SocketError)
                 {
@@ -1153,17 +1344,25 @@ namespace System.Net.Sockets
                 }
 
                 // Failure of the connect attempt is indicated in exceptfds.
-                if ((int)exceptfds[0] != 0 && exceptfds[1] == rawHandle)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    success = false;
-                    return true;
+                    if ((int)exceptfds[0] != 0 && exceptfds[1] == rawHandle)
+                    {
+                        success = false;
+                        return true;
+                    }
                 }
 
                 // Success is indicated in writefds.
-                if ((int)writefds[0] != 0 && writefds[1] == rawHandle)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    success = true;
-                    return true;
+                    if ((int)writefds[0] != 0 && writefds[1] == rawHandle)
+                    {
+                        success = true;
+                        return true;
+                    }
                 }
 
                 success = false;

@@ -84,7 +84,11 @@ namespace System.Reflection.PortableExecutable
                 throw new ArgumentOutOfRangeException(nameof(size));
             }
 
-            _peImage = new ExternalMemoryBlockProvider(peImage, size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _peImage = new ExternalMemoryBlockProvider(peImage, size);
+            }
             IsLoadedImage = isLoadedImage;
         }
 
@@ -153,7 +157,7 @@ namespace System.Reflection.PortableExecutable
         /// <exception cref="ArgumentOutOfRangeException">Size is negative or extends past the end of the stream.</exception>
         /// <exception cref="IOException">Error reading from the stream (only when prefetching data).</exception>
         /// <exception cref="BadImageFormatException"><see cref="PEStreamOptions.PrefetchMetadata"/> is specified and the PE headers of the image are invalid.</exception>
-        public unsafe PEReader(Stream peStream, PEStreamOptions options, int size)
+        public PEReader(Stream peStream, PEStreamOptions options, int size)
         {
             if (peStream is null)
             {
@@ -190,7 +194,11 @@ namespace System.Reflection.PortableExecutable
                     {
                         var imageBlock = StreamMemoryBlockProvider.ReadMemoryBlockNoLock(peStream, start, actualSize);
                         _lazyImageBlock = imageBlock;
-                        _peImage = new ExternalMemoryBlockProvider(imageBlock.Pointer, imageBlock.Size);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _peImage = new ExternalMemoryBlockProvider(imageBlock.Pointer, imageBlock.Size);
+                        }
 
                         // if the caller asked for metadata initialize the PE headers (calculates metadata offset):
                         if ((options & PEStreamOptions.PrefetchMetadata) != 0)
@@ -685,7 +693,7 @@ namespace System.Reflection.PortableExecutable
         /// The provider shall throw <see cref="IOException"/> if it fails to open the file due to an unexpected IO error.
         /// </param>
         /// <param name="pdbReaderProvider">
-        /// If successful, a new instance of <see cref="MetadataReaderProvider"/> to be used to read the Portable PDB,.
+        /// If successful, a new instance of <see cref="MetadataReaderProvider"/> to be used to read the Portable PDB.
         /// </param>
         /// <param name="pdbPath">
         /// If successful and the PDB is found in a file, the path to the file. Returns <c>null</c> if the PDB is embedded in the PE image itself.

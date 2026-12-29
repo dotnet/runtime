@@ -63,16 +63,7 @@ namespace System.Runtime
 #endif
 
         [RuntimeExport("RhpCidResolve")]
-        private static IntPtr RhpCidResolve(IntPtr callerTransitionBlockParam, IntPtr pCell)
-        {
-            IntPtr locationOfThisPointer = callerTransitionBlockParam + TransitionBlock.GetThisOffset();
-            object pObject = *(object*)locationOfThisPointer;
-            IntPtr dispatchResolveTarget = RhpCidResolve_Worker(pObject, pCell);
-            return dispatchResolveTarget;
-        }
-
-        [RuntimeExport("RhpCidResolve_Worker")]
-        private static IntPtr RhpCidResolve_Worker(object pObject, IntPtr pCell)
+        private static IntPtr RhpCidResolve(object pObject, IntPtr pCell)
         {
             var resolver = (delegate*<object, nint, nint>)InternalCalls.RhpGetClasslibFunctionFromEEType(pObject.GetMethodTable(), ClassLibFunctionId.ResolveDispatch);
             IntPtr pTargetCode = resolver(pObject, pCell);
@@ -108,7 +99,7 @@ namespace System.Runtime
             return pTargetCode;
         }
 
-#if TARGET_WASM
+#if TARGET_WASMARCH
         [RuntimeExport("RhpDispatchResolve")]
         private static IntPtr RhpDispatchResolve(object pObject, IntPtr pCell)
         {
@@ -157,7 +148,7 @@ namespace System.Runtime
             if (pTargetCode == IntPtr.Zero)
             {
                 // Otherwise call the version of this method that knows how to resolve the method manually.
-                pTargetCode = RhpCidResolve_Worker(pObject, pCell);
+                pTargetCode = RhpCidResolve(pObject, pCell);
             }
 
             return pTargetCode;
@@ -198,9 +189,14 @@ namespace System.Runtime
                                                                                     DispatchResolve.ResolveFlags.IDynamicInterfaceCastable,
                                                                                     ppGenericContext);
 
-            if ((result & (nint)DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlag) != 0)
+#if TARGET_WASMARCH
+            const int RequiresInstantiatingThunkFlag = DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlagWasm;
+#else
+            const int RequiresInstantiatingThunkFlag = DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlag;
+#endif
+            if ((result & (nint)RequiresInstantiatingThunkFlag) != 0)
             {
-                result &= ~(nint)DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlag;
+                result &= ~(nint)RequiresInstantiatingThunkFlag;
             }
             else
             {

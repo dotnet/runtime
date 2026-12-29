@@ -25,9 +25,12 @@
       Helix's default archive of Zip files does not preserve these bits,
       so we'll manually make a tarball and upload that instead.
      -->
-    <Exec
-          WorkingDirectory="$(CoreCLRArtifactsPath)/paltests"
-          Command="tar -czvf $(OutputPath)paltests.tar.gz `ls -A`"/>
+    <TarDirectory
+          SourceDirectory="$(CoreCLRArtifactsPath)/paltests"
+          DestinationFile="@(PalTestArchive)"
+          Overwrite="true"
+          Compression="GZip"
+          Format="Gnu" />
   </Target>
 
   <Target

@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace System.Runtime
 {
     public struct DependentHandle : IDisposable
@@ -8,9 +11,26 @@ namespace System.Runtime
         private IntPtr _handle;
 
         public DependentHandle(object? target, object? dependent) =>
-            _handle = RuntimeImports.RhHandleAllocDependent(target, dependent);
+            _handle = Alloc(target, dependent);
 
         public bool IsAllocated => _handle != IntPtr.Zero;
+
+        private static IntPtr Alloc(object? target, object? dependent)
+        {
+            IntPtr handle = AllocNoThrow(target, dependent);
+            if (handle == IntPtr.Zero)
+                throw new OutOfMemoryException();
+            return handle;
+        }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern IntPtr AllocNoThrow(object? target, object? dependent);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern object? GetTargetAndDependent(IntPtr handle, out object? dependent);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern void SetDependent(IntPtr handle, object? dependent);
 
         public object? Target
         {
@@ -23,7 +43,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                return RuntimeImports.RhHandleGet(handle);
+                return GCHandle.GetTarget(handle);
             }
             set
             {
@@ -34,7 +54,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                RuntimeImports.RhHandleSet(handle, null);
+                GCHandle.SetTarget(handle, null);
             }
         }
 
@@ -50,7 +70,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                RuntimeImports.RhHandleGetDependent(handle, out object? dependent);
+                GetTargetAndDependent(handle, out object? dependent);
                 return dependent;
             }
             set
@@ -62,7 +82,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                RuntimeImports.RhHandleSetDependentSecondary(handle, value);
+                SetDependent(handle, value);
             }
         }
 
@@ -77,7 +97,7 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                object? target = RuntimeImports.RhHandleGetDependent(handle, out object? dependent);
+                object? target = GetTargetAndDependent(handle, out object? dependent);
 
                 return (target, dependent);
             }
@@ -85,22 +105,22 @@ namespace System.Runtime
 
         internal object? UnsafeGetTarget()
         {
-            return RuntimeImports.RhHandleGet(_handle);
+            return GCHandle.GetTarget(_handle);
         }
 
         internal object? UnsafeGetTargetAndDependent(out object? dependent)
         {
-            return RuntimeImports.RhHandleGetDependent(_handle, out dependent);
+            return GetTargetAndDependent(_handle, out dependent);
         }
 
         internal void UnsafeSetTargetToNull()
         {
-            RuntimeImports.RhHandleSet(_handle, null);
+            GCHandle.SetTarget(_handle, null);
         }
 
         internal void UnsafeSetDependent(object? dependent)
         {
-            RuntimeImports.RhHandleSetDependentSecondary(_handle, dependent);
+            SetDependent(_handle, dependent);
         }
 
         public void Dispose()
@@ -113,7 +133,7 @@ namespace System.Runtime
             {
                 _handle = IntPtr.Zero;
 
-                RuntimeImports.RhHandleFree(handle);
+                GCHandle.FreeHandle(handle);
             }
         }
     }

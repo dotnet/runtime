@@ -19707,8 +19707,6 @@ public class Program
             Eval(21168, o is SealedClass[], false);
         }
     }  // end of test case 0036
-
-    [ActiveIssue(" needs triage ", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
     [Fact]
     public static int TestEntryPoint()
     {

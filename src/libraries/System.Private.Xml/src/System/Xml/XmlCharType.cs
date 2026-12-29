@@ -183,7 +183,14 @@ namespace System.Xml
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint GetCharProperties(char ch) => Unsafe.Add(ref MemoryMarshal.GetReference(CharProperties), ch);
+        private static uint GetCharProperties(char ch)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.Add(ref MemoryMarshal.GetReference(CharProperties), ch);
+            }
+        }
 
         private static ReadOnlySpan<byte> CharProperties =>
         [

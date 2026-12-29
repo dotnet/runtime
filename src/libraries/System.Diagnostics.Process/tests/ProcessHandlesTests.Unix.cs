@@ -14,10 +14,10 @@ namespace System.Diagnostics.Tests
     public partial class ProcessHandlesTests
     {
         [DllImport("libc", SetLastError = true)]
-        private static extern int dup2(int oldfd, int newfd);
+        private static extern unsafe int dup2(int oldfd, int newfd);
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int close(int fd);
+        private static extern unsafe int close(int fd);
 
         // Regression test for a bug where SetCloexecForAllFdsFallback() (the fallback used when
         // close_range()/fdwalk() are unavailable, in pal_process.c) bounded its cleanup loop by the
@@ -37,9 +37,14 @@ namespace System.Diagnostics.Tests
                 // Use System.Native rather than P/Invoking getrlimit/setrlimit directly: the width of rlim_t
                 // differs between C libraries on 32-bit platforms (musl's is 64 bits on every architecture),
                 // and System.Native converts to and from the platform's struct rlimit.
-                if (Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out Interop.Sys.RLimit limit) != 0)
+                Interop.Sys.RLimit limit;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(Marshal.GetLastPInvokeError());
+                    if (Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limit) != 0)
+                    {
+                        throw new Win32Exception(Marshal.GetLastPInvokeError());
+                    }
                 }
 
                 // Need enough headroom to safely carve out a high fd and then lower the limit below it,
@@ -60,9 +65,13 @@ namespace System.Diagnostics.Tests
                     // dup2() always clears FD_CLOEXEC on the new fd, so it starts out inheritable,
                     // exactly like a raw fd a user opened and wants to keep alive across the limit change.
                     int highFd = (int)(limit.CurrentLimit - 10);
-                    if (dup2((int)fileHandle.DangerousGetHandle(), highFd) < 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                        if (dup2((int)fileHandle.DangerousGetHandle(), highFd) < 0)
+                        {
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        }
                     }
 
                     try
@@ -71,9 +80,13 @@ namespace System.Diagnostics.Tests
                         // it only restricts future opens above the new limit.
                         Interop.Sys.RLimit newLimit = limit;
                         newLimit.CurrentLimit = (ulong)highFd - 5;
-                        if (Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref newLimit) != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw new Win32Exception(Marshal.GetLastPInvokeError());
+                            if (Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref newLimit) != 0)
+                            {
+                                throw new Win32Exception(Marshal.GetLastPInvokeError());
+                            }
                         }
 
                         RemoteInvokeOptions options = new() { CheckExitCode = true };
@@ -105,7 +118,11 @@ namespace System.Diagnostics.Tests
                     }
                     finally
                     {
-                        close(highFd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            close(highFd);
+                        }
                     }
                 }
                 finally
@@ -116,7 +133,7 @@ namespace System.Diagnostics.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public unsafe void StartWithCallback_PosixSpawn_CanRedirectOutput()
+        public void StartWithCallback_PosixSpawn_CanRedirectOutput()
         {
             ProcessStartInfo startInfo = new("/bin/sh")
             {
@@ -140,7 +157,11 @@ namespace System.Diagnostics.Tests
 
                 try
                 {
-                    result = posix_spawn_file_actions_init(fileActionsBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = posix_spawn_file_actions_init(fileActionsBuffer);
+                    }
                     if (result != 0)
                     {
                         throw new Win32Exception(result);
@@ -148,12 +169,20 @@ namespace System.Diagnostics.Tests
 
                     try
                     {
-                        Redirect(fileActionsBuffer, args.StandardInput, 0);
-                        Redirect(fileActionsBuffer, args.StandardOutput, 1);
-                        Redirect(fileActionsBuffer, args.StandardError, 2);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Redirect(fileActionsBuffer, args.StandardInput, 0);
+                            Redirect(fileActionsBuffer, args.StandardOutput, 1);
+                            Redirect(fileActionsBuffer, args.StandardError, 2);
+                        }
 
                         int pid;
-                        result = posix_spawn(&pid, args.ResolvedPath, fileActionsBuffer, null, args.Arguments, args.EnvironmentVariables);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = posix_spawn(&pid, args.ResolvedPath, fileActionsBuffer, null, args.Arguments, args.EnvironmentVariables);
+                        }
 
                         if (result != 0)
                         {
@@ -164,7 +193,11 @@ namespace System.Diagnostics.Tests
                     }
                     finally
                     {
-                        posix_spawn_file_actions_destroy(fileActionsBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            posix_spawn_file_actions_destroy(fileActionsBuffer);
+                        }
                     }
                 }
                 finally
@@ -184,7 +217,12 @@ namespace System.Diagnostics.Tests
 
         private static unsafe void Redirect(void* fileActionsBuffer, nint handle, int fd)
         {
-            int result = posix_spawn_file_actions_adddup2(fileActionsBuffer, (int)handle, fd);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = posix_spawn_file_actions_adddup2(fileActionsBuffer, (int)handle, fd);
+            }
             if (result != 0)
             {
                 throw new Win32Exception(result);
@@ -205,9 +243,14 @@ namespace System.Diagnostics.Tests
 
         private static string GetSafeFileHandleId(SafeFileHandle handle)
         {
-            if (Interop.Sys.FStat(handle, out Interop.Sys.FileStatus status) != 0)
+            Interop.Sys.FileStatus status;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception();
+                if (Interop.Sys.FStat(handle, out status) != 0)
+                {
+                    throw new Win32Exception();
+                }
             }
             return FormattableString.Invariant($"{status.Dev}:{status.Ino}");
         }

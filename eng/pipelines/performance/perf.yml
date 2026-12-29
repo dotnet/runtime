@@ -51,16 +51,14 @@ extends:
         - group: DotNet-HelixApi-Access
       jobs:
 
-      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
-        - template: /eng/common/core-templates/job/helix-job-monitor.yml
-          parameters:
-            helixAccessToken: $(HelixApiAccessToken)
-            timeoutInMinutes: 540
-            allowNoHelixJobs: true
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          timeoutInMinutes: 540
+          allowNoHelixJobs: true
 
       - template: /eng/pipelines/runtime-wasm-perf-jobs.yml@performance
         parameters:
-          runMono: false
           ${{ if eq(variables['System.TeamProject'], 'internal') }}:
             runProfile: 'v8'
           runtimeRepoAlias: self
@@ -74,12 +72,6 @@ extends:
           parameters:
             runtimeRepoAlias: self
             performanceRepoAlias: performance
-            monoMicro:
-              enabled: false
-            monoInterpreter:
-              enabled: false
-            monoAot:
-              enabled: false
             jobParameters:
               ${{ if parameters.onlySanityCheck }}:
                 onlySanityCheck: true

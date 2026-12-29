@@ -336,6 +336,7 @@ namespace Internal.Runtime.Augments
             return ReflectionPointer.Box((void*)ptrValue, Type.GetTypeFromHandle(fieldTypeHandle));
         }
 
+#if FEATURE_MULTITHREADING
         public static unsafe object GetThreadStaticBase(IntPtr cookie)
         {
             return ThreadStatics.GetThreadStaticBaseForType(*(TypeManagerSlot**)cookie, (int)*((IntPtr*)(cookie) + 1));
@@ -346,6 +347,7 @@ namespace Internal.Runtime.Augments
             RuntimeImports.RhGetModuleSection(typeManager, ReadyToRunSectionType.ThreadStaticRegion, out int length);
             return length / IntPtr.Size;
         }
+#endif
 
         public static unsafe int ObjectHeaderSize => sizeof(ObjHeader);
 
@@ -631,15 +633,25 @@ namespace Internal.Runtime.Augments
             return modulePath;
         }
 
-        // if functionPointer points at an import or unboxing stub, find the target of the stub
-        public static IntPtr GetCodeTarget(IntPtr functionPointer)
-        {
-            return RuntimeImports.RhGetCodeTarget(functionPointer);
-        }
+        // Resolve wrapper stubs, optionally including unboxing stubs that supply an instantiation argument.
+        // Return the original pointer if no matching wrapper is found.
+        public static IntPtr GetTargetOfWrapperStub(IntPtr functionPointer, bool includeInstantiatingStubs)
+            => GetTargetOfWrapperStub(functionPointer, includeInstantiatingStubs, out _);
 
-        public static IntPtr GetTargetOfUnboxingAndInstantiatingStub(IntPtr functionPointer)
+        public static IntPtr GetTargetOfWrapperStub(IntPtr functionPointer, bool includeInstantiatingStubs, out bool isInstantiatingStub)
         {
-            return RuntimeImports.RhGetTargetOfUnboxingAndInstantiatingStub(functionPointer);
+#if TARGET_WASMARCH
+            return UnboxingStubMap.GetTarget(functionPointer, includeInstantiatingStubs, out isInstantiatingStub);
+#else
+            isInstantiatingStub = false;
+            IntPtr target = RuntimeImports.RhGetCodeTarget(functionPointer);
+            if (target != functionPointer || !includeInstantiatingStubs)
+                return target;
+
+            target = RuntimeImports.RhGetTargetOfUnboxingAndInstantiatingStub(functionPointer);
+            isInstantiatingStub = target != IntPtr.Zero;
+            return isInstantiatingStub ? target : functionPointer;
+#endif
         }
 
         //==============================================================================================
@@ -693,12 +705,12 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr RhHandleAlloc(object value, GCHandleType type)
         {
-            return RuntimeImports.RhHandleAlloc(value, type);
+            return GCHandle.AllocHandle(value, type);
         }
 
         public static void RhHandleFree(IntPtr handle)
         {
-            RuntimeImports.RhHandleFree(handle);
+            GCHandle.FreeHandle(handle);
         }
 
         public static void ThrowTypeLoadExceptionWithArgument(ExceptionStringID id, string className, string typeName, string messageArg)

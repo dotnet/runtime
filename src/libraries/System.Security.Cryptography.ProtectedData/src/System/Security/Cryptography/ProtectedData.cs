@@ -327,6 +327,7 @@ namespace System.Security.Cryptography
             bool allocateArray,
             Span<byte> outputSpan = default)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 // The Win32 API will reject pbData == nullptr, and the fixed statement

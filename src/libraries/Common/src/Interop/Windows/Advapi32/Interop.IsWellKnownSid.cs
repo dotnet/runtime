@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, EntryPoint = "IsWellKnownSid", SetLastError = true)]
-        internal static partial int IsWellKnownSid(
+        internal static unsafe partial int IsWellKnownSid(
             byte[] sid,
             int type);
     }

@@ -26,15 +26,15 @@ inline static int ComputeNameHashCode(LPCUTF8 src)
 
     for (COUNT_T i = 0; src[i] != '\0'; i += 2)
     {
-        hash1 = (hash1 + _rotl(hash1, 5)) ^ src[i];
+        hash1 = (hash1 + minipal_rotate_left32(hash1, 5)) ^ src[i];
         if (src[i + 1] != '\0')
-            hash2 = (hash2 + _rotl(hash2, 5)) ^ src[i + 1];
+            hash2 = (hash2 + minipal_rotate_left32(hash2, 5)) ^ src[i + 1];
         else
             break;
     }
 
-    hash1 += _rotl(hash1, 8);
-    hash2 += _rotl(hash2, 8);
+    hash1 += minipal_rotate_left32(hash1, 8);
+    hash2 += minipal_rotate_left32(hash2, 8);
 
     return hash1 ^ hash2;
 }
@@ -53,15 +53,15 @@ inline static int ComputeNameHashCode(LPCUTF8 src, COUNT_T length)
 
     for (COUNT_T i = 0; i < length; i += 2)
     {
-        hash1 = (hash1 + _rotl(hash1, 5)) ^ src[i];
+        hash1 = (hash1 + minipal_rotate_left32(hash1, 5)) ^ src[i];
         if (i + 1 < length)
-            hash2 = (hash2 + _rotl(hash2, 5)) ^ src[i + 1];
+            hash2 = (hash2 + minipal_rotate_left32(hash2, 5)) ^ src[i + 1];
         else
             break;
     }
 
-    hash1 += _rotl(hash1, 8);
-    hash2 += _rotl(hash2, 8);
+    hash1 += minipal_rotate_left32(hash1, 8);
+    hash2 += minipal_rotate_left32(hash2, 8);
 
     return hash1 ^ hash2;
 }
@@ -86,29 +86,29 @@ inline static int ComputeArrayTypeHashCode(int elementTypeHashcode, int rank)
     if (rank == 1)
         _ASSERTE(hashCode == ComputeNameHashCode("System.Array`1"));
 
-    hashCode = (hashCode + _rotl(hashCode, 13)) ^ elementTypeHashcode;
-    return (hashCode + _rotl(hashCode, 15));
+    hashCode = (hashCode + minipal_rotate_left32(hashCode, 13)) ^ elementTypeHashcode;
+    return (hashCode + minipal_rotate_left32(hashCode, 15));
 }
 
 inline static int ComputePointerTypeHashCode(int pointeeTypeHashcode)
 {
     LIMITED_METHOD_CONTRACT;
 
-    return (pointeeTypeHashcode + _rotl(pointeeTypeHashcode, 5)) ^ 0x12D0;
+    return (pointeeTypeHashcode + minipal_rotate_left32(pointeeTypeHashcode, 5)) ^ 0x12D0;
 }
 
 inline static int ComputeByrefTypeHashCode(int parameterTypeHashcode)
 {
     LIMITED_METHOD_CONTRACT;
 
-    return (parameterTypeHashcode + _rotl(parameterTypeHashcode, 7)) ^ 0x4C85;
+    return (parameterTypeHashcode + minipal_rotate_left32(parameterTypeHashcode, 7)) ^ 0x4C85;
 }
 
 inline static int ComputeNestedTypeHashCode(int enclosingTypeHashcode, int nestedTypeNameHash)
 {
     LIMITED_METHOD_CONTRACT;
 
-    return (enclosingTypeHashcode + _rotl(enclosingTypeHashcode, 11)) ^ nestedTypeNameHash;
+    return (enclosingTypeHashcode + minipal_rotate_left32(enclosingTypeHashcode, 11)) ^ nestedTypeNameHash;
 }
 
 template <typename TA, typename TB>
@@ -120,9 +120,9 @@ inline static int ComputeGenericInstanceHashCode(int definitionHashcode, int ari
     for (int i = 0; i < arity; i++)
     {
         int argumentHashCode = getHashCode(genericTypeArguments[i]);
-        hashcode = (hashcode + _rotl(hashcode, 13)) ^ argumentHashCode;
+        hashcode = (hashcode + minipal_rotate_left32(hashcode, 13)) ^ argumentHashCode;
     }
-    return (hashcode + _rotl(hashcode, 15));
+    return (hashcode + minipal_rotate_left32(hashcode, 15));
 }
 
 inline static UINT32 HashMDToken(mdToken token)

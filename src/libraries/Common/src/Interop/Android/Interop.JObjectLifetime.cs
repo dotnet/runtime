@@ -11,10 +11,10 @@ internal static partial class Interop
     internal static partial class JObjectLifetime
     {
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_NewGlobalReference")]
-        internal static partial IntPtr NewGlobalReference(IntPtr obj);
+        internal static unsafe partial IntPtr NewGlobalReference(IntPtr obj);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_DeleteGlobalReference")]
-        internal static partial void DeleteGlobalReference(IntPtr obj);
+        internal static unsafe partial void DeleteGlobalReference(IntPtr obj);
 
         internal class SafeJObjectHandle : SafeHandle
         {
@@ -37,7 +37,11 @@ internal static partial class Interop
 
             protected override bool ReleaseHandle()
             {
-                Interop.JObjectLifetime.DeleteGlobalReference(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.JObjectLifetime.DeleteGlobalReference(handle);
+                }
                 SetHandle(IntPtr.Zero);
                 return true;
             }
@@ -45,7 +49,11 @@ internal static partial class Interop
             internal static SafeJObjectHandle CreateGlobalReferenceFromHandle(IntPtr handle)
             {
                 var jObjectHandle = new SafeJObjectHandle();
-                Marshal.InitHandle(jObjectHandle, NewGlobalReference(handle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.InitHandle(jObjectHandle, NewGlobalReference(handle));
+                }
                 return jObjectHandle;
             }
 

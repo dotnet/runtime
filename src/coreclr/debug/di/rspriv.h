@@ -11,6 +11,7 @@
 #define RSPRIV_H
 
 #include <winwrap.h>
+#include <minipal/thread.h>
 #include <windows.h>
 
 #include <utilcode.h>
@@ -871,14 +872,80 @@ protected:
     ERSLockLevel m_level;
     int m_eAttr;        // Bitwise combination of ELockAttr values
     int m_count;
-    DWORD m_tidOwner;
+    size_t m_tidOwner;
     const char * m_szTag;
 
 #endif // #if debug
 
+private:
+    struct LockHolderTraits final
+    {
+        using Type = RSLock*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type lock) noexcept
+        {
+            if (lock != NULL)
+                HolderLeave(lock);
+        }
+    };
+
+    struct InverseLockHolderTraits final
+    {
+        using Type = RSLock*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type lock) noexcept
+        {
+            if (lock != NULL)
+                HolderEnter(lock);
+        }
+    };
+
 public:
-    typedef Holder<RSLock *, RSLock::HolderEnter, RSLock::HolderLeave> RSLockHolder;
-    typedef Holder<RSLock *, RSLock::HolderLeave, RSLock::HolderEnter> RSInverseLockHolder;
+    class RSLockHolder final
+    {
+        RSLock* const m_rsLock;
+        LifetimeHolder<LockHolderTraits> m_lock;
+
+    public:
+        RSLockHolder(RSLock* lock, BOOL acquire = TRUE)
+            : m_rsLock(lock)
+        {
+            if (acquire)
+                Acquire();
+        }
+
+        void Acquire()
+        {
+            _ASSERTE(static_cast<RSLock*>(m_lock) == NULL);
+            if (m_rsLock != NULL)
+            {
+                HolderEnter(m_rsLock);
+                m_lock = m_rsLock;
+            }
+        }
+
+        void Release()
+        {
+            m_lock.Free();
+        }
+
+        BOOL IsNull() const
+        {
+            return m_rsLock == NULL;
+        }
+
+        RSLockHolder(const RSLockHolder&) = delete;
+        RSLockHolder& operator=(const RSLockHolder&) = delete;
+    };
+
+    using RSInverseLockHolder = LifetimeHolder<InverseLockHolderTraits>;
+
+    static RSInverseLockHolder ReleaseForScope(RSLock* lock)
+    {
+        if (lock != NULL)
+            HolderLeave(lock);
+        return RSInverseLockHolder(lock);
+    }
 
 };
 
@@ -2794,6 +2861,9 @@ public:
         RSExtSmartPtr<ICorDebugAssembly>* pAssemblies,
         ULONG countAssemblies) = 0;
 
+    // Get the assembly's module, or NULL if it isn't loaded yet.
+    virtual CordbModule * GetLoadedModuleForShim(ICorDebugAssembly * pAssembly) = 0;
+
     // Queue up fake connection events for attach.
     // ICorDebug doesn't expose any enumeration for connections, so the shim needs to call into a
     // private hook to enumerate them for attach.
@@ -2816,7 +2886,7 @@ public:
 
     virtual bool IsThreadSuspendedOrHijacked(ICorDebugThread * pThread) = 0;
 
-    virtual HRESULT GetTargetInfo(IDacDbiInterface::TargetInfo * pTargetInfo) = 0;
+    virtual const IDacDbiInterface::TargetInfo & GetTargetInfo() const = 0;
 
 #ifdef FEATURE_INTEROP_DEBUGGING
     virtual bool IsUnmanagedThreadHijacked(ICorDebugThread * pICorDebugThread) = 0;
@@ -3277,6 +3347,9 @@ public:
         RSExtSmartPtr<ICorDebugAssembly>* pAssemblies,
         ULONG countAssemblies);
 
+    // Callback for Shim to get the assembly's module, or NULL if it isn't loaded yet
+    CordbModule * GetLoadedModuleForShim(ICorDebugAssembly * pAssembly);
+
     // Functions to queue fake Connection events on attach.
     static void CountConnectionsCallback(DWORD id, LPCWSTR pName, void * pUserData);
     static void EnumerateConnectionsCallback(DWORD id, LPCWSTR pName, void * pUserData);
@@ -3539,8 +3612,9 @@ public:
     void AddToLeftSideResourceCleanupList(CordbBase * pObject);
 
     // Routines to read and write thread context records between the processes safely.
-    HRESULT SafeReadThreadContext(LSPTR_CONTEXT pRemoteContext, DT_CONTEXT * pCtx);
-    HRESULT SafeWriteThreadContext(LSPTR_CONTEXT pRemoteContext, const DT_CONTEXT * pCtx);
+    HRESULT SafeReadThreadContext(CORDB_ADDRESS remoteContextAddr, ContextBuffer contextBuffer);
+    HRESULT SafeWriteThreadContext(CORDB_ADDRESS remoteContextAddr, ContextBuffer contextBuffer);
+    HRESULT SafeWriteThreadContext(CORDB_ADDRESS remoteContextAddr, T_CONTEXT * pCtx);
 
 #ifdef FEATURE_INTEROP_DEBUGGING
     // Record a win32 event for debugging purposes.
@@ -3554,7 +3628,17 @@ public:
     // Get the DAC interface.
     IDacDbiInterface * GetDAC();
 
-    HRESULT GetTargetInfo(IDacDbiInterface::TargetInfo * pTargetInfo);
+    // Instantiates a DacDbi interface from the DAC module for the runtime at clrInstanceId.
+    static HRESULT InstantiateDacDbiInterface(HMODULE hDacModule,
+                                              ICorDebugDataTarget * pDataTarget,
+                                              CORDB_ADDRESS clrInstanceId,
+                                              IDacDbiInterface::IAllocator * pAllocator,
+                                              IDacDbiInterface::IMetaDataLookup * pMetaDataLookup,
+                                              IDacDbiInterface ** ppInterface,
+                                              IUnknown ** ppLegacyDac);
+
+    HRESULT ConvertJitRegNumToCorDebugRegister(ULONG32 jitRegNum, CorDebugRegister * pReg, BOOL * pIsAmbientSP = NULL);
+    const IDacDbiInterface::TargetInfo & GetTargetInfo() const;
 
     HRESULT GetStackwalkControlPCAdjustOffset(ULONG32 * pcbOffset);
 
@@ -3964,6 +4048,7 @@ public:
 #endif // FEATURE_INTEROP_DEBUGGING
 
     bool  IsBreakOpcodeAtAddress(const void * address);
+    ULONG32 GetTargetContextSize();
 
 private:
     //
@@ -4049,8 +4134,8 @@ private:
     // Keeps the native fallback DAC alive until the managed cDAC has been released.
     IUnknown *           m_pLegacyDac;
 
-    IDacDbiInterface::TargetInfo m_cachedTargetInfo;
-    bool                m_fHasCachedTargetInfo;
+    // Initialized with the DAC and immutable until the DAC is freed.
+    IDacDbiInterface::TargetInfo m_targetInfo;
 
     IEventChannel *     m_pEventChannel;
 
@@ -4063,6 +4148,7 @@ private:
 
     // controls how metadata updated in the target is handled
     WriteableMetadataUpdateMode m_writableMetadataUpdateMode;
+    ULONG32 m_ctxSize;
 
     COM_METHOD GetObjectInternal(CORDB_ADDRESS addr, ICorDebugObjectValue **pObject);
 
@@ -4073,6 +4159,7 @@ private:
     HRESULT EnableInPlaceSingleStepping(UnmanagedThreadTracker * pCurThread, CORDB_ADDRESS_TYPE *patchSkipAddr, PRD_TYPE opcode);
 public:
     void HandleDebugEventForInPlaceStepping(const DEBUG_EVENT * pEvent);
+    void ClearThreadTrackers(); // Clears all thread trackers
     bool CanDetach(); // Must only be called on the Win32ET, determines if it is safe to detach. Only used by W32ETA_CAN_DETACH
     void TryDetach(); // Sets detach state to TryDetach, starting the detach evacuation counter.
     bool IsOutOfProcessStepping() { return m_dwOutOfProcessStepping != 0; }
@@ -6017,8 +6104,8 @@ public:
 
     CorDebugUserState GetUserState();
 
-    // Given a FramePointer, find the matching CordbFrame.
-    HRESULT FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp);
+    // Given a target frame address, find the matching CordbFrame.
+    HRESULT FindFrame(ICorDebugFrame ** ppFrame, CORDB_ADDRESS fp);
 
     // Get the task ID for this thread.
     TASKID GetTaskID();
@@ -6026,21 +6113,6 @@ public:
     void RefreshStack();
     void CleanupStack();
     void MarkStackFramesDirty();
-
-
-#if defined(TARGET_X86)
-    // Converts the values in the floating point register area of the context to real number values.
-    void Get32bitFPRegisters(CONTEXT * pContext);
-
-#elif defined(TARGET_AMD64) ||  defined(TARGET_ARM64) || defined(TARGET_ARM) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
-    // Converts the values in the floating point register area of the context to real number values.
-    void Get64bitFPRegisters(FPRegister64 * rgContextFPRegisters, int start, int nRegisters);
-
-#endif // TARGET_X86
-
-   // Initializes the float state members of this instance of CordbThread. This function gets the context and
-   // converts the floating point values from their context representation to real number values.
-   void LoadFloatState();
 
 
     HRESULT SetIP(  bool fCanSetIPOnly,
@@ -6085,8 +6157,8 @@ public:
     //
     //
     //////////////////////////////////////////////////////////////////////////
-    HRESULT GetManagedContext( DT_CONTEXT ** ppContext );
-    HRESULT SetManagedContext( DT_CONTEXT * pContext );
+    HRESULT GetManagedContext(ContextBuffer * pContextBuffer);
+    HRESULT SetManagedContext(ContextBuffer contextBuffer);
 
     // API to retrieve the thread handle from the LS.
     void InternalGetHandle(HANDLE * phThread);
@@ -6129,7 +6201,7 @@ public:
     BOOL IsThreadExceptionManaged();
 
     // This is a private hook for the shim to create a CordbRegisterSet for a ShimChain.
-   void CreateCordbRegisterSet(DT_CONTEXT *            pContext,
+   void CreateCordbRegisterSet(ContextBuffer           contextBuffer,
                                BOOL                    fActive,
                                CorDebugChainReason     reason,
                                ICorDebugRegisterSet ** ppRegSet);
@@ -6145,15 +6217,14 @@ public:
 
 public:
     // RS Cache for LS context.
-    // NULL if we haven't allocated memory for a Right side context
-    DT_CONTEXT *          m_pContext;
+    NewArrayHolder<BYTE>  m_pContext;
 
     // Set to the CONTEXT pointer in the LS if this LS thread is
     // stopped in managed code. This may be either stopped for execution control
     // (breakpoint / single-step exception) or hijacked w/ a redirected frame because
     // another thread synced the LS.
     // This context is used by the RS to set enregistered vars.
-    VMPTR_CONTEXT         m_vmLeftSideContext;
+    CORDB_ADDRESS         m_vmLeftSideContext;
 
     // indicates whether m_pContext is up-to-date
     bool                  m_fContextFresh;
@@ -6184,10 +6255,6 @@ public:
     //  We don't clear the cache in CleanupStack() because we don't refresh the cache every time we stop.
     //  Instead, we mark m_fFramesFresh in CleanupStack() and clear the cache only when it is used next time.
     CDynArray<CordbFrame *> m_stackFrames;
-
-    bool                  m_fFloatStateValid;
-    unsigned int          m_floatStackTop;
-    double                m_floatValues[DebuggerIPCE_FloatCount];
 
 private:
     // True for the window after an Exception callback, but before it's been continued.
@@ -6320,14 +6387,15 @@ private:
     // unwind the frame and update m_context with the new context
     BOOL UnwindStackFrame();
 
+    ContextBuffer GetContextBuffer() const { return { m_pContextBuffer, GetProcess()->GetTargetContextSize() }; }
+
     // the thread on which this CordbStackWalk is created
     CordbThread * m_pCordbThread;
 
     // This is the same iterator used by the runtime itself.
     IDacDbiInterface::StackWalkHandle m_pSFIHandle;
 
-    // buffers used for stackwalking
-    DT_CONTEXT m_context;
+    NewArrayHolder<BYTE> m_pContextBuffer;
 
     //  Used to figure out if we have to refresh any reference objects
     //  on the left side.  We set it to CordbProcess::m_flushCounter on
@@ -6349,11 +6417,11 @@ class CordbFrame : public CordbBase, public ICorDebugFrame
 {
 protected:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbFrame(CordbProcess * pProcess, FramePointer fp);
+    CordbFrame(CordbProcess * pProcess, CORDB_ADDRESS fp);
 
 public:
     CordbFrame(CordbThread *    pThread,
-               FramePointer     fp,
+               CORDB_ADDRESS    fp,
                SIZE_T           ip,
                CordbAppDomain * pCurrentAppDomain);
 
@@ -6407,7 +6475,7 @@ public:
     // Internal helper to get a CordbFunction for this frame.
     virtual CordbFunction *GetFunction() = 0;
 
-    FramePointer GetFramePointer()
+    CORDB_ADDRESS GetFramePointer()
     {
         return m_fp;
     }
@@ -6421,12 +6489,19 @@ public:
     virtual CordbNativeFrame * GetAsNativeFrame()       { return NULL; }
 
     // determine if the frame pointer is in the stack range owned by the frame
-    bool IsContainedInFrame(FramePointer fp);
+    bool IsContainedInFrame(CORDB_ADDRESS fp);
 
     // This is basically a complicated cast function.  We are casting from an ICorDebugFrame to a CordbFrame.
     static CordbFrame* GetCordbFrameFromInterface(ICorDebugFrame *pFrame);
 
-    virtual const DT_CONTEXT * GetContext() const { return NULL; }
+    virtual const ContextBuffer GetContext() const { return ContextBuffer{}; }
+
+    // Reads an integer register from this frame's CONTEXT buffer via the DAC.
+    HRESULT ReadContextRegister(CorDebugRegister reg, CORDB_REGISTER * pValue) const;
+
+    // Reads a floating-point / SIMD register's scalar value (as a double bit
+    // pattern) from this frame's CONTEXT buffer via the DAC.
+    HRESULT ReadFloatContextRegister(CorDebugRegister reg, double * pValue) const;
 
 public:
     // this represents the IL offset for a CordbJITILFrame, the native offset for a CordbNativeFrame,
@@ -6436,7 +6511,7 @@ public:
     CordbThread *           m_pThread;
 
     CordbAppDomain         *m_currentAppDomain;
-    FramePointer            m_fp;
+    CORDB_ADDRESS           m_fp;
 
 protected:
     // indicates whether this frame is the leaf frame; lazily initialized
@@ -6450,7 +6525,7 @@ private:
 };
 
 // Dummy frame that just wraps a frame pointer.
-// This is used to pass a FramePointer back in the Exception2 callback.
+// This is used to pass a target frame address back in the Exception2 callback.
 // Currently, the callback passes back an ICorDebugFrame as a way of exposing a cross-platform
 // frame pointer. However passing back an ICDFrame means we need to do a stackwalk, and
 // that may not be possible in V3:
@@ -6464,7 +6539,7 @@ class CordbPlaceholderFrame : public CordbFrame
 {
 public:
     // Ctor to provide dummy frame that just wraps a frame-pointer
-    CordbPlaceholderFrame(CordbProcess * pProcess, FramePointer fp)
+    CordbPlaceholderFrame(CordbProcess * pProcess, CORDB_ADDRESS fp)
         : CordbFrame(pProcess, fp)
     {
     }
@@ -6490,12 +6565,12 @@ class CordbInternalFrame : public CordbFrame, public ICorDebugInternalFrame, pub
 {
 public:
     CordbInternalFrame(CordbThread *          pThread,
-                       FramePointer           fp,
+                       CORDB_ADDRESS          fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        const Debugger_STRData * pData);
 
     CordbInternalFrame(CordbThread *             pThread,
-                       FramePointer              fp,
+                       CORDB_ADDRESS             fp,
                        CordbAppDomain *       pCurrentAppDomain,
                        CorDebugInternalFrameType frameType,
                        mdMethodDef               funcMetadataToken,
@@ -6621,9 +6696,9 @@ class CordbRuntimeUnwindableFrame : public CordbFrame, public ICorDebugRuntimeUn
 {
 public:
     CordbRuntimeUnwindableFrame(CordbThread *    pThread,
-                                FramePointer     fp,
+                                CORDB_ADDRESS    fp,
                                 CordbAppDomain * pCurrentAppDomain,
-                                DT_CONTEXT *     pContext);
+                                ContextBuffer    contextBuffer);
 
     virtual void Neuter();
 
@@ -6705,10 +6780,11 @@ public:
         return NULL;
     }
 
-    virtual const DT_CONTEXT * GetContext() const;
+    virtual const ContextBuffer GetContext() const;
 
 private:
-    DT_CONTEXT m_context;
+    NewArrayHolder<BYTE> m_pContextBuffer;
+
 };
 
 // Function signature for retrieving a value at a specific index
@@ -6776,7 +6852,7 @@ public:
     CordbMiscFrame(Debugger_JITFuncData * pJITFuncData);
 
     SIZE_T             parentIP;
-    FramePointer       fpParentOrSelf;
+    CORDB_ADDRESS      fpParentOrSelf;
     bool               fIsFilterFunclet;
 };
 
@@ -6789,13 +6865,13 @@ class CordbNativeFrame : public CordbFrame, public ICorDebugNativeFrame, public 
 {
 public:
     CordbNativeFrame(CordbThread *        pThread,
-                     FramePointer         fp,
+                     CORDB_ADDRESS        fp,
                      CordbNativeCode *    pNativeCode,
                      SIZE_T               ip,
-                     TADDR                addrAmbientESP,
+                     CORDB_ADDRESS        addrAmbientESP,
                      CordbAppDomain *     pCurrentAppDomain,
                      CordbMiscFrame *     pMisc = NULL,
-                     DT_CONTEXT *         pContext = NULL);
+                     ContextBuffer        contextBuffer = {});
     virtual ~CordbNativeFrame();
     virtual void Neuter();
 
@@ -6906,12 +6982,12 @@ public:
 
     CordbFunction * GetFunction();
     CordbNativeCode * GetNativeCode();
-    virtual const DT_CONTEXT * GetContext() const;
+    virtual const ContextBuffer GetContext() const;
 
     // Given the native variable information of a variable, return its value.
     // This function assumes that the value is either in a register or on the stack
     // (i.e. VLT_REG or VLT_STK).
-    SIZE_T  GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo);
+    CORDB_REGISTER GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo);
 
     HRESULT GetLocalRegisterValue(CorDebugRegister reg,
                                      CordbType * pType,
@@ -6934,7 +7010,6 @@ public:
                                            CorDebugRegister lowWordRegister,
                                            CordbType * pType,
                                            ICorDebugValue **ppValue);
-    UINT_PTR * GetAddressOfRegister(CorDebugRegister regNum) const;
     CORDB_ADDRESS GetLeftSideAddressOfRegister(CorDebugRegister regNum) const;
     HRESULT GetLocalFloatingPointValue(DWORD index,
                                             CordbType * pType,
@@ -6952,6 +7027,12 @@ public:
                                             bool highIsFloat,
                                             CordbType * pType,
                                             ICorDebugValue **ppValue);
+
+    HRESULT ReadJitRegFromContext(ULONG32 jitRegNum, CORDB_REGISTER * pValue) const;
+
+    CorDebugRegister ConvertJitRegToCorDebugRegister(ULONG32 jitRegNum) const;
+
+    CORDB_ADDRESS GetStackPointer() const;
 
 
     CORDB_ADDRESS GetLSStackAddress(ICorDebugInfo::RegNum regNum, signed offset);
@@ -6971,8 +7052,7 @@ public:
     // return the offset of the parent method frame at which an exception occurs
     SIZE_T    GetParentIP();
 
-    TADDR GetAmbientESP() { return m_taAmbientESP; }
-    TADDR GetReturnRegisterValue();
+    CORDB_ADDRESS GetAmbientESP() { return m_taAmbientESP; }
 
     // accessor for the shim private hook code:CordbThread::ConvertFrameForILMethodWithoutMetadata
     BOOL ConvertNativeFrameForILMethodWithoutMetadata(ICorDebugInternalFrame2 ** ppInternalFrame2);
@@ -6982,7 +7062,6 @@ public:
     //-----------------------------------------------------------
 
 public:
-
     // each CordbNativeFrame corresponds to exactly one CordbJITILFrame and one CordbNativeCode
     RSSmartPtr<CordbJITILFrame> m_JITILFrame;
     RSSmartPtr<CordbNativeCode> m_nativeCode;
@@ -6993,9 +7072,8 @@ public:
 private:
     // the ambient SP value only used on x86 to retrieve sp-relative local variables
     // (most likely in a frameless method)
-    TADDR    m_taAmbientESP;
-
-    DT_CONTEXT  m_context;
+    CORDB_ADDRESS m_taAmbientESP;
+    NewArrayHolder<BYTE> m_pContextBuffer;
 };
 
 
@@ -7017,10 +7095,11 @@ private:
 class CordbRegisterSet : public CordbBase, public ICorDebugRegisterSet, public ICorDebugRegisterSet2
 {
 public:
-    CordbRegisterSet(CordbThread *        pThread,
-                     DT_CONTEXT *         pContext,
+    CordbRegisterSet(ContextBuffer         contextBuffer,
+                     CordbThread *        pThread,
                      bool fActive,
-                     bool fQuickUnwind);
+                     bool fQuickUnwind,
+                     bool fTakeOwnershipOfContext = false);
 
 
     ~CordbRegisterSet();
@@ -7116,15 +7195,12 @@ public:
     }
 
 protected:
-
-    // Adapters to impl v2.0 interfaces on top of v1.0 interfaces.
-    HRESULT GetRegistersAvailableAdapter(ULONG32 regCount, BYTE pAvailable[]);
-    HRESULT GetRegistersAdapter(ULONG32 maskCount, BYTE mask[], ULONG32 regCount, CORDB_REGISTER regBuffer[]);
-
-    DT_CONTEXT          m_context;
+    ContextBuffer       m_contextBuffer;
     CordbThread         *m_thread;
     bool                m_active; // true if we're the leafmost register set.
     bool                m_quickUnwind;
+
+    bool                m_fOwnsContext;
 } ;
 
 
@@ -7595,8 +7671,6 @@ public:
     CorDebugIntercept m_rgfInterceptStop;
 };
 
-#define REG_SIZE sizeof(SIZE_T)
-
 // class RegisterInfo: encapsulates information necessary to identify and access a specific register in a
 // register display
 class RegisterInfo
@@ -7606,8 +7680,9 @@ public:
     // Arguments:
     //     input:  kNumber - value from CorDebugRegister to identify the register
     //             addr    - address in remote register display that holds the value
+    //             value   - target register value in fixed-width transport
     //     output: no out parameters, but this instance of RegisterInfo has been initialized
-    RegisterInfo(const CorDebugRegister kNumber, CORDB_ADDRESS addr, SIZE_T value):
+    RegisterInfo(const CorDebugRegister kNumber, CORDB_ADDRESS addr, CORDB_REGISTER value):
         m_kRegNumber((CorDebugRegister)kNumber),
         m_regAddr(addr),
         m_regValue(value)
@@ -7636,7 +7711,7 @@ public:
     CORDB_ADDRESS     m_regAddr;
 
     // the actual value of the register
-    SIZE_T            m_regValue;
+    CORDB_REGISTER    m_regValue;
 }; // class RegisterInfo
 
 // class EnregisteredValueHome: abstract class to encapsulate basic information for a register value, and
@@ -7671,17 +7746,18 @@ public:
     // set a remote enregistered location to a new value
     // Arguments:
     //     input:  pNewValue - buffer containing the new value along with its size
-    //             pContext  - context from which the value comes
+    //             contextBuffer - context from which the value comes
     //             fIsSigned - indicates whether the value is signed or not. The value provided may be smaller than
     //                         a register, in which case we'll need to extend it to a full register width. To do this
     //                         correctly, we need to know whether to sign extend or zero extend. Currently, only
     //                         the RegValueHome virtual function uses this, but we may need it if we introduce
     //                         types that don't completely occupy the size of two registers.
-    //     output: updates the remote enregistered value on success
-    // Note: Throws E_FAIL for invalid input or various HRESULTs from an
-    //                         unsuccessful call to WriteProcessMemory
+    //     output: updates the supplied context; does not write target memory
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned) = 0;
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned) = 0;
+
+    // Writes the memory component, if any, after the register context has been committed.
+    virtual void SetMemoryValue(MemoryRange newValue) {}
 
     // Gets an enregistered value and returns it to the caller
     // Arguments:
@@ -7707,6 +7783,8 @@ public:
     // data members
     //-------------------------------------
 protected:
+    ULONG32 GetRegisterSize() const;
+
     // The frame on which the value resides
     const CordbNativeFrame * m_pFrame;
 
@@ -7733,7 +7811,7 @@ public:
         EnregisteredValueHome(pFrame),
         m_reg1Info(regNum,
                    pFrame->GetLeftSideAddressOfRegister(regNum),
-                   *(pFrame->GetAddressOfRegister(regNum)))
+                   ReadFrameRegister(pFrame, regNum))
     {};
 
     // copy constructor
@@ -7750,14 +7828,13 @@ public:
     virtual
     RegValueHome * Clone() const { return new RegValueHome(*this); };
 
-    // updates a register in a given context, and in the regdisplay of a given frame.
-    void SetContextRegister(DT_CONTEXT *     pContext,
+    void SetContextRegister(ContextBuffer    contextBuffer,
                             CorDebugRegister regNum,
-                            SIZE_T           newVal);
+                            CORDB_REGISTER   newVal);
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned);
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -7766,6 +7843,15 @@ public:
     // instance of a derived class of RegValueHome
     virtual
     void CopyToIPCEType(RemoteAddress * pRegAddr);
+
+protected:
+    static CORDB_REGISTER ReadFrameRegister(const CordbNativeFrame * pFrame, CorDebugRegister regNum)
+    {
+        CORDB_REGISTER v = 0;
+        HRESULT hr = pFrame->ReadContextRegister(regNum, &v);
+        IfFailThrow(hr);
+        return v;
+    }
 
     //-------------------------------------
     // data members
@@ -7798,7 +7884,7 @@ public:
         RegValueHome(pFrame, reg1Num),
         m_reg2Info(reg2Num,
                    pFrame->GetLeftSideAddressOfRegister(reg2Num),
-                   *(pFrame->GetAddressOfRegister(reg2Num)))
+                   ReadFrameRegister(pFrame, reg2Num))
     {};
 
     // copy constructor
@@ -7817,7 +7903,7 @@ public:
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned);
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -7840,7 +7926,7 @@ protected:
 // EnregisteredValueHome for a value that lives in two registers where at least one is a
 // floating-point register (e.g. a 16-byte struct returned in XMM0+XMM1 on Unix x64, or a
 // mixed int/fp multi-register return).
-// Floating-point register contents are not reachable through the integer register display, so
+// Floating-point register contents are stored separately from the frame's integer context, so
 // rather than referencing live registers this home captures a snapshot of the 16-byte value
 // (low 8 bytes followed by high 8 bytes) when it is created. The snapshot is used to populate
 // the value's local object copy and is cloned for field access. Writing back to a
@@ -7877,7 +7963,7 @@ public:
 
     // writing back to a multi-register return value is not supported
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned)
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned)
     {
         ThrowHR(CORDBG_E_SET_VALUE_NOT_ALLOWED_ON_NONLEAF_FRAME);
     };
@@ -7939,7 +8025,7 @@ public:
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * DT_pContext, bool fIsSigned) = 0;
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned) = 0;
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -7997,7 +8083,9 @@ public:
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned);
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
+
+    void SetMemoryValue(MemoryRange newValue) override;
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -8047,7 +8135,9 @@ public:
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned);
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
+
+    void SetMemoryValue(MemoryRange newValue) override;
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -8069,11 +8159,14 @@ public:
     // Arguments:
     //     input:  pFrame - frame to which the value belongs
     //             index  - index into the floating point stack where the value resides
+    //             regNum - CorDebugRegister naming the fp / SIMD register
     //     output: no out parameters, but the instance has been initialized
     FloatRegValueHome(const CordbNativeFrame *      pFrame,
-                      DWORD                         index):
+                      DWORD                         index,
+                      CorDebugRegister              regNum):
         EnregisteredValueHome(pFrame),
-        m_floatIndex(index)
+        m_floatIndex(index),
+        m_regNum(regNum)
     {};
 
     // copy constructor
@@ -8083,7 +8176,8 @@ public:
     //     output: no out parameters, but the instance has been initialized
     FloatRegValueHome(const FloatRegValueHome * pRemoteRegAddr):
         EnregisteredValueHome(pRemoteRegAddr->m_pFrame),
-        m_floatIndex(pRemoteRegAddr->m_floatIndex)
+        m_floatIndex(pRemoteRegAddr->m_floatIndex),
+        m_regNum(pRemoteRegAddr->m_regNum)
     {};
 
     // make a copy of this instance of FloatRegValueHome
@@ -8092,7 +8186,7 @@ public:
 
     // set the value of a remote enregistered value
     virtual
-    void SetEnregisteredValue(MemoryRange newValue, DT_CONTEXT * pContext, bool fIsSigned);
+    void SetEnregisteredValue(MemoryRange newValue, ContextBuffer contextBuffer, bool fIsSigned);
 
     // Gets an enregistered value and returns it to the caller
     virtual
@@ -8110,6 +8204,10 @@ public:
 protected:
     // index into the FP registers for the register in which the floating point value resides
     const DWORD            m_floatIndex;
+
+    // CorDebugRegister naming the fp / SIMD register, used to write the value
+    // back into the target CONTEXT via the DAC.
+    const CorDebugRegister m_regNum;
  }; // class FloatRegValueHome
 
 // ----------------------------------------------------------------------------
@@ -8190,7 +8288,8 @@ public:
                              CORDB_ADDRESS     offset,
                              void *            localAddress,
                              ULONG32           size,
-                             ICorDebugValue ** ppValue) = 0;
+                             ICorDebugValue ** ppValue,
+                             CordbValue *      pExternalMemoryParent = nullptr) = 0;
 
     // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
     // Arguments
@@ -8254,7 +8353,8 @@ public:
                                 CORDB_ADDRESS     offset,
                                 void *            localAddress,
                                 ULONG32           size,
-                                ICorDebugValue ** ppValue);
+                                ICorDebugValue ** ppValue,
+                                CordbValue *      pExternalMemoryParent = nullptr);
 
     // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
     virtual
@@ -8307,7 +8407,8 @@ public:
                              CORDB_ADDRESS     offset,
                              void *            localAddress,
                              ULONG32           size,
-                             ICorDebugValue ** ppValue);
+                             ICorDebugValue ** ppValue,
+                             CordbValue *      pExternalMemoryParent = nullptr);
 
     // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
     virtual
@@ -8374,7 +8475,8 @@ public:
                              CORDB_ADDRESS     offset,
                              void *            localAddress,
                              ULONG32           size,
-                             ICorDebugValue ** ppValue);
+                             ICorDebugValue ** ppValue,
+                             CordbValue *      pExternalMemoryParent = nullptr);
 
     // Gets the value of a field or element of an existing ICDValue instance and returns it in dest
     virtual
@@ -8621,7 +8723,8 @@ public:
                             TargetBuffer                   remoteValue,
                             MemoryRange                    localValue,
                             EnregisteredValueHomeHolder *  ppRemoteRegAddr,
-                            ICorDebugValue**               ppValue);
+                            ICorDebugValue**               ppValue,
+                            CordbValue*                    pExternalMemoryParent);
 
     // Helper for code:CordbValue::CreateValueByType. Create a new instance of CordbVCObjectValue or
     // CordbReferenceValue
@@ -8633,7 +8736,8 @@ public:
                                MemoryRange                    localValue,
                                EnregisteredValueHomeHolder *  ppRemoteRegAddr,
                                VMPTR_DebuggerExternalMemoryOwner vmExternalMemoryOwner,
-                               ICorDebugValue**               ppValue);
+                               ICorDebugValue**               ppValue,
+                               CordbValue*                    pExternalMemoryParent);
 
     // Create the proper ICDValue instance based on the given element type.
     static void CreateValueByType(CordbAppDomain *               appdomain,
@@ -8643,7 +8747,8 @@ public:
                                   MemoryRange                    localValue,
                                   EnregisteredValueHomeHolder *  ppRemoteRegAddr,
                                   VMPTR_DebuggerExternalMemoryOwner vmExternalMemoryOwner,
-                                  ICorDebugValue**               ppValue);
+                                  ICorDebugValue**               ppValue,
+                                  CordbValue*                    pExternalMemoryParent = nullptr);
 
     // Create the proper ICDValue instance based on the given remote heap object
     static ICorDebugValue* CreateHeapValue(CordbAppDomain* pAppDomain,
@@ -8683,6 +8788,10 @@ public:
 
     // true if the value is a RS fabrication.
     bool                        m_isLiteral;
+
+private:
+    // A field's remote home remains valid only while its external-memory parent is alive.
+    RSExtSmartPtr<CordbValue> m_pExternalMemoryParent;
 
 };
 
@@ -8747,10 +8856,11 @@ class CordbGenericValue : public CordbValue, public ICorDebugGenericValue, publi
 public:
     CordbGenericValue(CordbAppDomain *              appdomain,
                       CordbType *                   type,
+                      ULONG32                       size,
                       TargetBuffer                  remoteValue,
                       EnregisteredValueHomeHolder * ppRemoteRegAddr);
 
-    CordbGenericValue(CordbType * pType);
+    CordbGenericValue(CordbType * pType, ULONG32 size);
     // destructor
     ~CordbGenericValue();
 
@@ -8974,7 +9084,7 @@ public:
     // an array or string
     static
     void GetObjectData(CordbProcess *            pProcess,
-                       void *                    objectAddress,
+                       CORDB_ADDRESS             objectAddress,
                        CorElementType            type,
                        VMPTR_AppDomain           vmAppdomain,
                        DacDbiObjectData * pInfo);
@@ -8988,7 +9098,7 @@ public:
                            DacDbiObjectData * pInfo);
 
     //  get the address of the object referenced
-    void * GetObjectAddress(MemoryRange localValue);
+    CORDB_ADDRESS GetObjectAddress(MemoryRange localValue);
 
     // update type information after initializing -- when we initialize, we may get more exact type
     // information than we previously had
@@ -9376,6 +9486,8 @@ public:
 
 private:
 
+    void RefreshObjectCopy();
+
     // local cached copy of the value class
     BYTE *   m_pObjectCopy;
 
@@ -9383,6 +9495,7 @@ private:
     ValueHome * m_pValueHome;
 
     VMPTR_DebuggerExternalMemoryOwner m_vmExternalMemoryOwner;
+    bool m_isExternalMemory;
 };
 
 
@@ -10050,7 +10163,7 @@ public:
 
     bool IsWin32EventThread()
     {
-        return (m_threadId == GetCurrentThreadId());
+        return (m_threadId == (DWORD)minipal_get_current_thread_id());
     }
 
     void Win32EventLoop();
@@ -10390,12 +10503,12 @@ public:
 
     // These are wrappers for the OS calls which hide
     // the effects of hijacking and internal SS flag usage
-    HRESULT GetThreadContext(DT_CONTEXT * pContext);
-    HRESULT SetThreadContext(DT_CONTEXT * pContext);
+    HRESULT GetThreadContext(T_CONTEXT * pContext);
+    HRESULT SetThreadContext(T_CONTEXT * pContext);
 
     // An accessor for &m_context, this value generally stores
     // a context we may need to restore after a hijack completes
-    DT_CONTEXT * GetHijackCtx();
+    T_CONTEXT * GetHijackCtx();
 
 private:
     CORDB_ADDRESS m_stackBase;
@@ -10442,9 +10555,6 @@ public:
     // Restores the thread's leaf SEH handler from the previously saved value
     HRESULT RestoreLeafSeh();
 
-    // Logs basic data about a context to the debugging log
-    static VOID LogContext(DT_CONTEXT* pContext);
-
 public:
     HANDLE                     m_handle;
 
@@ -10472,7 +10582,7 @@ public:
 private:
     // Spare context used for various purposes.
     // See CordbUnmanagedThread::GetThreadContext for details
-    DT_CONTEXT                 m_context;
+    T_CONTEXT                  m_context;
 
     // the SEH handler which was the leaf when SaveCurrentSeh was called (prior to hijack)
     REMOTE_PTR                 m_pSavedLeafSeh;
@@ -10802,7 +10912,7 @@ protected:
     EThreadType m_eThreadType;
 
     // More debugging tidbits - tid that we're on, and a sanity checking cookie.
-    DWORD m_tid;
+    size_t m_tid;
     DWORD m_Cookie;
 
     enum ECookie

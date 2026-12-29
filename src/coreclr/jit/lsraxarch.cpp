@@ -124,11 +124,11 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
-            {
-                dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
-            }
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
+            break;
+
+        case GT_STORE_LCL_VARS:
+            srcCount = BuildStoreLclVars(tree->AsStoreLclVars());
             break;
 
         case GT_FIELD_LIST:
@@ -220,16 +220,9 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            if (tree->TypeIs(TYP_VOID))
-            {
-                srcCount = 0;
-            }
-            else
-            {
-                assert(tree->TypeIs(TYP_INT));
-                srcCount = 1;
-                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
-            }
+            assert(tree->TypeIs(TYP_INT));
+            srcCount = 1;
+            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
             break;
 
         case GT_NOP:
@@ -519,8 +512,8 @@ int LinearScan::BuildNode(GenTree* tree)
                 buildInternalIntRegisterDefForNode(tree, availableIntRegs & ~SRBM_RAX);
                 BuildUse(addr, availableIntRegs & ~SRBM_RAX);
                 BuildUse(data, availableIntRegs & ~SRBM_RAX);
-                BuildDef(tree, SRBM_RAX);
                 buildInternalRegisterUses();
+                BuildDef(tree, SRBM_RAX);
                 srcCount = 2;
                 assert(dstCount == 1);
                 break;
@@ -665,7 +658,7 @@ int LinearScan::BuildNode(GenTree* tree)
             internalDef = buildInternalIntRegisterDefForNode(tree);
 #else  // !TARGET_64BIT
             assert(!varTypeIsLong(tree->AsIndexAddr()->Index()->TypeGet()));
-            switch (tree->AsIndexAddr()->gtElemSize)
+            switch (tree->AsIndexAddr()->GetElemSize())
             {
                 case 1:
                 case 2:
@@ -707,7 +700,7 @@ int LinearScan::BuildNode(GenTree* tree)
     assert((dstCount < 2) || tree->IsMultiRegNode());
     assert(isLocalDefUse == (tree->IsValue() && tree->IsUnusedValue()));
     assert(!tree->IsValue() || (dstCount != 0));
-    assert(dstCount == tree->GetRegisterDstCount(m_compiler));
+    assert(dstCount == tree->GetRegisterDstCount());
     return srcCount;
 }
 
@@ -3211,14 +3204,6 @@ int LinearScan::BuildMul(GenTree* tree)
     // three-op form:   reg = r/m * imm
     // If the BMI2 instruction set is supported there is an additional unsigned multiply
     // mulx             reg1:reg2 = RDX * reg3/m
-
-    // This special widening 32x32->64 MUL is not used on x64
-#if defined(TARGET_X86)
-    if (!tree->OperIs(GT_MUL_LONG))
-#endif
-    {
-        assert((tree->gtFlags & GTF_MUL_64RSLT) == 0);
-    }
 
     if (useMulx)
     {

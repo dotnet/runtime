@@ -9,11 +9,13 @@ namespace System.Net.Security
 {
     internal static class EndpointChannelBindingToken
     {
-        internal static ChannelBinding? Build(SafeDeleteContext securityContext)
+        internal static ChannelBinding? Build(SafeDeleteContext securityContext, bool isServer, X509Certificate2? serverCertificate)
         {
-            using (X509Certificate2? cert = CertificateValidationPal.GetRemoteCertificate(securityContext))
+            // RFC 5929 defines tls-server-end-point from the server certificate on both peers.
+            using (X509Certificate2? remoteCertificate = isServer ? null : CertificateValidationPal.GetRemoteCertificate(securityContext))
             {
-                if (cert == null)
+                X509Certificate2? cert = isServer ? serverCertificate : remoteCertificate;
+                if (cert is null)
                     return null;
 
                 SafeChannelBindingHandle bindingHandle = new SafeChannelBindingHandle(ChannelBindingKind.Endpoint);

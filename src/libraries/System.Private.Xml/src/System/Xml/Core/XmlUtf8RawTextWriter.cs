@@ -508,7 +508,7 @@ namespace System.Xml
 
         // Serialize a whitespace node.
 
-        public override unsafe void WriteWhitespace(string? ws)
+        public override void WriteWhitespace(string? ws)
         {
             Debug.Assert(ws != null);
 
@@ -517,18 +517,26 @@ namespace System.Xml
                 char* pSrcEnd = pSrc + ws.Length;
                 if (_inAttributeValue)
                 {
-                    WriteAttributeTextBlock(pSrc, pSrcEnd);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteAttributeTextBlock(pSrc, pSrcEnd);
+                    }
                 }
                 else
                 {
-                    WriteElementTextBlock(pSrc, pSrcEnd);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteElementTextBlock(pSrc, pSrcEnd);
+                    }
                 }
             }
         }
 
         // Serialize either attribute or element text using XML rules.
 
-        public override unsafe void WriteString(string? text)
+        public override void WriteString(string? text)
         {
             Debug.Assert(text != null);
 
@@ -537,11 +545,19 @@ namespace System.Xml
                 char* pSrcEnd = pSrc + text.Length;
                 if (_inAttributeValue)
                 {
-                    WriteAttributeTextBlock(pSrc, pSrcEnd);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteAttributeTextBlock(pSrc, pSrcEnd);
+                    }
                 }
                 else
                 {
-                    WriteElementTextBlock(pSrc, pSrcEnd);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteElementTextBlock(pSrc, pSrcEnd);
+                    }
                 }
             }
         }
@@ -562,7 +578,7 @@ namespace System.Xml
         // Serialize either attribute or element text using XML rules.
         // Arguments are validated in the XmlWellformedWriter layer.
 
-        public override unsafe void WriteChars(char[] buffer, int index, int count)
+        public override void WriteChars(char[] buffer, int index, int count)
         {
             Debug.Assert(buffer != null);
             Debug.Assert(index >= 0);
@@ -572,11 +588,19 @@ namespace System.Xml
             {
                 if (_inAttributeValue)
                 {
-                    WriteAttributeTextBlock(pSrcBegin, pSrcBegin + count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteAttributeTextBlock(pSrcBegin, pSrcBegin + count);
+                    }
                 }
                 else
                 {
-                    WriteElementTextBlock(pSrcBegin, pSrcBegin + count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteElementTextBlock(pSrcBegin, pSrcBegin + count);
+                    }
                 }
             }
         }
@@ -584,7 +608,7 @@ namespace System.Xml
         // Serialize raw data.
         // Arguments are validated in the XmlWellformedWriter layer
 
-        public override unsafe void WriteRaw(char[] buffer, int index, int count)
+        public override void WriteRaw(char[] buffer, int index, int count)
         {
             Debug.Assert(buffer != null);
             Debug.Assert(index >= 0);
@@ -592,7 +616,11 @@ namespace System.Xml
 
             fixed (char* pSrcBegin = &buffer[index])
             {
-                WriteRawWithCharChecking(pSrcBegin, pSrcBegin + count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteRawWithCharChecking(pSrcBegin, pSrcBegin + count);
+                }
             }
 
             _textPos = _bufPos;
@@ -600,13 +628,17 @@ namespace System.Xml
 
         // Serialize raw data.
 
-        public override unsafe void WriteRaw(string data)
+        public override void WriteRaw(string data)
         {
             Debug.Assert(data != null);
 
             fixed (char* pSrcBegin = data)
             {
-                WriteRawWithCharChecking(pSrcBegin, pSrcBegin + data.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteRawWithCharChecking(pSrcBegin, pSrcBegin + data.Length);
+                }
             }
 
             _textPos = _bufPos;
@@ -721,11 +753,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *pDst = (byte)ch;
-                        pDst++;
-                        pSrc++;
+                        while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                        {
+                            *pDst = (byte)ch;
+                            pDst++;
+                            pSrc++;
+                        }
                     }
 
                     Debug.Assert(pSrc <= pSrcEnd);
@@ -749,74 +785,130 @@ namespace System.Xml
                     switch (ch)
                     {
                         case '&':
-                            pDst = AmpEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = AmpEntity(pDst);
+                            }
                             break;
                         case '<':
-                            pDst = LtEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = LtEntity(pDst);
+                            }
                             break;
                         case '>':
-                            pDst = GtEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = GtEntity(pDst);
+                            }
                             break;
                         case '"':
-                            pDst = QuoteEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = QuoteEntity(pDst);
+                            }
                             break;
                         case '\'':
-                            *pDst = (byte)ch;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)ch;
+                            }
                             pDst++;
                             break;
                         case (char)0x9:
                             if (_newLineHandling == NewLineHandling.None)
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             else
                             {
                                 // escape tab in attributes
-                                pDst = TabEntity(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = TabEntity(pDst);
+                                }
                             }
                             break;
                         case (char)0xD:
                             if (_newLineHandling == NewLineHandling.None)
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             else
                             {
                                 // escape new lines in attributes
-                                pDst = CarriageReturnEntity(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = CarriageReturnEntity(pDst);
+                                }
                             }
                             break;
                         case (char)0xA:
                             if (_newLineHandling == NewLineHandling.None)
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             else
                             {
                                 // escape new lines in attributes
-                                pDst = LineFeedEntity(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = LineFeedEntity(pDst);
+                                }
                             }
                             break;
                         default:
                             /* Surrogate character */
                             if (XmlCharType.IsSurrogate(ch))
                             {
-                                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                }
                                 pSrc += 2;
                             }
                             /* Invalid XML character */
                             else if (ch <= 0x7F || ch >= 0xFFFE)
                             {
-                                pDst = InvalidXmlChar(ch, pDst, true);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = InvalidXmlChar(ch, pDst, true);
+                                }
                                 pSrc++;
                             }
                             /* Multibyte UTF8 character */
                             else
                             {
-                                pDst = EncodeMultibyteUTF8(ch, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                                }
                                 pSrc++;
                             }
                             continue;
@@ -844,11 +936,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *pDst = (byte)ch;
-                        pDst++;
-                        pSrc++;
+                        while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                        {
+                            *pDst = (byte)ch;
+                            pDst++;
+                            pSrc++;
+                        }
                     }
                     Debug.Assert(pSrc <= pSrcEnd);
 
@@ -871,28 +967,52 @@ namespace System.Xml
                     switch (ch)
                     {
                         case '&':
-                            pDst = AmpEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = AmpEntity(pDst);
+                            }
                             break;
                         case '<':
-                            pDst = LtEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = LtEntity(pDst);
+                            }
                             break;
                         case '>':
-                            pDst = GtEntity(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pDst = GtEntity(pDst);
+                            }
                             break;
                         case '"':
                         case '\'':
                         case (char)0x9:
-                            *pDst = (byte)ch;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)ch;
+                            }
                             pDst++;
                             break;
                         case (char)0xA:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
-                                pDst = WriteNewLine(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
@@ -901,20 +1021,32 @@ namespace System.Xml
                             {
                                 case NewLineHandling.Replace:
                                     // Replace "\r\n", or "\r" with NewLineChars
-                                    if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                    // SAFETY: To be audited
+                                    unsafe
                                     {
-                                        pSrc++;
-                                    }
+                                        if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                        {
+                                            pSrc++;
+                                        }
 
-                                    pDst = WriteNewLine(pDst);
+                                        pDst = WriteNewLine(pDst);
+                                    }
                                     break;
 
                                 case NewLineHandling.Entitize:
                                     // Entitize 0xD
-                                    pDst = CarriageReturnEntity(pDst);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        pDst = CarriageReturnEntity(pDst);
+                                    }
                                     break;
                                 case NewLineHandling.None:
-                                    *pDst = (byte)ch;
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        *pDst = (byte)ch;
+                                    }
                                     pDst++;
                                     break;
                             }
@@ -923,19 +1055,31 @@ namespace System.Xml
                             /* Surrogate character */
                             if (XmlCharType.IsSurrogate(ch))
                             {
-                                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                }
                                 pSrc += 2;
                             }
                             /* Invalid XML character */
                             else if (ch <= 0x7F || ch >= 0xFFFE)
                             {
-                                pDst = InvalidXmlChar(ch, pDst, true);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = InvalidXmlChar(ch, pDst, true);
+                                }
                                 pSrc++;
                             }
                             /* Multibyte UTF8 character */
                             else
                             {
-                                pDst = EncodeMultibyteUTF8(ch, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                                }
                                 pSrc++;
                             }
                             continue;
@@ -948,13 +1092,17 @@ namespace System.Xml
             }
         }
 
-        protected unsafe void RawText(string s)
+        protected void RawText(string s)
         {
             Debug.Assert(s != null);
 
             fixed (char* pSrcBegin = s)
             {
-                RawText(pSrcBegin, pSrcBegin + s.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RawText(pSrcBegin, pSrcBegin + s.Length);
+                }
             }
         }
 
@@ -974,11 +1122,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && ((ch = *pSrc) <= 0x7F))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        pSrc++;
-                        *pDst = (byte)ch;
-                        pDst++;
+                        while (pDst < pDstEnd && ((ch = *pSrc) <= 0x7F))
+                        {
+                            pSrc++;
+                            *pDst = (byte)ch;
+                            pDst++;
+                        }
                     }
                     Debug.Assert(pSrc <= pSrcEnd);
 
@@ -1000,19 +1152,31 @@ namespace System.Xml
                     /* Surrogate character */
                     if (XmlCharType.IsSurrogate(ch))
                     {
-                        pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                        }
                         pSrc += 2;
                     }
                     /* Invalid XML character */
                     else if (ch <= 0x7F || ch >= 0xFFFE)
                     {
-                        pDst = InvalidXmlChar(ch, pDst, false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pDst = InvalidXmlChar(ch, pDst, false);
+                        }
                         pSrc++;
                     }
                     /* Multibyte UTF8 character */
                     else
                     {
-                        pDst = EncodeMultibyteUTF8(ch, pDst);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pDst = EncodeMultibyteUTF8(ch, pDst);
+                        }
                         pSrc++;
                     }
                 }
@@ -1037,11 +1201,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && XmlCharType.IsTextChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *pDst = (byte)ch;
-                        pDst++;
-                        pSrc++;
+                        while (pDst < pDstEnd && XmlCharType.IsTextChar((char)(ch = *pSrc)) && ch <= 0x7F)
+                        {
+                            *pDst = (byte)ch;
+                            pDst++;
+                            pSrc++;
+                        }
                     }
 
                     Debug.Assert(pSrc <= pSrcEnd);
@@ -1068,34 +1236,54 @@ namespace System.Xml
                         case '<':
                         case '&':
                         case (char)0x9:
-                            *pDst = (byte)ch;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)ch;
+                            }
                             pDst++;
                             break;
                         case (char)0xD:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
                                 // Normalize "\r\n", or "\r" to NewLineChars
-                                if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    pSrc++;
-                                }
+                                    if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                    {
+                                        pSrc++;
+                                    }
 
-                                pDst = WriteNewLine(pDst);
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
                         case (char)0xA:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
-                                pDst = WriteNewLine(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
@@ -1103,19 +1291,31 @@ namespace System.Xml
                             /* Surrogate character */
                             if (XmlCharType.IsSurrogate(ch))
                             {
-                                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                }
                                 pSrc += 2;
                             }
                             /* Invalid XML character */
                             else if (ch <= 0x7F || ch >= 0xFFFE)
                             {
-                                pDst = InvalidXmlChar(ch, pDst, false);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = InvalidXmlChar(ch, pDst, false);
+                                }
                                 pSrc++;
                             }
                             /* Multibyte UTF8 character */
                             else
                             {
-                                pDst = EncodeMultibyteUTF8(ch, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                                }
                                 pSrc++;
                             }
                             continue;
@@ -1126,7 +1326,7 @@ namespace System.Xml
             }
         }
 
-        protected unsafe void WriteCommentOrPi(string text, int stopChar)
+        protected void WriteCommentOrPi(string text, int stopChar)
         {
             if (text.Length == 0)
             {
@@ -1156,11 +1356,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && XmlCharType.IsTextChar((char)(ch = *pSrc)) && ch != stopChar && ch <= 0x7F)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *pDst = (byte)ch;
-                        pDst++;
-                        pSrc++;
+                        while (pDst < pDstEnd && XmlCharType.IsTextChar((char)(ch = *pSrc)) && ch != stopChar && ch <= 0x7F)
+                        {
+                            *pDst = (byte)ch;
+                            pDst++;
+                            pSrc++;
+                        }
                     }
 
                     Debug.Assert(pSrc <= pSrcEnd);
@@ -1184,86 +1388,138 @@ namespace System.Xml
                     switch (ch)
                     {
                         case '-':
-                            *pDst = (byte)'-';
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)'-';
+                            }
                             pDst++;
                             if (ch == stopChar)
                             {
                                 // Insert space between adjacent dashes or before comment's end dashes
-                                if (pSrc + 1 == pSrcEnd || *(pSrc + 1) == '-')
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    *pDst = (byte)' ';
-                                    pDst++;
+                                    if (pSrc + 1 == pSrcEnd || *(pSrc + 1) == '-')
+                                    {
+                                        *pDst = (byte)' ';
+                                        pDst++;
+                                    }
                                 }
                             }
                             break;
                         case '?':
-                            *pDst = (byte)'?';
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)'?';
+                            }
                             pDst++;
                             if (ch == stopChar)
                             {
                                 // Processing instruction: insert space between adjacent '?' and '>'
-                                if (pSrc + 1 < pSrcEnd && *(pSrc + 1) == '>')
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    *pDst = (byte)' ';
-                                    pDst++;
+                                    if (pSrc + 1 < pSrcEnd && *(pSrc + 1) == '>')
+                                    {
+                                        *pDst = (byte)' ';
+                                        pDst++;
+                                    }
                                 }
                             }
                             break;
                         case ']':
-                            *pDst = (byte)']';
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)']';
+                            }
                             pDst++;
                             break;
                         case (char)0xD:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
                                 // Normalize "\r\n", or "\r" to NewLineChars
-                                if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    pSrc++;
-                                }
+                                    if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                    {
+                                        pSrc++;
+                                    }
 
-                                pDst = WriteNewLine(pDst);
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
                         case (char)0xA:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
-                                pDst = WriteNewLine(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
                         case '<':
                         case '&':
                         case (char)0x9:
-                            *pDst = (byte)ch;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)ch;
+                            }
                             pDst++;
                             break;
                         default:
                             /* Surrogate character */
                             if (XmlCharType.IsSurrogate(ch))
                             {
-                                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                }
                                 pSrc += 2;
                             }
                             /* Invalid XML character */
                             else if (ch <= 0x7F || ch >= 0xFFFE)
                             {
-                                pDst = InvalidXmlChar(ch, pDst, false);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = InvalidXmlChar(ch, pDst, false);
+                                }
                                 pSrc++;
                             }
                             /* Multibyte UTF8 character */
                             else
                             {
-                                pDst = EncodeMultibyteUTF8(ch, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                                }
                                 pSrc++;
                             }
                             continue;
@@ -1274,7 +1530,7 @@ namespace System.Xml
             }
         }
 
-        protected unsafe void WriteCDataSection(string text)
+        protected void WriteCDataSection(string text)
         {
             if (text.Length == 0)
             {
@@ -1306,11 +1562,15 @@ namespace System.Xml
                         pDstEnd = pDstBegin + _bufLen;
                     }
 
-                    while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch != ']' && ch <= 0x7F)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *pDst = (byte)ch;
-                        pDst++;
-                        pSrc++;
+                        while (pDst < pDstEnd && XmlCharType.IsAttributeValueChar((char)(ch = *pSrc)) && ch != ']' && ch <= 0x7F)
+                        {
+                            *pDst = (byte)ch;
+                            pDst++;
+                            pSrc++;
+                        }
                     }
 
                     Debug.Assert(pSrc <= pSrcEnd);
@@ -1334,52 +1594,80 @@ namespace System.Xml
                     switch (ch)
                     {
                         case '>':
-                            if (_hadDoubleBracket && pDst[-1] == (byte)']')
-                            {   // pDst[-1] will always correct - there is a padding character at _bufBytes[0]
-                                // The characters "]]>" were found within the CData text
-                                pDst = RawEndCData(pDst);
-                                pDst = RawStartCData(pDst);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (_hadDoubleBracket && pDst[-1] == (byte)']')
+                                {   // pDst[-1] will always correct - there is a padding character at _bufBytes[0]
+                                    // The characters "]]>" were found within the CData text
+                                    pDst = RawEndCData(pDst);
+                                    pDst = RawStartCData(pDst);
+                                }
+                                *pDst = (byte)'>';
                             }
-                            *pDst = (byte)'>';
                             pDst++;
                             break;
                         case ']':
-                            if (pDst[-1] == (byte)']')
-                            {   // pDst[-1] will always correct - there is a padding character at _bufBytes[0]
-                                _hadDoubleBracket = true;
-                            }
-                            else
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                _hadDoubleBracket = false;
+                                if (pDst[-1] == (byte)']')
+                                {   // pDst[-1] will always correct - there is a padding character at _bufBytes[0]
+                                    _hadDoubleBracket = true;
+                                }
+                                else
+                                {
+                                    _hadDoubleBracket = false;
+                                }
                             }
-                            *pDst = (byte)']';
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)']';
+                            }
                             pDst++;
                             break;
                         case (char)0xD:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
                                 // Normalize "\r\n", or "\r" to NewLineChars
-                                if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    pSrc++;
-                                }
+                                    if (pSrc + 1 < pSrcEnd && pSrc[1] == '\n')
+                                    {
+                                        pSrc++;
+                                    }
 
-                                pDst = WriteNewLine(pDst);
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
                         case (char)0xA:
                             if (_newLineHandling == NewLineHandling.Replace)
                             {
-                                pDst = WriteNewLine(pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = WriteNewLine(pDst);
+                                }
                             }
                             else
                             {
-                                *pDst = (byte)ch;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *pDst = (byte)ch;
+                                }
                                 pDst++;
                             }
                             break;
@@ -1388,26 +1676,42 @@ namespace System.Xml
                         case '"':
                         case '\'':
                         case (char)0x9:
-                            *pDst = (byte)ch;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDst = (byte)ch;
+                            }
                             pDst++;
                             break;
                         default:
                             /* Surrogate character */
                             if (XmlCharType.IsSurrogate(ch))
                             {
-                                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                                }
                                 pSrc += 2;
                             }
                             /* Invalid XML character */
                             else if (ch <= 0x7F || ch >= 0xFFFE)
                             {
-                                pDst = InvalidXmlChar(ch, pDst, false);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = InvalidXmlChar(ch, pDst, false);
+                                }
                                 pSrc++;
                             }
                             /* Multibyte UTF8 character */
                             else
                             {
-                                pDst = EncodeMultibyteUTF8(ch, pDst);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                                }
                                 pSrc++;
                             }
                             continue;
@@ -1427,14 +1731,24 @@ namespace System.Xml
 
         private static unsafe byte* EncodeSurrogate(char* pSrc, char* pSrcEnd, byte* pDst)
         {
-            Debug.Assert(XmlCharType.IsSurrogate(*pSrc));
 
-            int ch = *pSrc;
+            int ch;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(XmlCharType.IsSurrogate(*pSrc));
+                ch = *pSrc;
+            }
             if (ch <= XmlCharType.SurHighEnd)
             {
                 if (pSrc + 1 < pSrcEnd)
                 {
-                    int lowChar = pSrc[1];
+                    int lowChar;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        lowChar = pSrc[1];
+                    }
                     if (lowChar >= XmlCharType.SurLowStart &&
                         (LocalAppContextSwitches.DontThrowOnInvalidSurrogatePairs || lowChar <= XmlCharType.SurLowEnd))
                     {
@@ -1443,10 +1757,14 @@ namespace System.Xml
 
                         ch = XmlCharType.CombineSurrogateChar(lowChar, ch);
 
-                        pDst[0] = (byte)(0xF0 | (ch >> 18));
-                        pDst[1] = (byte)(0x80 | (ch >> 12) & 0x3F);
-                        pDst[2] = (byte)(0x80 | (ch >> 6) & 0x3F);
-                        pDst[3] = (byte)(0x80 | ch & 0x3F);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pDst[0] = (byte)(0xF0 | (ch >> 18));
+                            pDst[1] = (byte)(0x80 | (ch >> 12) & 0x3F);
+                            pDst[2] = (byte)(0x80 | (ch >> 6) & 0x3F);
+                            pDst[3] = (byte)(0x80 | ch & 0x3F);
+                        }
                         pDst += 4;
 
                         return pDst;
@@ -1472,18 +1790,30 @@ namespace System.Xml
             {
                 if (entitize)
                 {
-                    return CharEntity(pDst, (char)ch);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return CharEntity(pDst, (char)ch);
+                    }
                 }
                 else
                 {
                     if (ch < 0x80)
                     {
-                        *pDst = (byte)ch;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *pDst = (byte)ch;
+                        }
                         pDst++;
                     }
                     else
                     {
-                        pDst = EncodeMultibyteUTF8(ch, pDst);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pDst = EncodeMultibyteUTF8(ch, pDst);
+                        }
                     }
 
                     return pDst;
@@ -1493,23 +1823,40 @@ namespace System.Xml
 
         internal unsafe void EncodeChar(ref char* pSrc, char* pSrcEnd, ref byte* pDst)
         {
-            int ch = *pSrc;
+            int ch;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ch = *pSrc;
+            }
             /* Surrogate character */
             if (XmlCharType.IsSurrogate(ch))
             {
-                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                }
                 pSrc += 2;
             }
             /* Invalid XML character */
             else if (ch <= 0x7F || ch >= 0xFFFE)
             {
-                pDst = InvalidXmlChar(ch, pDst, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDst = InvalidXmlChar(ch, pDst, false);
+                }
                 pSrc++;
             }
             /* Multibyte UTF8 character */
             else
             {
-                pDst = EncodeMultibyteUTF8(ch, pDst);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                }
                 pSrc++;
             }
         }
@@ -1523,20 +1870,32 @@ namespace System.Xml
                 /* UTF8-2: If ch is in 0x80-0x7ff range, then use 2 bytes to encode it */
                 if (ch < 0x800)
                 {
-                    *pDst = (byte)((sbyte)0xC0 | (ch >> 6));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pDst = (byte)((sbyte)0xC0 | (ch >> 6));
+                    }
                 }
                 /* UTF8-3: If ch is anything else, then default to using 3 bytes to encode it. */
                 else
                 {
-                    *pDst = (byte)((sbyte)0xE0 | (ch >> 12));
-                    pDst++;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pDst = (byte)((sbyte)0xE0 | (ch >> 12));
+                        pDst++;
 
-                    *pDst = (byte)((sbyte)0x80 | (ch >> 6) & 0x3F);
+                        *pDst = (byte)((sbyte)0x80 | (ch >> 6) & 0x3F);
+                    }
                 }
             }
 
             pDst++;
-            *pDst = (byte)(0x80 | ch & 0x3F);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *pDst = (byte)(0x80 | ch & 0x3F);
+            }
             return pDst + 1;
         }
 
@@ -1544,21 +1903,38 @@ namespace System.Xml
 
         internal static unsafe void CharToUTF8(ref char* pSrc, char* pSrcEnd, ref byte* pDst)
         {
-            int ch = *pSrc;
+            int ch;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ch = *pSrc;
+            }
             if (ch <= 0x7F)
             {
-                *pDst = (byte)ch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pDst = (byte)ch;
+                }
                 pDst++;
                 pSrc++;
             }
             else if (XmlCharType.IsSurrogate(ch))
             {
-                pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDst = EncodeSurrogate(pSrc, pSrcEnd, pDst);
+                }
                 pSrc += 2;
             }
             else
             {
-                pDst = EncodeMultibyteUTF8(ch, pDst);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDst = EncodeMultibyteUTF8(ch, pDst);
+                }
                 pSrc++;
             }
         }
@@ -1582,10 +1958,14 @@ namespace System.Xml
 
         protected static unsafe byte* LtEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'l';
-            pDst[2] = (byte)'t';
-            pDst[3] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'l';
+                pDst[2] = (byte)'t';
+                pDst[3] = (byte)';';
+            }
             return pDst + 4;
         }
 
@@ -1593,10 +1973,14 @@ namespace System.Xml
 
         protected static unsafe byte* GtEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'g';
-            pDst[2] = (byte)'t';
-            pDst[3] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'g';
+                pDst[2] = (byte)'t';
+                pDst[3] = (byte)';';
+            }
             return pDst + 4;
         }
 
@@ -1604,11 +1988,15 @@ namespace System.Xml
 
         protected static unsafe byte* AmpEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'a';
-            pDst[2] = (byte)'m';
-            pDst[3] = (byte)'p';
-            pDst[4] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'a';
+                pDst[2] = (byte)'m';
+                pDst[3] = (byte)'p';
+                pDst[4] = (byte)';';
+            }
             return pDst + 5;
         }
 
@@ -1616,12 +2004,16 @@ namespace System.Xml
 
         protected static unsafe byte* QuoteEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'q';
-            pDst[2] = (byte)'u';
-            pDst[3] = (byte)'o';
-            pDst[4] = (byte)'t';
-            pDst[5] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'q';
+                pDst[2] = (byte)'u';
+                pDst[3] = (byte)'o';
+                pDst[4] = (byte)'t';
+                pDst[5] = (byte)';';
+            }
             return pDst + 6;
         }
 
@@ -1629,11 +2021,15 @@ namespace System.Xml
 
         protected static unsafe byte* TabEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'#';
-            pDst[2] = (byte)'x';
-            pDst[3] = (byte)'9';
-            pDst[4] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'#';
+                pDst[2] = (byte)'x';
+                pDst[3] = (byte)'9';
+                pDst[4] = (byte)';';
+            }
             return pDst + 5;
         }
 
@@ -1641,11 +2037,15 @@ namespace System.Xml
 
         protected static unsafe byte* LineFeedEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'#';
-            pDst[2] = (byte)'x';
-            pDst[3] = (byte)'A';
-            pDst[4] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'#';
+                pDst[2] = (byte)'x';
+                pDst[3] = (byte)'A';
+                pDst[4] = (byte)';';
+            }
             return pDst + 5;
         }
 
@@ -1653,29 +2053,37 @@ namespace System.Xml
 
         protected static unsafe byte* CarriageReturnEntity(byte* pDst)
         {
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'#';
-            pDst[2] = (byte)'x';
-            pDst[3] = (byte)'D';
-            pDst[4] = (byte)';';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'#';
+                pDst[2] = (byte)'x';
+                pDst[3] = (byte)'D';
+                pDst[4] = (byte)';';
+            }
             return pDst + 5;
         }
 
         private static unsafe byte* CharEntity(byte* pDst, char ch)
         {
             string s = ((int)ch).ToString("X", NumberFormatInfo.InvariantInfo);
-            pDst[0] = (byte)'&';
-            pDst[1] = (byte)'#';
-            pDst[2] = (byte)'x';
-            pDst += 3;
-
-            fixed (char* pSrc = s)
+            // SAFETY: To be audited
+            unsafe
             {
-                char* pS = pSrc;
-                while ((*pDst++ = (byte)*pS++) != 0) ;
-            }
+                pDst[0] = (byte)'&';
+                pDst[1] = (byte)'#';
+                pDst[2] = (byte)'x';
+                pDst += 3;
 
-            pDst[-1] = (byte)';';
+                fixed (char* pSrc = s)
+                {
+                    char* pS = pSrc;
+                    while ((*pDst++ = (byte)*pS++) != 0) ;
+                }
+
+                pDst[-1] = (byte)';';
+            }
             return pDst;
         }
 
@@ -1683,15 +2091,19 @@ namespace System.Xml
 
         protected static unsafe byte* RawStartCData(byte* pDst)
         {
-            pDst[0] = (byte)'<';
-            pDst[1] = (byte)'!';
-            pDst[2] = (byte)'[';
-            pDst[3] = (byte)'C';
-            pDst[4] = (byte)'D';
-            pDst[5] = (byte)'A';
-            pDst[6] = (byte)'T';
-            pDst[7] = (byte)'A';
-            pDst[8] = (byte)'[';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)'<';
+                pDst[1] = (byte)'!';
+                pDst[2] = (byte)'[';
+                pDst[3] = (byte)'C';
+                pDst[4] = (byte)'D';
+                pDst[5] = (byte)'A';
+                pDst[6] = (byte)'T';
+                pDst[7] = (byte)'A';
+                pDst[8] = (byte)'[';
+            }
             return pDst + 9;
         }
 
@@ -1699,9 +2111,13 @@ namespace System.Xml
 
         protected static unsafe byte* RawEndCData(byte* pDst)
         {
-            pDst[0] = (byte)']';
-            pDst[1] = (byte)']';
-            pDst[2] = (byte)'>';
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDst[0] = (byte)']';
+                pDst[1] = (byte)']';
+                pDst[2] = (byte)'>';
+            }
             return pDst + 3;
         }
 

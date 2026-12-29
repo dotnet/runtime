@@ -14,6 +14,6 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SysConf", SetLastError = true)]
-        internal static partial long SysConf(SysConfName name);
+        internal static unsafe partial long SysConf(SysConfName name);
     }
 }

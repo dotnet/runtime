@@ -18,6 +18,14 @@ namespace System
     //       to also change the test class.
     internal static partial class ConsolePal
     {
+        // Synchronizes writes to the standard output/error handles.
+        // This must be a private lock and not Console.Out: Console.Out can be replaced with an
+        // arbitrary writer (Console.SetOut), including one that forwards to a previously obtained
+        // Console.Out. Locking the current Console.Out from the stream write path can then deadlock
+        // against a thread that holds the current writer and waits for the previous one.
+        // Code holding this lock must not acquire Console.Out, Console.Error or any other lock that user code can take.
+        private static readonly Lock s_lock = new Lock();
+
         public static Stream OpenStandardInput()
         {
             return new UnixConsoleStream(OpenStandardInputHandle(), FileAccess.Read,
@@ -42,15 +50,9 @@ namespace System
 
         private static SafeFileHandle OpenStandardHandle(IntPtr fd) => new SafeFileHandle(fd, ownsHandle: false);
 
-        public static Encoding InputEncoding
-        {
-            get { return GetConsoleEncoding(); }
-        }
+        public static Encoding InputEncoding => Encoding.Default;
 
-        public static Encoding OutputEncoding
-        {
-            get { return GetConsoleEncoding(); }
-        }
+        public static Encoding OutputEncoding => Encoding.Default;
 
         internal static TextReader GetOrCreateReader()
         {
@@ -190,16 +192,6 @@ namespace System
             throw new PlatformNotSupportedException();
         }
 
-        /// <summary>Creates an encoding from the current environment.</summary>
-        /// <returns>The encoding.</returns>
-        private static Encoding GetConsoleEncoding()
-        {
-            Encoding? enc = EncodingHelper.GetEncodingFromCharset();
-            return enc != null ?
-                enc.RemovePreamble() :
-                Encoding.Default;
-        }
-
 #pragma warning disable IDE0060
         public static void Beep(int frequency, int duration)
         {
@@ -248,21 +240,26 @@ namespace System
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer to read into.</param>
         /// <returns>The number of bytes read, or an exception if there's an error.</returns>
-        private static unsafe int Read(SafeFileHandle fd, Span<byte> buffer)
+        private static int Read(SafeFileHandle fd, Span<byte> buffer)
         {
             fixed (byte* bufPtr = buffer)
             {
-                int result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.CheckIo(Interop.Sys.Read(fd, bufPtr, buffer.Length));
+                }
                 Debug.Assert(result <= buffer.Length);
                 return result;
             }
         }
 
-        internal static unsafe void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
+        internal static void WriteFromConsoleStream(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
         {
             EnsureConsoleInitialized();
 
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 Write(fd, buffer);
             }
@@ -271,7 +268,7 @@ namespace System
         /// <summary>Writes data from the buffer into the file descriptor.</summary>
         /// <param name="fd">The file descriptor.</param>
         /// <param name="buffer">The buffer from which to write data.</param>
-        private static unsafe void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
+        private static void Write(SafeFileHandle fd, ReadOnlySpan<byte> buffer)
         {
             fixed (byte* p = buffer)
             {
@@ -279,7 +276,12 @@ namespace System
                 int count = buffer.Length;
                 while (count > 0)
                 {
-                    int bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    int bytesWritten;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                    }
                     if (bytesWritten < 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();

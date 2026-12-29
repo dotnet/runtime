@@ -31,7 +31,7 @@ public class Test_FuncPtrAsDelegateParamManaged
     }
 
     [SecuritySafeCritical]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
     public static int TestEntryPoint()
     {
         bool breturn = true;

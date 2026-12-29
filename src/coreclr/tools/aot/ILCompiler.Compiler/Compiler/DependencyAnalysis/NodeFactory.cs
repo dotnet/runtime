@@ -132,6 +132,8 @@ namespace ILCompiler.DependencyAnalysis
 
         protected virtual bool CanFold(MethodDesc method) => false;
 
+        protected virtual bool RequiresAddressTakenTracking => false;
+
         public TypeMapManager TypeMapManager
         {
             get;
@@ -647,6 +649,11 @@ namespace ILCompiler.DependencyAnalysis
             _proxyTypeMapRequests = new NodeCache<TypeDesc, ProxyTypeMapRequestNode>(type =>
             {
                 return new ProxyTypeMapRequestNode(type);
+            });
+
+            _typeLoaderArgumentGates = new NodeCache<(TypeDesc, int), TypeLoaderArgumentGateNode>(key =>
+            {
+                return new TypeLoaderArgumentGateNode(key.Item1, key.Item2);
             });
 
             _analysisCharacteristics = new NodeCache<string, AnalysisCharacteristicNode>(c =>
@@ -1184,7 +1191,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public IMethodNode FatAddressTakenFunctionPointer(MethodDesc method, bool isUnboxingStub = false)
         {
-            if (!CanFold(method))
+            if (!RequiresAddressTakenTracking && !CanFold(method))
                 return FatFunctionPointer(method, isUnboxingStub);
 
             return _fatAddressTakenFunctionPointers.GetOrAdd(new MethodKey(method, isUnboxingStub));
@@ -1250,7 +1257,7 @@ namespace ILCompiler.DependencyAnalysis
         private NodeCache<MethodDesc, AddressTakenMethodNode> _addressTakenMethods;
         public IMethodNode AddressTakenMethodEntrypoint(MethodDesc method, bool unboxingStub = false)
         {
-            if (unboxingStub || !CanFold(method))
+            if (unboxingStub || (!RequiresAddressTakenTracking && !CanFold(method)))
                 return MethodEntrypoint(method, unboxingStub);
 
             return _addressTakenMethods.GetOrAdd(method);
@@ -1399,6 +1406,17 @@ namespace ILCompiler.DependencyAnalysis
             get
             {
                 return _systemArrayOfTClass ??= _context.SystemModule.GetKnownType("System"u8, "Array`1"u8);
+            }
+        }
+
+        private ArrayInterfaceMapNode _arrayInterfaceMap;
+        public ArrayInterfaceMapNode ArrayInterfaceMap
+        {
+            get
+            {
+                if (_arrayInterfaceMap == null)
+                    System.Threading.Interlocked.CompareExchange(ref _arrayInterfaceMap, new ArrayInterfaceMapNode(this), null);
+                return _arrayInterfaceMap;
             }
         }
 
@@ -1642,6 +1660,13 @@ namespace ILCompiler.DependencyAnalysis
             return _externalTypeMapRequests.GetOrAdd(type);
         }
 
+        private NodeCache<(TypeDesc, int), TypeLoaderArgumentGateNode> _typeLoaderArgumentGates;
+
+        public TypeLoaderArgumentGateNode TypeLoaderArgumentGate(TypeDesc type, int argumentIndex)
+        {
+            return _typeLoaderArgumentGates.GetOrAdd((type, argumentIndex));
+        }
+
         private NodeCache<TypeDesc, ProxyTypeMapRequestNode> _proxyTypeMapRequests;
 
         public ProxyTypeMapRequestNode ProxyTypeMapRequest(TypeDesc type)
@@ -1727,6 +1752,12 @@ namespace ILCompiler.DependencyAnalysis
             graph.AddRoot(TypeManagerIndirection, "TypeManagerIndirection is always generated");
             graph.AddRoot(FrozenSegmentRegion, "FrozenSegmentRegion is always generated");
             graph.AddRoot(ModuleInitializerList, "Module initializer list is always generated");
+
+            // The array interface map is referenced by name through a synthetic RVA field.
+            // Only the compilation unit that owns the system module defines it; other units bind to it by name.
+            TypeDesc arrayType = TypeSystemContext.GetWellKnownType(WellKnownType.Array, throwIfNotFound: false);
+            if (arrayType != null && CompilationModuleGroup.ContainsType(arrayType))
+                graph.AddRoot(ArrayInterfaceMap, "Shared array interface map");
 
             if (_inlinedThreadStatics.IsComputed())
             {

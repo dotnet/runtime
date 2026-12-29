@@ -25,16 +25,38 @@ namespace System.Security.Cryptography.X509Certificates
 
             }
 
-            using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
-
-                if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
                 {
-                    Interop.Crypto.ErrClearError();
-                }
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(bio))
+                    if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                    {
+                        Interop.Crypto.ErrClearError();
+                    }
+
+                    using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(bio))
+                    {
+                        if (pkcs7.IsInvalid)
+                        {
+                            Interop.Crypto.ErrClearError();
+                            return false;
+                        }
+
+                        return true;
+                    }
+                }
+            }
+        }
+
+        internal static bool IsPkcs7Der(SafeBioHandle fileBio)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                using (SafePkcs7Handle pkcs7 = Interop.Crypto.D2IPkcs7Bio(fileBio))
                 {
                     if (pkcs7.IsInvalid)
                     {
@@ -47,31 +69,21 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        internal static bool IsPkcs7Der(SafeBioHandle fileBio)
-        {
-            using (SafePkcs7Handle pkcs7 = Interop.Crypto.D2IPkcs7Bio(fileBio))
-            {
-                if (pkcs7.IsInvalid)
-                {
-                    Interop.Crypto.ErrClearError();
-                    return false;
-                }
-
-                return true;
-            }
-        }
-
         internal static bool IsPkcs7Pem(SafeBioHandle fileBio)
         {
-            using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(fileBio))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pkcs7.IsInvalid)
+                using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(fileBio))
                 {
-                    Interop.Crypto.ErrClearError();
-                    return false;
-                }
+                    if (pkcs7.IsInvalid)
+                    {
+                        Interop.Crypto.ErrClearError();
+                        return false;
+                    }
 
-                return true;
+                    return true;
+                }
             }
         }
 
@@ -121,17 +133,21 @@ namespace System.Security.Cryptography.X509Certificates
             out ICertificatePal? certPal,
             [NotNullWhen(true)] out List<ICertificatePal>? certPals)
         {
-            using (SafePkcs7Handle pkcs7 = Interop.Crypto.D2IPkcs7Bio(bio))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pkcs7.IsInvalid)
+                using (SafePkcs7Handle pkcs7 = Interop.Crypto.D2IPkcs7Bio(bio))
                 {
-                    certPal = null;
-                    certPals = null;
-                    Interop.Crypto.ErrClearError();
-                    return false;
-                }
+                    if (pkcs7.IsInvalid)
+                    {
+                        certPal = null;
+                        certPals = null;
+                        Interop.Crypto.ErrClearError();
+                        return false;
+                    }
 
-                return TryReadPkcs7(pkcs7, single, out certPal, out certPals);
+                    return TryReadPkcs7(pkcs7, single, out certPal, out certPals);
+                }
             }
         }
 
@@ -161,16 +177,20 @@ namespace System.Security.Cryptography.X509Certificates
             out ICertificatePal? certPal,
             [NotNullWhen(true)] out List<ICertificatePal>? certPals)
         {
-            using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(bio);
-
-                if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                using (SafeBioHandle bio = Interop.Crypto.CreateMemoryBio())
                 {
-                    Interop.Crypto.ErrClearError();
-                }
+                    Interop.Crypto.CheckValidOpenSslHandle(bio);
 
-                return TryReadPkcs7Pem(bio, single, out certPal, out certPals);
+                    if (Interop.Crypto.BioWrite(bio, rawData) != rawData.Length)
+                    {
+                        Interop.Crypto.ErrClearError();
+                    }
+
+                    return TryReadPkcs7Pem(bio, single, out certPal, out certPals);
+                }
             }
         }
 
@@ -180,17 +200,21 @@ namespace System.Security.Cryptography.X509Certificates
             out ICertificatePal? certPal,
             [NotNullWhen(true)] out List<ICertificatePal>? certPals)
         {
-            using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(bio))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pkcs7.IsInvalid)
+                using (SafePkcs7Handle pkcs7 = Interop.Crypto.PemReadBioPkcs7(bio))
                 {
-                    certPal = null;
-                    certPals = null;
-                    Interop.Crypto.ErrClearError();
-                    return false;
-                }
+                    if (pkcs7.IsInvalid)
+                    {
+                        certPal = null;
+                        certPals = null;
+                        Interop.Crypto.ErrClearError();
+                        return false;
+                    }
 
-                return TryReadPkcs7(pkcs7, single, out certPal, out certPals);
+                    return TryReadPkcs7(pkcs7, single, out certPal, out certPals);
+                }
             }
         }
 
@@ -204,7 +228,12 @@ namespace System.Security.Cryptography.X509Certificates
 
             using (SafeSharedX509StackHandle certs = Interop.Crypto.GetPkcs7Certificates(pkcs7))
             {
-                int count = Interop.Crypto.GetX509StackFieldCount(certs);
+                int count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = Interop.Crypto.GetX509StackFieldCount(certs);
+                }
 
                 if (single)
                 {
@@ -224,7 +253,12 @@ namespace System.Security.Cryptography.X509Certificates
                 {
                     // Use FromHandle to duplicate the handle since it would otherwise be freed when the PKCS7
                     // is Disposed.
-                    IntPtr certHandle = Interop.Crypto.GetX509StackField(certs, i);
+                    IntPtr certHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        certHandle = Interop.Crypto.GetX509StackField(certs, i);
+                    }
                     ICertificatePal pal = CertificatePal.FromHandle(certHandle);
                     readPals.Add(pal);
                 }

@@ -420,10 +420,20 @@ namespace System.DirectoryServices.ActiveDirectory
             {
                 // single error
                 DS_REPSYNCALL_ERRINFO error = new DS_REPSYNCALL_ERRINFO();
-                Marshal.PtrToStructure(errorInfo, error);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(errorInfo, error);
+                }
                 string message = GetErrorMessage(error.dwWin32Err, false);
-                string? source = Marshal.PtrToStringUni(error.pszSrcId);
-                string? target = Marshal.PtrToStringUni(error.pszSvrId);
+                string? source;
+                string? target;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    source = Marshal.PtrToStringUni(error.pszSrcId);
+                    target = Marshal.PtrToStringUni(error.pszSvrId);
+                }
 
                 if (error.dwWin32Err == Interop.Errors.ERROR_CANCELLED)
                 {
@@ -439,26 +449,45 @@ namespace System.DirectoryServices.ActiveDirectory
             else
             {
                 // it is a NULL terminated array of DS_REPSYNCALL_ERRINFO
-                IntPtr tempPtr = Marshal.ReadIntPtr(errorInfo);
+                IntPtr tempPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tempPtr = Marshal.ReadIntPtr(errorInfo);
+                }
                 ArrayList errorList = new ArrayList();
                 int i = 0;
                 while (tempPtr != (IntPtr)0)
                 {
                     DS_REPSYNCALL_ERRINFO error = new DS_REPSYNCALL_ERRINFO();
-                    Marshal.PtrToStructure(tempPtr, error);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(tempPtr, error);
+                    }
                     // this is a special case. the failure is because user specifies SyncAllOptions.CheckServerAlivenessOnly, ignore it here
                     if (error.dwWin32Err != Interop.Errors.ERROR_CANCELLED)
                     {
                         string message = GetErrorMessage(error.dwWin32Err, false);
-                        string? source = Marshal.PtrToStringUni(error.pszSrcId);
-                        string? target = Marshal.PtrToStringUni(error.pszSvrId);
+                        string? source;
+                        string? target;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            source = Marshal.PtrToStringUni(error.pszSrcId);
+                            target = Marshal.PtrToStringUni(error.pszSvrId);
+                        }
                         SyncFromAllServersErrorInformation managedError = new SyncFromAllServersErrorInformation(error.error, error.dwWin32Err, message, source, target);
 
                         errorList.Add(managedError);
                     }
 
                     i++;
-                    tempPtr = Marshal.ReadIntPtr(errorInfo, i * IntPtr.Size);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tempPtr = Marshal.ReadIntPtr(errorInfo, i * IntPtr.Size);
+                    }
                 }
                 // no error information, so we should not throw exception.
                 if (errorList.Count == 0)
@@ -479,18 +508,35 @@ namespace System.DirectoryServices.ActiveDirectory
         {
             ForestTrustRelationshipCollisionCollection collection = new ForestTrustRelationshipCollisionCollection();
             LSA_FOREST_TRUST_COLLISION_INFORMATION collision = new LSA_FOREST_TRUST_COLLISION_INFORMATION();
-            Marshal.PtrToStructure(collisionInfo, collision);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(collisionInfo, collision);
+            }
 
             int count = collision.RecordCount;
             IntPtr addr = (IntPtr)0;
             for (int i = 0; i < count; i++)
             {
-                addr = Marshal.ReadIntPtr(collision.Entries, i * IntPtr.Size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    addr = Marshal.ReadIntPtr(collision.Entries, i * IntPtr.Size);
+                }
                 LSA_FOREST_TRUST_COLLISION_RECORD record = new LSA_FOREST_TRUST_COLLISION_RECORD();
-                Marshal.PtrToStructure(addr, record);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(addr, record);
+                }
 
                 ForestTrustCollisionType type = record.Type;
-                string recordName = Marshal.PtrToStringUni(record.Name.Buffer, record.Name.Length / 2);
+                string recordName;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    recordName = Marshal.PtrToStringUni(record.Name.Buffer, record.Name.Length / 2);
+                }
                 TopLevelNameCollisionOptions TLNFlag = TopLevelNameCollisionOptions.None;
                 DomainCollisionOptions domainFlag = DomainCollisionOptions.None;
                 if (type == ForestTrustCollisionType.TopLevelName)

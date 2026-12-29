@@ -23,17 +23,17 @@ namespace System.Threading.Channels.Tests
 
             [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
             [return: UnsafeAccessorType(BlockedReadAsyncOperationTypeName)]
-            internal static extern object CreateBlockedReadAsyncOperation(
+            internal static extern unsafe object CreateBlockedReadAsyncOperation(
                 bool runContinuationsAsynchronously,
                 CancellationToken cancellationToken,
                 bool pooled,
                 Action<object, CancellationToken> cancellationCallback);
 
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryReserveCompletionIfCancelable")]
-            internal static extern bool TryReserveCompletionIfCancelable([UnsafeAccessorType(AsyncOperationTypeName)] object operation);
+            internal static extern unsafe bool TryReserveCompletionIfCancelable([UnsafeAccessorType(AsyncOperationTypeName)] object operation);
 
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TrySetCanceled")]
-            internal static extern bool TrySetCanceled(
+            internal static extern unsafe bool TrySetCanceled(
                 [UnsafeAccessorType(AsyncOperationTypeName)] object operation,
                 CancellationToken cancellationToken);
         }
@@ -523,21 +523,33 @@ namespace System.Threading.Channels.Tests
         }
 
 #if NET
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task AsyncOperation_SynchronousCancellationDuringRegistration_ReservesCompletion()
         {
             using var cts = new CancellationTokenSource();
             cts.Cancel();
 
-            object operation = AsyncOperationAccessors<int>.CreateBlockedReadAsyncOperation(
-                runContinuationsAsynchronously: true,
-                cts.Token,
-                pooled: false,
-                static (state, token) => Assert.True(AsyncOperationAccessors<int>.TrySetCanceled(state, token)));
+            object operation;
+            // SAFETY: To be audited
+            unsafe
+            {
+                operation = AsyncOperationAccessors<int>.CreateBlockedReadAsyncOperation(
+                    runContinuationsAsynchronously: true,
+                    cts.Token,
+                    pooled: false,
+                    static (state, token) =>
+                    {
+                        Assert.True(AsyncOperationAccessors<int>.TrySetCanceled(state, token));
+                    });
+            }
 
             var valueTask = new ValueTask<int>((IValueTaskSource<int>)operation, token: 0);
             await AssertExtensions.CanceledAsync(cts.Token, async () => await valueTask);
-            Assert.False(AsyncOperationAccessors<int>.TryReserveCompletionIfCancelable(operation));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(AsyncOperationAccessors<int>.TryReserveCompletionIfCancelable(operation));
+            }
         }
 #endif
 

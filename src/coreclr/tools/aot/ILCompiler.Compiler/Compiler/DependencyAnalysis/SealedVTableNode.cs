@@ -185,7 +185,7 @@ namespace ILCompiler.DependencyAnalysis
                     {
                         if (implMethod.Signature.IsStatic || !implMethod.OwningType.HasSameTypeDefinition(declType))
                         {
-                            TypeDesc implType = declType;
+                            DefType implType = declType;
                             while (!implType.HasSameTypeDefinition(implMethod.OwningType))
                                 implType = implType.BaseType;
 
@@ -216,13 +216,13 @@ namespace ILCompiler.DependencyAnalysis
                             implMethod = implMethod.InstantiateSignature(declType.Instantiation, Instantiation.Empty);
 
                             MethodDesc canonImplMethod = implMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
-                            if (canonImplMethod.IsCanonicalMethod(CanonicalFormKind.Any) && !canonImplMethod.Signature.IsStatic)
+                            if (canonImplMethod.IsCanonicalMethod(CanonicalFormKind.Any))
                             {
                                 // Canonical instance default interface methods need to go through a thunk that acquires the generic context from `this`.
                                 // Static methods have their generic context passed explicitly.
-                                canonImplMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationThunk(canonImplMethod, declType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
+                                canonImplMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationTarget(canonImplMethod, declType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
 
-                                // The above thunk will index into interface list to find the right context. Make sure to keep all interfaces prior to this one
+                                // Keep the provider and preceding interfaces so the context index remains valid.
                                 for (int i = 0; i <= providingInterfaceIndex; i++)
                                 {
                                     _nonRelocationDependencies ??= new DependencyList();
@@ -288,7 +288,10 @@ namespace ILCompiler.DependencyAnalysis
 
                     IMethodNode relocTarget = _sealedVTableEntries[i].Target;
 
-                    int delta = isSharedDynamicInterfaceCastableImpl ? DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlag : 0;
+                    int requiresInstantiatingThunkFlag = factory.Target.IsWasm
+                        ? DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlagWasm
+                        : DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlag;
+                    int delta = isSharedDynamicInterfaceCastableImpl ? requiresInstantiatingThunkFlag : 0;
 
                     if (factory.Target.SupportsRelativePointers)
                         objData.EmitReloc(relocTarget, RelocType.IMAGE_REL_BASED_RELPTR32, delta);

@@ -724,9 +724,62 @@ namespace Internal.Runtime
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
+                if (IsArray)
+                    return ArrayInterfaceMap;
+
+                return InlineInterfaceMap;
+            }
+        }
+
+        /// <summary>
+        /// Gets the interface map of a type that can be allocated on the GC heap. This is cheaper than
+        /// <see cref="InterfaceMap"/> because arrays are the only non-canonical types on the GC heap.
+        /// </summary>
+        internal MethodTable** GCHeapTypeInterfaceMap
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                if (!IsCanonical)
+                {
+                    Debug.Assert(IsArray);
+                    return ArrayInterfaceMap;
+                }
+
+                return InlineInterfaceMap;
+            }
+        }
+
+        private MethodTable** InlineInterfaceMap
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
                 // interface info table starts after the vtable and has _usNumInterfaces entries
                 return (MethodTable**)((byte*)Unsafe.AsPointer(ref this) + sizeof(MethodTable) + sizeof(void*) * _usNumVtableSlots);
             }
+        }
+
+        /// <summary>
+        /// Gets the interface map shared by all array types. Generic interfaces in this map are generic type definitions
+        /// and the element type of the array is the generic argument. Arrays without generic interfaces use a prefix of the map.
+        /// </summary>
+        private static MethodTable** ArrayInterfaceMap
+        {
+            [Intrinsic]
+            get
+            {
+                throw new NotImplementedException();
+            }
+        }
+
+        /// <summary>
+        /// Gets the number of interface map entries stored in the MethodTable itself.
+        /// </summary>
+        private int NumInlineInterfaces
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => IsArray ? 0 : _usNumInterfaces;
         }
 
         internal bool HasDispatchMap
@@ -1077,7 +1130,7 @@ namespace Internal.Runtime
             uint cbOffset = (uint)(sizeof(MethodTable) + (IntPtr.Size * _usNumVtableSlots));
 
             // Followed by list of implemented interfaces
-            cbOffset += (uint)(sizeof(MethodTable*) * NumInterfaces);
+            cbOffset += (uint)(sizeof(MethodTable*) * NumInlineInterfaces);
 
             uint relativeOrFullPointerOffset = (IsDynamicType || !SupportsRelativePointers ? (uint)IntPtr.Size : 4);
 

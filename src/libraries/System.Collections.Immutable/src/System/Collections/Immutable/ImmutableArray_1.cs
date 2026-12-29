@@ -937,7 +937,7 @@ namespace System.Collections.Immutable
             }
             if (self.IsEmpty)
             {
-                return new ImmutableArray<T>(items);
+                return ImmutableArray.Create(items);
             }
 
             return self.InsertSpanRangeInternal(index, items);

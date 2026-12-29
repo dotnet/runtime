@@ -61,10 +61,27 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             if (!_materializedSignature)
             {
+                bool requireCoreLibOnly = false;
+                if (IsEager)
+                {
+                    foreach (var module in r2rFactory.CompilationModuleGroup.CompilationModuleSet)
+                    {
+                        if (module == r2rFactory.TypeSystemContext.SystemModule)
+                        {
+                            requireCoreLibOnly = true;
+                            break;
+                        }
+                    }
+                }
+
                 _signatureList.MergeSortAllowDuplicates(new SortableDependencyNode.ObjectNodeComparer(CompilerComparer.Instance));
 
                 foreach (Signature signature in _signatureList)
                 {
+                    if (requireCoreLibOnly)
+                    {
+                        signature.RequireCoreLibOnly = true;
+                    }
                     signature.GetData(r2rFactory, relocsOnly: false);
                 }
                 _materializedSignature = true;
@@ -88,7 +105,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             if (EmitGCRefMap)
             {
-                ((MethodFixupSignature)import.Signature).EmitGCRefMap = true;
+                ((GCRefMapSignature)import.Signature).EmitGCRefMap = true;
             }
         }
 
@@ -99,6 +116,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public bool EmitGCRefMap => (_flags & ReadyToRunImportSectionFlags.GCRefMap) != 0;
 
         public bool IsEager => (_flags & ReadyToRunImportSectionFlags.Eager) != 0;
+
+        public bool IsEmpty => _signatureList.Count == 0;
 
         public override bool StaticDependenciesAreComputed => true;
 

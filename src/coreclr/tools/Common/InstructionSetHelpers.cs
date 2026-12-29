@@ -80,7 +80,6 @@ namespace System.CommandLine
                     {
                         // While Unix needs a lower baseline due to things like Raspberry PI
                         instructionSetSupportBuilder.AddSupportedInstructionSet("armv8-a");
-                        instructionSetSupportBuilder.AddSupportedInstructionSet("lse");
                     }
                 }
                 else
@@ -89,10 +88,15 @@ namespace System.CommandLine
                     instructionSetSupportBuilder.AddSupportedInstructionSet("armv8-a");
                 }
             }
-            else if (targetArchitecture == TargetArchitecture.Wasm32)
+            else if (targetArchitecture is TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64)
             {
                 instructionSetSupportBuilder.AddSupportedInstructionSet("base");
                 instructionSetSupportBuilder.AddSupportedInstructionSet("simd128");
+
+                if (targetOS == TargetOS.Wasi)
+                {
+                    instructionSetSupportBuilder.AddSupportedInstructionSet("relaxed-simd");
+                }
             }
 
             bool throttleAvx512 = false;

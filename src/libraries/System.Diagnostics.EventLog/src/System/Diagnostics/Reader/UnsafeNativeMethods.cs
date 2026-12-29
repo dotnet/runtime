@@ -113,53 +113,53 @@ namespace Microsoft.Win32
         internal struct EvtVariant
         {
             [FieldOffset(0)]
-            public uint UInteger;
+            public unsafe uint UInteger;
             [FieldOffset(0)]
-            public int Integer;
+            public unsafe int Integer;
             [FieldOffset(0)]
-            public byte UInt8;
+            public unsafe byte UInt8;
             [FieldOffset(0)]
-            public short Short;
+            public unsafe short Short;
             [FieldOffset(0)]
-            public ushort UShort;
+            public unsafe ushort UShort;
             [FieldOffset(0)]
-            public uint Bool;
+            public unsafe uint Bool;
             [FieldOffset(0)]
-            public byte ByteVal;
+            public unsafe byte ByteVal;
             [FieldOffset(0)]
-            public byte SByte;
+            public unsafe byte SByte;
             [FieldOffset(0)]
-            public ulong ULong;
+            public unsafe ulong ULong;
             [FieldOffset(0)]
-            public long Long;
+            public unsafe long Long;
             [FieldOffset(0)]
-            public float Single;
+            public unsafe float Single;
             [FieldOffset(0)]
-            public double Double;
+            public unsafe double Double;
             [FieldOffset(0)]
-            public IntPtr StringVal;
+            public unsafe IntPtr StringVal;
             [FieldOffset(0)]
-            public IntPtr AnsiString;
+            public unsafe IntPtr AnsiString;
             [FieldOffset(0)]
-            public IntPtr SidVal;
+            public unsafe IntPtr SidVal;
             [FieldOffset(0)]
-            public IntPtr Binary;
+            public unsafe IntPtr Binary;
             [FieldOffset(0)]
-            public IntPtr Reference;
+            public unsafe IntPtr Reference;
             [FieldOffset(0)]
-            public IntPtr Handle;
+            public unsafe IntPtr Handle;
             [FieldOffset(0)]
-            public IntPtr GuidReference;
+            public unsafe IntPtr GuidReference;
             [FieldOffset(0)]
-            public ulong FileTime;
+            public unsafe ulong FileTime;
             [FieldOffset(0)]
-            public IntPtr SystemTime;
+            public unsafe IntPtr SystemTime;
             [FieldOffset(0)]
-            public IntPtr SizeT;
+            public unsafe IntPtr SizeT;
             [FieldOffset(8)]
-            public uint Count;   // number of elements (not length) in bytes.
+            public unsafe uint Count;   // number of elements (not length) in bytes.
             [FieldOffset(12)]
-            public uint Type;
+            public unsafe uint Type;
         }
 
         internal enum EvtEventPropertyId
@@ -413,21 +413,29 @@ namespace Microsoft.Win32
                             throw new NotSupportedException();
                         }
 
-                        return new EvtRpcLogin
-                        (
-                            server: Marshal.PtrToStringUni(_value.Server)!,
-                            user: Marshal.PtrToStringUni(_value.User),
-                            domain: Marshal.PtrToStringUni(_value.Domain),
-                            password: _passwordHandle,
-                            flags: _value.Flags
-                        );
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return new EvtRpcLogin
+                            (
+                                server: Marshal.PtrToStringUni(_value.Server)!,
+                                user: Marshal.PtrToStringUni(_value.User),
+                                domain: Marshal.PtrToStringUni(_value.Domain),
+                                password: _passwordHandle,
+                                flags: _value.Flags
+                            );
+                        }
                     }
 
                     public void Free()
                     {
-                        Marshal.FreeCoTaskMem(_value.Server);
-                        Marshal.FreeCoTaskMem(_value.User);
-                        Marshal.FreeCoTaskMem(_value.Domain);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeCoTaskMem(_value.Server);
+                            Marshal.FreeCoTaskMem(_value.User);
+                            Marshal.FreeCoTaskMem(_value.Domain);
+                        }
                         if (_passwordHandleAddRefd)
                         {
                             _passwordHandle.DangerousRelease();
@@ -451,7 +459,7 @@ namespace Microsoft.Win32
         }
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtQuery(
+        internal static unsafe partial EventLogHandle EvtQuery(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string? path,
                             [MarshalAs(UnmanagedType.LPWStr)] string? query,
@@ -460,7 +468,7 @@ namespace Microsoft.Win32
         // SEEK
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtSeek(
+        internal static unsafe partial bool EvtSeek(
                             EventLogHandle resultSet,
                             long position,
                             EventLogHandle bookmark,
@@ -468,7 +476,7 @@ namespace Microsoft.Win32
                             EvtSeekFlags flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtSubscribe(
+        internal static unsafe partial EventLogHandle EvtSubscribe(
                             EventLogHandle session,
                             SafeWaitHandle signalEvent,
                             [MarshalAs(UnmanagedType.LPWStr)] string? path,
@@ -480,7 +488,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtNext(
+        internal static unsafe partial bool EvtNext(
                             EventLogHandle queryHandle,
                             int eventSize,
                             [MarshalAs(UnmanagedType.LPArray)] IntPtr[] events,
@@ -490,15 +498,15 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtCancel(EventLogHandle handle);
+        internal static unsafe partial bool EvtCancel(EventLogHandle handle);
 
         [LibraryImport(Interop.Libraries.Wevtapi)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtClose(IntPtr handle);
+        internal static unsafe partial bool EvtClose(IntPtr handle);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetEventInfo(
+        internal static unsafe partial bool EvtGetEventInfo(
                             EventLogHandle eventHandle,
                             EvtEventPropertyId propertyId,
                             int bufferSize,
@@ -507,7 +515,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetQueryInfo(
+        internal static unsafe partial bool EvtGetQueryInfo(
                             EventLogHandle queryHandle,
                             EvtQueryPropertyId propertyId,
                             int bufferSize,
@@ -516,7 +524,7 @@ namespace Microsoft.Win32
 
         // PUBLISHER METADATA
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenPublisherMetadata(
+        internal static unsafe partial EventLogHandle EvtOpenPublisherMetadata(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string? publisherId,
                             [MarshalAs(UnmanagedType.LPWStr)] string? logFilePath,
@@ -525,7 +533,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetPublisherMetadataProperty(
+        internal static unsafe partial bool EvtGetPublisherMetadataProperty(
                             EventLogHandle publisherMetadataHandle,
                             EvtPublisherMetadataPropertyId propertyId,
                             int flags,
@@ -537,13 +545,13 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetObjectArraySize(
+        internal static unsafe partial bool EvtGetObjectArraySize(
                             EventLogHandle objectArray,
                             out int objectArraySize);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetObjectArrayProperty(
+        internal static unsafe partial bool EvtGetObjectArrayProperty(
                             EventLogHandle objectArray,
                             int propertyId,
                             int arrayIndex,
@@ -554,18 +562,18 @@ namespace Microsoft.Win32
 
         // NEW 2
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenEventMetadataEnum(
+        internal static unsafe partial EventLogHandle EvtOpenEventMetadataEnum(
                             EventLogHandle publisherMetadata,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtNextEventMetadata(
+        internal static unsafe partial EventLogHandle EvtNextEventMetadata(
                             EventLogHandle eventMetadataEnum,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetEventMetadataProperty(
+        internal static unsafe partial bool EvtGetEventMetadataProperty(
                             EventLogHandle eventMetadata,
                             EvtEventMetadataPropertyId propertyId,
                             int flags,
@@ -576,46 +584,46 @@ namespace Microsoft.Win32
         // Channel Configuration Native Api
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenChannelEnum(
+        internal static unsafe partial EventLogHandle EvtOpenChannelEnum(
                             EventLogHandle session,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtNextChannelPath(
+        internal static unsafe partial bool EvtNextChannelPath(
                             EventLogHandle channelEnum,
                             int channelPathBufferSize,
                             [Out] char[]? channelPathBuffer,
                             out int channelPathBufferUsed);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenPublisherEnum(
+        internal static unsafe partial EventLogHandle EvtOpenPublisherEnum(
                             EventLogHandle session,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtNextPublisherId(
+        internal static unsafe partial bool EvtNextPublisherId(
                             EventLogHandle publisherEnum,
                             int publisherIdBufferSize,
                             [Out] char[]? publisherIdBuffer,
                             out int publisherIdBufferUsed);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenChannelConfig(
+        internal static unsafe partial EventLogHandle EvtOpenChannelConfig(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string channelPath,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtSaveChannelConfig(
+        internal static unsafe partial bool EvtSaveChannelConfig(
                             EventLogHandle channelConfig,
                             int flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtSetChannelConfigProperty(
+        internal static unsafe partial bool EvtSetChannelConfigProperty(
                             EventLogHandle channelConfig,
                             EvtChannelConfigPropertyId propertyId,
                             int flags,
@@ -623,7 +631,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetChannelConfigProperty(
+        internal static unsafe partial bool EvtGetChannelConfigProperty(
                             EventLogHandle channelConfig,
                             EvtChannelConfigPropertyId propertyId,
                             int flags,
@@ -634,14 +642,14 @@ namespace Microsoft.Win32
         // Log Information Native Api
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenLog(
+        internal static unsafe partial EventLogHandle EvtOpenLog(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string path,
                             PathType flags);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtGetLogInfo(
+        internal static unsafe partial bool EvtGetLogInfo(
                             EventLogHandle log,
                             EvtLogPropertyId propertyId,
                             int propertyValueBufferSize,
@@ -652,7 +660,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtExportLog(
+        internal static unsafe partial bool EvtExportLog(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string channelPath,
                             [MarshalAs(UnmanagedType.LPWStr)] string? query,
@@ -661,7 +669,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtArchiveExportedLog(
+        internal static unsafe partial bool EvtArchiveExportedLog(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string logFilePath,
                             int locale,
@@ -669,7 +677,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtClearLog(
+        internal static unsafe partial bool EvtClearLog(
                             EventLogHandle session,
                             [MarshalAs(UnmanagedType.LPWStr)] string channelPath,
                             [MarshalAs(UnmanagedType.LPWStr)] string? targetFilePath,
@@ -677,7 +685,7 @@ namespace Microsoft.Win32
 
         // RENDERING
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtCreateRenderContext(
+        internal static unsafe partial EventLogHandle EvtCreateRenderContext(
                             int valuePathsCount,
                             [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)]
                                 string[]? valuePaths,
@@ -685,7 +693,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtRender(
+        internal static unsafe partial bool EvtRender(
                             EventLogHandle context,
                             EventLogHandle eventHandle,
                             EvtRenderFlags flags,
@@ -696,7 +704,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, EntryPoint = "EvtRender", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtRender(
+        internal static unsafe partial bool EvtRender(
                             EventLogHandle context,
                             EventLogHandle eventHandle,
                             EvtRenderFlags flags,
@@ -712,11 +720,11 @@ namespace Microsoft.Win32
         internal struct EvtStringVariant
         {
             [MarshalAs(UnmanagedType.LPWStr), FieldOffset(0)]
-            public string? StringVal;
+            public unsafe string? StringVal;
             [FieldOffset(8)]
-            public uint Count;
+            public unsafe uint Count;
             [FieldOffset(12)]
-            public uint Type;
+            public unsafe uint Type;
 
 #if NET
             [CustomMarshaller(typeof(EvtStringVariant), MarshalMode.Default, typeof(Marshaller))]
@@ -730,32 +738,44 @@ namespace Microsoft.Win32
                 public struct Native
                 {
                     [FieldOffset(0)]
-                    private IntPtr StringVal;
+                    private unsafe IntPtr StringVal;
                     [FieldOffset(8)]
-                    private uint Count;
+                    private unsafe uint Count;
                     [FieldOffset(12)]
-                    private uint Type;
+                    private unsafe uint Type;
 
                     public Native(EvtStringVariant managed)
                     {
-                        StringVal = Marshal.StringToCoTaskMemUni(managed.StringVal);
-                        Count = managed.Count;
-                        Type = managed.Type;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            StringVal = Marshal.StringToCoTaskMemUni(managed.StringVal);
+                            Count = managed.Count;
+                            Type = managed.Type;
+                        }
                     }
 
                     public EvtStringVariant ToManaged()
                     {
-                        return new EvtStringVariant
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            StringVal = Marshal.PtrToStringUni(StringVal),
-                            Count = Count,
-                            Type = Type
-                        };
+                            return new EvtStringVariant
+                            {
+                                StringVal = Marshal.PtrToStringUni(StringVal),
+                                Count = Count,
+                                Type = Type
+                            };
+                        }
                     }
 
                     public void FreeNative()
                     {
-                        Marshal.FreeCoTaskMem(StringVal);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeCoTaskMem(StringVal);
+                        }
                     }
                 }
             }
@@ -764,7 +784,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtFormatMessage(
+        internal static unsafe partial bool EvtFormatMessage(
                              EventLogHandle publisherMetadataHandle,
                              EventLogHandle eventHandle,
                              uint messageId,
@@ -777,7 +797,7 @@ namespace Microsoft.Win32
 
         [LibraryImport(Interop.Libraries.Wevtapi, EntryPoint = "EvtFormatMessage", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtFormatMessageBuffer(
+        internal static unsafe partial bool EvtFormatMessageBuffer(
                              EventLogHandle publisherMetadataHandle,
                              EventLogHandle eventHandle,
                              uint messageId,
@@ -790,7 +810,7 @@ namespace Microsoft.Win32
 
         // SESSION
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
-        internal static partial EventLogHandle EvtOpenSession(
+        internal static unsafe partial EventLogHandle EvtOpenSession(
                             EvtLoginClass loginClass,
                             ref EvtRpcLogin login,
                             int timeout,
@@ -798,12 +818,12 @@ namespace Microsoft.Win32
 
         // BOOKMARK
         [LibraryImport(Interop.Libraries.Wevtapi, EntryPoint = "EvtCreateBookmark", SetLastError = true)]
-        internal static partial EventLogHandle EvtCreateBookmark(
+        internal static unsafe partial EventLogHandle EvtCreateBookmark(
                             [MarshalAs(UnmanagedType.LPWStr)] string? bookmarkXml);
 
         [LibraryImport(Interop.Libraries.Wevtapi, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool EvtUpdateBookmark(
+        internal static unsafe partial bool EvtUpdateBookmark(
                             EventLogHandle bookmark,
                             EventLogHandle eventHandle);
         //

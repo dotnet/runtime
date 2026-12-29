@@ -2,8 +2,10 @@
   <!-- Set this after the project body has finalized IsTestProject. Do not propagate the
        resulting value through project references; each referenced project must decide
        independently whether it is a WebAssembly test app that should be published with R2R. -->
-  <PropertyGroup Condition="'$(TestWasmReadyToRun)' == 'true' and '$(IsTestProject)' == 'true' and ('$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true') and '$(RuntimeFlavor)' == 'CoreCLR' and '$(PublishReadyToRun)' == ''">
-    <PublishReadyToRun>true</PublishReadyToRun>
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true' and '$(PublishReadyToRun)' == '' and
+                            ('$(TargetsBrowser)' == 'true' or ('$(TargetsWasi)' == 'true' and '$(TestWasmReadyToRun)' == 'true'))">
+    <PublishReadyToRun Condition="'$(TestWasmReadyToRun)' == 'true'">true</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TestWasmReadyToRun)' != 'true'">false</PublishReadyToRun>
     <_TestWasmReadyToRunImplicit>true</_TestWasmReadyToRunImplicit>
   </PropertyGroup>
 
@@ -18,6 +20,14 @@
   <!-- Enable native ARM64 execution for .NET Framework test projects on ARM64 devices -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true' and '$(TargetFrameworkIdentifier)' == '.NETFramework'">
     <PreferNativeArm64>true</PreferNativeArm64>
+  </PropertyGroup>
+
+  <!-- Use the updated memory safety rules (unsafe-v2) by default, but only for net11.0 and later: older reference assemblies
+       (.NET Framework, .NET Standard, net10.0) aren't annotated for them. Set here rather than in Directory.Build.props, where
+       the TargetFramework of single-targeting projects isn't known yet. Projects that aren't migrated yet opt out with
+       MemorySafetyRulesVersion=1. -->
+  <PropertyGroup Condition="'$(MemorySafetyRulesVersion)' == '' and $(MSBuildProjectFullPath.StartsWith('$(MSBuildThisFileDirectory)'))">
+    <MemorySafetyRulesVersion Condition="'$(TargetFramework)' == '' or $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">2</MemorySafetyRulesVersion>
   </PropertyGroup>
 
   <!-- resources.targets need to be imported before the Arcade SDK. -->
@@ -135,21 +145,11 @@
                                                 '$(IsGeneratorProject)' != 'true'">true</SkipTargetingPackShimReferences>
   </PropertyGroup>
 
-  <!-- Define a shared predicate for platforms that support runtime async. -->
-  <PropertyGroup Condition="'$(RuntimeAsyncSupported)' == ''">
-    <RuntimeAsyncSupported Condition="'$(TargetOS)' != 'browser'
-      and '$(TargetOS)' != 'wasi'
-      and '$(TargetOS)' != 'android'
-      and '$(TargetsAppleMobile)' != 'true'
-      and '$(RuntimeFlavor)' != 'Mono'">true</RuntimeAsyncSupported>
-  </PropertyGroup>
-
-  <!-- Enable runtime async for netcoreapp source projects, excluding unsupported platforms and OOB packages. -->
+  <!-- Enable runtime async for netcoreapp source projects, excluding OOB packages. -->
   <PropertyGroup Condition="'$(IsNETCoreAppSrc)' == 'true'
     and '$(IsPackable)' != 'true'
     and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))
-    and '$(UseRuntimeAsync)' != 'false'
-    and '$(RuntimeAsyncSupported)' == 'true'">
+    and '$(UseRuntimeAsync)' != 'false'">
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
 
@@ -213,7 +213,7 @@
   <ItemGroup Condition="'$(IncludeSpanPolyfills)' == 'true' and
                         '$(TargetFrameworkIdentifier)' != '.NETCoreApp'">
     <Compile Include="$(LibrariesProjectRoot)\Common\src\Polyfills\MemoryExtensionsPolyfills.cs" Link="Common\Polyfills\MemoryExtensionsPolyfills.cs" />
-    <Compile Include="$(LibrariesProjectRoot)\Common\src\System\StringPolyfills.cs" Link="System\StringPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)\Common\src\Polyfills\StringPolyfills.cs" Link="Common\Polyfills\StringPolyfills.cs" />
     <Compile Include="$(LibrariesProjectRoot)\Common\src\System\Buffers\SearchValuesPolyfills.cs" Link="System\Buffers\SearchValuesPolyfills.cs" />
     <Compile Include="$(LibrariesProjectRoot)\Common\src\System\Text\AsciiPolyfills.cs" Link="System\Text\AsciiPolyfills.cs" />
     <Compile Include="$(LibrariesProjectRoot)\Common\src\Polyfills\EncodingPolyfills.cs" Link="Common\Polyfills\EncodingPolyfills.cs" />

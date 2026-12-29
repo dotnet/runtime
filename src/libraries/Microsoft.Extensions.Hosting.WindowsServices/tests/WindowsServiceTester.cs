@@ -33,19 +33,33 @@ namespace Microsoft.Extensions.Hosting
         {
             base.Start(args);
 
-            // get the process
-            _remoteInvokeHandle.Process.Dispose();
+            _remoteInvokeHandle.Process?.Dispose();
             _remoteInvokeHandle.Process = null;
 
             var statusEx = QueryServiceStatusEx();
+
+            Process p;
             try
             {
-                _remoteInvokeHandle.Process = Process.GetProcessById(statusEx.dwProcessId);
-                // fetch the process handle so that we can get the exit code later.
-                var _ = _remoteInvokeHandle.Process.SafeHandle;
+                p = Process.GetProcessById(statusEx.dwProcessId);
             }
             catch (ArgumentException)
-            { }
+            {
+                return;
+            }
+
+            try
+            {
+                // fetch the process handle so that we can get the exit code later.
+                var _ = p.SafeHandle;
+            }
+            catch (InvalidOperationException)
+            {
+                p.Dispose();
+                return;
+            }
+
+            _remoteInvokeHandle.Process = p;
         }
 
         public static TimeSpan WaitForStatusTimeout { get; set; } = TimeSpan.FromMinutes(3);
@@ -77,51 +91,64 @@ namespace Microsoft.Extensions.Hosting
             var startInfo = remoteInvokeHandle.Process.StartInfo;
             string commandLine = startInfo.FileName + " " + startInfo.Arguments;
 
+            // SCM starts the real process; the unstarted placeholder must not be waited on during disposal.
+            remoteInvokeHandle.Process.Dispose();
+            remoteInvokeHandle.Process = null;
+
             // install the service
-            using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (serviceManagerHandle.IsInvalid)
+                using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
                 {
-                    throw new InvalidOperationException();
-                }
-
-                // delete existing service if it exists
-                using (var existingServiceHandle = new SafeServiceHandle(Interop.Advapi32.OpenService(serviceManagerHandle, serviceName, Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL)))
-                {
-                    if (!existingServiceHandle.IsInvalid)
+                    if (serviceManagerHandle.IsInvalid)
                     {
-                        Interop.Advapi32.DeleteService(existingServiceHandle);
+                        throw new InvalidOperationException();
                     }
+
+                    // delete existing service if it exists
+                    using (var existingServiceHandle = new SafeServiceHandle(Interop.Advapi32.OpenService(serviceManagerHandle, serviceName, Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL)))
+                    {
+                        if (!existingServiceHandle.IsInvalid)
+                        {
+                            Interop.Advapi32.DeleteService(existingServiceHandle);
+                        }
+                    }
+
+                    var serviceHandle = new SafeServiceHandle(
+                        Interop.Advapi32.CreateService(serviceManagerHandle,
+                        serviceName,
+                        $"{nameof(WindowsServiceTester)} {serviceName} test service",
+                        Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL,
+                        Interop.Advapi32.ServiceTypeOptions.SERVICE_WIN32_OWN_PROCESS,
+                        (int)ServiceStartMode.Manual,
+                        Interop.Advapi32.ServiceStartErrorModes.ERROR_CONTROL_NORMAL,
+                        commandLine,
+                        loadOrderGroup: null,
+                        pTagId: IntPtr.Zero,
+                        dependencies: null,
+                        servicesStartName: null,
+                        password: null));
+
+                    if (serviceHandle.IsInvalid)
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    return new WindowsServiceTester(serviceHandle, remoteInvokeHandle, serviceName);
                 }
-
-                var serviceHandle = new SafeServiceHandle(
-                    Interop.Advapi32.CreateService(serviceManagerHandle,
-                    serviceName,
-                    $"{nameof(WindowsServiceTester)} {serviceName} test service",
-                    Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL,
-                    Interop.Advapi32.ServiceTypeOptions.SERVICE_WIN32_OWN_PROCESS,
-                    (int)ServiceStartMode.Manual,
-                    Interop.Advapi32.ServiceStartErrorModes.ERROR_CONTROL_NORMAL,
-                    commandLine,
-                    loadOrderGroup: null,
-                    pTagId: IntPtr.Zero,
-                    dependencies: null,
-                    servicesStartName: null,
-                    password: null));
-
-                if (serviceHandle.IsInvalid)
-                {
-                    throw new Win32Exception();
-                }
-
-                return new WindowsServiceTester(serviceHandle, remoteInvokeHandle, serviceName);
             }
         }
 
-        internal unsafe Interop.Advapi32.SERVICE_STATUS QueryServiceStatus()
+        internal Interop.Advapi32.SERVICE_STATUS QueryServiceStatus()
         {
             Interop.Advapi32.SERVICE_STATUS status = default;
-            bool success = Interop.Advapi32.QueryServiceStatus(_serviceHandle, &status);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Advapi32.QueryServiceStatus(_serviceHandle, &status);
+            }
             if (!success)
             {
                 throw new Win32Exception();
@@ -129,10 +156,15 @@ namespace Microsoft.Extensions.Hosting
             return status;
         }
 
-        internal unsafe Interop.Advapi32.SERVICE_STATUS_PROCESS QueryServiceStatusEx()
+        internal Interop.Advapi32.SERVICE_STATUS_PROCESS QueryServiceStatusEx()
         {
             Interop.Advapi32.SERVICE_STATUS_PROCESS status = default;
-            bool success = Interop.Advapi32.QueryServiceStatusEx(_serviceHandle, &status);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Advapi32.QueryServiceStatusEx(_serviceHandle, &status);
+            }
             if (!success)
             {
                 throw new Win32Exception();
@@ -142,16 +174,36 @@ namespace Microsoft.Extensions.Hosting
 
         protected override void Dispose(bool disposing)
         {
-            if (_remoteInvokeHandle != null)
+            try
             {
-                _remoteInvokeHandle.Dispose();               
+                if (disposing)
+                {
+                    _remoteInvokeHandle.Dispose();
+                }
             }
-
-            if (!_serviceHandle.IsInvalid)
+            finally
             {
-                // delete the temporary test service
-                Interop.Advapi32.DeleteService(_serviceHandle);
-                _serviceHandle.Close();
+                try
+                {
+                    if (!_serviceHandle.IsClosed)
+                    {
+                        using (_serviceHandle)
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!_serviceHandle.IsInvalid && !Interop.Advapi32.DeleteService(_serviceHandle))
+                                {
+                                    throw new Win32Exception();
+                                }
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    base.Dispose(disposing);
+                }
             }
         }
     }

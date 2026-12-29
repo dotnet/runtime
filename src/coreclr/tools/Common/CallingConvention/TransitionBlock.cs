@@ -45,7 +45,10 @@ namespace Internal.CallingConvention
                     return RiscV64TransitionBlock.Instance;
 
                 case TargetArchitecture.Wasm32:
-                    return Wasm32TransitionBlock.Instance;
+                    return WasmTransitionBlock.Wasm32;
+
+                case TargetArchitecture.Wasm64:
+                    return WasmTransitionBlock.Wasm64;
 
                 default:
                     throw new NotImplementedException(arch.ToString());
@@ -66,7 +69,7 @@ namespace Internal.CallingConvention
         public bool IsARM64 => Architecture == TargetArchitecture.ARM64;
         public bool IsLoongArch64 => Architecture == TargetArchitecture.LoongArch64;
         public bool IsRiscV64 => Architecture == TargetArchitecture.RiscV64;
-        public bool IsWasm32 => Architecture == TargetArchitecture.Wasm32;
+        public bool IsWasm => Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64;
 
         /// <summary>
         /// This property is only overridden in AMD64 Unix variant of the transition block.
@@ -348,7 +351,7 @@ namespace Internal.CallingConvention
                                 break;
                             }
 
-                            if (IsWasm32)
+                            if (IsWasm)
                             {
                                 // Wasm doesn't use a ret buffer for returning structs in the interpreter calling convention, which is the TransitionBlock convention on Wasm platforms.
                                 break;
@@ -417,7 +420,7 @@ namespace Internal.CallingConvention
             // Argument registers, callee-save registers, return address
             public override int SizeOfTransitionBlock => SizeOfArgumentRegisters + SizeOfCalleeSavedRegisters + PointerSize;
             public override int OffsetOfArgumentRegisters => 0;
-            // CALLDESCR_FPARGREGS is not set for X86
+            // HAS_FLOAT_ARGUMENT_REGISTERS is not set for X86
             public override int OffsetOfFloatArgumentRegisters => 0;
             // offsetof(ArgumentRegisters.ECX)
             public override int ThisOffset => X86Constants.OffsetOfEcx;
@@ -495,7 +498,7 @@ namespace Internal.CallingConvention
             // Callee-saved registers, return address
             public override int SizeOfTransitionBlock => SizeOfCalleeSavedRegisters + PointerSize;
             public override int OffsetOfArgumentRegisters => SizeOfTransitionBlock;
-            // CALLDESCR_FPARGREGS is not set for Amd64 on
+            // HAS_FLOAT_ARGUMENT_REGISTERS is not set for Amd64 on
             public override int OffsetOfFloatArgumentRegisters => 0;
             public override int EnregisteredParamTypeMaxSize => 8;
             public override int EnregisteredReturnTypeIntegerMaxSize => 8;
@@ -710,13 +713,14 @@ namespace Internal.CallingConvention
             }
         }
 
-        private class Wasm32TransitionBlock : TransitionBlock
+        private sealed class WasmTransitionBlock(TargetArchitecture architecture) : TransitionBlock
         {
-            public static TransitionBlock Instance = new Wasm32TransitionBlock();
+            public static readonly TransitionBlock Wasm32 = new WasmTransitionBlock(TargetArchitecture.Wasm32);
+            public static readonly TransitionBlock Wasm64 = new WasmTransitionBlock(TargetArchitecture.Wasm64);
 
-            public override TargetArchitecture Architecture => TargetArchitecture.Wasm32;
+            public override TargetArchitecture Architecture => architecture;
 
-            public override int PointerSize => 4;
+            public override int PointerSize => architecture == TargetArchitecture.Wasm64 ? 8 : 4;
 
             public override int FloatRegisterSize => 0;
 
@@ -724,9 +728,9 @@ namespace Internal.CallingConvention
 
             public override int NumCalleeSavedRegisters => 0;
 
-            public override int SizeOfTransitionBlock => 8;
+            public override int SizeOfTransitionBlock => 2 * PointerSize;
 
-            public override int OffsetOfArgumentRegisters => 8;
+            public override int OffsetOfArgumentRegisters => SizeOfTransitionBlock;
 
             public override int OffsetOfFloatArgumentRegisters => 0;
 

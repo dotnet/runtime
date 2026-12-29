@@ -18,8 +18,6 @@ const ep_char8_t* _ep_os_info = "Windows";
 const ep_char8_t* _ep_os_info = "tvOS";
 #elif defined(HOST_IOS)
 const ep_char8_t* _ep_os_info = "iOS";
-#elif defined(HOST_WATCHOS)
-const ep_char8_t* _ep_os_info = "watchOS";
 #elif defined(HOST_MACCAT)
 const ep_char8_t* _ep_os_info = "MacCatalyst";
 #elif defined(__APPLE__)
@@ -36,8 +34,6 @@ const ep_char8_t* _ep_os_info = "Unknown";
 const ep_char8_t* _ep_arch_info = "x86";
 #elif defined(TARGET_AMD64)
 const ep_char8_t* _ep_arch_info = "x64";
-#elif defined(TARGET_ARMV6)
-const ep_char8_t* _ep_arch_info = "arm32";
 #elif defined(TARGET_ARM)
 const ep_char8_t* _ep_arch_info = "arm32";
 #elif defined(TARGET_ARM64)

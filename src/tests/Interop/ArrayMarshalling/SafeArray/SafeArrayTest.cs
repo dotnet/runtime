@@ -14,7 +14,6 @@ using Xunit;
 public class SafeArrayMarshallingTest
 {
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [SkipOnMono("Requires COM support")]
     public static int TestEntryPoint()
     {
         try
@@ -90,7 +89,6 @@ public class SafeArrayMarshallingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/129581", TestRuntimes.Mono)]
     public static void MultidimensionalIntArray()
     {
         const int rows = 3;
@@ -122,7 +120,6 @@ public class SafeArrayMarshallingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/129581", TestRuntimes.Mono)]
     public static void MultidimensionalBoolArray()
     {
         const int rows = 2;
@@ -154,7 +151,6 @@ public class SafeArrayMarshallingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/129581", TestRuntimes.Mono)]
     public static void MultidimensionalStringArray()
     {
         const int rows = 2;
@@ -175,7 +171,6 @@ public class SafeArrayMarshallingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/129581", TestRuntimes.Mono)]
     public static void MultidimensionalStringArrayRoundTrip()
     {
         const int rows = 2;
@@ -187,7 +182,6 @@ public class SafeArrayMarshallingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled), nameof(TestLibrary.PlatformDetection.Is64BitProcess))]
-    [SkipOnMono("Requires COM support")]
     public static void MultidimensionalIntPtrArray_MismatchedNativeElementSize()
     {
         // Native VT_I4 SAFEARRAY (4-byte elements) -> managed IntPtr[,] (8-byte elements).

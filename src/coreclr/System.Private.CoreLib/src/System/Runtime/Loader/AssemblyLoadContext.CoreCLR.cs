@@ -26,12 +26,12 @@ namespace System.Runtime.Loader
 
 #if FEATURE_MULTITHREADING
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_InternalSetProfileRoot", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void InternalSetProfileRoot(string directoryPath);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_SetProfileRoot", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial void SetProfileRoot(string directoryPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_InternalStartProfile", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void InternalStartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_StartProfile", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial void StartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
 #endif
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
@@ -50,8 +50,9 @@ namespace System.Runtime.Loader
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLoadedAssemblies")]
         private static partial void GetLoadedAssemblies(ObjectHandleOnStack retAssemblies);
 
+        // SAFETY: Reads tracing state.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern bool IsTracingEnabled();
+        internal static extern safe bool IsTracingEnabled();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceResolvingHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]
@@ -188,7 +189,7 @@ namespace System.Runtime.Loader
         public void SetProfileOptimizationRoot(string directoryPath)
         {
 #if FEATURE_MULTITHREADING
-            InternalSetProfileRoot(directoryPath);
+            SetProfileRoot(directoryPath);
 #endif
         }
 
@@ -196,7 +197,7 @@ namespace System.Runtime.Loader
         public void StartProfileOptimization(string? profile)
         {
 #if FEATURE_MULTITHREADING
-            InternalStartProfile(profile, _nativeAssemblyLoadContext);
+            StartProfile(profile, _nativeAssemblyLoadContext);
 #endif
         }
 
@@ -212,6 +213,9 @@ namespace System.Runtime.Loader
         // Assembly load runtime activity name
         private const string AssemblyLoadName = "AssemblyLoad";
 
+        // The native binder can trace assembly loads even when the managed provider is disabled.
+        private static string AssemblyLoadProviderName => EventSource.IsSupported ? NativeRuntimeEventSource.Log.Name : string.Empty;
+
         /// <summary>
         /// Called by the runtime to start an assembly load activity for tracing
         /// </summary>
@@ -224,7 +228,7 @@ namespace System.Runtime.Loader
                 ActivityTracker.Instance.Enable();
 
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStart(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
+                ActivityTracker.Instance.OnStart(AssemblyLoadProviderName, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
             }
             catch (Exception ex)
             {
@@ -241,7 +245,7 @@ namespace System.Runtime.Loader
             try
             {
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStop(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
+                ActivityTracker.Instance.OnStop(AssemblyLoadProviderName, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
             }
             catch (Exception ex)
             {

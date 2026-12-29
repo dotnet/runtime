@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 using FluentAssertions;
 using Microsoft.DotNet.Cli.Build.Framework;
@@ -119,7 +118,7 @@ namespace HostActivation.Tests
                     .DotNetRoot(HostTestContext.BuiltDotNet.BinPath)
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     // On Windows, the apphost will look next to the symlink for the app dll and find the symlinks
                     result
@@ -202,7 +201,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -243,7 +242,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -278,7 +277,7 @@ namespace HostActivation.Tests
                     .DotNetRoot(HostTestContext.BuiltDotNet.BinPath)
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -346,7 +345,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()

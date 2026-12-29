@@ -8,7 +8,7 @@ description: >
   USE FOR: "create an env file for jitstress1", "show the environment for this
   test under gcstress0xc", or scenario-aware standalone test repro generation.
   DO NOT USE FOR: library test scenarios, arbitrary user-defined environment
-  files, or mobile, browser, WASI, Mono, and NativeAOT test hosting.
+  files, or mobile, browser, WASI, and NativeAOT test hosting.
 ---
 
 # CoreCLR Test Scenario Environment

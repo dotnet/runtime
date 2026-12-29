@@ -14,10 +14,15 @@ namespace System.Security.Cryptography.X509Certificates
         {
             OpenSslX509CertificateReader certPal = (OpenSslX509CertificateReader)cert.Pal;
 
-            byte[] publicKeyInfoBytes = Interop.Crypto.OpenSslEncode(
-                Interop.Crypto.GetX509SubjectPublicKeyInfoDerSize,
-                Interop.Crypto.EncodeX509SubjectPublicKeyInfo,
-                certPal.SafeHandle);
+            byte[] publicKeyInfoBytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                publicKeyInfoBytes = Interop.Crypto.OpenSslEncode(
+                    Interop.Crypto.GetX509SubjectPublicKeyInfoDerSize,
+                    Interop.Crypto.EncodeX509SubjectPublicKeyInfo,
+                    certPal.SafeHandle);
+            }
 
             return publicKeyInfoBytes;
         }

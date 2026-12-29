@@ -16,6 +16,9 @@
 #include <functional>
 #include <memory>
 #include <minipal/utils.h>
+#include <minipal/environ.h>
+#include <minipal/utf8.h>
+#include <minipal/thread.h>
 
 // Class used to perform specific actions.
 class platform_specific_actions;
@@ -72,25 +75,25 @@ namespace pal
     inline bool is_cli_option(const char_t option_maybe) { return option_maybe == W('-') || option_maybe == W('/'); }
     inline string_t getenv(const char_t* var)
     {
-        DWORD needed = ::GetEnvironmentVariableW(var, nullptr, 0);
+        uint32_t needed = minipal_environ_get_variable_u16((const CHAR16_T*)var, nullptr, 0);
         if (needed == 0)
             return {};
 
         malloc_ptr<char_t> buffer{ (char_t*)::malloc(needed * sizeof(char_t)) };
         assert(buffer != nullptr);
-        DWORD wrote = ::GetEnvironmentVariableW(var, buffer.get(), needed);
+        uint32_t wrote = minipal_environ_get_variable_u16((const CHAR16_T*)var, (CHAR16_T*)buffer.get(), needed);
         assert(wrote < needed);
         return { buffer.get() };
     }
     inline string_utf8_t getenvA(const char* var)
     {
-        DWORD needed = ::GetEnvironmentVariableA(var, nullptr, 0);
+        uint32_t needed = minipal_environ_get_variable(var, nullptr, 0);
         if (needed == 0)
             return {};
 
         malloc_ptr<char> buffer{ (char*)::malloc(needed * sizeof(char)) };
         assert(buffer != nullptr);
-        DWORD wrote = ::GetEnvironmentVariableA(var, buffer.get(), needed);
+        uint32_t wrote = minipal_environ_get_variable(var, buffer.get(), needed);
         assert(wrote < needed);
         return { buffer.get() };
     }
@@ -211,12 +214,13 @@ namespace pal
 
     inline string_utf8_t convert_to_utf8(const char_t* str)
     {
-        int bytes_req = ::WideCharToMultiByte(CP_UTF8, 0, str, -1, nullptr, 0, nullptr, nullptr);
+        size_t length = ::wcslen(str) + 1;
+        size_t bytes_req = minipal_get_length_utf16_to_utf8((const CHAR16_T*)str, length, 0);
 
         malloc_ptr<char> buffer{ (char*)::malloc(bytes_req) };
         assert(buffer != nullptr);
 
-        int written = ::WideCharToMultiByte(CP_UTF8, 0, str, -1, buffer.get(), bytes_req, nullptr, nullptr);
+        size_t written = minipal_convert_utf16_to_utf8((const CHAR16_T*)str, length, buffer.get(), bytes_req, 0);
         assert(bytes_req == written);
 
         return { buffer.get() };
@@ -224,12 +228,13 @@ namespace pal
 
     inline string_t convert_from_utf8(const char* str)
     {
-        int wchar_req = ::MultiByteToWideChar(CP_UTF8, 0, str, -1, nullptr, 0);
+        size_t length = ::strlen(str) + 1;
+        size_t wchar_req = minipal_get_length_utf8_to_utf16(str, length, 0);
 
         malloc_ptr<wchar_t> buffer{ (wchar_t*)::malloc(wchar_req * sizeof(wchar_t)) };
         assert(buffer != nullptr);
 
-        int written = ::MultiByteToWideChar(CP_UTF8, 0, str, -1, buffer.get(), wchar_req);
+        size_t written = minipal_convert_utf8_to_utf16(str, length, (CHAR16_T*)buffer.get(), wchar_req, 0);
         assert(wchar_req == written);
 
         return { buffer.get() };
@@ -379,7 +384,7 @@ public:
 #if defined(TARGET_APPLE)
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
-#elif !defined(TARGET_WASM)
+#elif !defined(TARGET_WASMARCH)
 #include <link.h>
 #include <elf.h>
 #include <cstring>
@@ -428,14 +433,14 @@ namespace pal
     const char_t dir_delim = W('/');
     const char_t env_path_delim = W(':');
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #if defined(__APPLE__)
     const char_t nativelib_ext[] = W(".dylib");
 #else // Various Linux-related OS-es
     const char_t nativelib_ext[] = W(".so");
 #endif
     const char_t coreclr_lib[] = W("libcoreclr");
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     inline int strcmp(const char_t* str1, const char_t* str2) { return ::strcmp(str1, str2); }
     inline size_t strlen(const char_t* str) { return ::strlen(str); }
@@ -489,7 +494,7 @@ namespace pal
 
     inline uint32_t get_process_id()
     {
-        return (uint32_t)getpid();
+        return minipal_get_current_process_id();
     }
 
     inline bool does_file_exist(const char_t* file_path)
@@ -628,7 +633,7 @@ namespace pal
 
     inline void* get_image_base(mod_t m, void* sym)
     {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         Dl_info info;
         if (dladdr(sym, &info) != 0)
         {
@@ -674,7 +679,7 @@ namespace pal
 
             return image_size;
         }
-#elif !defined(TARGET_WASM)
+#elif !defined(TARGET_WASMARCH)
         ElfW(Ehdr)* ehdr = reinterpret_cast<ElfW(Ehdr)*>(base_address);
         if (std::memcmp(ehdr->e_ident, ELFMAG, SELFMAG) != 0)
             return 0;
@@ -706,7 +711,7 @@ namespace pal
 
     inline bool try_load_hostpolicy(pal::string_t mock_hostpolicy_value)
     {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         if (!string_ends_with(mock_hostpolicy_value, pal::nativelib_ext))
             mock_hostpolicy_value.append(pal::nativelib_ext);
 
@@ -715,9 +720,9 @@ namespace pal
             pal::fprintf(stderr, W("Failed to load mock hostpolicy at path '%s'. Error: %s\n"), mock_hostpolicy_value.c_str(), dlerror());
 
         return hMod != nullptr;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
         return false;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
 
     inline bool try_load_library(const pal::string_t& path, pal::mod_t& hMod)
@@ -740,7 +745,7 @@ namespace pal
 
     inline bool try_load_coreclr(const pal::string_t& core_root, pal::mod_t& hMod)
     {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         pal::string_t coreclr_path = core_root;
         pal::ensure_trailing_delimiter(coreclr_path);
         coreclr_path.append(pal::coreclr_lib);
@@ -752,7 +757,7 @@ namespace pal
             pal::fprintf(stderr, W("Failed to load: '%s'. Error: %s\n"), coreclr_path.c_str(), dlerror());
             return false;
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
         return true;
     }
 }

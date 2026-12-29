@@ -8,11 +8,11 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
-        internal unsafe struct MessageHeader
+        internal struct MessageHeader
         {
-            public byte* SocketAddress;
-            public IOVector* IOVectors;
-            public byte* ControlBuffer;
+            public unsafe byte* SocketAddress;
+            public unsafe IOVector* IOVectors;
+            public unsafe byte* ControlBuffer;
             public int SocketAddressLen;
             public int IOVectorCount;
             public int ControlBufferLen;

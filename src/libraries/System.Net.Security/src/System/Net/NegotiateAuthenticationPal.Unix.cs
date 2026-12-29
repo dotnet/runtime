@@ -96,6 +96,7 @@ namespace System.Net
             private string _package;
             private string? _spn;
             private ChannelBinding? _channelBinding;
+            private readonly bool _requireChannelBinding;
             private readonly Interop.NetSecurityNative.PackageType _packageType;
             private IIdentity? _remoteIdentity;
 
@@ -316,15 +317,13 @@ namespace System.Net
                     _ => 0
                 };
 
-                // NOTE: Historically serverOptions.Policy was ignored on Unix without an exception
-                // or error message. We continue to do so for compatibility reasons and because there
-                // are no direct equivalents in GSSAPI.
-
                 _isServer = true;
                 _securityContext = null;
                 _requestedContextFlags = contextFlags;
                 _package = serverOptions.Package;
                 _channelBinding = serverOptions.Binding;
+                _requireChannelBinding = serverOptions.Binding is not null &&
+                    serverOptions.Policy?.PolicyEnforcement == PolicyEnforcement.Always;
                 _packageType = GetPackageType(_package);
 
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Peer SPN-> '{_spn}'");
@@ -334,7 +333,7 @@ namespace System.Net
                     string.IsNullOrWhiteSpace(serverOptions.Credential.Password))
                 {
                     if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "using DefaultCredentials");
-                    _credentialsHandle = SafeGssCredHandle.CreateAcceptor();
+                    _credentialsHandle = SafeGssCredHandle.CreateAcceptor(_packageType);
                 }
                 else
                 {
@@ -390,7 +389,7 @@ namespace System.Net
                 if (statusCode >= NegotiateAuthenticationStatusCode.GenericFailure)
                 {
                     Dispose();
-                    _isAuthenticated = true;
+                    _isAuthenticated = false;
                     _tokenBuffer = null;
                     return null;
                 }
@@ -475,7 +474,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
+            public override NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -506,7 +505,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
+            public override void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -532,7 +531,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
+            public override bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -604,7 +603,7 @@ namespace System.Net
             /// Retrieves a GSSAPI name attribute of the peer principal, returning null when the
             /// attribute is not present or name attributes are unsupported by the mechanism.
             /// </summary>
-            private static unsafe byte[]? GssGetNameAttribute(SafeGssContextHandle context, ReadOnlySpan<byte> attributeName, out bool isAuthenticated)
+            private static byte[]? GssGetNameAttribute(SafeGssContextHandle context, ReadOnlySpan<byte> attributeName, out bool isAuthenticated)
             {
                 Interop.NetSecurityNative.GssBuffer token = default(Interop.NetSecurityNative.GssBuffer);
                 isAuthenticated = false;
@@ -616,13 +615,18 @@ namespace System.Net
 
                     fixed (byte* attributeNamePtr = attributeName)
                     {
-                        status = Interop.NetSecurityNative.GetNameAttribute(out var minorStatus,
-                                                                           context,
-                                                                           attributeNamePtr,
-                                                                           (uint)attributeName.Length,
-                                                                           out isAvailable,
-                                                                           out isAuthenticated,
-                                                                           ref token);
+                        Interop.NetSecurityNative.Status minorStatus;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            status = Interop.NetSecurityNative.GetNameAttribute(out minorStatus,
+                                                                               context,
+                                                                               attributeNamePtr,
+                                                                               (uint)attributeName.Length,
+                                                                               out isAvailable,
+                                                                               out isAuthenticated,
+                                                                               ref token);
+                        }
 
                         if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
                         {
@@ -644,10 +648,15 @@ namespace System.Net
 
                 try
                 {
-                    Interop.NetSecurityNative.Status status
-                        = Interop.NetSecurityNative.GetUser(out var minorStatus,
-                                                            context,
-                                                            ref token);
+                    Interop.NetSecurityNative.Status minorStatus;
+                    Interop.NetSecurityNative.Status status;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status                         = Interop.NetSecurityNative.GetUser(out minorStatus,
+                                                                context,
+                                                                ref token);
+                    }
 
                     if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
                     {
@@ -825,6 +834,25 @@ namespace System.Net
                         return GetErrorCode(gex);
                     }
 
+                    if (status == Interop.NetSecurityNative.Status.GSS_S_COMPLETE &&
+                        ((_packageType == Interop.NetSecurityNative.PackageType.Kerberos && isNtlmUsed) ||
+                         (_packageType == Interop.NetSecurityNative.PackageType.NTLM && !isNtlmUsed)))
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"The negotiated authentication protocol does not match the requested package {_package}.");
+                        resultBlobLength = 0;
+                        contextFlags = 0;
+                        return NegotiateAuthenticationStatusCode.Unsupported;
+                    }
+
+                    if (status == Interop.NetSecurityNative.Status.GSS_S_COMPLETE &&
+                        _requireChannelBinding &&
+                        (outputFlags & (uint)Interop.NetSecurityNative.GssFlags.GSS_C_CHANNEL_BOUND_FLAG) == 0)
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, "The GSSAPI provider did not confirm matching channel bindings.");
+                        resultBlobLength = 0;
+                        return NegotiateAuthenticationStatusCode.BadBinding;
+                    }
+
                     resultBlob = token.ToByteArray();
 
                     Debug.Assert(resultBlob != null, "Unexpected null buffer returned by GssApi");
@@ -903,7 +931,11 @@ namespace System.Net
         {
             try
             {
-                _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                }
                 return true;
             }
             catch (Exception e) when (e is EntryPointNotFoundException || e is DllNotFoundException || e is TypeInitializationException)

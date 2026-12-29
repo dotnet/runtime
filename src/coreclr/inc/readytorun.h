@@ -19,10 +19,10 @@
 //  src/coreclr/nativeaot/Runtime/inc/ModuleHeaders.h
 // If you update this, ensure you run `git grep MINIMUM_READYTORUN_MAJOR_VERSION`
 // and handle pending work.
-#define READYTORUN_MAJOR_VERSION 33
-#define READYTORUN_MINOR_VERSION 0x0000
+#define READYTORUN_MAJOR_VERSION 34
+#define READYTORUN_MINOR_VERSION 0x0002
 
-#define MINIMUM_READYTORUN_MAJOR_VERSION 33
+#define MINIMUM_READYTORUN_MAJOR_VERSION 34
 
 // R2R Version 2.1 adds the InliningInfo section
 // R2R Version 2.2 adds the ProfileDataInfo section
@@ -85,6 +85,12 @@
 // R2R Version 33 requires contextual THIS_REF/THIS_BYREF tokens in instance-call
 // GCRefMaps, moves VASIG_COOKIE from 5 to 7, and prefixes map-bearing import
 // signatures with their GCRefMaps.
+// R2R Version 33.1 adds READYTORUN_HELPER_WasmProfSamplepoint (used on WebAssembly)
+// R2R Version 34 changes the ABI for funclets on other architectures to match AMD64: funclets save
+//                only the return address, and the runtime preserves the callee-saved registers around the
+//                funclets that it calls
+// R2R Version 34.1 adds AuxiliaryModuleMetadata sections
+// R2R Version 34.2 adds indexed PGO schemas, profile-storage fixups, and 64-bit profiling helpers.
 
 struct READYTORUN_CORE_HEADER
 {
@@ -159,6 +165,9 @@ enum class ReadyToRunSectionType : uint32_t
     ProxyTypeMaps               = 125, // Added in V18.3
     TypeMapAssemblyTargets      = 126, // Added in V18.3
     WasmAsyncResumeInfo         = 127, // Added in V29
+    AuxiliaryModuleMetadata     = 128, // Added in V34.1
+    WasmGCInfo                  = 129,
+    PgoInstrumentationSchemas   = 130, // Added in V34.2
 
     // If you add a new section consider whether it is a breaking or non-breaking change.
     // Usually it is non-breaking, but if it is preferable to have older runtimes fail
@@ -172,6 +181,12 @@ struct READYTORUN_SECTION
     ReadyToRunSectionType   Type;           // READYTORUN_SECTION_XXX
     IMAGE_DATA_DIRECTORY    Section;
 };
+
+// PgoInstrumentationSchemas version 1 consists of little-endian UInt32 values:
+// version, schemaCount, then schemaCount + 1 section-relative offsets (including the end offset).
+// Each blob contains recordCount, then recordCount records of kind, ILOffset, Count, Other.
+// Signed fields retain their Int32 bit patterns. Counter storage is allocated at load time, never stored
+// in the image; compiler and runtime derive the same counter offsets from the records.
 
 enum class ReadyToRunImportSectionType : uint8_t
 {
@@ -348,6 +363,7 @@ enum ReadyToRunFixupKind
     READYTORUN_FIXUP_StoreMultiCallableAddrOfCode = 0x3A, /* Store a method's MultiCallableAddrOfCode into a location in the R2R image (processed at method load time; used on WebAssembly) */
 
     READYTORUN_FIXUP_MethodEntry_ReadyToRun       = 0x3B, /* Ensure that a method's ReadyToRun entry point and fixups are initialized */
+    READYTORUN_FIXUP_PgoInstrumentationData      = 0x3C, /* Method signature followed by compressed PgoInstrumentationSchemas index */
 
     READYTORUN_FIXUP_ModuleOverride             = 0x80, /* followed by sig-encoded UInt with assemblyref index into either the assemblyref table of the MSIL metadata of the master context module for the signature or */
                                                         /* into the extra assemblyref table in the manifest metadata R2R header table (used in cases inlining brings in references to assemblies not seen in the MSIL). */
@@ -532,6 +548,10 @@ enum ReadyToRunHelper
     READYTORUN_HELPER_InitClass                 = 0x116,
     READYTORUN_HELPER_InitInstClass             = 0x117,
     READYTORUN_HELPER_R2RToInterpreter          = 0x118,
+    READYTORUN_HELPER_WasmProfSamplepoint       = 0x119,
+    READYTORUN_HELPER_ValueProfile64            = 0x11A,
+    READYTORUN_HELPER_ClassProfile64            = 0x11B,
+    READYTORUN_HELPER_DelegateProfile64         = 0x11C,
 };
 
 #include "readytoruninstructionset.h"

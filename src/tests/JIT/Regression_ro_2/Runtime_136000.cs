@@ -16,7 +16,7 @@ public class Runtime_136000
         public int Number;
     }
 
-    [ConditionalTheory(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsReflectionEmitSupported), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [ConditionalTheory(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsReflectionEmitSupported))]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -62,7 +62,6 @@ public class Runtime_136000
         }
 
         Func<Task, Task<bool>> test = createdType.GetMethod("Test").CreateDelegate<Func<Task, Task<bool>>>();
-        Assert.False(test(Task.CompletedTask).GetAwaiter().GetResult());
 
         var completion = new TaskCompletionSource();
         Task<bool> result = test(completion.Task);

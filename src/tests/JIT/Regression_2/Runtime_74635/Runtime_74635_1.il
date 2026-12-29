@@ -26,11 +26,6 @@
         type([TestLibrary]TestLibrary.PlatformDetection)
         string[1] ('IsAppleMobile')
     }
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
-        string('https://github.com/dotnet/runtime/issues/74687')
-        type([TestLibrary]TestLibrary.PlatformDetection)
-        string[1] ('IsMonoInterpreter')
-    }
     .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms) = {
         string('https://github.com/dotnet/runtime/issues/74687')
         int32(0x2400) // Browser | Wasi

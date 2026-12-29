@@ -75,7 +75,6 @@ namespace System.Reflection.Tests
             Assert.Equal(o1.GetHashCode(), o2.GetHashCode());
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50978", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMetadataUpdateSupported))]
         public void InvokeClearCache_NoExceptions()
         {
@@ -86,7 +85,6 @@ namespace System.Reflection.Tests
             clearCache(new Type[] { typeof(string), typeof(int) });
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50978", TestRuntimes.Mono)]
         [ConditionalFact(typeof(ReflectionCacheTests), nameof(IsMetadataUpdateAndRemoteExecutorSupported))]
         public void GetMembers_MultipleCalls_ClearCache_ReflectionCacheTestsType()
         {
@@ -138,7 +136,6 @@ namespace System.Reflection.Tests
             }, options);
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50978", TestRuntimes.Mono)]
         [ConditionalFact(typeof(ReflectionCacheTests), nameof(IsMetadataUpdateAndRemoteExecutorSupported))]
         public void GetParameters_ClearCache_EqualsAndHashCodeEqual()
         {
@@ -187,7 +184,6 @@ namespace System.Reflection.Tests
             Assert.Equal(o1.GetHashCode(), o2.GetHashCode());
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/50978", TestRuntimes.Mono)]
         [ConditionalFact(typeof(ReflectionCacheTests), nameof(IsMetadataUpdateAndRemoteExecutorSupported))]
         public void GetMembers_MultipleCalls_ClearCache_All()
         {

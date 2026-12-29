@@ -162,7 +162,7 @@ namespace ILCompiler
             return null;
         }
 
-        private static object TryCreateSubstitution(TypeDesc type, string value)
+        private static int? TryCreateSubstitution(TypeDesc type, string value)
         {
             if (type.IsEnum && type.UnderlyingType.Category == TypeFlags.Int32)
             {

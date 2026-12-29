@@ -3,7 +3,12 @@
 
 namespace System.Reflection
 {
-    internal enum CorElementType : byte
+#if NATIVEAOT || !SYSTEM_PRIVATE_CORELIB
+    public
+#else
+    internal
+#endif
+    enum CorElementType : byte
     {
         ELEMENT_TYPE_END = 0x00,
         ELEMENT_TYPE_VOID = 0x01,
@@ -37,7 +42,12 @@ namespace System.Reflection
         ELEMENT_TYPE_CMOD_REQD = 0x1F,
         ELEMENT_TYPE_CMOD_OPT = 0x20,
         ELEMENT_TYPE_INTERNAL = 0x21,
-        ELEMENT_TYPE_MAX = 0x22,
+        ELEMENT_TYPE_CMOD_INTERNAL = 0x22,
+        ELEMENT_TYPE_MAX = 0x23,
+        ELEMENT_TYPE_VAR_ZAPSIG = 0x3B,
+        ELEMENT_TYPE_NATIVE_VALUETYPE_ZAPSIG = 0x3D,
+        ELEMENT_TYPE_CANON_ZAPSIG = 0x3E,
+        ELEMENT_TYPE_MODULE_ZAPSIG = 0x3F,
         ELEMENT_TYPE_MODIFIER = 0x40,
         ELEMENT_TYPE_SENTINEL = 0x41,
         ELEMENT_TYPE_PINNED = 0x45,

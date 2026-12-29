@@ -5,7 +5,7 @@ set -e
 usage()
 {
     echo "Usage: $0 [BuildArch] [CodeName] [lldbx.y] [llvmx[.y]] [--skipunmount] --rootfsdir <directory>]"
-    echo "BuildArch can be: arm(default), arm64, loongarch64, ppc64le, riscv64, s390x, x64, x86"
+    echo "BuildArch can be: arm(default), arm64, loongarch64, ppc64le, riscv64, s390x, x64"
     echo "CodeName - optional, Code name for Linux, can be: xenial(default), zesty, bionic, alpine"
     echo "                               for alpine can be specified with version: alpineX.YY or alpineedge"
     echo "                               for FreeBSD can be: freebsd14, freebsd15"
@@ -78,7 +78,7 @@ __AlpinePackages+=" krb5-dev"
 __AlpinePackages+=" openssl-dev"
 __AlpinePackages+=" zlib-dev"
 
-__FreeBSDBase="14.4-RELEASE"
+__FreeBSDBase="14.5-RELEASE"
 __FreeBSDPkg="2.8.0"
 __FreeBSDABI="14"
 __FreeBSDPackages="libunwind"
@@ -187,7 +187,7 @@ while :; do
             __AlpineArch=loongarch64
             __QEMUArch=loongarch64
             __UbuntuArch=loong64
-            __LLDB_Package="liblldb-19-dev"
+            __LLDB_Package="liblldb-21-dev"
             ;;
         riscv64)
             __BuildArch=riscv64
@@ -228,12 +228,6 @@ while :; do
             __OpenBSDMachineArch=amd64
             __illumosArch=x86_64
             __HaikuArch=x86_64
-            __UbuntuRepo="https://archive.ubuntu.com/ubuntu/"
-            ;;
-        x86)
-            __BuildArch=x86
-            __UbuntuArch=i386
-            __AlpineArch=x86
             __UbuntuRepo="https://archive.ubuntu.com/ubuntu/"
             ;;
         lldb*)
@@ -457,16 +451,18 @@ case "$__AlpineVersion" in
     3.17) __AlpinePackages+=" llvm15-libs" ;;
     edge) __AlpineLlvmLibsLookup=1 ;;
     *)
+        __AlpineVersionNumber=0
+        if [[ -n "$__AlpineMajorVersion" ]]; then
+            __AlpineVersionNumber=$((10#$__AlpineMajorVersion * 100 + 10#$__AlpineMinorVersion))
+        fi
+
         if [[ "$__AlpineArch" =~ s390x|ppc64le ]]; then
             __AlpineVersion=3.15 # minimum version that supports lldb-dev
             __AlpinePackages+=" llvm12-libs"
-        elif [[ "$__AlpineArch" == "x86" ]]; then
-            __AlpineVersion=3.17 # minimum version that supports lldb-dev
-            __AlpinePackages+=" llvm15-libs"
-        elif [[ "$__AlpineArch" == "loongarch64" ]]; then
+        elif [[ "$__AlpineArch" == "loongarch64" ]] && (( __AlpineVersionNumber <= 321 )); then
             __AlpineVersion=3.21 # minimum version that supports lldb-dev
             __AlpinePackages+=" llvm19-libs"
-        elif [[ "$__AlpineArch" == "riscv64" ]]; then
+        elif [[ "$__AlpineArch" == "riscv64" ]] && (( __AlpineVersionNumber <= 322 )); then
             __AlpineVersion=3.22 # lldb-dev requires 3.21+, but 3.22+ provides the newer linux-headers needed for RISC-V extension probes
             __AlpinePackages+=" llvm20-libs"
         elif [[ -n "$__AlpineMajorVersion" ]]; then
@@ -532,7 +528,7 @@ ensureDownloadTool()
 }
 
 if [[ "$__CodeName" == "alpine" ]]; then
-    __ApkToolsVersion=2.14.4-r1
+    __ApkToolsVersion=3.0.11-r0
     __ApkToolsDir="$(mktemp -d)"
     __ApkKeysDir="$(mktemp -d)"
     arch="$(uname -m)"
@@ -540,7 +536,7 @@ if [[ "$__CodeName" == "alpine" ]]; then
 
     ensureDownloadTool
     __ApkToolsPackage="$__ApkToolsDir/apk-tools-static.apk"
-    __ApkToolsUrl="$__AlpineRepo/v3.20/main/$arch/apk-tools-static-$__ApkToolsVersion.apk"
+    __ApkToolsUrl="$__AlpineRepo/v3.24/main/$arch/apk-tools-static-$__ApkToolsVersion.apk"
 
     if [[ "$__hasWget" == 1 ]]; then
         wget -O "$__ApkToolsPackage" "$__ApkToolsUrl"
@@ -549,9 +545,9 @@ if [[ "$__CodeName" == "alpine" ]]; then
     fi
 
     if [[ "$arch" == "x86_64" ]]; then
-        __ApkToolsSHA512SUM="b1b3cc382aa0ec26a2c24b742701a1f9885d0678365f9aea15d3d005926b06ecc802659cec8a7deba2717af99c19c708a17c23e1f0f07742268ee5be5400eb9e"
+        __ApkToolsSHA512SUM="b2cc0d754863fea75262895c86fca9c53ccb20f062691345d8999e0c998c579c5d128b5fbc9753ed28f60ba45f7a134dc58e0053a74da4cd2d32881e20316de4"
     elif [[ "$arch" == "aarch64" ]]; then
-        __ApkToolsSHA512SUM="61f9a636c5ac4e96e7a3f69fd65e60fc57b3ec8b23619c4df86f59b89e71d1309b3e406388945bdf0dd9168dac22df376943a70ff3efa179e5687e586f825fb0"
+        __ApkToolsSHA512SUM="a465db875678f4905657779128a81860b38131d24bafac12228d8368fc03a216464ab0bbf1a5b6c58022926edc21acbf00b9f79f894b5ba550410172edfb4b11"
     else
         >&2 echo "ERROR: Unsupported apk-tools-static host architecture '$arch'."
         exit 1
@@ -615,11 +611,35 @@ elif [[ "$__CodeName" == "freebsd" ]]; then
 
     ensureDownloadTool
 
+    case "${__FreeBSDBase}/${__FreeBSDMachineArch}" in
+        14.5-RELEASE/amd64)
+            __FreeBSDBaseSHA256SUM="d16b68fe0e9e136ce67ab1084042c848bbffecd1eb295f206bd1c6785deb45a4"
+            ;;
+        14.5-RELEASE/aarch64)
+            __FreeBSDBaseSHA256SUM="4b7a61ed4ddbd598b5048d5800898ba0d43dcba4cdb12ba58302e0202eaa26aa"
+            ;;
+        15.1-RELEASE/amd64)
+            __FreeBSDBaseSHA256SUM="3768988b151c20f965679062b065c63a977d6bbb9f47fd83695ec2c40790c18f"
+            ;;
+        15.1-RELEASE/aarch64)
+            __FreeBSDBaseSHA256SUM="5b7a46a0abfbe23a1d4454b5600e2efcfce16b705bc7e9c851c37470c035ef98"
+            ;;
+        *)
+            >&2 echo "ERROR: No known checksum for FreeBSD ${__FreeBSDBase} ${__FreeBSDMachineArch} base.txz."
+            exit 1
+            ;;
+    esac
+
+    __FreeBSDBaseUrl="https://download.freebsd.org/ftp/releases/${__FreeBSDArch}/${__FreeBSDMachineArch}/${__FreeBSDBase}/base.txz"
+    __FreeBSDBasePackage="$__RootfsDir/base.txz"
     if [[ "$__hasWget" == 1 ]]; then
-        wget -O- "https://download.freebsd.org/ftp/releases/${__FreeBSDArch}/${__FreeBSDMachineArch}/${__FreeBSDBase}/base.txz" | tar -C "$__RootfsDir" -Jxf - ./lib ./usr/lib ./usr/libdata ./usr/include ./usr/share/keys ./etc ./bin/freebsd-version
+        wget -O "$__FreeBSDBasePackage" "$__FreeBSDBaseUrl"
     else
-        curl -SL "https://download.freebsd.org/ftp/releases/${__FreeBSDArch}/${__FreeBSDMachineArch}/${__FreeBSDBase}/base.txz" | tar -C "$__RootfsDir" -Jxf - ./lib ./usr/lib ./usr/libdata ./usr/include ./usr/share/keys ./etc ./bin/freebsd-version
+        curl -fSL -o "$__FreeBSDBasePackage" "$__FreeBSDBaseUrl"
     fi
+    echo "$__FreeBSDBaseSHA256SUM $__FreeBSDBasePackage" | sha256sum -c
+    tar -C "$__RootfsDir" -Jxf "$__FreeBSDBasePackage" ./lib ./usr/lib ./usr/libdata ./usr/include ./usr/share/keys ./etc ./bin/freebsd-version
+    rm "$__FreeBSDBasePackage"
     echo "ABI = \"FreeBSD:${__FreeBSDABI}:${__FreeBSDMachineArch}\"; FINGERPRINTS = \"${__RootfsDir}/usr/share/keys\"; REPOS_DIR = [\"${__RootfsDir}/etc/pkg\"]; REPO_AUTOUPDATE = NO; RUN_SCRIPTS = NO;" > "${__RootfsDir}"/usr/local/etc/pkg.conf
     echo "FreeBSD: { url: \"pkg+https://pkg.FreeBSD.org/\${ABI}/quarterly\", mirror_type: \"srv\", signature_type: \"fingerprints\", fingerprints: \"/usr/share/keys/pkg\", enabled: yes }" > "${__RootfsDir}"/etc/pkg/FreeBSD.conf
     mkdir -p "$__RootfsDir"/tmp

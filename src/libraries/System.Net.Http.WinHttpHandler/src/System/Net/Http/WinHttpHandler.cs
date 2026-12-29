@@ -1484,7 +1484,7 @@ namespace System.Net.Http
                 0);
         }
 
-        private void SetRequestHandleCredentialsOptions(WinHttpRequestState state)
+        private static void SetRequestHandleCredentialsOptions(WinHttpRequestState state)
         {
             Debug.Assert(state.RequestHandle != null);
             // By default, WinHTTP sets the default credentials policy such that it automatically sends default credentials
@@ -1495,7 +1495,7 @@ namespace System.Net.Http
             // the request processing (after getting a 401/407 response) when the proxy or server credential is set as
             // CredentialCache.DefaultNetworkCredential. For now, we set the policy to prevent any default credentials
             // from being automatically sent until we get a 401/407 response.
-            _authHelper.ChangeDefaultCredentialsPolicy(
+            WinHttpAuthHelper.ChangeDefaultCredentialsPolicy(
                 state.RequestHandle,
                 Interop.WinHttp.WINHTTP_AUTH_TARGET_SERVER,
                 allowDefaultCredentials: false);

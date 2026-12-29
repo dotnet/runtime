@@ -27,11 +27,15 @@ public class WasmUnwinderTests
 
     private sealed class FakeWasmR2RInfo : IWasmR2RInfo
     {
-        public Dictionary<uint, ulong> VirtualIpBases { get; } = new();
+        public Dictionary<ulong, ulong> VirtualIpBases { get; } = new();
         public Dictionary<ulong, ulong> UnwindData { get; } = new();
 
-        public bool TryGetVirtualIPBase(uint frameIdentity, out ulong baseVirtualIP)
-            => VirtualIpBases.TryGetValue(frameIdentity, out baseVirtualIP);
+        public bool TryGetVirtualIPBase(ulong frameIdentity, out ulong baseVirtualIP, out TargetPointer unwindDataAddress)
+        {
+            bool found = VirtualIpBases.TryGetValue(frameIdentity, out baseVirtualIP);
+            unwindDataAddress = new TargetPointer(UnwindData.GetValueOrDefault(baseVirtualIP, BlobsBase + 0x100));
+            return found;
+        }
 
         public bool TryGetUnwindData(TargetCodePointer controlPC, out TargetPointer unwindDataAddress)
         {
@@ -59,9 +63,16 @@ public class WasmUnwinderTests
             => UnwindInfo[codeInfoHandle.Address.Value].BaseAddress;
     }
 
+    // wasm64 (memory64 + table64): pointers, and the frame identity, are 8 bytes.
+    private static readonly MockTarget.Architecture Wasm64Arch = new() { IsLittleEndian = true, Is64Bit = true };
+
     private static TestPlaceholderTarget CreateTarget(MockMemorySpace.HeapFragment[] fragments)
+        => CreateTarget(WasmArch, fragments);
+
+    private static TestPlaceholderTarget CreateTarget(MockTarget.Architecture arch, MockMemorySpace.HeapFragment[] fragments)
     {
-        TestPlaceholderTarget.Builder builder = new(WasmArch);
+        TestPlaceholderTarget.Builder builder = new(arch);
+        builder.MemoryBuilder.AddHeapFragment(Blob(BlobsBase + 0x100, [0, 3], "defaultMultiIPUnwind"));
         foreach (MockMemorySpace.HeapFragment fragment in fragments)
             builder.MemoryBuilder.AddHeapFragment(fragment);
         return builder.Build();
@@ -74,6 +85,16 @@ public class WasmUnwinderTests
         byte[] data = new byte[16];
         helpers.Write(data.AsSpan(0, sizeof(uint)), frameIdentity);
         helpers.Write(data.AsSpan(4, sizeof(uint)), localVirtualIPHalf);
+        return new MockMemorySpace.HeapFragment { Address = address, Data = data, Name = name };
+    }
+
+    // Builds a wasm64 R2R frame: [0] = frame identity (UINT_PTR), [8] = function-local virtual IP / 2.
+    private static MockMemorySpace.HeapFragment Frame64(ulong address, ulong frameIdentity, uint localVirtualIPHalf, string name)
+    {
+        TargetTestHelpers helpers = new(Wasm64Arch);
+        byte[] data = new byte[16];
+        helpers.Write(data.AsSpan(0, sizeof(ulong)), frameIdentity);
+        helpers.Write(data.AsSpan(8, sizeof(uint)), localVirtualIPHalf);
         return new MockMemorySpace.HeapFragment { Address = address, Data = data, Name = name };
     }
 
@@ -190,6 +211,53 @@ public class WasmUnwinderTests
 
         // baseVirtualIP + (localVirtualIPHalf * 2) == 0x50000 + 6
         Assert.Equal(VirtualIpBase + 6, unwinder.GetVirtualIP(new TargetPointer(FramesBase)).Value);
+    }
+
+    [Fact]
+    public void GetVirtualIP_Wasm64_ReadsLocalVirtualIPFromSecondPointerSlot()
+    {
+        FakeWasmR2RInfo info = new();
+        info.VirtualIpBases[FuncIndexLeaf] = VirtualIpBase;
+
+        TestPlaceholderTarget target = CreateTarget(Wasm64Arch, [Frame64(FramesBase, FuncIndexLeaf, 3, "leaf")]);
+        WasmUnwinder unwinder = new(target, info);
+
+        Assert.Equal(VirtualIpBase + 6, unwinder.GetVirtualIP(new TargetPointer(FramesBase)).Value);
+    }
+
+    [Fact]
+    public void TryGetLogicalFramePointer_Wasm64_EstablishingFrameAbove4GiB_ReturnsRootFrame()
+    {
+        const ulong funcletFp = 0x1_0000_0000;
+        const ulong establishingFp = funcletFp + 0x200;
+
+        TestPlaceholderTarget target = CreateTarget(Wasm64Arch,
+        [
+            Frame64(funcletFp, establishingFp + 2, 3, "funclet"),
+            Frame64(establishingFp, FuncIndexLeaf, 0, "establishingFrame"),
+        ]);
+        WasmUnwinder unwinder = new(target, new FakeWasmR2RInfo());
+
+        Assert.True(unwinder.TryGetLogicalFramePointer(new TargetPointer(funcletFp), out TargetPointer framePointer));
+        Assert.Equal(establishingFp, framePointer.Value);
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(uint.MaxValue)]
+    public void GetVirtualIP_SingleVirtualIP_IgnoresUninitializedSlot(uint slotValue)
+    {
+        FakeWasmR2RInfo info = new();
+        info.VirtualIpBases[FuncIndexLeaf] = VirtualIpBase;
+        info.UnwindData[VirtualIpBase] = BlobsBase;
+        TestPlaceholderTarget target = CreateTarget(
+        [
+            Frame(FramesBase, FuncIndexLeaf, slotValue, "leaf"),
+            Blob(BlobsBase, [0x80, 1, 2], "singleIPUnwind"),
+        ]);
+        WasmUnwinder unwinder = new(target, info);
+
+        Assert.Equal(VirtualIpBase + 2, unwinder.GetVirtualIP(new TargetPointer(FramesBase)).Value);
     }
 
     [Fact]
@@ -416,6 +484,7 @@ public class WasmUnwinderTests
     private const ulong LinearStackBase = 0x0001_0000;
     private const int LinearStackSize = 0x1000;
     private const ulong ProducerMinVirtualIP = 0x8001_0000;
+    private const ulong GCInfoBase = 0x001f_0000;
     private const uint WasmFuncletFlag = 0x8000_0000;
 
     // Function table indices are assigned consecutively per R2R module; a method's funclets
@@ -499,10 +568,6 @@ public class WasmUnwinderTests
         int hashMapStride = MockHashMap.CreateLayout(WasmArch).Size;
         var moduleLayout = MockLoaderModule.CreateLayout(WasmArch);
         var r2rInfoLayout = MockReadyToRunInfo.CreateLayout(WasmArch, hashMapStride, isWasm: true);
-        TargetTestHelpers.LayoutResult runtimeFunctionLayout = helpers.LayoutFields([
-            new(nameof(Data.RuntimeFunction.BeginAddress), DataType.uint32),
-            new(nameof(Data.RuntimeFunction.UnwindData), DataType.uint32),
-        ]);
         TargetTestHelpers.LayoutResult rangeSectionLayout = helpers.LayoutFields([
             new(nameof(Data.FunctionTableIndexRangeSection.MinFunctionTableIndex), DataType.uint32),
             new(nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions), DataType.uint32),
@@ -515,32 +580,36 @@ public class WasmUnwinderTests
             new(nameof(Data.PortableEntryPoint.Flags), DataType.int32),
         ]);
 
-        MockMemorySpace.HeapFragment runtimeFunctions = allocator.Allocate(runtimeFunctionLayout.Stride * (ulong)functions.Length, "RuntimeFunctions");
         FakeExecutionManager executionManager = new();
+        MockWasmRuntimeFunctions.Entry[] entries = new MockWasmRuntimeFunctions.Entry[functions.Length];
         for (int i = 0; i < functions.Length; i++)
         {
-            // Unwind data is the ULEB128 fixed frame size, addressed as LoadedImageBase (0) + UnwindData.
+            // Unwind data holds the frame size and virtual IP extent, both ULEB128.
             Assert.True(functions[i].FrameSize < 0x80);
-            MockMemorySpace.HeapFragment unwindData = allocator.Allocate(1, "UnwindData");
+            MockMemorySpace.HeapFragment unwindData = allocator.Allocate(2, "UnwindData");
             unwindData.Data[0] = (byte)functions[i].FrameSize;
-
-            Span<byte> entry = runtimeFunctions.Data.AsSpan(i * (int)runtimeFunctionLayout.Stride, (int)runtimeFunctionLayout.Stride);
-            helpers.Write(entry.Slice(runtimeFunctionLayout.Fields[nameof(Data.RuntimeFunction.BeginAddress)].Offset, sizeof(uint)), functions[i].BeginAddress);
-            helpers.Write(entry.Slice(runtimeFunctionLayout.Fields[nameof(Data.RuntimeFunction.UnwindData)].Offset, sizeof(uint)), (uint)unwindData.Address);
+            unwindData.Data[1] = 0x60;
+            entries[i] = new(
+                functions[i].BeginAddress & ~WasmFuncletFlag,
+                checked((uint)(unwindData.Address - GCInfoBase)),
+                IsFunclet: (functions[i].BeginAddress & WasmFuncletFlag) != 0);
         }
+        (ulong runtimeFunctions, uint runtimeFunctionCount) =
+            MockWasmRuntimeFunctions.Add(targetBuilder.MemoryBuilder, allocator, entries);
 
         MockReadyToRunInfo r2rInfo = r2rInfoLayout.Create(allocator.Allocate((ulong)r2rInfoLayout.Size, "ReadyToRunInfo"));
         r2rInfo.CompositeInfo = r2rInfo.Address;
-        r2rInfo.NumRuntimeFunctions = (uint)functions.Length;
-        r2rInfo.RuntimeFunctions = runtimeFunctions.Address;
+        r2rInfo.NumRuntimeFunctions = runtimeFunctionCount;
+        r2rInfo.RuntimeFunctions = runtimeFunctions;
         r2rInfo.MinVirtualIP = ProducerMinVirtualIP;
+        r2rInfo.GCInfoBase = GCInfoBase;
 
         MockLoaderModule module = moduleLayout.Create(allocator.Allocate((ulong)moduleLayout.Size, "Module"));
         module.ReadyToRunInfo = r2rInfo.Address;
 
         MockMemorySpace.HeapFragment section = allocator.Allocate(rangeSectionLayout.Stride, "FunctionTableIndexRangeSection");
         helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.MinFunctionTableIndex)].Offset, sizeof(uint)), ParentIndex);
-        helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), (uint)functions.Length);
+        helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), runtimeFunctionCount);
         helpers.WritePointer(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.R2RModule)].Offset, helpers.PointerSize), module.Address);
 
         MockMemorySpace.HeapFragment listSlot = allocator.Allocate((ulong)helpers.PointerSize, "FunctionTableIndexRangeListSlot");
@@ -565,17 +634,18 @@ public class WasmUnwinderTests
             PortableEntryPoint(helpers, portableEntryPointLayout, ParentFrameIdentity, ParentIndex, "ParentPEP"));
         targetBuilder.MemoryBuilder.AddHeapFragment(
             PortableEntryPoint(helpers, portableEntryPointLayout, CalleeFrameIdentity, CalleeIndex, "CalleePEP"));
-        executionManager.UnwindInfo[ParentIp] = (runtimeFunctions.Address, TargetPointer.Null);
+        executionManager.UnwindInfo[ParentIp] = (runtimeFunctions, new TargetPointer(GCInfoBase));
         executionManager.UnwindInfo[OuterFuncletIp] =
-            (runtimeFunctions.Address + runtimeFunctionLayout.Stride, TargetPointer.Null);
+            (runtimeFunctions + MockWasmRuntimeFunctions.EntrySize, new TargetPointer(GCInfoBase));
         executionManager.UnwindInfo[InnerFuncletIp] =
-            (runtimeFunctions.Address + (2 * runtimeFunctionLayout.Stride), TargetPointer.Null);
+            (runtimeFunctions + (2 * MockWasmRuntimeFunctions.EntrySize), new TargetPointer(GCInfoBase));
         executionManager.UnwindInfo[CalleeIp] =
-            (runtimeFunctions.Address + (3 * runtimeFunctionLayout.Stride), TargetPointer.Null);
+            (runtimeFunctions + (3 * MockWasmRuntimeFunctions.EntrySize), new TargetPointer(GCInfoBase));
         targetBuilder
             .AddTypes(new Dictionary<DataType, Target.TypeInfo>
             {
-                [DataType.RuntimeFunction] = new() { Fields = runtimeFunctionLayout.Fields, Size = runtimeFunctionLayout.Stride },
+                [DataType.RuntimeFunction] = TargetTestHelpers.CreateTypeInfo(MockWasmRuntimeFunctions.CreateRuntimeFunctionLayout(WasmArch)),
+                [DataType.WasmRuntimeFunctionGroup] = TargetTestHelpers.CreateTypeInfo(MockWasmRuntimeFunctions.CreateGroupLayout(WasmArch)),
                 [DataType.ReadyToRunInfo] = TargetTestHelpers.CreateTypeInfo(r2rInfoLayout),
                 [DataType.Module] = TargetTestHelpers.CreateTypeInfo(moduleLayout),
                 [DataType.FunctionTableIndexRangeSection] = new() { Fields = rangeSectionLayout.Fields, Size = rangeSectionLayout.Stride },

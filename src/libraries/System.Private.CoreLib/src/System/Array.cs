@@ -51,6 +51,13 @@ namespace System
         {
             ArgumentOutOfRangeException.ThrowIfNegative(length);
 
+            if (value is null)
+            {
+                // We are sure value is bitwise equal to default(T) so we might be able to skip the Fill call. This benefits cases where
+                // RuntimeHelpers.IsReferenceOrContainsReferences<T>() is because then GC.AllocateUninitializedArray is zero initialized.
+                return new T[length];
+            }
+
             T[] array = GC.AllocateUninitializedArray<T>(length);
             Fill(array, value);
             return array;
@@ -369,7 +376,6 @@ namespace System
             Copy(sourceArray, isourceIndex, destinationArray, idestinationIndex, ilength);
         }
 
-#if !MONO // implementation details of MethodTable
 
         // Provides a strong exception guarantee - either it succeeds, or
         // it throws an exception with no side effects.  The arrays must be
@@ -826,7 +832,6 @@ namespace System
             else
                 return 0;
         }
-#endif
 
         public object? GetValue(params int[] indices)
         {

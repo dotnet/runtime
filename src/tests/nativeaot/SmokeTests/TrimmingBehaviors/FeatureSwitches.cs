@@ -13,6 +13,7 @@ class FeatureSwitches
     // We're testing that the basic blocks that are known to be unreachable don't get compiled.
     static bool IsEnabled() => true;
     static int GetIntConstant() => 0;
+    static int GetRemovedValue() => 0;
     static bool s_isEnabled = IsEnabled();
 
     // These are substituted by embedded XML file and re-substituted by XML passed on command line
@@ -26,6 +27,7 @@ class FeatureSwitches
         TestEmptyFinally.Run();
         TestStaticField.Run();
         TestIntConstant.Run();
+        TestThrowingSubstitution.Run();
         TestResubstitution.Run();
         TestResourceStripping.Run();
         
@@ -152,6 +154,24 @@ class FeatureSwitches
             }
 
             ThrowIfPresent(typeof(TestIntConstant), nameof(NotPresentType));
+        }
+    }
+
+    class TestThrowingSubstitution
+    {
+        public static void Run()
+        {
+            try
+            {
+                if (GetRemovedValue() == 0)
+                    throw new InvalidOperationException("The original method body was not removed.");
+            }
+            catch (NotSupportedException)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("The substituted method returned instead of throwing.");
         }
     }
 

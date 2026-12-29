@@ -19,11 +19,16 @@ internal static partial class Interop
         internal delegate int NegativeSizeReadMethod<in THandle>(THandle handle, byte[]? buf, int cBuf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioTell")]
-        internal static partial int CryptoNative_BioTell(SafeBioHandle bio);
+        internal static unsafe partial int CryptoNative_BioTell(SafeBioHandle bio);
 
         internal static int BioTell(SafeBioHandle bio)
         {
-            int ret = CryptoNative_BioTell(bio);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_BioTell(bio);
+            }
             if (ret < 0)
             {
                 throw CreateOpenSslCryptographicException();
@@ -33,52 +38,61 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_BioSeek")]
-        internal static partial int BioSeek(SafeBioHandle bio, int pos);
+        internal static unsafe partial int BioSeek(SafeBioHandle bio, int pos);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509Thumbprint")]
-        private static partial int GetX509Thumbprint(SafeX509Handle x509, byte[]? buf, int cBuf);
+        private static unsafe partial int GetX509Thumbprint(SafeX509Handle x509, byte[]? buf, int cBuf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NameRawBytes")]
-        private static partial int GetX509NameRawBytes(IntPtr x509Name, byte[]? buf, int cBuf);
+        private static unsafe partial int GetX509NameRawBytes(IntPtr x509Name, byte[]? buf, int cBuf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ReadX509AsDerFromBio")]
-        internal static partial SafeX509Handle ReadX509AsDerFromBio(SafeBioHandle bio);
+        internal static unsafe partial SafeX509Handle ReadX509AsDerFromBio(SafeBioHandle bio);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509CrlNextUpdate")]
-        internal static partial IntPtr GetX509CrlNextUpdate(SafeX509CrlHandle crl);
+        internal static unsafe partial IntPtr GetX509CrlNextUpdate(SafeX509CrlHandle crl);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509Version")]
-        internal static partial int GetX509Version(SafeX509Handle x509);
+        internal static unsafe partial int GetX509Version(SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509PublicKeyParameterBytes")]
-        private static partial int GetX509PublicKeyParameterBytes(SafeX509Handle x509, byte[]? buf, int cBuf);
+        private static unsafe partial int GetX509PublicKeyParameterBytes(SafeX509Handle x509, byte[]? buf, int cBuf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NameInfo")]
-        internal static partial SafeBioHandle GetX509NameInfo(SafeX509Handle x509, int nameType, [MarshalAs(UnmanagedType.Bool)] bool forIssuer);
+        internal static unsafe partial SafeBioHandle GetX509NameInfo(SafeX509Handle x509, int nameType, [MarshalAs(UnmanagedType.Bool)] bool forIssuer);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetAsn1StringBytes")]
-        private static partial int GetAsn1StringBytes(IntPtr asn1, byte[]? buf, int cBuf);
+        private static unsafe partial int GetAsn1StringBytes(IntPtr asn1, byte[]? buf, int cBuf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PushX509StackField")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool PushX509StackField(SafeX509StackHandle stack, SafeX509Handle x509);
+        internal static unsafe partial bool PushX509StackField(SafeX509StackHandle stack, SafeX509Handle x509);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_PushX509StackField")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool PushX509StackField(SafeSharedX509StackHandle stack, SafeX509Handle x509);
+        internal static unsafe partial bool PushX509StackField(SafeSharedX509StackHandle stack, SafeX509Handle x509);
 
-        internal static unsafe string? GetX509RootStorePath(out bool defaultPath)
+        internal static string? GetX509RootStorePath(out bool defaultPath)
         {
             byte usedDefault;
-            byte* ptr = GetX509RootStorePath_private(&usedDefault);
+            byte* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = GetX509RootStorePath_private(&usedDefault);
+            }
             defaultPath = (usedDefault != 0);
             return Utf8StringMarshaller.ConvertToManaged(ptr);
         }
 
-        internal static unsafe string? GetX509RootStoreFile()
+        internal static string? GetX509RootStoreFile()
         {
             byte unused;
-            return Utf8StringMarshaller.ConvertToManaged(GetX509RootStoreFile_private(&unused));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Utf8StringMarshaller.ConvertToManaged(GetX509RootStoreFile_private(&unused));
+            }
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509RootStorePath")]
@@ -88,25 +102,30 @@ internal static partial class Interop
         private static unsafe partial byte* GetX509RootStoreFile_private(byte* defaultPath);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_X509StoreSetVerifyTime(
+        private static unsafe partial int CryptoNative_X509StoreSetVerifyTime(
             SafeX509StoreHandle ctx,
             long unixTime);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_CheckX509IpAddress", StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial int CheckX509IpAddress(SafeX509Handle x509, byte[] addressBytes, int addressLen, string hostname, int cchHostname);
+        internal static unsafe partial int CheckX509IpAddress(SafeX509Handle x509, byte[] addressBytes, int addressLen, string hostname, int cchHostname);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_CheckX509Hostname", StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial int CheckX509Hostname(SafeX509Handle x509, string hostname, int cchHostname);
+        internal static unsafe partial int CheckX509Hostname(SafeX509Handle x509, string hostname, int cchHostname);
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_IsSignatureAlgorithmAvailable(string algorithm);
+        private static unsafe partial int CryptoNative_IsSignatureAlgorithmAvailable(string algorithm);
 
         internal static string? IsSignatureAlgorithmAvailable(string algorithm)
         {
             const int Available = 1;
             const int NotAvailable = 0;
 
-            int ret = CryptoNative_IsSignatureAlgorithmAvailable(algorithm);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_IsSignatureAlgorithmAvailable(algorithm);
+            }
             return ret switch
             {
                 Available => algorithm,
@@ -123,30 +142,52 @@ internal static partial class Interop
 
         internal static byte[] GetAsn1StringBytes(IntPtr asn1)
         {
-            return GetDynamicBuffer(GetAsn1StringBytes, asn1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetDynamicBuffer(GetAsn1StringBytes, asn1);
+            }
         }
 
         internal static byte[] GetX509Thumbprint(SafeX509Handle x509)
         {
-            return GetDynamicBuffer(GetX509Thumbprint, x509);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetDynamicBuffer(GetX509Thumbprint, x509);
+            }
         }
 
         internal static X500DistinguishedName LoadX500Name(IntPtr namePtr)
         {
             CheckValidOpenSslHandle(namePtr);
 
-            byte[] buf = GetDynamicBuffer(GetX509NameRawBytes, namePtr);
+            byte[] buf;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buf = GetDynamicBuffer(GetX509NameRawBytes, namePtr);
+            }
             return new X500DistinguishedName(buf);
         }
 
         internal static byte[]? GetX509PublicKeyParameterBytes(SafeX509Handle x509)
         {
-            return GetNullableDynamicBuffer(GetX509PublicKeyParameterBytes, x509);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetNullableDynamicBuffer(GetX509PublicKeyParameterBytes, x509);
+            }
         }
 
         internal static void X509StoreSetVerifyTime(SafeX509StoreHandle ctx, DateTimeOffset verifyTime)
         {
-            int succeeded = CryptoNative_X509StoreSetVerifyTime(ctx, verifyTime.ToUnixTimeSeconds());
+            int succeeded;
+            // SAFETY: To be audited
+            unsafe
+            {
+                succeeded = CryptoNative_X509StoreSetVerifyTime(ctx, verifyTime.ToUnixTimeSeconds());
+            }
 
             if (succeeded != 1)
             {
@@ -204,13 +245,17 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetMemoryUse")]
-        private static partial void GetMemoryUse(ref long memoryUse, ref long allocationCount);
+        private static unsafe partial void GetMemoryUse(ref long memoryUse, ref long allocationCount);
 
         internal static long GetOpenSslAllocatedMemory()
         {
             long used = 0;
             long count = 0;
-            GetMemoryUse(ref used, ref count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetMemoryUse(ref used, ref count);
+            }
             return used;
         }
 
@@ -218,7 +263,11 @@ internal static partial class Interop
         {
             long used = 0;
             long count = 0;
-            GetMemoryUse(ref used, ref count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetMemoryUse(ref used, ref count);
+            }
             return count;
         }
 
@@ -228,26 +277,43 @@ internal static partial class Interop
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ForEachTrackedAllocation")]
         private static unsafe partial void ForEachTrackedAllocation(delegate* unmanaged<IntPtr, ulong, char*, int, IntPtr, void> callback, IntPtr ctx);
 
-        internal static unsafe void ForEachTrackedAllocation(TrackedAllocationDelegate callback)
+        internal static void ForEachTrackedAllocation(TrackedAllocationDelegate callback)
         {
-            ForEachTrackedAllocation(&MemoryTrackingCallback, (IntPtr)(&callback));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ForEachTrackedAllocation(&MemoryTrackingCallback, (IntPtr)(&callback));
+            }
         }
 
         [UnmanagedCallersOnly]
         private static unsafe void MemoryTrackingCallback(IntPtr ptr, ulong size, char* file, int line, IntPtr ctx)
         {
-            TrackedAllocationDelegate callback = *(TrackedAllocationDelegate*)ctx;
+            TrackedAllocationDelegate callback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                callback = *(TrackedAllocationDelegate*)ctx;
+            }
             callback(ptr, size, (IntPtr)file, line);
         }
 
-        internal static unsafe void EnableMemoryTracking()
+        internal static void EnableMemoryTracking()
         {
-            EnableMemoryTracking(1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EnableMemoryTracking(1);
+            }
         }
 
-        internal static unsafe void DisableMemoryTracking()
+        internal static void DisableMemoryTracking()
         {
-            EnableMemoryTracking(0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EnableMemoryTracking(0);
+            }
         }
     }
 }
