@@ -44,10 +44,14 @@ namespace System.Security.Cryptography.X509Certificates
                 // implementation will need to be adjusted to handle these values. Second, we deliberately
                 // return 0 from the native code to prevent hitting buggy API implementations in Apple code
                 // later.
-                if (Interop.AppleCrypto.EccGetKeySizeInBits(key) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    key.Dispose();
-                    throw Interop.AppleCrypto.CreateExceptionForOSStatus(errSecUnsupportedKeySize);
+                    if (Interop.AppleCrypto.EccGetKeySizeInBits(key) == 0)
+                    {
+                        key.Dispose();
+                        throw Interop.AppleCrypto.CreateExceptionForOSStatus(errSecUnsupportedKeySize);
+                    }
                 }
 
                 return key;

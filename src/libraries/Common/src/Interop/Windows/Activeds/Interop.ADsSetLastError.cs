@@ -9,6 +9,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Activeds, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int ADsSetLastError(int error, string? errorString, string? provider);
+        internal static unsafe partial int ADsSetLastError(int error, string? errorString, string? provider);
     }
 }

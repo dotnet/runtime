@@ -145,11 +145,17 @@ namespace System.Security.Cryptography
                 return null;
             }
 
-            NTSTATUS status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
-                out SafeBCryptAlgorithmHandle hAlgorithm,
-                BCryptNative.AlgorithmName.MLKem,
-                pszImplementation: null,
-                Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+            SafeBCryptAlgorithmHandle hAlgorithm;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                    out hAlgorithm,
+                    BCryptNative.AlgorithmName.MLKem,
+                    pszImplementation: null,
+                    Interop.BCrypt.BCryptOpenAlgorithmProviderFlags.None);
+            }
 
             if (status != NTSTATUS.STATUS_SUCCESS)
             {

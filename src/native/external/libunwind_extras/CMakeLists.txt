@@ -18,8 +18,6 @@ if(CLR_CMAKE_HOST_UNIX)
       set(arch aarch64)
     elseif(CLR_CMAKE_HOST_ARCH_ARM)
       set(arch arm)
-    elseif(CLR_CMAKE_HOST_ARCH_ARMV6)
-      set(arch arm)
     elseif(CLR_CMAKE_HOST_ARCH_I386)
         set(arch x86)
     elseif(CLR_CMAKE_HOST_ARCH_S390X)
@@ -45,7 +43,7 @@ if(CLR_CMAKE_HOST_UNIX)
       add_compile_options(-Wno-incompatible-pointer-types)
     endif()
 
-    if(CLR_CMAKE_HOST_ARCH_ARM OR CLR_CMAKE_HOST_ARCH_ARMV6)
+    if(CLR_CMAKE_HOST_ARCH_ARM)
         # Ensure that the remote and local unwind code can reside in the same binary without name clashing
         add_definitions("-Darm_search_unwind_table=UNW_OBJ(arm_search_unwind_table)")
         if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -95,7 +93,7 @@ if(CLR_CMAKE_HOST_APPLE)
     include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include/remote/mac)
 endif(CLR_CMAKE_HOST_APPLE)
 
-if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6)
+if(CLR_CMAKE_TARGET_ARCH_ARM)
     # The arm sources include ex_tables.h from include/tdep-arm without going through a redirection
     # in include/tdep like it works for similar files on other architectures. So we need to add
     # the include/tdep-arm to include directories

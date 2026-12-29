@@ -82,6 +82,8 @@ jobs:
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
       parameters:
         displayName: 'Send job to Helix'
+        # Waits for Helix completion to download result files.
+        useHelixMonitor: false
         helixBuild: $(Build.BuildNumber)
         helixSource: $(_HelixSource)
         helixType: 'build/tests/'
@@ -112,6 +114,11 @@ jobs:
         artifactName: 'SuperPMI_Logs_$(archType)_$(buildConfig)_Attempt$(System.JobAttempt)'
       condition: always()
       continueOnError: true
+
+    - template: /eng/common/core-templates/steps/redact-logs.yml
+      parameters:
+        logsPath: $(Build.SourcesDirectory)/artifacts/log
+        runCondition: always()
 
     - task: PublishPipelineArtifact@1
       displayName: Publish SuperPMI build logs

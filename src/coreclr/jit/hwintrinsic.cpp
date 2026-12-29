@@ -2634,6 +2634,22 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
                         retNode->AsHWIntrinsic()->SetAuxiliaryType(JitType2PreciseVarType(sigReader.op1JitType));
                         break;
 
+                    case NI_Sve_CompareEqual:
+                    case NI_Sve_CompareGreaterThan:
+                    case NI_Sve_CompareGreaterThanOrEqual:
+                    case NI_Sve_CompareLessThan:
+                    case NI_Sve_CompareLessThanOrEqual:
+                    case NI_Sve_CompareNotEqualTo:
+                    {
+                        var_types op2BaseType = getBaseTypeOfSIMDType(sigReader.op2ClsHnd);
+                        if (genTypeSize(op2BaseType) != genTypeSize(simdBaseType))
+                        {
+                            assert(varTypeIsLong(op2BaseType));
+                            retNode->AsHWIntrinsic()->SetAuxiliaryType(op2BaseType);
+                        }
+                        break;
+                    }
+
                     case NI_Sve_ShiftLeftLogical:
                     case NI_Sve_ShiftRightArithmetic:
                     case NI_Sve_ShiftRightLogical:

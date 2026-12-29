@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Wkscli, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int NetWkstaGetInfo(string server, int level, ref IntPtr buffer);
+        internal static unsafe partial int NetWkstaGetInfo(string server, int level, ref IntPtr buffer);
     }
 }

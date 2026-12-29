@@ -97,6 +97,7 @@ namespace System.Security.Cryptography
                 // The Handle property duplicates the handle.
                 using (SafeNCryptKeyHandle keyHandle = _key.Handle)
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         ErrorCode errorCode = _encrypting ?
@@ -114,25 +115,29 @@ namespace System.Security.Cryptography
             }
         }
 
-        public unsafe void Reset(ReadOnlySpan<byte> iv)
+        public void Reset(ReadOnlySpan<byte> iv)
         {
             if (!iv.IsEmpty)
             {
-                fixed (byte* pIv = &MemoryMarshal.GetReference(iv))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The Handle property duplicates the handle.
-                    using (SafeNCryptKeyHandle keyHandle = _key.Handle)
+                    fixed (byte* pIv = &MemoryMarshal.GetReference(iv))
                     {
-                        ErrorCode errorCode = Interop.NCrypt.NCryptSetProperty(
-                            keyHandle,
-                            KeyPropertyName.InitializationVector,
-                            pIv,
-                            iv.Length,
-                            CngPropertyOptions.None);
-
-                        if (errorCode != ErrorCode.ERROR_SUCCESS)
+                        // The Handle property duplicates the handle.
+                        using (SafeNCryptKeyHandle keyHandle = _key.Handle)
                         {
-                            throw errorCode.ToCryptographicException();
+                            ErrorCode errorCode = Interop.NCrypt.NCryptSetProperty(
+                                keyHandle,
+                                KeyPropertyName.InitializationVector,
+                                pIv,
+                                iv.Length,
+                                CngPropertyOptions.None);
+
+                            if (errorCode != ErrorCode.ERROR_SUCCESS)
+                            {
+                                throw errorCode.ToCryptographicException();
+                            }
                         }
                     }
                 }

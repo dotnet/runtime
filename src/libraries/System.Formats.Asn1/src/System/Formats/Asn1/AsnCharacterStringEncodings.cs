@@ -47,7 +47,11 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetByteCount(char* chars, int count)
         {
-            return GetByteCount(new ReadOnlySpan<char>(chars, count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCount(new ReadOnlySpan<char>(chars, count));
+            }
         }
 
         public override int GetByteCount(string s)
@@ -74,10 +78,14 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetBytes(char* chars, int charCount, byte* bytes, int byteCount)
         {
-            return GetBytes(
-                new ReadOnlySpan<char>(chars, charCount),
-                new Span<byte>(bytes, byteCount),
-                write: true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(
+                    new ReadOnlySpan<char>(chars, charCount),
+                    new Span<byte>(bytes, byteCount),
+                    write: true);
+            }
         }
 
         public override int GetCharCount(byte[] bytes, int index, int count)
@@ -87,7 +95,11 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetCharCount(byte* bytes, int count)
         {
-            return GetCharCount(new ReadOnlySpan<byte>(bytes, count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCount(new ReadOnlySpan<byte>(bytes, count));
+            }
         }
 
         public
@@ -109,10 +121,14 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetChars(byte* bytes, int byteCount, char* chars, int charCount)
         {
-            return GetChars(
-                new ReadOnlySpan<byte>(bytes, byteCount),
-                new Span<char>(chars, charCount),
-                write: true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(
+                    new ReadOnlySpan<byte>(bytes, byteCount),
+                    new Span<char>(chars, charCount),
+                    write: true);
+            }
         }
     }
 
@@ -374,7 +390,11 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetByteCount(char* chars, int count)
         {
-            return s_utf8Encoding.GetByteCount(chars, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_utf8Encoding.GetByteCount(chars, count);
+            }
         }
 
         public override int GetByteCount(string s)
@@ -396,7 +416,11 @@ namespace System.Formats.Asn1
 
         public override unsafe int GetBytes(char* chars, int charCount, byte* bytes, int byteCount)
         {
-            return s_utf8Encoding.GetBytes(chars, charCount, bytes, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_utf8Encoding.GetBytes(chars, charCount, bytes, byteCount);
+            }
         }
 
         public override int GetCharCount(byte[] bytes, int index, int count)
@@ -415,11 +439,19 @@ namespace System.Formats.Asn1
         {
             try
             {
-                return s_utf8Encoding.GetCharCount(bytes, count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_utf8Encoding.GetCharCount(bytes, count);
+                }
             }
             catch (DecoderFallbackException)
             {
-                return s_latin1Encoding.GetCharCount(bytes, count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_latin1Encoding.GetCharCount(bytes, count);
+                }
             }
         }
 
@@ -453,11 +485,19 @@ namespace System.Formats.Asn1
         {
             try
             {
-                return s_utf8Encoding.GetChars(bytes, byteCount, chars, charCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_utf8Encoding.GetChars(bytes, byteCount, chars, charCount);
+                }
             }
             catch (DecoderFallbackException)
             {
-                return s_latin1Encoding.GetChars(bytes, byteCount, chars, charCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_latin1Encoding.GetChars(bytes, byteCount, chars, charCount);
+                }
             }
         }
 

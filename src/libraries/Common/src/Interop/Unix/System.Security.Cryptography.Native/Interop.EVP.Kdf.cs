@@ -11,10 +11,10 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpKdfFree")]
-        internal static partial void EvpKdfFree(IntPtr kdf);
+        internal static unsafe partial void EvpKdfFree(IntPtr kdf);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_HkdfDeriveKey", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_HkdfDeriveKey(
+        private static unsafe partial int CryptoNative_HkdfDeriveKey(
             SafeEvpKdfHandle kdf,
             ReadOnlySpan<byte> ikm,
             int ikmLength,
@@ -27,7 +27,7 @@ internal static partial class Interop
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_HkdfExpand", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_HkdfExpand(
+        private static unsafe partial int CryptoNative_HkdfExpand(
             SafeEvpKdfHandle kdf,
             ReadOnlySpan<byte> prk,
             int prkLength,
@@ -38,7 +38,7 @@ internal static partial class Interop
             int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_HkdfExtract", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_HkdfExtract(
+        private static unsafe partial int CryptoNative_HkdfExtract(
             SafeEvpKdfHandle kdf,
             ReadOnlySpan<byte> ikm,
             int ikmLength,
@@ -70,17 +70,22 @@ internal static partial class Interop
             Span<byte> destination)
         {
             const int Success = 1;
-            int ret = CryptoNative_HkdfDeriveKey(
-                kdf,
-                ikm,
-                ikm.Length,
-                algorithm,
-                salt,
-                salt.Length,
-                info,
-                info.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_HkdfDeriveKey(
+                    kdf,
+                    ikm,
+                    ikm.Length,
+                    algorithm,
+                    salt,
+                    salt.Length,
+                    info,
+                    info.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -97,15 +102,20 @@ internal static partial class Interop
             Span<byte> destination)
         {
             const int Success = 1;
-            int ret = CryptoNative_HkdfExpand(
-                kdf,
-                prk,
-                prk.Length,
-                algorithm,
-                info,
-                info.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_HkdfExpand(
+                    kdf,
+                    prk,
+                    prk.Length,
+                    algorithm,
+                    info,
+                    info.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -122,15 +132,20 @@ internal static partial class Interop
             Span<byte> destination)
         {
             const int Success = 1;
-            int ret = CryptoNative_HkdfExtract(
-                kdf,
-                ikm,
-                ikm.Length,
-                algorithm,
-                salt,
-                salt.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_HkdfExtract(
+                    kdf,
+                    ikm,
+                    ikm.Length,
+                    algorithm,
+                    salt,
+                    salt.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -148,17 +163,22 @@ internal static partial class Interop
             Span<byte> destination)
         {
             const int Success = 1;
-            int ret = CryptoNative_KbkdfHmacOneShot(
-                kdf,
-                key,
-                key.Length,
-                algorithm,
-                label,
-                label.Length,
-                context,
-                context.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_KbkdfHmacOneShot(
+                    kdf,
+                    key,
+                    key.Length,
+                    algorithm,
+                    label,
+                    label.Length,
+                    context,
+                    context.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret != Success)
             {

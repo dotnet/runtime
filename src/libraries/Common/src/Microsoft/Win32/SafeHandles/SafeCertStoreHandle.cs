@@ -10,7 +10,12 @@ namespace Microsoft.Win32.SafeHandles
     {
         protected sealed override bool ReleaseHandle()
         {
-            bool success = Interop.Crypt32.CertCloseStore(handle, 0);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Crypt32.CertCloseStore(handle, 0);
+            }
             return success;
         }
     }

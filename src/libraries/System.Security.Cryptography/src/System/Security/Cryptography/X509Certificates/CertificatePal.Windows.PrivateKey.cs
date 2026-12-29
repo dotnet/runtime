@@ -250,7 +250,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private unsafe CertificatePal? CopyWithPersistedCapiKey(CspKeyContainerInfo keyContainerInfo)
+        private CertificatePal? CopyWithPersistedCapiKey(CspKeyContainerInfo keyContainerInfo)
         {
             if (string.IsNullOrEmpty(keyContainerInfo.KeyContainerName))
             {
@@ -264,21 +264,29 @@ namespace System.Security.Cryptography.X509Certificates
             fixed (char* keyName = keyContainerInfo.KeyContainerName)
             fixed (char* provName = keyContainerInfo.ProviderName)
             {
-                keyProvInfo.pwszContainerName = keyName;
-                keyProvInfo.pwszProvName = provName;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    keyProvInfo.pwszContainerName = keyName;
+                    keyProvInfo.pwszProvName = provName;
+                }
                 keyProvInfo.dwFlags = keyContainerInfo.MachineKeyStore ? Interop.Crypt32.CryptAcquireContextFlags.CRYPT_MACHINE_KEYSET : 0;
                 keyProvInfo.dwProvType = keyContainerInfo.ProviderType;
                 keyProvInfo.dwKeySpec = (int)keyContainerInfo.KeyNumber;
 
-                if (!Interop.Crypt32.CertSetCertificateContextProperty(
-                    pal._certContext,
-                    Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
-                    Interop.Crypt32.CertSetPropertyFlags.None,
-                    &keyProvInfo))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Exception e = Marshal.GetLastPInvokeError().ToCryptographicException();
-                    pal.Dispose();
-                    throw e;
+                    if (!Interop.Crypt32.CertSetCertificateContextProperty(
+                        pal._certContext,
+                        Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
+                        Interop.Crypt32.CertSetPropertyFlags.None,
+                        &keyProvInfo))
+                    {
+                        Exception e = Marshal.GetLastPInvokeError().ToCryptographicException();
+                        pal.Dispose();
+                        throw e;
+                    }
                 }
             }
 

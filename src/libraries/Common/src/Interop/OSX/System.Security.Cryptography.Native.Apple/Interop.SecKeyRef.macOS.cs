@@ -19,16 +19,22 @@ internal static partial class Interop
             ReadOnlySpan<byte> pbKeyBlob,
             int isPrivateKey,
             out SafeSecKeyRefHandle ppKeyOut,
-            out int pOSStatus) =>
-            AppleCryptoNative_SecKeyImportEphemeral(
-                ref MemoryMarshal.GetReference(pbKeyBlob),
-                pbKeyBlob.Length,
-                isPrivateKey,
-                out ppKeyOut,
-                out pOSStatus);
+            out int pOSStatus)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AppleCryptoNative_SecKeyImportEphemeral(
+                    ref MemoryMarshal.GetReference(pbKeyBlob),
+                    pbKeyBlob.Length,
+                    isPrivateKey,
+                    out ppKeyOut,
+                    out pOSStatus);
+            }
+        }
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeyImportEphemeral(
+        private static unsafe partial int AppleCryptoNative_SecKeyImportEphemeral(
             ref byte pbKeyBlob,
             int cbKeyBlob,
             int isPrivateKey,
@@ -37,7 +43,11 @@ internal static partial class Interop
 
         internal static SafeSecKeyRefHandle ImportEphemeralKey(ReadOnlySpan<byte> keyBlob, bool hasPrivateKey)
         {
-            Debug.Assert(!Unsafe.IsNullRef(ref MemoryMarshal.GetReference(keyBlob)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(!Unsafe.IsNullRef(ref MemoryMarshal.GetReference(keyBlob)));
+            }
 
             SafeSecKeyRefHandle keyHandle;
             int osStatus;
@@ -66,7 +76,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeyExport(
+        private static unsafe partial int AppleCryptoNative_SecKeyExport(
             SafeSecKeyRefHandle? key,
             int exportPrivate,
             SafeCreateHandle cfExportPassphrase,
@@ -88,12 +98,16 @@ internal static partial class Interop
 
             try
             {
-                ret = AppleCryptoNative_SecKeyExport(
-                    key,
-                    exportPrivate ? 1 : 0,
-                    exportPassword,
-                    out cfData,
-                    out osStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = AppleCryptoNative_SecKeyExport(
+                        key,
+                        exportPrivate ? 1 : 0,
+                        exportPassword,
+                        out cfData,
+                        out osStatus);
+                }
             }
             finally
             {
