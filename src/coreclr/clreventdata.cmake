@@ -7,7 +7,7 @@ set(EVENT_EXCLUSIONS ${CMAKE_CURRENT_LIST_DIR}/vm/ClrEtwAllMeta.lst)
 
 # If CLR_DOTNET_HOST_PATH is not set, use the "dotnet" command from PATH.
 # global.json specifies the correct .NET SDK version and location.
-option(CLR_DOTNET_HOST_PATH "Path to the .NET host used for generating eventing sources" "dotnet")
+set(CLR_DOTNET_HOST_PATH "dotnet" CACHE STRING "Path to the .NET host used for generating eventing sources")
 
 # The Visual Studio environment sets Platform to the target architecture, which MSBuild would build the tool for.
 set(EVENT_DATA_DOTNET "${CMAKE_COMMAND}" -E env --unset=Platform "${CLR_DOTNET_HOST_PATH}")
