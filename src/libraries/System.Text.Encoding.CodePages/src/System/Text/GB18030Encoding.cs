@@ -121,7 +121,7 @@ namespace System.Text
 
         // This loads our base 936 code page and then applies the changes from the tableUnicodeToGBDiffs table.
         // See table comments for table format.
-        protected override unsafe void LoadManagedCodePage()
+        protected override void LoadManagedCodePage()
         {
             // Use base code page loading algorithm.
             iExtraBytes = (GBLast4ByteCode + 1) * 2 + 0x10000 / 8;
@@ -131,8 +131,12 @@ namespace System.Text
 
             // Point to our new data sections
             byte* pNativeMemory = (byte*)safeNativeMemoryHandle!.DangerousGetHandle();
-            mapUnicodeTo4BytesFlags = pNativeMemory + 65536 * 2 * 2;
-            map4BytesToUnicode = (char*)(pNativeMemory + 65536 * 2 * 2 + 0x10000 / 8);
+            // SAFETY: To be audited
+            unsafe
+            {
+                mapUnicodeTo4BytesFlags = pNativeMemory + 65536 * 2 * 2;
+                map4BytesToUnicode = (char*)(pNativeMemory + 65536 * 2 * 2 + 0x10000 / 8);
+            }
 
             // Once we've done our base LoadManagedCodePage, we'll have to add our fixes
             char unicodeCount = (char)0;
@@ -148,8 +152,12 @@ namespace System.Text
                     if (data > 0x9000 && data != 0xD1A6)
                     {
                         // It was an exact value (gb18040[data] = unicode)
-                        mapBytesToUnicode[data] = unicodeCount;
-                        mapUnicodeToBytes[unicodeCount] = data;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            mapBytesToUnicode[data] = unicodeCount;
+                            mapUnicodeToBytes[unicodeCount] = data;
+                        }
                         unicodeCount++;
                     }
                     else
@@ -167,11 +175,15 @@ namespace System.Text
                             "[GB18030Encoding.LoadManagedCodePage] Found too many 4 byte codes in data table.");
 
                         // Set the 4 byte -> Unicode value
-                        map4BytesToUnicode[count4Byte] = unicodeCount;
-                        // Set the unicode -> 4 bytes value, including flag that its a 4 byte sequence
-                        mapUnicodeToBytes[unicodeCount] = count4Byte;
-                        // Set the flag saying its a 4 byte sequence
-                        mapUnicodeTo4BytesFlags[unicodeCount / 8] |= unchecked((byte)(1 << (unicodeCount % 8)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            map4BytesToUnicode[count4Byte] = unicodeCount;
+                            // Set the unicode -> 4 bytes value, including flag that its a 4 byte sequence
+                            mapUnicodeToBytes[unicodeCount] = count4Byte;
+                            // Set the flag saying its a 4 byte sequence
+                            mapUnicodeTo4BytesFlags[unicodeCount / 8] |= unchecked((byte)(1 << (unicodeCount % 8)));
+                        }
                         unchecked
                         {
                             unicodeCount++;
@@ -194,10 +206,15 @@ namespace System.Text
         // Is4Byte
         // Checks the 4 byte table and returns true if this is a 4 byte code.
         // Its a 4 byte code if the flag is set in mapUnicodeTo4BytesFlags
-        internal unsafe bool Is4Byte(char charTest)
+        internal bool Is4Byte(char charTest)
         {
             // See what kind it is
-            byte b4Byte = mapUnicodeTo4BytesFlags[charTest / 8];
+            byte b4Byte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                b4Byte = mapUnicodeTo4BytesFlags[charTest / 8];
+            }
             return (b4Byte != 0 && (b4Byte & (1 << (charTest % 8))) != 0);
         }
 
@@ -205,7 +222,11 @@ namespace System.Text
         public override unsafe int GetByteCount(char* chars, int count, EncoderNLS? encoder)
         {
             // Just call GetBytes() with null bytes
-            return GetBytes(chars, count, null, 0, encoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, count, null, 0, encoder);
+            }
         }
 
         public override unsafe int GetBytes(char* chars, int charCount,
@@ -227,7 +248,12 @@ namespace System.Text
                 charLeftOver = encoder.charLeftOver;
 
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
         // Try again if we were MustFlush
         TryAgain:
@@ -306,7 +332,12 @@ namespace System.Text
                 else
                 {
                     // Not surrogate or ASCII, get value
-                    ushort iBytes = mapUnicodeToBytes[ch];
+                    ushort iBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iBytes = mapUnicodeToBytes[ch];
+                    }
 
                     // See what kind it is
                     if (Is4Byte(ch))
@@ -391,7 +422,11 @@ namespace System.Text
         public override unsafe int GetCharCount(byte* bytes, int count, DecoderNLS? baseDecoder)
         {
             // Just call GetChars() with null chars to count
-            return GetChars(bytes, count, null, 0, baseDecoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, count, null, 0, baseDecoder);
+            }
         }
 
         public override unsafe int GetChars(byte* bytes, int byteCount,
@@ -408,7 +443,12 @@ namespace System.Text
             GB18030Decoder? decoder = (GB18030Decoder?)baseDecoder;
 
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             // Need temp bytes because we can't muss up decoder
             short byte1 = -1;
@@ -497,8 +537,12 @@ namespace System.Text
                         //
                         int iTwoBytes = byte1 << 8;
                         iTwoBytes |= unchecked((byte)byte2);
-                        if (!buffer.AddChar(mapBytesToUnicode[iTwoBytes], 2))
-                            break;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (!buffer.AddChar(mapBytesToUnicode[iTwoBytes], 2))
+                                break;
+                        }
 
                         // We're done with it
                         byte1 = -1;
@@ -521,8 +565,12 @@ namespace System.Text
                             //
                             // The Unicode will be in the BMP range.
                             //
-                            if (!buffer.AddChar(map4BytesToUnicode[sFourBytesOffset], 4))
-                                break;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!buffer.AddChar(map4BytesToUnicode[sFourBytesOffset], 4))
+                                    break;
+                            }
                         }
                         else if (sFourBytesOffset >= GBSurrogateOffset &&
                                  sFourBytesOffset <= GBLastSurrogateOffset)
@@ -597,8 +645,12 @@ namespace System.Text
                             //
                             int iTwoBytes = ch << 8;
                             iTwoBytes |= ch2;
-                            if (!buffer.AddChar(mapBytesToUnicode[iTwoBytes], 2))
-                                break;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!buffer.AddChar(mapBytesToUnicode[iTwoBytes], 2))
+                                    break;
+                            }
                         }
                         else if (IsGBFourByteTrailing(ch2))
                         {
@@ -624,8 +676,12 @@ namespace System.Text
                                         //
                                         // The Unicode will be in the BMP range.
                                         //
-                                        if (!buffer.AddChar(map4BytesToUnicode[sFourBytesOffset], 4))
-                                            break;
+                                        // SAFETY: To be audited
+                                        unsafe
+                                        {
+                                            if (!buffer.AddChar(map4BytesToUnicode[sFourBytesOffset], 4))
+                                                break;
+                                        }
                                     }
                                     else if (sFourBytesOffset >= GBSurrogateOffset &&
                                              sFourBytesOffset <= GBLastSurrogateOffset)
@@ -751,12 +807,10 @@ namespace System.Text
                 byteCount *= EncoderFallback.MaxCharCount;
 
             // We could have 4 bytes for each char, no extra for surrogates because 18030 can do whole unicode range.
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            return (int)byteCount;
+            return 4 * (int)byteCount;
         }
 
         public override int GetMaxCharCount(int byteCount)

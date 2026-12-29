@@ -46,7 +46,11 @@ namespace System.Net.Security.Tests
             SslApplicationProtocol byteProtocol = new SslApplicationProtocol(expected);
 
             ArraySegment<byte> arraySegment;
-            Assert.True(MemoryMarshal.TryGetArray(byteProtocol.Protocol, out arraySegment));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(byteProtocol.Protocol, out arraySegment));
+            }
             Assert.Equal(expected, arraySegment.Array);
             Assert.NotSame(expected, arraySegment.Array);
         }

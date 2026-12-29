@@ -105,6 +105,7 @@ namespace System.Security.Cryptography.Cose
         /// <exception cref="CryptographicException"><paramref name="cborPayload"/> could not be decoded as a COSE_Sign1 message.</exception>
         public static CoseSign1Message DecodeSign1(ReadOnlySpan<byte> cborPayload)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* ptr = &MemoryMarshal.GetReference(cborPayload))
@@ -190,6 +191,7 @@ namespace System.Security.Cryptography.Cose
         /// <exception cref="CryptographicException"><paramref name="cborPayload"/> could not be decoded as a COSE_Sign message.</exception>
         public static CoseMultiSignMessage DecodeMultiSign(ReadOnlySpan<byte> cborPayload)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* ptr = &MemoryMarshal.GetReference(cborPayload))

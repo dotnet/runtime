@@ -41,17 +41,17 @@ namespace System.Threading.Tasks.Tests
             AssertExtensions.Throws<ArgumentNullException>("body", () => { Parallel.ForEachAsync(EnumerableRangeAsync(1, 10), new ParallelOptions(), null); });
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void PreCanceled_CancelsSynchronously()
+        [Fact]
+        public async Task PreCanceled_CancelsSynchronously()
         {
             var box = new StrongBox<bool>(false);
             var cts = new CancellationTokenSource();
             cts.Cancel();
 
-            void AssertCanceled(Task t)
+            Task AssertCanceled(Task t)
             {
                 Assert.True(t.IsCanceled);
-                AssertExtensions.CanceledAsync(cts.Token, t).GetAwaiter().GetResult();
+                return AssertExtensions.CanceledAsync(cts.Token, t);
             }
 
             Func<int, CancellationToken, ValueTask> body = (item, cancellationToken) =>
@@ -60,13 +60,13 @@ namespace System.Threading.Tasks.Tests
                 return default;
             };
 
-            AssertCanceled(Parallel.ForAsync(1, 10, cts.Token, body));
-            AssertCanceled(Parallel.ForEachAsync(MarkStart(box), cts.Token, body));
-            AssertCanceled(Parallel.ForEachAsync(MarkStartAsync(box), cts.Token, body));
+            await AssertCanceled(Parallel.ForAsync(1, 10, cts.Token, body));
+            await AssertCanceled(Parallel.ForEachAsync(MarkStart(box), cts.Token, body));
+            await AssertCanceled(Parallel.ForEachAsync(MarkStartAsync(box), cts.Token, body));
 
-            AssertCanceled(Parallel.ForAsync(1, 10, new ParallelOptions { CancellationToken = cts.Token }, body));
-            AssertCanceled(Parallel.ForEachAsync(MarkStart(box), new ParallelOptions { CancellationToken = cts.Token }, body));
-            AssertCanceled(Parallel.ForEachAsync(MarkStartAsync(box), new ParallelOptions { CancellationToken = cts.Token }, body));
+            await AssertCanceled(Parallel.ForAsync(1, 10, new ParallelOptions { CancellationToken = cts.Token }, body));
+            await AssertCanceled(Parallel.ForEachAsync(MarkStart(box), new ParallelOptions { CancellationToken = cts.Token }, body));
+            await AssertCanceled(Parallel.ForEachAsync(MarkStartAsync(box), new ParallelOptions { CancellationToken = cts.Token }, body));
 
             Assert.False(box.Value);
 

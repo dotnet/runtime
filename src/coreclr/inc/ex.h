@@ -80,7 +80,6 @@ BOOL WasThrownByUs(const EXCEPTION_RECORD *pcER, DWORD dwExceptionCode);
 // The following group wraps the basic abstracts specifically for EXCEPTION_COMPLUS.
 //-----------------------------------------------------------------------------------
 BOOL IsComPlusException(const EXCEPTION_RECORD *pcER);
-VOID RaiseComPlusException();
 
 
 //===========================================================================================

@@ -31,8 +31,10 @@ namespace System.Runtime.Intrinsics
     [StructLayout(LayoutKind.Sequential, Size = Vector256.Size)]
     public readonly unsafe struct Vector256<T> : ISimdVector<Vector256<T>, T>
     {
-        internal readonly Vector128<T> _lower;
-        internal readonly Vector128<T> _upper;
+        // SAFETY: Overlaps no other field.
+        internal readonly safe Vector128<T> _lower;
+        // SAFETY: Overlaps no other field.
+        internal readonly safe Vector128<T> _upper;
 
         /// <summary>Gets a new <see cref="Vector256{T}" /> with all bits set to 1.</summary>
         /// <exception cref="NotSupportedException">The type of the vector (<typeparamref name="T" />) is not supported.</exception>

@@ -5,8 +5,6 @@ using Xunit;
 
 namespace System.Transactions.Tests
 {
-    // Ported from Mono
-
     public class EnlistTest : IDisposable
     {
         public EnlistTest()
@@ -455,7 +453,6 @@ namespace System.Transactions.Tests
         #region Others
         /* >1vol
          * > 1 durable, On .net this becomes a distributed transaction
-         * We don't support this in mono yet.
          */
         [ActiveIssue("https://github.com/dotnet/runtime/issues/715")] //Distributed transactions are not supported.
         [Fact]

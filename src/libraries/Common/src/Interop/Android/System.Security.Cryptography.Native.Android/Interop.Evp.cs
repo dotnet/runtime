@@ -12,34 +12,32 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpMdCtxCreate")]
-        internal static partial SafeEvpMdCtxHandle EvpMdCtxCreate(IntPtr type);
+        internal static unsafe partial SafeEvpMdCtxHandle EvpMdCtxCreate(IntPtr type);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpMdCtxDestroy")]
-        internal static partial void EvpMdCtxDestroy(IntPtr ctx);
+        internal static unsafe partial void EvpMdCtxDestroy(IntPtr ctx);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpDigestReset")]
-        internal static partial int EvpDigestReset(SafeEvpMdCtxHandle ctx, IntPtr type);
+        internal static unsafe partial int EvpDigestReset(SafeEvpMdCtxHandle ctx, IntPtr type);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpDigestUpdate")]
-        internal static partial int EvpDigestUpdate(SafeEvpMdCtxHandle ctx, ReadOnlySpan<byte> d, int cnt);
+        internal static unsafe partial int EvpDigestUpdate(SafeEvpMdCtxHandle ctx, ReadOnlySpan<byte> d, int cnt);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpDigestFinalEx")]
-        internal static partial int EvpDigestFinalEx(SafeEvpMdCtxHandle ctx, ref byte md, ref uint s);
+        internal static unsafe partial int EvpDigestFinalEx(SafeEvpMdCtxHandle ctx, ref byte md, ref uint s);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpDigestCurrent")]
-        internal static partial int EvpDigestCurrent(SafeEvpMdCtxHandle ctx, ref byte md, ref uint s);
+        internal static unsafe partial int EvpDigestCurrent(SafeEvpMdCtxHandle ctx, ref byte md, ref uint s);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpDigestOneShot")]
         internal static unsafe partial int EvpDigestOneShot(IntPtr type, byte* source, int sourceSize, byte* md, uint* mdSize);
 
-        [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpMdSize")]
-        internal static partial int EvpMdSize(IntPtr md);
-
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_GetMaxMdSize")]
-        private static partial int GetMaxMdSize();
+        private static safe partial int GetMaxMdSize();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_Pbkdf2", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int Pbkdf2(
+        private static unsafe partial int Pbkdf2(
             string algorithmName,
             ReadOnlySpan<byte> pPassword,
             int passwordLength,
@@ -60,15 +58,20 @@ internal static partial class Interop
             const int UnsupportedAlgorithm = -1;
             const int Failed = 0;
 
-            int result = Pbkdf2(
-                algorithmName,
-                password,
-                password.Length,
-                salt,
-                salt.Length,
-                iterations,
-                destination,
-                destination.Length);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Pbkdf2(
+                    algorithmName,
+                    password,
+                    password.Length,
+                    salt,
+                    salt.Length,
+                    iterations,
+                    destination,
+                    destination.Length);
+            }
 
             switch (result)
             {
@@ -84,7 +87,7 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe int EvpDigestFinalXOF(SafeEvpMdCtxHandle ctx, Span<byte> destination)
+        internal static int EvpDigestFinalXOF(SafeEvpMdCtxHandle ctx, Span<byte> destination)
         {
             // The partial needs to match the OpenSSL parameters.
             _ = ctx;
@@ -93,7 +96,7 @@ internal static partial class Interop
             throw new UnreachableException();
         }
 
-        internal static unsafe int EvpDigestCurrentXOF(SafeEvpMdCtxHandle ctx, Span<byte> destination)
+        internal static int EvpDigestCurrentXOF(SafeEvpMdCtxHandle ctx, Span<byte> destination)
         {
             // The partial needs to match the OpenSSL parameters.
             _ = ctx;
@@ -103,7 +106,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EvpMdCtxCopyEx")]
-        internal static partial SafeEvpMdCtxHandle EvpMdCtxCopyEx(SafeEvpMdCtxHandle ctx);
+        internal static unsafe partial SafeEvpMdCtxHandle EvpMdCtxCopyEx(SafeEvpMdCtxHandle ctx);
 
         internal static int EvpDigestSqueeze(SafeEvpMdCtxHandle ctx, Span<byte> destination)
         {

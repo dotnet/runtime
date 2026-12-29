@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 
 internal static partial class Interop
 {
-    internal static unsafe partial class Dnssd
+    internal static partial class Dnssd
     {
         internal const uint kDNSServiceFlagsMoreComing = 0x1;
         internal const uint kDNSServiceFlagsAdd = 0x2;
@@ -42,7 +42,7 @@ internal static partial class Interop
         internal const ushort kDNSServiceType_SRV = 33;
 
         [LibraryImport(Libraries.libSystem, StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial int DNSServiceQueryRecord(
+        internal static unsafe partial int DNSServiceQueryRecord(
             out SafeDnsServiceHandle sdRef,
             uint flags,
             uint interfaceIndex,
@@ -53,13 +53,13 @@ internal static partial class Interop
             IntPtr context);
 
         [LibraryImport(Libraries.libSystem)]
-        internal static partial int DNSServiceRefSockFD(SafeDnsServiceHandle sdRef);
+        internal static unsafe partial int DNSServiceRefSockFD(SafeDnsServiceHandle sdRef);
 
         [LibraryImport(Libraries.libSystem)]
-        internal static partial int DNSServiceProcessResult(SafeDnsServiceHandle sdRef);
+        internal static unsafe partial int DNSServiceProcessResult(SafeDnsServiceHandle sdRef);
 
         [LibraryImport(Libraries.libSystem)]
-        internal static partial void DNSServiceRefDeallocate(IntPtr sdRef);
+        internal static unsafe partial void DNSServiceRefDeallocate(IntPtr sdRef);
     }
 }
 
@@ -69,7 +69,11 @@ internal sealed class SafeDnsServiceHandle : SafeHandleZeroOrMinusOneIsInvalid
 
     protected override bool ReleaseHandle()
     {
-        Interop.Dnssd.DNSServiceRefDeallocate(handle);
+        // SAFETY: To be audited
+        unsafe
+        {
+            Interop.Dnssd.DNSServiceRefDeallocate(handle);
+        }
         return true;
     }
 }

@@ -19,14 +19,18 @@ namespace System.Text.Unicode
         /// </summary>
         internal static bool IsCharacterDefined(char c) => _lazyBitmap.Value.Value.IsCharAllowed(c);
 
-        private static unsafe StrongBox<AllowedBmpCodePointsBitmap> InitializeLazyBitmap()
+        private static StrongBox<AllowedBmpCodePointsBitmap> InitializeLazyBitmap()
         {
             // Initialize the bitmap to all-ones (everything allowed), then mask it with
             // our carried list of defined chars. Everything that's disallowed will be set
             // to zero.
 
             AllowedBmpCodePointsBitmap bitmap = default;
-            MemoryMarshal.AsBytes(new Span<AllowedBmpCodePointsBitmap>(&bitmap, 1)).Fill(0xFF);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsBytes(new Span<AllowedBmpCodePointsBitmap>(&bitmap, 1)).Fill(0xFF);
+            }
             bitmap.ForbidUndefinedCharacters();
             return new StrongBox<AllowedBmpCodePointsBitmap>(bitmap);
         }

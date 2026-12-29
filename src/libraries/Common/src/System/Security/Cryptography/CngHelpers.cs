@@ -19,10 +19,16 @@ namespace System.Security.Cryptography
 
         internal static SafeNCryptProviderHandle OpenStorageProvider(this CngProvider provider)
         {
-            ErrorCode errorCode = Interop.NCrypt.NCryptOpenStorageProvider(
-                out SafeNCryptProviderHandle providerHandle,
-                provider.Provider,
-                0);
+            SafeNCryptProviderHandle providerHandle;
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptOpenStorageProvider(
+                    out providerHandle,
+                    provider.Provider,
+                    0);
+            }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
             {
@@ -35,6 +41,7 @@ namespace System.Security.Cryptography
 
         internal static void SetExportPolicy(this SafeNCryptKeyHandle keyHandle, CngExportPolicies exportPolicy)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ErrorCode errorCode = Interop.NCrypt.NCryptSetProperty(
@@ -61,6 +68,7 @@ namespace System.Security.Cryptography
         internal static byte[]? GetProperty(this SafeNCryptHandle ncryptHandle, string propertyName, CngPropertyOptions options)
         {
             Debug.Assert(!ncryptHandle.IsInvalid);
+            // SAFETY: To be audited
             unsafe
             {
                 ErrorCode errorCode = Interop.NCrypt.NCryptGetProperty(
@@ -131,6 +139,7 @@ namespace System.Security.Cryptography
                 return string.Empty;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pValue = &value[0])
@@ -149,7 +158,12 @@ namespace System.Security.Cryptography
             ExportKeyBlobCallback callback)
         {
             int numBytesNeeded;
-            ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(handle, IntPtr.Zero, blobType, IntPtr.Zero, null, 0, out numBytesNeeded, 0);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptExportKey(handle, IntPtr.Zero, blobType, IntPtr.Zero, null, 0, out numBytesNeeded, 0);
+            }
             if (errorCode != ErrorCode.ERROR_SUCCESS)
                 throw errorCode.ToCryptographicException();
 
@@ -159,7 +173,11 @@ namespace System.Security.Cryptography
             {
                 using (PinAndClear.Track(buffer))
                 {
-                    errorCode = Interop.NCrypt.NCryptExportKey(handle, IntPtr.Zero, blobType, IntPtr.Zero, buffer, buffer.Length, out numBytesNeeded, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.NCrypt.NCryptExportKey(handle, IntPtr.Zero, blobType, IntPtr.Zero, buffer, buffer.Length, out numBytesNeeded, 0);
+                    }
                     if (errorCode != ErrorCode.ERROR_SUCCESS)
                         throw errorCode.ToCryptographicException();
 
@@ -184,15 +202,21 @@ namespace System.Security.Cryptography
             // Sanity check the current bounds
             Span<byte> empty = default;
 
-            ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(
-                handle,
-                IntPtr.Zero,
-                blobType,
-                IntPtr.Zero,
-                ref MemoryMarshal.GetReference(empty),
-                empty.Length,
-                out int written,
-                0);
+            int written;
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptExportKey(
+                    handle,
+                    IntPtr.Zero,
+                    blobType,
+                    IntPtr.Zero,
+                    ref MemoryMarshal.GetReference(empty),
+                    empty.Length,
+                    out written,
+                    0);
+            }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
             {
@@ -205,15 +229,19 @@ namespace System.Security.Cryptography
                 return false;
             }
 
-            errorCode = Interop.NCrypt.NCryptExportKey(
-                handle,
-                IntPtr.Zero,
-                blobType,
-                IntPtr.Zero,
-                ref MemoryMarshal.GetReference(destination),
-                destination.Length,
-                out written,
-                0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptExportKey(
+                    handle,
+                    IntPtr.Zero,
+                    blobType,
+                    IntPtr.Zero,
+                    ref MemoryMarshal.GetReference(destination),
+                    destination.Length,
+                    out written,
+                    0);
+            }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
             {
@@ -224,7 +252,7 @@ namespace System.Security.Cryptography
             return true;
         }
 
-        internal static unsafe bool ExportPkcs8KeyBlob(
+        internal static bool ExportPkcs8KeyBlob(
             bool allocate,
             SafeNCryptKeyHandle keyHandle,
             ReadOnlySpan<char> password,
@@ -236,108 +264,112 @@ namespace System.Security.Cryptography
             using (SafeUnicodeStringHandle stringHandle = new SafeUnicodeStringHandle(password))
             {
                 ReadOnlySpan<byte> pkcs12TripleDesOidBytes = "1.2.840.113549.1.12.1.3\0"u8; // the Windows APIs for OID strings are ASCII-only
-                fixed (byte* oidPtr = &MemoryMarshal.GetReference(pkcs12TripleDesOidBytes))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.NCrypt.NCryptBuffer* buffers = stackalloc Interop.NCrypt.NCryptBuffer[3];
+                    fixed (byte* oidPtr = &MemoryMarshal.GetReference(pkcs12TripleDesOidBytes))
+                    {
+                        Interop.NCrypt.NCryptBuffer* buffers = stackalloc Interop.NCrypt.NCryptBuffer[3];
 
-                    Interop.NCrypt.PBE_PARAMS pbeParams = default;
+                        Interop.NCrypt.PBE_PARAMS pbeParams = default;
 #if NET
-                    Span<byte> salt = pbeParams.rgbSalt;
+                        Span<byte> salt = pbeParams.rgbSalt;
 #else
-                    Span<byte> salt = new Span<byte>(pbeParams.rgbSalt, Interop.NCrypt.PBE_PARAMS.RgbSaltSize);
+                        Span<byte> salt = new Span<byte>(pbeParams.rgbSalt, Interop.NCrypt.PBE_PARAMS.RgbSaltSize);
 #endif
-                    RngFill(salt);
-                    pbeParams.Params.cbSalt = salt.Length;
-                    pbeParams.Params.iIterations = kdfCount;
+                        RngFill(salt);
+                        pbeParams.Params.cbSalt = salt.Length;
+                        pbeParams.Params.iIterations = kdfCount;
 
-                    buffers[0] = new Interop.NCrypt.NCryptBuffer
-                    {
-                        BufferType = Interop.NCrypt.BufferType.PkcsSecret,
-                        cbBuffer = checked(2 * (password.Length + 1)),
-                        pvBuffer = stringHandle.DangerousGetHandle(),
-                    };
+                        buffers[0] = new Interop.NCrypt.NCryptBuffer
+                        {
+                            BufferType = Interop.NCrypt.BufferType.PkcsSecret,
+                            cbBuffer = checked(2 * (password.Length + 1)),
+                            pvBuffer = stringHandle.DangerousGetHandle(),
+                        };
 
-                    if (buffers[0].pvBuffer == IntPtr.Zero)
-                    {
-                        buffers[0].cbBuffer = 0;
+                        if (buffers[0].pvBuffer == IntPtr.Zero)
+                        {
+                            buffers[0].cbBuffer = 0;
+                        }
+
+                        buffers[1] = new Interop.NCrypt.NCryptBuffer
+                        {
+                            BufferType = Interop.NCrypt.BufferType.PkcsAlgOid,
+                            cbBuffer = pkcs12TripleDesOidBytes.Length,
+                            pvBuffer = (IntPtr)oidPtr,
+                        };
+
+                        buffers[2] = new Interop.NCrypt.NCryptBuffer
+                        {
+                            BufferType = Interop.NCrypt.BufferType.PkcsAlgParam,
+                            cbBuffer = sizeof(Interop.NCrypt.PBE_PARAMS),
+                            pvBuffer = (IntPtr)(&pbeParams),
+                        };
+
+                        Interop.NCrypt.NCryptBufferDesc desc = new Interop.NCrypt.NCryptBufferDesc
+                        {
+                            cBuffers = 3,
+                            pBuffers = (IntPtr)buffers,
+                            ulVersion = 0,
+                        };
+
+                        Span<byte> empty = default;
+
+                        ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(
+                            keyHandle,
+                            IntPtr.Zero,
+                            Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
+                            ref desc,
+                            ref MemoryMarshal.GetReference(empty),
+                            0,
+                            out int numBytesNeeded,
+                            0);
+
+                        if (errorCode != ErrorCode.ERROR_SUCCESS)
+                        {
+                            throw errorCode.ToCryptographicException();
+                        }
+
+                        allocated = null;
+
+                        if (allocate)
+                        {
+                            allocated = new byte[numBytesNeeded];
+                            destination = allocated;
+                        }
+                        else if (numBytesNeeded > destination.Length)
+                        {
+                            bytesWritten = 0;
+                            return false;
+                        }
+
+                        errorCode = Interop.NCrypt.NCryptExportKey(
+                            keyHandle,
+                            IntPtr.Zero,
+                            Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
+                            ref desc,
+                            ref MemoryMarshal.GetReference(destination),
+                            destination.Length,
+                            out numBytesNeeded,
+                            0);
+
+                        if (errorCode != ErrorCode.ERROR_SUCCESS)
+                        {
+                            throw errorCode.ToCryptographicException();
+                        }
+
+                        if (allocate && numBytesNeeded != destination.Length)
+                        {
+                            byte[] trimmed = new byte[numBytesNeeded];
+                            destination.Slice(0, numBytesNeeded).CopyTo(trimmed);
+                            Array.Clear(allocated!, 0, numBytesNeeded);
+                            allocated = trimmed;
+                        }
+
+                        bytesWritten = numBytesNeeded;
+                        return true;
                     }
-
-                    buffers[1] = new Interop.NCrypt.NCryptBuffer
-                    {
-                        BufferType = Interop.NCrypt.BufferType.PkcsAlgOid,
-                        cbBuffer = pkcs12TripleDesOidBytes.Length,
-                        pvBuffer = (IntPtr)oidPtr,
-                    };
-
-                    buffers[2] = new Interop.NCrypt.NCryptBuffer
-                    {
-                        BufferType = Interop.NCrypt.BufferType.PkcsAlgParam,
-                        cbBuffer = sizeof(Interop.NCrypt.PBE_PARAMS),
-                        pvBuffer = (IntPtr)(&pbeParams),
-                    };
-
-                    Interop.NCrypt.NCryptBufferDesc desc = new Interop.NCrypt.NCryptBufferDesc
-                    {
-                        cBuffers = 3,
-                        pBuffers = (IntPtr)buffers,
-                        ulVersion = 0,
-                    };
-
-                    Span<byte> empty = default;
-
-                    ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(
-                        keyHandle,
-                        IntPtr.Zero,
-                        Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
-                        ref desc,
-                        ref MemoryMarshal.GetReference(empty),
-                        0,
-                        out int numBytesNeeded,
-                        0);
-
-                    if (errorCode != ErrorCode.ERROR_SUCCESS)
-                    {
-                        throw errorCode.ToCryptographicException();
-                    }
-
-                    allocated = null;
-
-                    if (allocate)
-                    {
-                        allocated = new byte[numBytesNeeded];
-                        destination = allocated;
-                    }
-                    else if (numBytesNeeded > destination.Length)
-                    {
-                        bytesWritten = 0;
-                        return false;
-                    }
-
-                    errorCode = Interop.NCrypt.NCryptExportKey(
-                        keyHandle,
-                        IntPtr.Zero,
-                        Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
-                        ref desc,
-                        ref MemoryMarshal.GetReference(destination),
-                        destination.Length,
-                        out numBytesNeeded,
-                        0);
-
-                    if (errorCode != ErrorCode.ERROR_SUCCESS)
-                    {
-                        throw errorCode.ToCryptographicException();
-                    }
-
-                    if (allocate && numBytesNeeded != destination.Length)
-                    {
-                        byte[] trimmed = new byte[numBytesNeeded];
-                        destination.Slice(0, numBytesNeeded).CopyTo(trimmed);
-                        Array.Clear(allocated!, 0, numBytesNeeded);
-                        allocated = trimmed;
-                    }
-
-                    bytesWritten = numBytesNeeded;
-                    return true;
                 }
             }
         }

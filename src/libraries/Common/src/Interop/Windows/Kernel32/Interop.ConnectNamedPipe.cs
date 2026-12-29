@@ -18,6 +18,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool ConnectNamedPipe(SafePipeHandle handle, IntPtr overlapped);
+        internal static unsafe partial bool ConnectNamedPipe(SafePipeHandle handle, IntPtr overlapped);
     }
 }

@@ -298,7 +298,7 @@ namespace TypeSystemTests
             var field = t.GetField("StaticMethodField"u8);
 
             Assert.Equal(8, field.Offset.AsInt);
-            Assert.False(field.HasGCStaticBase);
+            Assert.Equal(StaticBaseKind.NonGC, field.StaticBase);
         }
     }
 }

@@ -392,7 +392,7 @@ namespace System.Security.Principal
 
         [MemberNotNull(nameof(_binaryForm))]
         [MemberNotNull(nameof(_subAuthorities))]
-        private unsafe void CreateFromBinaryForm(byte[] binaryForm, int offset)
+        private void CreateFromBinaryForm(byte[] binaryForm, int offset)
         {
             ArgumentNullException.ThrowIfNull(binaryForm);
 
@@ -699,7 +699,7 @@ namespace System.Security.Principal
             return hashCode;
         }
 
-        public override unsafe string ToString()
+        public override string ToString()
         {
             if (_sddlForm == null)
             {
@@ -938,7 +938,7 @@ namespace System.Security.Principal
         }
 
 
-        private static unsafe IdentityReferenceCollection TranslateToNTAccounts(IdentityReferenceCollection sourceSids, out bool someFailed)
+        private static IdentityReferenceCollection TranslateToNTAccounts(IdentityReferenceCollection sourceSids, out bool someFailed)
         {
             ArgumentNullException.ThrowIfNull(sourceSids);
 
@@ -984,7 +984,11 @@ namespace System.Security.Principal
 
                 someFailed = false;
                 uint ReturnCode;
-                ReturnCode = Interop.Advapi32.LsaLookupSids(LsaHandle, sourceSids.Count, SidArrayPtr, out ReferencedDomainsPtr, out NamesPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReturnCode = Interop.Advapi32.LsaLookupSids(LsaHandle, sourceSids.Count, SidArrayPtr, out ReferencedDomainsPtr, out NamesPtr);
+                }
 
                 //
                 // Make a decision regarding whether it makes sense to proceed
@@ -1007,7 +1011,12 @@ namespace System.Security.Principal
                 }
                 else if (ReturnCode != 0)
                 {
-                    uint win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(ReturnCode);
+                    uint win32ErrorCode;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(ReturnCode);
+                    }
 
                     Debug.Fail($"Interop.LsaLookupSids returned {win32ErrorCode}");
                     throw new Win32Exception(unchecked((int)win32ErrorCode));
@@ -1029,17 +1038,30 @@ namespace System.Security.Principal
                     // Interpret the results and generate NT Account objects
                     //
 
-                    Interop.LSA_REFERENCED_DOMAIN_LIST rdl = ReferencedDomainsPtr.Read<Interop.LSA_REFERENCED_DOMAIN_LIST>(0);
+                    Interop.LSA_REFERENCED_DOMAIN_LIST rdl;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rdl = ReferencedDomainsPtr.Read<Interop.LSA_REFERENCED_DOMAIN_LIST>(0);
+                    }
                     string[] ReferencedDomains = new string[rdl.Entries];
 
                     for (int i = 0; i < rdl.Entries; i++)
                     {
                         Interop.LSA_TRUST_INFORMATION* ti = (Interop.LSA_TRUST_INFORMATION*)rdl.Domains + i;
-                        ReferencedDomains[i] = Marshal.PtrToStringUni(ti->Name.Buffer, ti->Name.Length / sizeof(char));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ReferencedDomains[i] = Marshal.PtrToStringUni(ti->Name.Buffer, ti->Name.Length / sizeof(char));
+                        }
                     }
 
                     Interop.LSA_TRANSLATED_NAME[] translatedNames = new Interop.LSA_TRANSLATED_NAME[sourceSids.Count];
-                    NamesPtr.ReadArray(0, translatedNames, 0, translatedNames.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NamesPtr.ReadArray(0, translatedNames, 0, translatedNames.Length);
+                    }
 
                     for (int i = 0; i < sourceSids.Count; i++)
                     {
@@ -1052,7 +1074,12 @@ namespace System.Security.Principal
                             case SidNameUse.Alias:
                             case SidNameUse.Computer:
                             case SidNameUse.WellKnownGroup:
-                                string account = Marshal.PtrToStringUni(Ltn.Name.Buffer, Ltn.Name.Length / sizeof(char));
+                                string account;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    account = Marshal.PtrToStringUni(Ltn.Name.Buffer, Ltn.Name.Length / sizeof(char));
+                                }
                                 string domain = ReferencedDomains[Ltn.DomainIndex];
                                 Result.Add(new NTAccount(domain, account));
                                 break;
@@ -1080,7 +1107,11 @@ namespace System.Security.Principal
                 {
                     if (HandleArray[i].IsAllocated)
                     {
-                        HandleArray[i].Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            HandleArray[i].Free();
+                        }
                     }
                 }
 

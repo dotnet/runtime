@@ -161,7 +161,7 @@
     {
         .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
             type([TestLibrary]TestLibrary.PlatformDetection)
-            string[1] ('IsMultithreadingSupported')
+            string[2] ('IsMultithreadingSupported' 'IsJmpInstructionSupported')
         }
         .maxstack 2
 
@@ -180,7 +180,10 @@
 
     .method public hidebysig static void JmpToCompletedTest() cil managed
     {
-        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = ( 01 00 00 00 )
+        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
+            type([TestLibrary]TestLibrary.PlatformDetection)
+            string[1] ('IsJmpInstructionSupported')
+        }
         .maxstack 1
 
         call class [System.Runtime]System.Threading.Tasks.Task AsyncVersions::AwaitJmpToCompleted()
@@ -228,8 +231,11 @@
 
         .try
         {
+            call bool [TestLibrary]TestLibrary.PlatformDetection::get_IsJmpInstructionSupported()
+            brfalse.s SkipJmp
             call void AsyncVersions::JmpToSuspendingTest()
             call void AsyncVersions::JmpToCompletedTest()
+        SkipJmp:
             call void AsyncVersions::TailToSuspendingTest()
             call void AsyncVersions::TailToCompletedTest()
             ldc.i4.s 100

@@ -40,6 +40,7 @@ public class CommandLineTests
     public static TheoryData<string, string> NativeValueOptions { get; } = new()
     {
         { "ITE", "--item" },
+        { "OBJ", "--obj" },
         { "OUT", "--output" },
         { "VIS", "--visibility" },
     };
@@ -133,6 +134,7 @@ public class CommandLineTests
     [InlineData("-OUT:C:\\Temp\\test.il", "--output", "C:\\Temp\\test.il")]
     [InlineData("-item=Namespace.Type::Method(int32)", "--item", "Namespace.Type::Method(int32)")]
     [InlineData("-vis=PUB+FAM", "--visibility", "PUB+FAM")]
+    [InlineData("-OBJECTFILE=a.obj", "--obj", "a.obj")]
     public void NativeValueOption_PreservesValue(string argument, string expectedOption, string expectedValue)
     {
         Assert.Equal(
@@ -189,7 +191,6 @@ public class CommandLineTests
 
     [Theory]
     [InlineData("-decompile")]
-    [InlineData("-OBJECTFILE=a.obj")]
     [InlineData("/project")]
     [InlineData("-refs")]
     [InlineData("-summary")]
@@ -294,5 +295,34 @@ public class CommandLineTests
         Assert.Equal("input.il", result.GetValue(command.OutputFilePath));
         Assert.Equal("PUB+FAM", result.GetValue(command.Visibility));
         Assert.Equal("N.T::M", result.GetValue(command.Item));
+    }
+
+    [Theory]
+    [InlineData(null, false, null)]
+    [InlineData(null, true, MemberVisibility.Public)]
+    [InlineData("PUB+FAM", false, MemberVisibility.Public | MemberVisibility.Family)]
+    [InlineData("\"pri\"+Asm+faa+foa+psc", true, MemberVisibility.Public | MemberVisibility.Private | MemberVisibility.Assembly | MemberVisibility.FamilyAndAssembly | MemberVisibility.FamilyOrAssembly | MemberVisibility.PrivateScope)]
+    [InlineData("xyz", false, MemberVisibility.None)]
+    public void VisibilityIsParsed(string? visibility, bool publicOnly, MemberVisibility? expected)
+    {
+        Assert.Equal(expected, Program.ParseVisibility(visibility, publicOnly));
+    }
+
+    [Theory]
+    [InlineData("N.T", "N.T", null, null)]
+    [InlineData("N.T::M", "N.T", "M", null)]
+    [InlineData("N.T::M(int32)", "N.T", "M", "int32)")]
+    public void ItemIsParsed(string spec, string className, string? methodName, string? signature)
+    {
+        Assert.True(Program.TryParseItem(spec, out ItemFilter? item));
+        Assert.Equal(new ItemFilter(className, methodName, signature), item);
+    }
+
+    [Theory]
+    [InlineData("N.T:M")]
+    [InlineData("N.T:")]
+    public void InvalidItemIsAnError(string spec)
+    {
+        Assert.False(Program.TryParseItem(spec, out _));
     }
 }

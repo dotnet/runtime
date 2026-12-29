@@ -50,8 +50,8 @@ with the authoritative [`docs/area-owners.md`](../../../../docs/area-owners.md).
 | `Microsoft.Extensions.Caching`, IMemoryCache | `area-Extensions-Caching` |
 | `Microsoft.Extensions.FileProviders` | `area-Extensions-FileSystem` |
 | `Microsoft.Extensions.Http`, IHttpClientFactory | `area-Extensions-HttpClientFactory` |
-| GC, garbage collection, memory pressure | `area-GC-coreclr` or `area-GC-mono` |
-| JIT, code generation, inlining, tiered compilation | `area-CodeGen-coreclr` |
+| GC, garbage collection, memory pressure | `area-GC-coreclr` |
+| JIT, interpreter, code generation, inlining, tiered compilation | `area-CodeGen-coreclr` |
 | NativeAOT, ahead-of-time compilation | `area-NativeAOT-coreclr` |
 | Crossgen2, R2R, ReadyToRun, R2RDump | `area-ReadyToRun` |
 | Assembly loading, AssemblyLoadContext | `area-AssemblyLoader` |
@@ -90,8 +90,6 @@ with the authoritative [`docs/area-owners.md`](../../../../docs/area-owners.md).
 | `System.Diagnostics.Metrics`, Meter, Counter, Histogram | `area-System.Diagnostics.Metric` |
 | EventPipe, ICorProfiler, ETW tracing | `area-Tracing-coreclr` |
 | Tiered compilation, on-stack replacement (OSR) | `area-TieredCompilation-coreclr` |
-| Mono interpreter, Blazor WASM runtime | `area-Codegen-Interpreter-mono` |
-| Mono AOT, iOS/Android ahead-of-time | `area-Codegen-AOT-mono` |
 | IL Linker, trimming, `ILLink` | `area-Tools-ILLink` |
 | `Microsoft.Extensions.DependencyModel` | `area-DependencyModel` |
 | `Microsoft.Extensions.Primitives`, ChangeToken | `area-Extensions-Primitives` |

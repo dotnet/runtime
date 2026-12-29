@@ -194,7 +194,7 @@ namespace System
                 // objects in opposite order.
                 //
                 // Some functionality requires the console to be initialized.
-                // On Linux, this initialization requires a lock on Console.Out.
+                // On Unix, this initialization takes ConsolePal's internal lock.
                 // The EnsureConsoleInitialized call must be placed outside the s_syncObject lock.
                 Debug.Assert(!Monitor.IsEntered(s_syncObject));
 
@@ -540,7 +540,11 @@ namespace System
         [UnsupportedOSPlatform("tvos")]
         public static void Clear()
         {
-            ConsolePal.Clear();
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConsolePal.Clear();
+            }
         }
 
         [UnsupportedOSPlatform("android")]

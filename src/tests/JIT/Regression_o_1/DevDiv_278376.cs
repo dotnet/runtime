@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 // NOTE: the bug for this test was an assertion in RyuJIT/x86 when generating code for a double-returning call that
@@ -14,7 +15,10 @@ namespace DevDiv_278376;
 
 public sealed class C
 {
+    // WebAssembly links p/invokes directly unless the target is excluded. This one doesn't exist.
     [DllImport("nonexistent.dll")]
+    [UnsupportedOSPlatform("browser")]
+    [UnsupportedOSPlatform("wasi")]
     extern static double GetDouble();
 
     [MethodImpl(MethodImplOptions.NoInlining)]

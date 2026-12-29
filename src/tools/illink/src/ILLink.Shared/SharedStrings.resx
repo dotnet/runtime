@@ -715,7 +715,7 @@
     <value>Explicit 'safe' members should document why they are safe</value>
   </data>
   <data name="SafeModifierMissingJustificationMessage" xml:space="preserve">
-    <value>A member marked 'safe' asserts a contract the compiler cannot verify and must include a '&lt;safety&gt;' XML documentation comment explaining why it holds.</value>
+    <value>A member marked 'safe' asserts a contract the compiler cannot verify and must be preceded by a '// SAFETY:' comment explaining why it holds.</value>
   </data>
   <data name="XmlPropertyDoesNotContainAttributeNameTitle" xml:space="preserve">
     <value>An attribute element has property but this could not be found.</value>

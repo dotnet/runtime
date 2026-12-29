@@ -53,6 +53,50 @@ namespace ILLink.CodeFix.UnsafeContext
             && block.CloseBraceToken.TrailingTrivia.IsLayoutOnly;
 
         /// <summary>
+        /// Whether <paramref name="unsafeStatement"/> is a placeholder block nested in a block that its statements can
+        /// replace without changing any scope: it is the block's only statement (e.g. the body of a <c>fixed</c>), or
+        /// it declares nothing (locals, labels, local functions or expression variables) at its top level.
+        /// </summary>
+        public static bool IsMergeableNestedBlock(UnsafeStatementSyntax unsafeStatement) =>
+            IsExtendableBlock(unsafeStatement)
+            && unsafeStatement.Parent is BlockSyntax parent
+            && (parent.Statements.Count == 1 || !unsafeStatement.Block.Statements.Any(DeclaresInEnclosingScope));
+
+        // Expression variables (out var, patterns) of a statement other than a block or lambda belong to the enclosing block.
+        private static bool DeclaresInEnclosingScope(StatementSyntax statement) =>
+            statement is LocalDeclarationStatementSyntax or LabeledStatementSyntax or LocalFunctionStatementSyntax
+            || statement.DescendantNodes(static n => n is not (BlockSyntax or AnonymousFunctionExpressionSyntax)).Any(static n => n is SingleVariableDesignationSyntax);
+
+        /// <summary>
+        /// Returns <paramref name="node"/> with its mergeable nested placeholder blocks replaced by their statements, one
+        /// level less indented. Comments above a block other than its marker stay above its first statement.
+        /// </summary>
+        public static T UnwrapNestedBlocks<T>(T node, UnsafeContextFormatting formatting) where T : SyntaxNode
+        {
+            List<BlockSyntax> parents =
+            [
+                .. node.DescendantNodes().OfType<UnsafeStatementSyntax>().Where(IsMergeableNestedBlock).Select(static placeholder => (BlockSyntax)placeholder.Parent!).Distinct(),
+            ];
+            if (parents.Count == 0)
+                return node;
+
+            // Inner blocks are rewritten first, so a placeholder nested in another one is dissolved twice as deep.
+            return node.ReplaceNodes(parents, (_, rewritten) => rewritten.WithStatements(SyntaxFactory.List(rewritten.Statements.SelectMany(statement =>
+                statement is UnsafeStatementSyntax placeholder && IsMergeableNestedBlock(placeholder) ? Dissolve(placeholder, formatting) : [statement]))));
+        }
+
+        private static IEnumerable<StatementSyntax> Dissolve(UnsafeStatementSyntax placeholder, UnsafeContextFormatting formatting)
+        {
+            // The comments are at the placeholder's indentation, which its statements move to.
+            SyntaxTriviaList comments = UnsafeContextFormatting.RemoveBlockMarker(UnsafeContextFormatting.SplitLeadingTrivia(placeholder.GetLeadingTrivia()).Lines);
+            return placeholder.Block.Statements.Select((statement, index) =>
+            {
+                StatementSyntax outdented = UnsafeContextFormatting.Outdent(statement, formatting.IndentUnit);
+                return index == 0 ? outdented.WithLeadingTrivia(comments.AddRange(outdented.GetLeadingTrivia())) : outdented;
+            });
+        }
+
+        /// <summary>
         /// Returns the clause an expression belongs to: its statement, switch label, switch arm, catch clause, accessor
         /// or member. A clause holds at most one <c>unsafe(...)</c>.
         /// </summary>

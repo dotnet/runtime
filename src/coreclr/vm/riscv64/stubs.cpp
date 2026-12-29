@@ -694,7 +694,7 @@ void StubLinkerCPU::EmitMovConstant(IntReg reg, UINT64 imm)
     UINT32 msb;
     UINT32 high31;
 
-    BitScanReverse64(&msb, imm);
+    minipal_bit_scan_reverse64(&msb, imm);
 
     if (msb > 30)
     {
@@ -1041,8 +1041,8 @@ void StubLinkerCPU::EmitCallManagedMethod(MethodDesc *pMD, BOOL fTailCall)
 #define END_DYNAMIC_HELPER_EMIT() \
     _ASSERTE(pStart + cb == p); \
     while (p < pStart + cbAligned) { *(DWORD*)p = 0xffffff0f/*badcode*/; p += 4; }\
-    ClrFlushInstructionCache(pStart, cbAligned); \
-    return (PCODE)pStart
+    ClrFlushInstructionCache(pStartRX, cbAligned); \
+    return (PCODE)pStartRX
 
 PCODE DynamicHelpers::CreateHelper(LoaderAllocator * pAllocator, TADDR arg, PCODE target)
 {

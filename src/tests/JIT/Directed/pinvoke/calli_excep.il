@@ -37,13 +37,7 @@
       .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
           string('https://github.com/dotnet/runtime/issues/118965')
           type([TestLibrary]TestLibrary.Utilities)
-          string[1] ('IsCoreClrInterpreter')
-      }
-      .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TargetFrameworkMonikers, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-          string('Mono doesn\'t support SEH exceptions in Mono Windows runtime exception handler (AddVectoredExceptionHandler)')
-          int32 (1) // TestPlatforms.Windows
-          int32 (-1) // TargetFrameworkMonikers.Any
-          int32(2) // Mono
+          string[1] ('IsInterpreter')
       }
       .entrypoint
       .custom instance void [mscorlib]System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptionsAttribute::.ctor() = ( 01 00 00 00 )

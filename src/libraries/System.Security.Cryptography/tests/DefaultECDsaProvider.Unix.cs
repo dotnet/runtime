@@ -58,10 +58,19 @@ namespace System.Security.Cryptography.EcDsa.Tests
                 return false;
             }
 
-            IntPtr key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            IntPtr key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            }
             if (key != IntPtr.Zero)
             {
-                Interop.Crypto.EcKeyDestroy(key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(key);
+                }
                 return true;
             }
             return false;
@@ -74,9 +83,9 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [DllImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EcKeyCreateByOid")]
-        internal static extern System.IntPtr EcKeyCreateByOid(string oid);
+        internal static extern unsafe System.IntPtr EcKeyCreateByOid(string oid);
 
         [DllImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EcKeyDestroy")]
-        internal static extern void EcKeyDestroy(System.IntPtr r);
+        internal static extern unsafe void EcKeyDestroy(System.IntPtr r);
     }
 }

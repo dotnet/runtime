@@ -94,7 +94,7 @@ namespace System.Collections.Frozen.Tests
                     "\0\0\0\u03FF\u007E\0\0\0",
                 },
 
-                // from https://github.com/dotnet/runtime/blob/a30de6d40f69ef612b514344a5ec83fffd10b957/src/mono/wasm/debugger/BrowserDebugProxy/MonoProxy.cs#L274-L572
+                // Chrome DevTools Protocol and legacy DotnetDebugger command names
                 new[]
                 {
                     "Target.attachToTarget", "Debugger.enable", "Debugger.getScriptSource", "Runtime.compileScript", "Debugger.getPossibleBreakpoints",
@@ -256,7 +256,11 @@ namespace System.Collections.Frozen.Tests
 
                     Assert.False(frozen.TryGetValue(first.Key, out TValue value));
                     Assert.Equal(default, value);
-                    Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(first.Key))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.True(Unsafe.IsNullRef(ref Unsafe.AsRef(in frozen.GetValueRefOrNullRef(first.Key))));
+                    }
                     Assert.Throws<KeyNotFoundException>(() => frozen[first.Key]);
                 }
             }

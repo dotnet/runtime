@@ -204,12 +204,7 @@ namespace System.IO.Compression
             Debug.Assert(_hmac is not null, "HMAC should have been initialized");
 
             // Finalize HMAC computation after reading, so we can use stackalloc
-            scoped Span<byte> expectedAuth;
-            // SAFETY: To be audited
-            unsafe
-            {
-                expectedAuth = stackalloc byte[SHA1.HashSizeInBytes];
-            }
+            Span<byte> expectedAuth = stackalloc byte[SHA1.HashSizeInBytes];
             if (!_hmac.TryGetHashAndReset(expectedAuth, out int bytesWritten) || bytesWritten < 10)
             {
                 throw new InvalidDataException(SR.WinZipAuthCodeMismatch);

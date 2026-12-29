@@ -53,13 +53,17 @@ namespace System.Net
             }
         }
 
-        private static unsafe void ParseHostEntry(Interop.Sys.HostEntry hostEntry, bool justAddresses, out string? hostName, out string[] aliases, out IPAddress[] addresses)
+        private static void ParseHostEntry(Interop.Sys.HostEntry hostEntry, bool justAddresses, out string? hostName, out string[] aliases, out IPAddress[] addresses)
         {
             try
             {
-                hostName = !justAddresses && hostEntry.CanonicalName != null
-                    ? Utf8StringMarshaller.ConvertToManaged(hostEntry.CanonicalName)
-                    : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hostName = !justAddresses && hostEntry.CanonicalName != null
+                        ? Utf8StringMarshaller.ConvertToManaged(hostEntry.CanonicalName)
+                        : null;
+                }
 
                 IPAddress[] localAddresses;
                 if (hostEntry.IPAddressCount == 0)
@@ -82,10 +86,20 @@ namespace System.Net
                     var nativeAddresses = new Interop.Sys.IPAddress[hostEntry.IPAddressCount];
                     int nativeAddressCount = 0;
 
-                    Interop.Sys.IPAddress* addressHandle = hostEntry.IPAddressList;
+                    Interop.Sys.IPAddress* addressHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        addressHandle = hostEntry.IPAddressList;
+                    }
                     for (int i = 0; i < hostEntry.IPAddressCount; i++)
                     {
-                        Interop.Sys.IPAddress nativeAddr = addressHandle[i];
+                        Interop.Sys.IPAddress nativeAddr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            nativeAddr = addressHandle[i];
+                        }
                         if (Array.IndexOf(nativeAddresses, nativeAddr, 0, nativeAddressCount) < 0 &&
                             (!nativeAddr.IsIPv6 || SocketProtocolSupportPal.OSSupportsIPv6)) // Do not include IPv6 addresses if IPV6 support is force-disabled
                         {
@@ -101,20 +115,24 @@ namespace System.Net
                 }
 
                 string[] localAliases = Array.Empty<string>();
-                if (!justAddresses && hostEntry.Aliases != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int numAliases = 0;
-                    while (hostEntry.Aliases[numAliases] != null)
+                    if (!justAddresses && hostEntry.Aliases != null)
                     {
-                        numAliases++;
-                    }
-
-                    if (numAliases > 0)
-                    {
-                        localAliases = new string[numAliases];
-                        for (int i = 0; i < localAliases.Length; i++)
+                        int numAliases = 0;
+                        while (hostEntry.Aliases[numAliases] != null)
                         {
-                            localAliases[i] = Utf8StringMarshaller.ConvertToManaged(hostEntry.Aliases[i])!;
+                            numAliases++;
+                        }
+
+                        if (numAliases > 0)
+                        {
+                            localAliases = new string[numAliases];
+                            for (int i = 0; i < localAliases.Length; i++)
+                            {
+                                localAliases[i] = Utf8StringMarshaller.ConvertToManaged(hostEntry.Aliases[i])!;
+                            }
                         }
                     }
                 }
@@ -124,11 +142,15 @@ namespace System.Net
             }
             finally
             {
-                Interop.Sys.FreeHostEntry(&hostEntry);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.FreeHostEntry(&hostEntry);
+                }
             }
         }
 
-        public static unsafe SocketError TryGetAddrInfo(string name, bool justAddresses, AddressFamily addressFamily, out string? hostName, out string[] aliases, out IPAddress[] addresses, out int nativeErrorCode)
+        public static SocketError TryGetAddrInfo(string name, bool justAddresses, AddressFamily addressFamily, out string? hostName, out string[] aliases, out IPAddress[] addresses, out int nativeErrorCode)
         {
             if (name == "")
             {
@@ -137,7 +159,12 @@ namespace System.Net
             }
 
             Interop.Sys.HostEntry entry;
-            int result = Interop.Sys.GetHostEntryForName(name, addressFamily, &entry);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.GetHostEntryForName(name, addressFamily, &entry);
+            }
             if (result != 0)
             {
                 nativeErrorCode = result;
@@ -152,7 +179,7 @@ namespace System.Net
             return SocketError.Success;
         }
 
-        public static unsafe string? TryGetNameInfo(IPAddress addr, out SocketError socketError, out int nativeErrorCode)
+        public static string? TryGetNameInfo(IPAddress addr, out SocketError socketError, out int nativeErrorCode)
         {
             if (OperatingSystem.IsWasi()) throw new PlatformNotSupportedException(); // TODO https://github.com/dotnet/runtime/issues/137564
 
@@ -172,18 +199,23 @@ namespace System.Net
             }
 
             byte* rawAddress = stackalloc byte[rawAddressLength];
-            addr.TryWriteBytes(new Span<byte>(rawAddress, rawAddressLength), out int bytesWritten);
-            Debug.Assert(bytesWritten == rawAddressLength);
 
-            int error = Interop.Sys.GetNameInfo(
-                rawAddress,
-                (uint)rawAddressLength,
-                isIPv6,
-                buffer,
-                Interop.Sys.NI_MAXHOST,
-                null,
-                0,
-                Interop.Sys.GetNameInfoFlags.NI_NAMEREQD);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                addr.TryWriteBytes(new Span<byte>(rawAddress, rawAddressLength), out int bytesWritten);
+                Debug.Assert(bytesWritten == rawAddressLength);
+                error = Interop.Sys.GetNameInfo(
+                    rawAddress,
+                    (uint)rawAddressLength,
+                    isIPv6,
+                    buffer,
+                    Interop.Sys.NI_MAXHOST,
+                    null,
+                    0,
+                    Interop.Sys.GetNameInfoFlags.NI_NAMEREQD);
+            }
 
             socketError = GetSocketErrorForNativeError(error);
             nativeErrorCode = error;

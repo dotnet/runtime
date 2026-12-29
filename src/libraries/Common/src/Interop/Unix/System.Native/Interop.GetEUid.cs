@@ -8,6 +8,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetEUid")]
-        internal static partial uint GetEUid();
+        internal static unsafe partial uint GetEUid();
     }
 }

@@ -9,7 +9,7 @@ using ILCompiler.Reflection.ReadyToRun;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTraits
+internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTraits
 {
     private enum DecodePoints
     {
@@ -142,13 +142,19 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
     private List<GcSlotDesc> _slots = [];
     private int _liveStateBitOffset;
 
+    // Cap initial list capacity to avoid OOM/ArgumentOutOfRangeException on corrupt blobs
+    // while avoiding resizes for typical methods.
+    private const int MaxInitialListCapacity = 1024;
+
     public GcInfoDecoder(Target target, TargetPointer gcInfoAddress, uint gcVersion)
     {
         _target = target;
         _pGcInfo = gcInfoAddress;
         _gcVersion = gcVersion;
 
-        TargetStream targetStream = new TargetStream(_target, _pGcInfo, /*arbitrary*/ 10000);
+        // GCInfo does not encode its total byte length up front; TargetStream relies on
+        // Target.ReadBuffer to fail if decoding reads past mapped target memory.
+        TargetStream targetStream = new TargetStream(_target, _pGcInfo, int.MaxValue);
         _reader = new NativeReader(targetStream, _target.IsLittleEndian);
 
         _arch = target.Contracts.RuntimeInfo.GetTargetArchitecture();
@@ -207,8 +213,8 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
             _numUntrackedSlots = _reader.DecodeVarLengthUnsigned(TTraits.NUM_UNTRACKED_SLOTS_ENCBASE, ref _bitOffset);
         }
 
-        _numSlots = _numRegisters + numStackSlots + _numUntrackedSlots;
-        _slots = new List<GcSlotDesc>((int)_numSlots);
+        _numSlots = checked(_numRegisters + numStackSlots + _numUntrackedSlots);
+        _slots = new List<GcSlotDesc>((int)Math.Min(_numSlots, MaxInitialListCapacity));
 
         // Decode register slots
         if (_numRegisters > 0)
@@ -218,7 +224,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
             _slots.Add(GcSlotDesc.CreateRegisterSlot(regNum, flags));
 
-            for (int i = 1; i < _numRegisters; i++)
+            for (uint i = 1; i < _numRegisters; i++)
             {
                 if (flags != 0)
                 {
@@ -244,7 +250,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
             _slots.Add(GcSlotDesc.CreateStackSlot(spOffset, spBase, flags));
 
-            for (int i = 1; i < numStackSlots; i++)
+            for (uint i = 1; i < numStackSlots; i++)
             {
                 spBase = (GcStackSlotBase)_reader.ReadBits(2, ref _bitOffset);
 
@@ -276,7 +282,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
             _slots.Add(GcSlotDesc.CreateStackSlot(spOffset, spBase, flags));
 
-            for (int i = 1; i < _numUntrackedSlots; i++)
+            for (uint i = 1; i < _numUntrackedSlots; i++)
             {
                 spBase = (GcStackSlotBase)_reader.ReadBits(2, ref _bitOffset);
 
@@ -310,7 +316,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
         uint lastInterruptibleRangeStopOffsetNormalized = 0;
 
-        _interruptibleRanges = new List<InterruptibleRange>((int)_numInterruptibleRanges);
+        _interruptibleRanges = new List<InterruptibleRange>((int)Math.Min(_numInterruptibleRanges, MaxInitialListCapacity));
         for (uint i = 0; i < _numInterruptibleRanges; i++)
         {
             uint normStartDelta = _reader.DecodeVarLengthUnsigned(TTraits.INTERRUPTIBLE_RANGE_DELTA1_ENCBASE, ref _bitOffset);
@@ -336,9 +342,18 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
     private IEnumerable<DecodePoints> DecodeSafePoints()
     {
-        uint numBitsPerOffset = CeilOfLog2(NormalizeCodeOffset(_codeLength));
+        if (_numSafePoints == 0)
+            yield break;
 
-        _safePoints = new List<uint>((int)_numSafePoints);
+        uint normalizedCodeLength = NormalizeCodeOffset(_codeLength);
+        if (normalizedCodeLength == 0)
+            throw new BadImageFormatException($"GCInfo has {_numSafePoints} safe points for zero code length.");
+
+        uint numBitsPerOffset = CeilOfLog2(normalizedCodeLength);
+        if (numBitsPerOffset == 0 && _numSafePoints > 1)
+            throw new BadImageFormatException($"GCInfo has {_numSafePoints} safe points with 0 bits per offset.");
+
+        _safePoints = new List<uint>((int)Math.Min(_numSafePoints, MaxInitialListCapacity));
         for (uint i = 0; i < _numSafePoints; i++)
         {
             uint offset = DenormalizeCodeOffset((uint)_reader.ReadBits((int)numBitsPerOffset, ref _bitOffset));
@@ -706,10 +721,10 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
             IReadOnlyList<uint> safePoints = GetSafePoints();
             uint[] liveStart = new uint[numTracked];
             bool[] prevLive = new bool[numTracked];
+            bool[] curLive = new bool[numTracked];
 
             for (uint sp = 0; sp < _numSafePoints; sp++)
             {
-                bool[] curLive = new bool[numTracked];
                 int spBitOffset;
 
                 if (numBitsPerOffset != 0)
@@ -723,6 +738,8 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
                     if (_reader.ReadBits(1, ref spBitOffset) != 0)
                     {
+                        Array.Clear(curLive);
+
                         // RLE encoded
                         bool fSkip = _reader.ReadBits(1, ref spBitOffset) == 0;
                         bool fReport = true;
@@ -733,6 +750,8 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
                         {
                             uint cnt = (uint)_reader.DecodeVarLengthUnsigned(
                                 fSkip ? TTraits.LIVESTATE_RLE_SKIP_ENCBASE : TTraits.LIVESTATE_RLE_RUN_ENCBASE, ref spBitOffset) + 1;
+                            if (cnt > numTracked - readSlots)
+                                throw new BadImageFormatException($"GCInfo RLE run length {cnt} exceeds remaining tracked slots {numTracked - readSlots}.");
                             if (fReport)
                             {
                                 for (uint si = readSlots; si < readSlots + cnt; si++)
@@ -773,7 +792,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
                     }
                 }
 
-                Array.Copy(curLive, prevLive, numTracked);
+                (prevLive, curLive) = (curLive, prevLive);
             }
 
             // Close any slots still live at the last safe point
@@ -789,12 +808,13 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
 
         int bitOffset = _liveStateBitOffset;
 
-        // Skip indirect live state table header and safe point data
+        // Skip the safe point live state table.
+        uint numBitsPerSafePoint = numTracked;
         if (_numSafePoints > 0 && _reader.ReadBits(1, ref bitOffset) != 0)
         {
-            _reader.DecodeVarLengthUnsigned(TTraits.POINTER_SIZE_ENCBASE, ref bitOffset);
+            numBitsPerSafePoint = _reader.DecodeVarLengthUnsigned(TTraits.POINTER_SIZE_ENCBASE, ref bitOffset) + 1;
         }
-        bitOffset += (int)(_numSafePoints * numTracked);
+        bitOffset += (int)(_numSafePoints * numBitsPerSafePoint);
 
         // Compute total interruptible length
         uint numInterruptibleLength = 0;
@@ -1210,13 +1230,7 @@ internal class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IGCInfoTr
             }
             else
             {
-                // Skip over safe point live state data.
-                // NOTE: The native code always skips numSafePoints * numTracked here,
-                // even when numBitsPerOffset != 0 (indirect table). This is technically
-                // wrong for the indirect case, but the encoder never produces both
-                // indirect safe points AND interruptible ranges, so it's unreachable.
-                // Match the native behavior for consistency.
-                bitOffset += (int)(_numSafePoints * numTracked);
+                bitOffset += (int)(_numSafePoints * (numBitsPerOffset != 0 ? numBitsPerOffset : numTracked));
 
                 if (_numInterruptibleRanges == 0)
                     return ReportUntrackedAndSucceed();

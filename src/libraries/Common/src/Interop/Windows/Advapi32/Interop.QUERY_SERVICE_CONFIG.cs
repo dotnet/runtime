@@ -8,17 +8,17 @@ internal static partial class Interop
     internal static partial class Advapi32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal sealed unsafe class QUERY_SERVICE_CONFIG
+        internal sealed class QUERY_SERVICE_CONFIG
         {
             internal int dwServiceType;
             internal int dwStartType;
             internal int dwErrorControl;
-            internal char* lpBinaryPathName;
-            internal char* lpLoadOrderGroup;
+            internal unsafe char* lpBinaryPathName;
+            internal unsafe char* lpLoadOrderGroup;
             internal int dwTagId;
-            internal char* lpDependencies;
-            internal char* lpServiceStartName;
-            internal char* lpDisplayName;
+            internal unsafe char* lpDependencies;
+            internal unsafe char* lpServiceStartName;
+            internal unsafe char* lpDisplayName;
         }
     }
 }

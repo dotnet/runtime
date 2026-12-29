@@ -10,9 +10,9 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Shutdown")]
-        internal static partial Error Shutdown(SafeHandle socket, SocketShutdown how);
+        internal static unsafe partial Error Shutdown(SafeHandle socket, SocketShutdown how);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Shutdown")]
-        internal static partial Error Shutdown(IntPtr socket, SocketShutdown how);
+        internal static unsafe partial Error Shutdown(IntPtr socket, SocketShutdown how);
     }
 }

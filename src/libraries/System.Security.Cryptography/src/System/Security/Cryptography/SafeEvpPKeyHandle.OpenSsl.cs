@@ -52,7 +52,11 @@ namespace System.Security.Cryptography
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.EvpPkeyDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EvpPkeyDestroy(handle);
+            }
             ExtraHandle = IntPtr.Zero;
 
             SetHandle(IntPtr.Zero);
@@ -86,7 +90,12 @@ namespace System.Security.Cryptography
                 // that we don't lose a tracked reference in low-memory situations.
                 SafeEvpPKeyHandle safeHandle = new SafeEvpPKeyHandle();
 
-                int success = Interop.Crypto.UpRefEvpPkey(this);
+                int success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Crypto.UpRefEvpPkey(this);
+                }
 
                 if (success != 1)
                 {

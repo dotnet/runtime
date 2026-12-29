@@ -87,30 +87,30 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal unsafe struct SSL_EXTRA_CERT_CHAIN_POLICY_PARA
+        internal struct SSL_EXTRA_CERT_CHAIN_POLICY_PARA
         {
             internal uint cbSize;
             internal uint dwAuthType;
             internal uint fdwChecks;
-            internal ushort* pwszServerName;
+            internal unsafe ushort* pwszServerName;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal unsafe struct CERT_CHAIN_POLICY_PARA
+        internal struct CERT_CHAIN_POLICY_PARA
         {
             public uint cbSize;
             public uint dwFlags;
-            public SSL_EXTRA_CERT_CHAIN_POLICY_PARA* pvExtraPolicyPara;
+            public unsafe SSL_EXTRA_CERT_CHAIN_POLICY_PARA* pvExtraPolicyPara;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal unsafe struct CERT_CHAIN_POLICY_STATUS
+        internal struct CERT_CHAIN_POLICY_STATUS
         {
             public uint cbSize;
             public uint dwError;
             public int lChainIndex;
             public int lElementIndex;
-            public void* pvExtraPolicyStatus;
+            public unsafe void* pvExtraPolicyStatus;
         }
     }
 }

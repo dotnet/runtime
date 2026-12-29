@@ -200,32 +200,6 @@ void Compiler::fgInsertStmtNearEnd(BasicBlock* block, Statement* stmt)
         noway_assert(lastStmt != nullptr && lastStmt->GetNextStmt() == nullptr);
         Statement* insertionPoint = lastStmt->GetPrevStmt();
 
-#if DEBUG
-        if (block->KindIs(BBJ_COND))
-        {
-            assert(lastStmt->GetRootNode()->OperIs(GT_JTRUE));
-        }
-        else if (block->KindIs(BBJ_RETURN))
-        {
-            assert((lastStmt->GetRootNode()->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP)) ||
-                   // BBJ_RETURN blocks in functions returning void do not get a GT_RETURN node if they
-                   // have a .tail prefix (even if canTailCall returns false for these calls)
-                   // code:Compiler::impImportBlockCode (search for the RET: label)
-                   // Ditto for real tail calls (all code after them has been removed)
-                   (lastStmt->GetRootNode()->OperIs(GT_CALL) &&
-                    ((info.compRetType == TYP_VOID) || lastStmt->GetRootNode()->AsCall()->IsTailCall())));
-        }
-        else if (block->KindIs(BBJ_EHFINALLYRET, BBJ_EHFAULTRET, BBJ_EHFILTERRET))
-        {
-            assert(lastStmt->GetRootNode()->OperIs(GT_RETFILT));
-        }
-        else
-        {
-            assert(block->KindIs(BBJ_SWITCH));
-            assert(lastStmt->GetRootNode()->OperIs(GT_SWITCH));
-        }
-#endif // DEBUG
-
         // Append 'stmt' before 'lastStmt'.
         stmt->SetNextStmt(lastStmt);
         lastStmt->SetPrevStmt(stmt);

@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- No test-specific corerun on wasm: the generator or the wasm linker rejects this test's
-         native interop surface. Native-dependent tests skip instead. Tracked by https://github.com/dotnet/runtime/issues/131811 -->
-    <WasmBuildTestCorerun Condition="'$(TargetArchitecture)' == 'wasm'">false</WasmBuildTestCorerun>
-    <!-- Needed for CMakeProjectReference -->
+    <!-- Needed for NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -12,7 +9,7 @@
     <Compile Include="../NativeLibraryToLoad/NativeLibraryToLoad.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../NativeLibraryToLoad/CMakeLists.txt" />
+    <NativeProjectReference Include="../NativeLibraryToLoad/CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

@@ -15,7 +15,11 @@ namespace System.Diagnostics.Metrics
     {
         public Span<object?> AsSpan()
         {
-            return MemoryMarshal.CreateSpan(ref Value1, 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateSpan(ref Value1, 1);
+            }
         }
     }
 
@@ -23,7 +27,11 @@ namespace System.Diagnostics.Metrics
     {
         public Span<object?> AsSpan()
         {
-            return MemoryMarshal.CreateSpan(ref Value1, 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateSpan(ref Value1, 2);
+            }
         }
 
         public override int GetHashCode() => HashCode.Combine(Value1, Value2);
@@ -33,7 +41,11 @@ namespace System.Diagnostics.Metrics
     {
         public Span<object?> AsSpan()
         {
-            return MemoryMarshal.CreateSpan(ref Value1, 3);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateSpan(ref Value1, 3);
+            }
         }
 
         public override int GetHashCode() => HashCode.Combine(Value1, Value2, Value3);

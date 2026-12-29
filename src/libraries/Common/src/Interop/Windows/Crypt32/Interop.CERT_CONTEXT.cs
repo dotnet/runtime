@@ -9,12 +9,12 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CERT_CONTEXT
+        internal struct CERT_CONTEXT
         {
             internal MsgEncodingType dwCertEncodingType;
-            internal byte* pbCertEncoded;
+            internal unsafe byte* pbCertEncoded;
             internal int cbCertEncoded;
-            internal CERT_INFO* pCertInfo;
+            internal unsafe CERT_INFO* pCertInfo;
             internal IntPtr hCertStore;
         }
     }

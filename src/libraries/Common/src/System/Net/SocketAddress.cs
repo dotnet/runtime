@@ -92,7 +92,7 @@ namespace System.Net
             SocketAddressPal.SetAddressFamily(_buffer, family);
         }
 
-        internal unsafe SocketAddress(IPAddress ipAddress)
+        internal SocketAddress(IPAddress ipAddress)
             : this(ipAddress.AddressFamily,
                 ((ipAddress.AddressFamily == AddressFamily.InterNetwork) ? IPv4AddressSize : IPv6AddressSize))
         {
@@ -150,7 +150,7 @@ namespace System.Net
             return hash.ToHashCode();
         }
 
-        public override unsafe string ToString()
+        public override string ToString()
         {
             // Get the address family string.  In almost all cases, this should be a cached string
             // from the enum and won't actually allocate.

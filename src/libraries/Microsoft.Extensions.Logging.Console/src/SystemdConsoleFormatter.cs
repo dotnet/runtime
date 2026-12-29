@@ -55,13 +55,9 @@ namespace Microsoft.Extensions.Logging.Console
             }
         }
 
-        private void WriteInternal(IExternalScopeProvider? scopeProvider, TextWriter textWriter, string message, LogLevel logLevel, string category,
+        private void WriteInternal(IExternalScopeProvider? scopeProvider, TextWriter textWriter, string? message, LogLevel logLevel, string category,
             int eventId, string? exception, DateTimeOffset stamp)
         {
-            message = ConsoleControlCharacterSanitizer.Sanitize(message)!;
-            exception = ConsoleControlCharacterSanitizer.Sanitize(exception);
-            category = ConsoleControlCharacterSanitizer.Sanitize(category)!;
-
             // systemd reads messages from standard out line-by-line in a '<pri>message' format.
             // newline characters are treated as message delimiters, so we must replace them.
             // Messages longer than the journal LineMax setting (default: 48KB) are cropped.
@@ -80,7 +76,7 @@ namespace Microsoft.Extensions.Logging.Console
             }
 
             // category and event id
-            textWriter.Write(category);
+            ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, category, " ");
             textWriter.Write('[');
             textWriter.Write(eventId);
             textWriter.Write(']');
@@ -93,7 +89,7 @@ namespace Microsoft.Extensions.Logging.Console
             {
                 textWriter.Write(' ');
                 // message
-                WriteReplacingNewLine(textWriter, message);
+                ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, message, " ");
             }
 
             // exception
@@ -101,17 +97,11 @@ namespace Microsoft.Extensions.Logging.Console
             if (exception != null)
             {
                 textWriter.Write(' ');
-                WriteReplacingNewLine(textWriter, exception);
+                ConsoleControlCharacterSanitizer.WriteSanitized(textWriter, exception, " ");
             }
 
             // newline delimiter
             textWriter.Write(Environment.NewLine);
-
-            static void WriteReplacingNewLine(TextWriter writer, string message)
-            {
-                string newMessage = message.Replace(Environment.NewLine, " ");
-                writer.Write(newMessage);
-            }
         }
 
         private DateTimeOffset GetCurrentDateTime()
@@ -140,11 +130,10 @@ namespace Microsoft.Extensions.Logging.Console
         {
             if (FormatterOptions.IncludeScopes && scopeProvider != null)
             {
-                scopeProvider.ForEachScope((scope, state) =>
+                scopeProvider.ForEachScope(static (scope, state) =>
                 {
                     state.Write(" => ");
-                    string? scopeMessage = ConsoleControlCharacterSanitizer.Sanitize(scope?.ToString());
-                    state.Write(scopeMessage);
+                    ConsoleControlCharacterSanitizer.WriteSanitized(state, scope?.ToString(), " ");
                 }, textWriter);
             }
         }

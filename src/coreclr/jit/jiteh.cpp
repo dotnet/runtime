@@ -1249,15 +1249,18 @@ void Compiler::fgSetTryBeg(EHblkDsc* handlerTab, BasicBlock* newTryBeg)
 {
     assert(newTryBeg != nullptr);
 
-    // Check if we are going to change the existing value of endTryLast
+    // Check if we are going to change the existing value of ebdTryBeg
     //
     if (handlerTab->ebdTryBeg != newTryBeg)
     {
-        // Update the EH table with the newTryLast block
+        // Update the EH table with the newTryBeg block
         handlerTab->ebdTryBeg = newTryBeg;
 
         JITDUMP("EH#%u: New first block of try: " FMT_BB "\n", ehGetIndex(handlerTab), handlerTab->ebdTryBeg->bbNum);
     }
+
+    // Try entry blocks must not be removed during flow graph optimizations.
+    newTryBeg->SetFlags(BBF_DONT_REMOVE);
 }
 
 /*****************************************************************************

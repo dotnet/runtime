@@ -899,16 +899,24 @@ namespace System.Reflection.Emit.Tests
                 nint intptrTemp = Marshal.AllocHGlobal(4);
                 for (int j = 0; j < 4; j++)
                 {
-                    Marshal.WriteByte(myIntPtr + j, initBytes[j]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteByte(myIntPtr + j, initBytes[j]);
+                    }
                 }
-                object myObj = Marshal.PtrToStructure(myIntPtr, typeFromDisk.GetField("MyGreeting").FieldType);
-                Marshal.StructureToPtr(myObj, intptrTemp, false);
-                for (int j = 0; j < 4; j++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(initBytes[j], Marshal.ReadByte(intptrTemp, j));
+                    object myObj = Marshal.PtrToStructure(myIntPtr, typeFromDisk.GetField("MyGreeting").FieldType);
+                    Marshal.StructureToPtr(myObj, intptrTemp, false);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        Assert.Equal(initBytes[j], Marshal.ReadByte(intptrTemp, j));
+                    }
+                    Marshal.FreeHGlobal(myIntPtr);
+                    Marshal.FreeHGlobal(intptrTemp);
                 }
-                Marshal.FreeHGlobal(myIntPtr);
-                Marshal.FreeHGlobal(intptrTemp);
                 tlc.Unload();
             }
         }

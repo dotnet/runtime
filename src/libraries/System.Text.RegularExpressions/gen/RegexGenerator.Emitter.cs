@@ -5745,7 +5745,11 @@ namespace System.Text.RegularExpressions.Generator
                 }
             }
 
-            return $"a character in the set {RegexCharClass.DescribeSet(charClass)}";
+            // SAFETY: To be audited
+            unsafe
+            {
+                return $"a character in the set {RegexCharClass.DescribeSet(charClass)}";
+            }
         }
 
         /// <summary>Writes a textual description of the node tree fit for rending in source.</summary>

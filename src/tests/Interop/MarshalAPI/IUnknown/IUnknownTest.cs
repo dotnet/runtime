@@ -119,7 +119,6 @@ public class IUnknownMarshalingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [SkipOnMono("Requires COM support")]
     public static void Run()
     {
         IUnknownMarshalingTest testObj = new IUnknownMarshalingTest();
@@ -128,7 +127,6 @@ public class IUnknownMarshalingTest
     }
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsBuiltInComEnabled))]
-    [SkipOnMono("Requires COM support")]
     public static void RunInALC()
     {
         TestLibrary.Utilities.ExecuteAndUnload(typeof(IUnknownMarshalingTest).Assembly.Location, nameof(IUnknownMarshalingTest), nameof(Run));

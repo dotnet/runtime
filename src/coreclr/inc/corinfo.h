@@ -594,6 +594,8 @@ enum CorInfoHelpFunc
     CORINFO_HELP_DELEGATEPROFILE64,         // Update 64-bit method profile for a delegate call site
     CORINFO_HELP_VTABLEPROFILE32,           // Update 32-bit method profile for a vtable call site
     CORINFO_HELP_VTABLEPROFILE64,           // Update 64-bit method profile for a vtable call site
+    CORINFO_HELP_METHODPROFILE32,           // Update 32-bit method instantiation profile
+    CORINFO_HELP_METHODPROFILE64,           // Update 64-bit method instantiation profile
     CORINFO_HELP_COUNTPROFILE32,            // Update 32-bit block or edge count profile
     CORINFO_HELP_COUNTPROFILE64,            // Update 64-bit block or edge count profile
     CORINFO_HELP_VALUEPROFILE32,            // Update 32-bit value profile
@@ -937,6 +939,7 @@ enum class CorInfoReloc
     WASM_METHOD_RELATIVE_VIRTUAL_IP_I32, // Wasm: the current method's virtual IP relative to the image virtual IP base, stored as a 4-byte uint32.
     WASM_METHOD_FRAME_IDENTITY_SLEB, // Wasm: the current method's runtime-specific shadow-frame identity, encoded as a 5-byte varint32.
     WASM_DEFERRED_CALL, // Wasm: metadata for a deferred direct call; the target is its exact signature handle and the location is its first immediate byte. Does not write bytes.
+    WASM_METHOD_RELATIVE_VIRTUAL_IP_I64, // Wasm: the current method's virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
 };
 
 enum CorInfoGCType
@@ -1733,6 +1736,7 @@ enum CorInfoArch
     CORINFO_ARCH_LOONGARCH64,
     CORINFO_ARCH_RISCV64,
     CORINFO_ARCH_WASM32,
+    CORINFO_ARCH_WASM64,
 };
 
 enum CORINFO_OS

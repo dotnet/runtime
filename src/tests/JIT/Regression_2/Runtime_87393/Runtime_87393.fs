@@ -33,7 +33,6 @@ type Bar() as this =
 module Main =
 
     [<Fact>]
-    [<SkipOnMono("Not supported on Mono runtime")>]
     [<ActiveIssue("Disabled on NativeAOT", typeof<TestLibrary.Utilities>, [| "IsNativeAot" |])>]
     [<SkipOnCoreClr("Tail calls with GC stress", RuntimeTestModes.AnyGCStress)>]
     let main () =

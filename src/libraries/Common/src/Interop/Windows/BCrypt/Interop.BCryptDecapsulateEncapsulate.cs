@@ -32,7 +32,7 @@ internal static partial class Interop
             out uint pcbCipherText,
             uint dwFlags);
 
-        internal static unsafe uint BCryptDecapsulate(
+        internal static uint BCryptDecapsulate(
             SafeBCryptKeyHandle hKey,
             ReadOnlySpan<byte> cipherText,
             Span<byte> secretKey,
@@ -41,14 +41,20 @@ internal static partial class Interop
             fixed (byte* pCiphertext = cipherText)
             fixed (byte* pSecretKey = secretKey)
             {
-                NTSTATUS status = BCryptDecapsulate(
-                    hKey,
-                    pCiphertext,
-                    (uint)cipherText.Length,
-                    pSecretKey,
-                    (uint)secretKey.Length,
-                    out uint pcbSecretKey,
-                    dwFlags);
+                uint pcbSecretKey;
+                NTSTATUS status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptDecapsulate(
+                        hKey,
+                        pCiphertext,
+                        (uint)cipherText.Length,
+                        pSecretKey,
+                        (uint)secretKey.Length,
+                        out pcbSecretKey,
+                        dwFlags);
+                }
 
                 if (status != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -59,7 +65,7 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe void BCryptEncapsulate(
+        internal static void BCryptEncapsulate(
             SafeBCryptKeyHandle hKey,
             Span<byte> secretKey,
             Span<byte> cipherText,
@@ -70,15 +76,20 @@ internal static partial class Interop
             fixed (byte* pSecretKey = secretKey)
             fixed (byte* pCipherText = cipherText)
             {
-                NTSTATUS status = BCryptEncapsulate(
-                    hKey,
-                    pSecretKey,
-                    (uint)secretKey.Length,
-                    out pcbSecretKey,
-                    pCipherText,
-                    (uint)cipherText.Length,
-                    out pcbCipherText,
-                    dwFlags);
+                NTSTATUS status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = BCryptEncapsulate(
+                        hKey,
+                        pSecretKey,
+                        (uint)secretKey.Length,
+                        out pcbSecretKey,
+                        pCipherText,
+                        (uint)cipherText.Length,
+                        out pcbCipherText,
+                        dwFlags);
+                }
 
                 if (status != NTSTATUS.STATUS_SUCCESS)
                 {

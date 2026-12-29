@@ -15,7 +15,6 @@ endif()
 
 list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_FILE_OFFSET_BITS=64)
 
-check_include_files("sys/prctl.h" HAVE_PRCTL_H)
 check_include_files("sys/ptrace.h" HAVE_SYS_PTRACE_H)
 check_include_files("sys/auxv.h;asm/hwcap.h" HAVE_AUXV_HWCAP_H)
 
@@ -28,8 +27,6 @@ elseif (HAVE_PTHREAD_IN_LIBC)
   set(PTHREAD_LIBRARY c)
 endif()
 
-check_library_exists(${PTHREAD_LIBRARY} pthread_attr_get_np "" HAVE_PTHREAD_ATTR_GET_NP)
-check_library_exists(${PTHREAD_LIBRARY} pthread_getattr_np "" HAVE_PTHREAD_GETATTR_NP)
 check_library_exists(${PTHREAD_LIBRARY} pthread_condattr_setclock "" HAVE_PTHREAD_CONDATTR_SETCLOCK)
 check_library_exists(${PTHREAD_LIBRARY} pthread_getthreadid_np "" HAVE_PTHREAD_GETTHREADID_NP)
 
@@ -73,15 +70,6 @@ int main(int argc, char **argv)
 {
     return (int)_lwp_self();
 }" HAVE_LWP_SELF)
-
-check_cxx_source_compiles("
-#include <sys/prctl.h>
-
-int main(int argc, char **argv)
-{
-    int flag = (int)PR_SET_PTRACER;
-    return 0;
-}" HAVE_PR_SET_PTRACER)
 
 check_symbol_exists(
     clock_gettime_nsec_np

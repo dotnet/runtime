@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,10 +28,10 @@ static class PathExtensions
     /// </summary>
     const int DirectoryDeletionBackoffMilliseconds = 500;
 
-    internal static string AppendOSExeSuffix(this string path) => (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? path + ".exe" : path);
+    internal static string AppendOSExeSuffix(this string path) => (OperatingSystem.IsWindows() ? path + ".exe" : path);
 
     internal static string AppendOSDllSuffix(this string path) => path +
-        (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".dll" : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? ".dylib" : ".so");
+        (OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so");
 
     internal static string ToAbsolutePath(this string argValue) => Path.GetFullPath(argValue);
 
@@ -59,7 +58,7 @@ static class PathExtensions
     }
 
     // TODO: this assumes we're running tests from the root
-    internal static string DotNetAppPath => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "dotnet" : "Tools/dotnetcli/dotnet";
+    internal static string DotNetAppPath => OperatingSystem.IsWindows() ? "dotnet" : "Tools/dotnetcli/dotnet";
 
     internal static void RecreateDirectory(this string path)
     {
@@ -288,5 +287,5 @@ static class PathExtensions
         }
     }
 
-    public static StringComparer OSPathCaseComparer => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    public static StringComparer OSPathCaseComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }

@@ -178,7 +178,7 @@ namespace System.Security.Cryptography
             return data;
         }
 
-        private static unsafe TResult EncodePQDsaBlob<TResult>(
+        private static TResult EncodePQDsaBlob<TResult>(
             KeyBlobMagicNumber magic,
             ReadOnlySpan<char> parameterSet,
             ReadOnlySpan<byte> data,
@@ -208,16 +208,24 @@ namespace System.Security.Cryptography
                 int index = 0;
 
                 // Write header
-                ref BCRYPT_PQDSA_KEY_BLOB blobHeader = ref MemoryMarshal.Cast<byte, BCRYPT_PQDSA_KEY_BLOB>(blobBytes)[0];
-                blobHeader.Magic = magic;
-                blobHeader.cbParameterSet = parameterSetLengthWithNullTerminator;
-                blobHeader.cbKey = data.Length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref BCRYPT_PQDSA_KEY_BLOB blobHeader = ref MemoryMarshal.Cast<byte, BCRYPT_PQDSA_KEY_BLOB>(blobBytes)[0];
+                    blobHeader.Magic = magic;
+                    blobHeader.cbParameterSet = parameterSetLengthWithNullTerminator;
+                    blobHeader.cbKey = data.Length;
+                }
                 index += blobHeaderSize;
 
                 // Write parameter set
-                Span<char> blobBodyChars = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(index));
-                parameterSet.CopyTo(blobBodyChars);
-                blobBodyChars[parameterSet.Length] = '\0';
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<char> blobBodyChars = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(index));
+                    parameterSet.CopyTo(blobBodyChars);
+                    blobBodyChars[parameterSet.Length] = '\0';
+                }
                 index += parameterSetLengthWithNullTerminator;
 
                 // Write key
@@ -243,14 +251,19 @@ namespace System.Security.Cryptography
         {
             int index = 0;
 
-            ref readonly BCRYPT_PQDSA_KEY_BLOB blob = ref MemoryMarshal.Cast<byte, BCRYPT_PQDSA_KEY_BLOB>(blobBytes)[0];
-            magic = blob.Magic;
-            int parameterSetLength = blob.cbParameterSet - 2; // Null terminator char, '\0'
-            int keyLength = blob.cbKey;
-            index += sizeof(BCRYPT_PQDSA_KEY_BLOB);
+            int keyLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref readonly BCRYPT_PQDSA_KEY_BLOB blob = ref MemoryMarshal.Cast<byte, BCRYPT_PQDSA_KEY_BLOB>(blobBytes)[0];
+                magic = blob.Magic;
+                int parameterSetLength = blob.cbParameterSet - 2; // Null terminator char, '\0'
+                keyLength = blob.cbKey;
+                index += sizeof(BCRYPT_PQDSA_KEY_BLOB);
 
-            parameterSet = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(index, parameterSetLength));
-            index += blob.cbParameterSet;
+                parameterSet = MemoryMarshal.Cast<byte, char>(blobBytes.Slice(index, parameterSetLength));
+                index += blob.cbParameterSet;
+            }
 
             return blobBytes.Slice(index, keyLength);
         }
@@ -296,7 +309,7 @@ namespace System.Security.Cryptography
             string blobKind,
             ReadOnlySpan<byte> blob);
 
-        internal static unsafe TReturn EncodeMLKemBlob<TState, TReturn>(
+        internal static TReturn EncodeMLKemBlob<TState, TReturn>(
             KeyBlobMagicNumber kind,
             MLKemAlgorithm algorithm,
             ReadOnlySpan<byte> key,
@@ -329,9 +342,13 @@ namespace System.Security.Cryptography
                     fixed (byte* pBuffer = buffer)
                     {
                         BCRYPT_MLKEM_KEY_BLOB* blob = (BCRYPT_MLKEM_KEY_BLOB*)pBuffer;
-                        blob->dwMagic = kind;
-                        blob->cbParameterSet = (uint)parameterSetMarshalLength;
-                        blob->cbKey = (uint)key.Length;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            blob->dwMagic = kind;
+                            blob->cbParameterSet = (uint)parameterSetMarshalLength;
+                            blob->cbKey = (uint)key.Length;
+                        }
                     }
 
                     // This won't write the null byte, but we zeroed the whole buffer earlier.

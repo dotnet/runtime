@@ -198,7 +198,7 @@ namespace System.Net.Sockets
         }
 
         /// <returns>Returns whether operations were canceled.</returns>
-        private unsafe bool TryUnblockSocket(bool abortive)
+        private bool TryUnblockSocket(bool abortive)
         {
             // Calling 'close' on a socket that has pending blocking calls (e.g. recv, send, accept, ...)
             // may block indefinitely. This is a best-effort attempt to not get blocked and make those operations return.
@@ -218,7 +218,12 @@ namespace System.Net.Sockets
             // These may be shared with other processes and we want to avoid disconnecting them.
             if (!abortive)
             {
-                int fdFlags = Interop.Sys.Fcntl.GetFD(handle);
+                int fdFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fdFlags = Interop.Sys.Fcntl.GetFD(handle);
+                }
                 if (fdFlags == 0)
                 {
                     return false;
@@ -227,25 +232,38 @@ namespace System.Net.Sockets
 
             int type = 0;
             int optLen = sizeof(int);
-            Interop.Error err = Interop.Sys.GetSockOpt(handle, SocketOptionLevel.Socket, SocketOptionName.Type, (byte*)&type, &optLen);
+            Interop.Error err;
+            // SAFETY: To be audited
+            unsafe
+            {
+                err = Interop.Sys.GetSockOpt(handle, SocketOptionLevel.Socket, SocketOptionName.Type, (byte*)&type, &optLen);
+            }
             if (err == Interop.Error.SUCCESS)
             {
                 // For TCP (SocketType.Stream), perform an abortive close.
                 // Unless the user requested a normal close using Socket.Shutdown.
                 if (type == (int)SocketType.Stream && !_hasShutdownSend)
                 {
-                    Interop.Sys.Disconnect(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.Disconnect(handle);
+                    }
                 }
                 else
                 {
-                    Interop.Sys.Shutdown(handle, SocketShutdown.Both);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.Shutdown(handle, SocketShutdown.Both);
+                    }
                 }
             }
 
             return true;
         }
 
-        private unsafe SocketError DoCloseHandle(bool abortive)
+        private SocketError DoCloseHandle(bool abortive)
         {
             Interop.Error errorCode = Interop.Error.SUCCESS;
 
@@ -275,10 +293,14 @@ namespace System.Net.Sockets
 
                 // The socket must be non-blocking with a linger timeout set.
                 // We have to set the socket to blocking.
-                if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(handle, 0) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The socket successfully made blocking; retry the close().
-                    return SocketPal.GetSocketErrorForErrorCode(CloseHandle(handle));
+                    if (Interop.Sys.Fcntl.DangerousSetIsNonBlocking(handle, 0) == 0)
+                    {
+                        // The socket successfully made blocking; retry the close().
+                        return SocketPal.GetSocketErrorForErrorCode(CloseHandle(handle));
+                    }
                 }
 
                 // The socket could not be made blocking; fall through to the regular abortive close.
@@ -291,7 +313,11 @@ namespace System.Net.Sockets
                 Seconds = 0
             };
 
-            errorCode = Interop.Sys.SetLingerOption(handle, &linger);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Sys.SetLingerOption(handle, &linger);
+            }
 #if DEBUG
             _closeSocketLinger = SocketPal.GetSocketErrorForErrorCode(errorCode);
 #endif
@@ -317,17 +343,21 @@ namespace System.Net.Sockets
             Interop.Error errorCode = Interop.Error.SUCCESS;
             bool remappedError = false;
 
-            if (Interop.Sys.Close(handle) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Interop.Sys.GetLastError();
-                if (errorCode == Interop.Error.ECONNRESET)
+                if (Interop.Sys.Close(handle) != 0)
                 {
-                    // Some Unix platforms (e.g. FreeBSD) non-compliantly return ECONNRESET from close().
-                    // For our purposes, we want to ignore such a "failure" and treat it as success.
-                    // In such a case, the file descriptor was still closed and there's no corrective
-                    // action to take.
-                    errorCode = Interop.Error.SUCCESS;
-                    remappedError = true;
+                    errorCode = Interop.Sys.GetLastError();
+                    if (errorCode == Interop.Error.ECONNRESET)
+                    {
+                        // Some Unix platforms (e.g. FreeBSD) non-compliantly return ECONNRESET from close().
+                        // For our purposes, we want to ignore such a "failure" and treat it as success.
+                        // In such a case, the file descriptor was still closed and there's no corrective
+                        // action to take.
+                        errorCode = Interop.Error.SUCCESS;
+                        remappedError = true;
+                    }
                 }
             }
 

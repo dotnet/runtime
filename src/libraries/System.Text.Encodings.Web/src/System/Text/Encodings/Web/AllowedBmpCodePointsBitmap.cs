@@ -16,7 +16,7 @@ namespace System.Text.Encodings.Web
     /// A bitmap which represents all 64k codepoints in the
     /// Basic Multilingual Plane.
     /// </summary>
-    internal unsafe struct AllowedBmpCodePointsBitmap
+    internal struct AllowedBmpCodePointsBitmap
     {
         private const int BitmapLengthInDWords = 64 * 1024 / 32;
 #if NET
@@ -38,7 +38,11 @@ namespace System.Text.Encodings.Web
         public void AllowChar(char value)
         {
             _GetIndexAndOffset(value, out int index, out int offset);
-            Bitmap[index] |= 1u << offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Bitmap[index] |= 1u << offset;
+            }
         }
 
         /// <summary>
@@ -48,7 +52,11 @@ namespace System.Text.Encodings.Web
         public void ForbidChar(char value)
         {
             _GetIndexAndOffset(value, out int index, out int offset);
-            Bitmap[index] &= ~(1u << offset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Bitmap[index] &= ~(1u << offset);
+            }
         }
 
         /// <summary>
@@ -78,7 +86,11 @@ namespace System.Text.Encodings.Web
 #else
             fixed (uint* pBitmap = Bitmap)
             {
-                ForbidUndefinedCharacters(new Span<uint>(pBitmap, BitmapLengthInDWords));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ForbidUndefinedCharacters(new Span<uint>(pBitmap, BitmapLengthInDWords));
+                }
             }
 #endif
         }
@@ -117,8 +129,12 @@ namespace System.Text.Encodings.Web
         {
             // No bounds checks required: every char maps to a valid position in the bitmap
             _GetIndexAndOffset(value, out int index, out int offset);
-            if ((Bitmap[index] & (1u << offset)) != 0) { return true; }
-            else { return false; }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if ((Bitmap[index] & (1u << offset)) != 0) { return true; }
+                else { return false; }
+            }
         }
 
         /// <summary>
@@ -129,8 +145,12 @@ namespace System.Text.Encodings.Web
         {
             if (!UnicodeUtility.IsBmpCodePoint(value)) { return false; } // we only understand BMP
             _GetIndexAndOffset(value, out int index, out int offset);
-            if ((Bitmap[index] & (1u << offset)) != 0) { return true; }
-            else { return false; }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if ((Bitmap[index] & (1u << offset)) != 0) { return true; }
+                else { return false; }
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

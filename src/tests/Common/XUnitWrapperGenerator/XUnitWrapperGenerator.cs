@@ -758,7 +758,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                 case "Xunit.ActiveIssueAttribute":
                 case "Xunit.OuterLoopAttribute":
                 case "Xunit.PlatformSpecificAttribute":
-                case "Xunit.SkipOnMonoAttribute":
                 case "Xunit.SkipOnTargetFrameworkAttribute":
                 case "Xunit.SkipOnCoreClrAttribute":
                     filterAttributes.Add(attr);
@@ -886,8 +885,6 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
                         }
                     }
                     break;
-                case "Xunit.SkipOnMonoAttribute":
-                    continue;
                 case "Xunit.SkipOnPlatformAttribute":
                     testInfos = DecorateWithSkipOnPlatform(testInfos, (int)filterAttribute.ConstructorArguments[0].Value!, options);
                     break;
@@ -1003,7 +1000,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         }
         if (skippedTestModes.HasFlag(Xunit.RuntimeTestModes.InterpreterActive))
         {
-            conditions.Add($"!{ConditionClass}.IsCoreClrInterpreter");
+            conditions.Add($"!{ConditionClass}.IsInterpreter");
         }
 
         if (skippedTestModes.HasFlag(Xunit.RuntimeTestModes.AnyGCStress))
@@ -1194,7 +1191,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
             "freebsd" => Xunit.TestPlatforms.FreeBSD,
             "openbsd" => Xunit.TestPlatforms.OpenBSD,
             "netbsd" => Xunit.TestPlatforms.NetBSD,
-            null or "" or "anyos" => Xunit.TestPlatforms.Any,
+            null or "" => Xunit.TestPlatforms.Any,
             _ => 0
         };
     }

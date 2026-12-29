@@ -7,7 +7,7 @@
     <!-- file locking can't be disabled on Windows -->
     <TargetFramework>$(NetCoreAppCurrent)-unix</TargetFramework>
 
-    <WasmXHarnessMonoArgs Condition="'$(TargetOS)' == 'browser'">--working-dir=/test-dir</WasmXHarnessMonoArgs>
+    <WasmXHarnessRuntimeArgs Condition="'$(TargetOS)' == 'browser'">--working-dir=/test-dir</WasmXHarnessRuntimeArgs>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">
     <WasmFilesToIncludeFromPublishDir Include="$(AssemblyName).dll" TargetDir="test-dir" />
@@ -37,7 +37,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(CommonTestPath)StreamConformanceTests\StreamConformanceTests.csproj" />
-    <!-- Trimming descriptor for Apple mobile Mono and WASI -->
+    <!-- Trimming descriptor for CoreCLR Apple mobile and WASI -->
     <TrimmerRootDescriptor Condition="('$(TargetsAppleMobile)' == 'true' or '$(TargetsWasi)' == 'true') and '$(EnableAggressiveTrimming)' == 'true' and '$(UseNativeAotRuntime)' != 'true'" Include="$(MSBuildThisFileDirectory)ILLink.Descriptors.xml" />
   </ItemGroup>
   <ItemGroup>

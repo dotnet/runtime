@@ -16,7 +16,7 @@ public class Runtime_136000
         public int Number;
     }
 
-    [ConditionalTheory(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsReflectionEmitSupported), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [ConditionalTheory(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsReflectionEmitSupported))]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

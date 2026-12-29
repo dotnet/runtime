@@ -133,17 +133,21 @@ namespace System.IO.Pipes
                     throw Win32Marshal.GetExceptionForWin32Error(errorCode);
                 }
 
-                if (!Interop.Kernel32.WaitNamedPipe(_normalizedPipePath, timeout))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    errorCode = Marshal.GetLastPInvokeError();
-
-                    if (errorCode == Interop.Errors.ERROR_FILE_NOT_FOUND || // server has been closed
-                        errorCode == Interop.Errors.ERROR_SEM_TIMEOUT)
+                    if (!Interop.Kernel32.WaitNamedPipe(_normalizedPipePath, timeout))
                     {
-                        return false;
-                    }
+                        errorCode = Marshal.GetLastPInvokeError();
 
-                    throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                        if (errorCode == Interop.Errors.ERROR_FILE_NOT_FOUND || // server has been closed
+                            errorCode == Interop.Errors.ERROR_SEM_TIMEOUT)
+                        {
+                            return false;
+                        }
+
+                        throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                    }
                 }
 
                 // Pipe server should be free. Let's try to connect to it.
@@ -174,11 +178,17 @@ namespace System.IO.Pipes
             return true;
 
             static SafePipeHandle CreateNamedPipeClient(string? path, ref Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs, int pipeFlags, int access)
-                => Interop.Kernel32.CreateNamedPipeClient(path, access, FileShare.None, ref secAttrs, FileMode.Open, pipeFlags, hTemplateFile: IntPtr.Zero);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.CreateNamedPipeClient(path, access, FileShare.None, ref secAttrs, FileMode.Open, pipeFlags, hTemplateFile: IntPtr.Zero);
+                }
+            }
         }
 
         [SupportedOSPlatform("windows")]
-        public unsafe int NumberOfServerInstances
+        public int NumberOfServerInstances
         {
             get
             {
@@ -190,9 +200,13 @@ namespace System.IO.Pipes
                 // access request before calling NTCreateFile, so all NamedPipeClientStreams can read
                 // this if they are created (on WinXP SP2 at least)]
                 uint numInstances;
-                if (!Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, &numInstances, null, null, null, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw WinIOError(Marshal.GetLastPInvokeError());
+                    if (!Interop.Kernel32.GetNamedPipeHandleStateW(InternalHandle!, null, &numInstances, null, null, null, 0))
+                    {
+                        throw WinIOError(Marshal.GetLastPInvokeError());
+                    }
                 }
 
                 return (int)numInstances;

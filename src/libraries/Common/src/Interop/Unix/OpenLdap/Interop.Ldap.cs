@@ -99,47 +99,51 @@ internal static partial class Interop
             // we call ldap_get_option_int to get an option and trigger the initialization as reccomended by
             // https://www.openldap.org/software//man.cgi?query=ldap_init
             int unused = 0;
-            ldap_get_option_int(IntPtr.Zero, LdapOption.LDAP_OPT_DEBUG_LEVEL, ref unused);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ldap_get_option_int(IntPtr.Zero, LdapOption.LDAP_OPT_DEBUG_LEVEL, ref unused);
+            }
         }
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_initialize", SetLastError = true)]
-        public static partial int ldap_initialize(out IntPtr ld, [MarshalAs(UnmanagedType.LPUTF8Str)] string uri);
+        public static unsafe partial int ldap_initialize(out IntPtr ld, [MarshalAs(UnmanagedType.LPUTF8Str)] string uri);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_unbind_ext_s")]
-        public static partial int ldap_unbind_ext_s(IntPtr ld, ref IntPtr serverctrls, ref IntPtr clientctrls);
+        public static unsafe partial int ldap_unbind_ext_s(IntPtr ld, ref IntPtr serverctrls, ref IntPtr clientctrls);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_dn")]
-        public static partial IntPtr ldap_get_dn(ConnectionHandle ldapHandle, IntPtr result);
+        public static unsafe partial IntPtr ldap_get_dn(ConnectionHandle ldapHandle, IntPtr result);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
-        public static partial int ldap_get_option_bool(ConnectionHandle ldapHandle, LdapOption option, [MarshalAs(UnmanagedType.Bool)] ref bool outValue);
+        public static unsafe partial int ldap_get_option_bool(ConnectionHandle ldapHandle, LdapOption option, [MarshalAs(UnmanagedType.Bool)] ref bool outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
         public static unsafe partial int ldap_get_option_secInfo(ConnectionHandle ldapHandle, LdapOption option, void* outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
-        public static partial int ldap_get_option_sechandle(ConnectionHandle ldapHandle, LdapOption option, ref SecurityHandle outValue);
+        public static unsafe partial int ldap_get_option_sechandle(ConnectionHandle ldapHandle, LdapOption option, ref SecurityHandle outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
-        private static partial int ldap_get_option_int(IntPtr ldapHandle, LdapOption option, ref int outValue);
+        private static unsafe partial int ldap_get_option_int(IntPtr ldapHandle, LdapOption option, ref int outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
-        public static partial int ldap_get_option_int(ConnectionHandle ldapHandle, LdapOption option, ref int outValue);
+        public static unsafe partial int ldap_get_option_int(ConnectionHandle ldapHandle, LdapOption option, ref int outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_option")]
-        public static partial int ldap_get_option_ptr(ConnectionHandle ldapHandle, LdapOption option, ref IntPtr outValue);
+        public static unsafe partial int ldap_get_option_ptr(ConnectionHandle ldapHandle, LdapOption option, ref IntPtr outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_get_values_len")]
-        public static partial IntPtr ldap_get_values_len(ConnectionHandle ldapHandle, IntPtr result, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        public static unsafe partial IntPtr ldap_get_values_len(ConnectionHandle ldapHandle, IntPtr result, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_result", SetLastError = true)]
-        public static partial int ldap_result(ConnectionHandle ldapHandle, int messageId, int all, in LDAP_TIMEVAL timeout, ref IntPtr Mesage);
+        public static unsafe partial int ldap_result(ConnectionHandle ldapHandle, int messageId, int all, in LDAP_TIMEVAL timeout, ref IntPtr Mesage);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_result2error")]
-        public static partial int ldap_result2error(ConnectionHandle ldapHandle, IntPtr result, int freeIt);
+        public static unsafe partial int ldap_result2error(ConnectionHandle ldapHandle, IntPtr result, int freeIt);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_search_ext")]
-        public static partial int ldap_search(
+        public static unsafe partial int ldap_search(
             ConnectionHandle ldapHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dn,
             int scope,
@@ -153,47 +157,47 @@ internal static partial class Interop
             ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option", SetLastError = true)]
-        public static partial int ldap_set_option_bool(ConnectionHandle ld, LdapOption option, [MarshalAs(UnmanagedType.Bool)] bool value);
+        public static unsafe partial int ldap_set_option_bool(ConnectionHandle ld, LdapOption option, [MarshalAs(UnmanagedType.Bool)] bool value);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_clientcert(ConnectionHandle ldapHandle, LdapOption option, QUERYCLIENTCERT outValue);
+        public static unsafe partial int ldap_set_option_clientcert(ConnectionHandle ldapHandle, LdapOption option, QUERYCLIENTCERT outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_servercert(ConnectionHandle ldapHandle, LdapOption option, VERIFYSERVERCERT outValue);
+        public static unsafe partial int ldap_set_option_servercert(ConnectionHandle ldapHandle, LdapOption option, VERIFYSERVERCERT outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option", SetLastError = true)]
-        public static partial int ldap_set_option_int(ConnectionHandle ld, LdapOption option, ref int inValue);
+        public static unsafe partial int ldap_set_option_int(ConnectionHandle ld, LdapOption option, ref int inValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_ptr(ConnectionHandle ldapHandle, LdapOption option, ref IntPtr inValue);
+        public static unsafe partial int ldap_set_option_ptr(ConnectionHandle ldapHandle, LdapOption option, ref IntPtr inValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_string(ConnectionHandle ldapHandle, LdapOption option, [MarshalAs(UnmanagedType.LPUTF8Str)] string inValue);
+        public static unsafe partial int ldap_set_option_string(ConnectionHandle ldapHandle, LdapOption option, [MarshalAs(UnmanagedType.LPUTF8Str)] string inValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_referral(ConnectionHandle ldapHandle, LdapOption option, ref LdapReferralCallback outValue);
+        public static unsafe partial int ldap_set_option_referral(ConnectionHandle ldapHandle, LdapOption option, ref LdapReferralCallback outValue);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_set_option")]
-        public static partial int ldap_set_option_timeval(ConnectionHandle ldapHandle, LdapOption option, ref LDAP_TIMEVAL inValue);
+        public static unsafe partial int ldap_set_option_timeval(ConnectionHandle ldapHandle, LdapOption option, ref LDAP_TIMEVAL inValue);
 
         // Note that ldap_start_tls_s has a different signature across Windows LDAP and OpenLDAP
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_start_tls_s")]
-        public static partial int ldap_start_tls(ConnectionHandle ldapHandle, IntPtr serverControls, IntPtr clientControls);
+        public static unsafe partial int ldap_start_tls(ConnectionHandle ldapHandle, IntPtr serverControls, IntPtr clientControls);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_parse_result")]
-        public static partial int ldap_parse_result(ConnectionHandle ldapHandle, IntPtr result, ref int serverError, ref IntPtr dn, ref IntPtr message, ref IntPtr referral, ref IntPtr control, byte freeIt);
+        public static unsafe partial int ldap_parse_result(ConnectionHandle ldapHandle, IntPtr result, ref int serverError, ref IntPtr dn, ref IntPtr message, ref IntPtr referral, ref IntPtr control, byte freeIt);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_parse_result")]
-        public static partial int ldap_parse_result_referral(ConnectionHandle ldapHandle, IntPtr result, IntPtr serverError, IntPtr dn, IntPtr message, ref IntPtr referral, IntPtr control, byte freeIt);
+        public static unsafe partial int ldap_parse_result_referral(ConnectionHandle ldapHandle, IntPtr result, IntPtr serverError, IntPtr dn, IntPtr message, ref IntPtr referral, IntPtr control, byte freeIt);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_parse_extended_result")]
-        public static partial int ldap_parse_extended_result(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr oid, ref IntPtr data, byte freeIt);
+        public static unsafe partial int ldap_parse_extended_result(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr oid, ref IntPtr data, byte freeIt);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_parse_reference")]
-        public static partial int ldap_parse_reference(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr referrals, IntPtr ServerControls, byte freeIt);
+        public static unsafe partial int ldap_parse_reference(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr referrals, IntPtr ServerControls, byte freeIt);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_sasl_bind_s")]
-        internal static partial int ldap_sasl_bind(
+        internal static unsafe partial int ldap_sasl_bind(
             ConnectionHandle ld,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dn,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string mechanism,
@@ -203,7 +207,7 @@ internal static partial class Interop
             IntPtr servercredp);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_sasl_interactive_bind_s")]
-        internal static partial int ldap_sasl_interactive_bind(
+        internal static unsafe partial int ldap_sasl_interactive_bind(
             ConnectionHandle ld,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dn,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string mechanism,
@@ -214,61 +218,61 @@ internal static partial class Interop
             IntPtr defaults);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_err2string")]
-        public static partial IntPtr ldap_err2string(int err);
+        public static unsafe partial IntPtr ldap_err2string(int err);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_extended_operation")]
-        public static partial int ldap_extended_operation(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string oid, BerVal data, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
+        public static unsafe partial int ldap_extended_operation(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string oid, BerVal data, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_first_attribute")]
-        public static partial IntPtr ldap_first_attribute(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr address);
+        public static unsafe partial IntPtr ldap_first_attribute(ConnectionHandle ldapHandle, IntPtr result, ref IntPtr address);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_first_entry")]
-        public static partial IntPtr ldap_first_entry(ConnectionHandle ldapHandle, IntPtr result);
+        public static unsafe partial IntPtr ldap_first_entry(ConnectionHandle ldapHandle, IntPtr result);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_first_reference")]
-        public static partial IntPtr ldap_first_reference(ConnectionHandle ldapHandle, IntPtr result);
+        public static unsafe partial IntPtr ldap_first_reference(ConnectionHandle ldapHandle, IntPtr result);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_control_free")]
-        public static partial int ldap_control_free(IntPtr control);
+        public static unsafe partial int ldap_control_free(IntPtr control);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_controls_free")]
-        public static partial int ldap_controls_free(IntPtr value);
+        public static unsafe partial int ldap_controls_free(IntPtr value);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_value_free")]
-        public static partial int ldap_value_free(IntPtr value);
+        public static unsafe partial int ldap_value_free(IntPtr value);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_value_free_len")]
-        public static partial IntPtr ldap_value_free_len(IntPtr berelement);
+        public static unsafe partial IntPtr ldap_value_free_len(IntPtr berelement);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_memfree")]
-        public static partial void ldap_memfree(IntPtr value);
+        public static unsafe partial void ldap_memfree(IntPtr value);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_msgfree")]
-        public static partial void ldap_msgfree(IntPtr value);
+        public static unsafe partial void ldap_msgfree(IntPtr value);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_modify_ext")]
-        public static partial int ldap_modify(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr attrs, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
+        public static unsafe partial int ldap_modify(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr attrs, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_next_attribute")]
-        public static partial IntPtr ldap_next_attribute(ConnectionHandle ldapHandle, IntPtr result, IntPtr address);
+        public static unsafe partial IntPtr ldap_next_attribute(ConnectionHandle ldapHandle, IntPtr result, IntPtr address);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_next_entry")]
-        public static partial IntPtr ldap_next_entry(ConnectionHandle ldapHandle, IntPtr result);
+        public static unsafe partial IntPtr ldap_next_entry(ConnectionHandle ldapHandle, IntPtr result);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_next_reference")]
-        public static partial IntPtr ldap_next_reference(ConnectionHandle ldapHandle, IntPtr result);
+        public static unsafe partial IntPtr ldap_next_reference(ConnectionHandle ldapHandle, IntPtr result);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_abandon")]
-        public static partial int ldap_abandon(ConnectionHandle ldapHandle, int messagId);
+        public static unsafe partial int ldap_abandon(ConnectionHandle ldapHandle, int messagId);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_add_ext")]
-        public static partial int ldap_add(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr attrs, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
+        public static unsafe partial int ldap_add(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr attrs, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_delete_ext")]
-        public static partial int ldap_delete_ext(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
+        public static unsafe partial int ldap_delete_ext(ConnectionHandle ldapHandle, [MarshalAs(UnmanagedType.LPUTF8Str)] string dn, IntPtr servercontrol, IntPtr clientcontrol, ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_rename")]
-        public static partial int ldap_rename(
+        public static unsafe partial int ldap_rename(
             ConnectionHandle ldapHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dn,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string newRdn,
@@ -279,7 +283,7 @@ internal static partial class Interop
             ref int messageNumber);
 
         [LibraryImport(Libraries.OpenLdap, EntryPoint = "ldap_compare_ext")]
-        public static partial int ldap_compare(
+        public static unsafe partial int ldap_compare(
             ConnectionHandle ldapHandle,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dn,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string attributeName,

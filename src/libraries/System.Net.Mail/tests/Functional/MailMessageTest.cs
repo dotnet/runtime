@@ -224,6 +224,22 @@ blah blah
 
         [Fact]
         [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Not passing as internal System.Net.Mail.MailWriter stripped from build")]
+        public void Headers_CopyAfterSending_FoldedSubjectIsPreserved()
+        {
+            messageWithSubjectAndBody.Subject = new string('a', 100) + "\u00e9";
+            DecodeSentMailMessage(messageWithSubjectAndBody, allowUnicode: false);
+
+            string subject = Assert.IsType<string>(messageWithSubjectAndBody.Headers["Subject"]);
+            Assert.Contains("\r\n ", subject);
+
+            using var destination = new MailMessage();
+            destination.Headers.Add(messageWithSubjectAndBody.Headers);
+
+            Assert.Equal(subject, destination.Headers["Subject"]);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Not passing as internal System.Net.Mail.MailWriter stripped from build")]
         public void SentSpecialLengthMailAttachment_Base64Decode_Success()
         {
             // The special length follows pattern: (3N - 1) * 0x4400 + 1
@@ -248,7 +264,7 @@ blah blah
             }
         }
 
-        private static (string Raw, string Attachment) DecodeSentMailMessage(MailMessage mail)
+        private static (string Raw, string Attachment) DecodeSentMailMessage(MailMessage mail, bool allowUnicode = true)
         {
             // Create a MIME message that would be sent using System.Net.Mail.
             var stream = new MemoryStream();
@@ -268,7 +284,7 @@ blah blah
             typeof(MailMessage)
                 .GetMethod("SendAsync", BindingFlags.Instance | BindingFlags.NonPublic)
                 .MakeGenericMethod(syncSendAdapterType)
-                .Invoke(mail, new object[] { mailWriter, true, true, CancellationToken.None });
+                .Invoke(mail, new object[] { mailWriter, true, allowUnicode, CancellationToken.None });
 #pragma warning restore IL3050
 
             // Decode contents.

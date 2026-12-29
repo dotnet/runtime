@@ -116,7 +116,7 @@ internal static partial class Interop
         /// Returns a valid proc_taskallinfo struct for valid processes that the caller
         /// has permission to access; otherwise, returns null
         /// </returns>
-        internal static unsafe proc_taskallinfo? GetProcessInfoById(int pid)
+        internal static proc_taskallinfo? GetProcessInfoById(int pid)
         {
             // Negative PIDs are invalid
             ArgumentOutOfRangeException.ThrowIfNegative(pid);
@@ -124,7 +124,12 @@ internal static partial class Interop
             // Get the process information for the specified pid
             int size = sizeof(proc_taskallinfo);
             proc_taskallinfo info = default(proc_taskallinfo);
-            int result = proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, &info, size);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, &info, size);
+            }
             return (result == size ? new proc_taskallinfo?(info) : null);
         }
     }

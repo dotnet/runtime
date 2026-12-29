@@ -59,14 +59,6 @@ extern "C" DLLEXPORT void jitStartup(ICorJitHost* jitHost)
         return;
     }
 
-#ifdef HOST_UNIX
-    int err = PAL_InitializeDLL();
-    if (err != 0)
-    {
-        return;
-    }
-#endif
-
     g_jitHost = jitHost;
 
     assert(!JitConfig.isInitialized());
@@ -164,7 +156,7 @@ int jitprintf(const char* fmt, ...)
     return status;
 }
 
-void jitShutdown(bool processIsTerminating)
+static void jitShutdown()
 {
     if (!g_jitInitialized)
     {
@@ -176,13 +168,7 @@ void jitShutdown(bool processIsTerminating)
     FILE* file = s_jitstdout;
     if ((file != nullptr) && (file != procstdout()))
     {
-        // When the process is terminating, the fclose call is unnecessary and is also prone to
-        // crashing since the UCRT itself often frees the backing memory earlier on in the
-        // termination sequence.
-        if (!processIsTerminating)
-        {
-            fclose(file);
-        }
+        fclose(file);
     }
 
     g_jitInitialized = false;
@@ -312,7 +298,7 @@ CorJitResult CILJit::compileMethod(ICorJitInfo*         compHnd,
 
 void CILJit::ProcessShutdownWork(ICorStaticInfo* statInfo)
 {
-    jitShutdown(false);
+    jitShutdown();
 
     Compiler::ProcessShutdownWork(statInfo);
 }

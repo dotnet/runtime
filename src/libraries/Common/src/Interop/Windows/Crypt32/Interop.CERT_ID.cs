@@ -17,13 +17,13 @@ internal static partial class Interop
             internal struct CERT_ID_UNION
             {
                 [FieldOffset(0)]
-                internal CERT_ISSUER_SERIAL_NUMBER IssuerSerialNumber;
+                internal unsafe CERT_ISSUER_SERIAL_NUMBER IssuerSerialNumber;
 
                 [FieldOffset(0)]
-                internal DATA_BLOB KeyId;
+                internal unsafe DATA_BLOB KeyId;
 
                 [FieldOffset(0)]
-                internal DATA_BLOB HashId;
+                internal unsafe DATA_BLOB HashId;
             }
         }
     }
