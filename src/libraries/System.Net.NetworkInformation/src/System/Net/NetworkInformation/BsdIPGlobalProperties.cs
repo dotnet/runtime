@@ -7,9 +7,14 @@ namespace System.Net.NetworkInformation
 {
     internal sealed class BsdIPGlobalProperties : UnixIPGlobalProperties
     {
-        private unsafe TcpConnectionInformation[] GetTcpConnections(bool listeners)
+        private TcpConnectionInformation[] GetTcpConnections(bool listeners)
         {
-            int realCount = Interop.Sys.GetEstimatedTcpConnectionCount();
+            int realCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                realCount = Interop.Sys.GetEstimatedTcpConnectionCount();
+            }
             if (realCount == -1)
             {
                 // The platform (e.g. OpenBSD) does not expose the TCP connection table.
@@ -20,9 +25,13 @@ namespace System.Net.NetworkInformation
             Interop.Sys.NativeTcpConnectionInformation[] infos = new Interop.Sys.NativeTcpConnectionInformation[infoCount];
             fixed (Interop.Sys.NativeTcpConnectionInformation* infosPtr = infos)
             {
-                if (Interop.Sys.GetActiveTcpConnectionInfos(infosPtr, &infoCount) == -1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new NetworkInformationException(SR.net_PInvokeError);
+                    if (Interop.Sys.GetActiveTcpConnectionInfos(infosPtr, &infoCount) == -1)
+                    {
+                        throw new NetworkInformationException(SR.net_PInvokeError);
+                    }
                 }
             }
 
@@ -73,9 +82,14 @@ namespace System.Net.NetworkInformation
             return endPoints;
         }
 
-        public override unsafe IPEndPoint[] GetActiveUdpListeners()
+        public override IPEndPoint[] GetActiveUdpListeners()
         {
-            int realCount = Interop.Sys.GetEstimatedUdpListenerCount();
+            int realCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                realCount = Interop.Sys.GetEstimatedUdpListenerCount();
+            }
             if (realCount == -1)
             {
                 // The platform (e.g. OpenBSD) does not expose the UDP listener table.
@@ -86,9 +100,13 @@ namespace System.Net.NetworkInformation
             Interop.Sys.IPEndPointInfo[] infos = new Interop.Sys.IPEndPointInfo[infoCount];
             fixed (Interop.Sys.IPEndPointInfo* infosPtr = infos)
             {
-                if (Interop.Sys.GetActiveUdpListeners(infosPtr, &infoCount) == -1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new NetworkInformationException(SR.net_PInvokeError);
+                    if (Interop.Sys.GetActiveUdpListeners(infosPtr, &infoCount) == -1)
+                    {
+                        throw new NetworkInformationException(SR.net_PInvokeError);
+                    }
                 }
             }
 
