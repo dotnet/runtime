@@ -38,25 +38,24 @@ target_include_directories(nativeaot_gc_wks_descriptor_interface INTERFACE
     ${GC_DESCRIPTOR_DIR})
 target_link_libraries(nativeaot_gc_wks_descriptor_interface INTERFACE nativeaot_runtime_includes)
 add_dependencies(nativeaot_gc_wks_descriptor_interface aot_eventing_headers)
+target_compile_definitions(nativeaot_gc_wks_descriptor_interface INTERFACE -DUSE_SEGMENTS)
 generate_data_descriptors(
     LIBRARY_NAME nativeaot_gc_wks_descriptor
     CONTRACT_NAME "GCContractDescriptorWKS"
     INTERFACE_TARGET nativeaot_gc_wks_descriptor_interface)
 
-if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_I386))
-  add_library(nativeaot_gc_segments_descriptor_interface INTERFACE)
-  target_include_directories(nativeaot_gc_segments_descriptor_interface INTERFACE
-    ${GC_DESCRIPTOR_DIR})
-  target_link_libraries(nativeaot_gc_segments_descriptor_interface INTERFACE nativeaot_runtime_includes)
-  add_dependencies(nativeaot_gc_segments_descriptor_interface aot_eventing_headers)
-  target_compile_definitions(nativeaot_gc_segments_descriptor_interface INTERFACE -DUSE_SEGMENTS)
-  generate_data_descriptors(
-    LIBRARY_NAME nativeaot_gc_segments_descriptor
-    CONTRACT_NAME "GCContractDescriptorWKS"
-    INTERFACE_TARGET nativeaot_gc_segments_descriptor_interface)
-endif()
-
 if(FEATURE_MULTITHREADING)
+  # The workstation GC linked with the server GC uses regions.
+  add_library(nativeaot_gc_wks_regions_descriptor_interface INTERFACE)
+  target_include_directories(nativeaot_gc_wks_regions_descriptor_interface INTERFACE
+    ${GC_DESCRIPTOR_DIR})
+  target_link_libraries(nativeaot_gc_wks_regions_descriptor_interface INTERFACE nativeaot_runtime_includes)
+  add_dependencies(nativeaot_gc_wks_regions_descriptor_interface aot_eventing_headers)
+  generate_data_descriptors(
+    LIBRARY_NAME nativeaot_gc_wks_regions_descriptor
+    CONTRACT_NAME "GCContractDescriptorWKS"
+    INTERFACE_TARGET nativeaot_gc_wks_regions_descriptor_interface)
+
   add_library(nativeaot_gc_svr_descriptor_interface INTERFACE)
   target_include_directories(nativeaot_gc_svr_descriptor_interface INTERFACE
     ${GC_DESCRIPTOR_DIR})

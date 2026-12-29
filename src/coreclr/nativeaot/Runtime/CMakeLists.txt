@@ -524,6 +524,8 @@ add_library(Runtime.GC.Workstation OBJECT ${GC_WKS_SVR_SOURCES})
 if(FEATURE_PERFTRACING)
   add_dependencies(Runtime.GC.Workstation aot_eventing_headers)
 endif()
+# Segments reserve address space on demand, regions reserve a large range up front.
+target_compile_definitions(Runtime.GC.Workstation PRIVATE USE_SEGMENTS)
 set_target_properties(Runtime.GC.Workstation PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
 if(CLR_CMAKE_TARGET_WIN32)
   # GC objects are archived into the runtime libraries and must not reference an external compiler PDB.
@@ -544,33 +546,6 @@ if(NOT FEATURE_PORTABLE_HELPERS)
 endif()
 install_static_library(Runtime.WorkstationGC aotsdk nativeaot)
 
-# The workstation GC already uses segments on 32-bit platforms and WebAssembly.
-if(NOT (CLR_CMAKE_TARGET_ARCH_WASMARCH OR CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_I386))
-  # Workstation GC with segments instead of regions (IlcGCFlavor=SegmentsGC).
-  add_library(Runtime.GC.Segments OBJECT ${GC_WKS_SVR_SOURCES})
-  if(FEATURE_PERFTRACING)
-    add_dependencies(Runtime.GC.Segments aot_eventing_headers)
-  endif()
-  target_compile_definitions(Runtime.GC.Segments PRIVATE USE_SEGMENTS)
-  set_target_properties(Runtime.GC.Segments PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
-  if(CLR_CMAKE_TARGET_WIN32)
-    set_target_properties(Runtime.GC.Segments PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
-  endif()
-
-  add_library(Runtime.SegmentsGC STATIC
-    ${COMMON_RUNTIME_SOURCES}
-    ${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}
-    $<TARGET_OBJECTS:Runtime.GC.Segments>)
-  if(FEATURE_PERFTRACING)
-    add_dependencies(Runtime.SegmentsGC aot_eventing_headers)
-  endif()
-  target_link_libraries(Runtime.SegmentsGC PRIVATE aotminipal nativeaot_cdac_contract_descriptor nativeaot_gc_segments_descriptor)
-  if(NOT FEATURE_PORTABLE_HELPERS)
-    target_link_libraries(Runtime.SegmentsGC PRIVATE Runtime.AsmHelpers)
-  endif()
-  install_static_library(Runtime.SegmentsGC aotsdk nativeaot)
-endif()
-
 if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(Runtime.GC.Server OBJECT ${GC_WKS_SVR_SOURCES})
   if(FEATURE_PERFTRACING)
@@ -582,15 +557,25 @@ if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
     set_target_properties(Runtime.GC.Server PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
   endif()
 
+  # The server GC uses regions, and so does the workstation GC that is linked with it.
+  add_library(Runtime.GC.WorkstationRegions OBJECT ${GC_WKS_SVR_SOURCES})
+  if(FEATURE_PERFTRACING)
+    add_dependencies(Runtime.GC.WorkstationRegions aot_eventing_headers)
+  endif()
+  set_target_properties(Runtime.GC.WorkstationRegions PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
+  if(CLR_CMAKE_TARGET_WIN32)
+    set_target_properties(Runtime.GC.WorkstationRegions PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
+  endif()
+
   add_library(Runtime.ServerGC STATIC
     ${COMMON_RUNTIME_SOURCES}
     ${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}
-    $<TARGET_OBJECTS:Runtime.GC.Workstation>
+    $<TARGET_OBJECTS:Runtime.GC.WorkstationRegions>
     $<TARGET_OBJECTS:Runtime.GC.Server>)
   if(FEATURE_PERFTRACING)
     add_dependencies(Runtime.ServerGC aot_eventing_headers)
   endif()
-  target_link_libraries(Runtime.ServerGC PRIVATE aotminipal nativeaot_cdac_contract_descriptor nativeaot_gc_wks_descriptor nativeaot_gc_svr_descriptor Runtime.AsmHelpers)
+  target_link_libraries(Runtime.ServerGC PRIVATE aotminipal nativeaot_cdac_contract_descriptor nativeaot_gc_wks_regions_descriptor nativeaot_gc_svr_descriptor Runtime.AsmHelpers)
   target_compile_definitions(Runtime.ServerGC PRIVATE FEATURE_SVR_GC)
   install_static_library(Runtime.ServerGC aotsdk nativeaot)
 endif()
