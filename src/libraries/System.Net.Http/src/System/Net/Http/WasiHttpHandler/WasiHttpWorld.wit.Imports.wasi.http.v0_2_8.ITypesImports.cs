@@ -585,651 +585,660 @@ internal interface ITypesImports {
         var handle = err.Handle;
 
         var retArea = stackalloc ulong[6];
-        var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-        TypesImportsInterop.HttpErrorCodeWasmInterop.wasmImportHttpErrorCode(handle, ptr);
+        nint ptr;
+        // SAFETY: To be audited
+        unsafe
+        {
+            ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+            TypesImportsInterop.HttpErrorCodeWasmInterop.wasmImportHttpErrorCode(handle, ptr);
+        }
 
         global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode? lifted198;
 
-        switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-            case 0: {
-                lifted198 = null;
-                break;
-            }
-
-            case 1: {
-
-                global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted197;
-
-                switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                    case 0: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
-                        break;
-                    }
-                    case 1: {
-
-                        string? lifted;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted = str;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        ushort? lifted14;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                            case 0: {
-                                lifted14 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted14 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 30), 1)[0]);
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
-                        lifted, lifted14));
-                        break;
-                    }
-                    case 2: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
-                        break;
-                    }
-                    case 3: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
-                        break;
-                    }
-                    case 4: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
-                        break;
-                    }
-                    case 5: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
-                        break;
-                    }
-                    case 6: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
-                        break;
-                    }
-                    case 7: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
-                        break;
-                    }
-                    case 8: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
-                        break;
-                    }
-                    case 9: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
-                        break;
-                    }
-                    case 10: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
-                        break;
-                    }
-                    case 11: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
-                        break;
-                    }
-                    case 12: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
-                        break;
-                    }
-                    case 13: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
-                        break;
-                    }
-                    case 14: {
-
-                        byte? lifted45;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted45 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted45 = ((byte)new global::System.Span<byte>((byte*)ptr + 17, 1)[0]);
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        string? lifted51;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
-                            case 0: {
-                                lifted51 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str50 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
-                                }
-
-                                lifted51 = str50;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
-                        lifted45, lifted51));
-                        break;
-                    }
-                    case 15: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
-                        break;
-                    }
-                    case 16: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
-                        break;
-                    }
-                    case 17: {
-
-                        ulong? lifted62;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted62 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted62 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted62);
-                        break;
-                    }
-                    case 18: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
-                        break;
-                    }
-                    case 19: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
-                        break;
-                    }
-                    case 20: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
-                        break;
-                    }
-                    case 21: {
-
-                        uint? lifted75;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted75 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted75 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted75);
-                        break;
-                    }
-                    case 22: {
-
-                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted93;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted93 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                string? lifted87;
-
-                                switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
-                                    case 0: {
-                                        lifted87 = null;
-                                        break;
-                                    }
-
-                                    case 1: {
-
-                                        var str86 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
-                                        if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
-                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
-                                        }
-
-                                        lifted87 = str86;
-                                        break;
-                                    }
-
-                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
-                                }
-
-                                uint? lifted92;
-
-                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                    case 0: {
-                                        lifted92 = null;
-                                        break;
-                                    }
-
-                                    case 1: {
-
-                                        lifted92 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                        break;
-                                    }
-
-                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                }
-
-                                lifted93 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                lifted87, lifted92);
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted93);
-                        break;
-                    }
-                    case 23: {
-
-                        uint? lifted100;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted100 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted100 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted100);
-                        break;
-                    }
-                    case 24: {
-
-                        string? lifted108;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted108 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str107 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted108 = str107;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        uint? lifted113;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                            case 0: {
-                                lifted113 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted113 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                        lifted108, lifted113));
-                        break;
-                    }
-                    case 25: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
-                        break;
-                    }
-                    case 26: {
-
-                        uint? lifted122;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted122 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted122 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted122);
-                        break;
-                    }
-                    case 27: {
-
-                        string? lifted130;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted130 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str129 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted130 = str129;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        uint? lifted135;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                            case 0: {
-                                lifted135 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted135 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                        lifted130, lifted135));
-                        break;
-                    }
-                    case 28: {
-
-                        ulong? lifted142;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted142 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted142 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted142);
-                        break;
-                    }
-                    case 29: {
-
-                        uint? lifted149;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted149 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted149 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted149);
-                        break;
-                    }
-                    case 30: {
-
-                        string? lifted157;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted157 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str156 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted157 = str156;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        uint? lifted162;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                            case 0: {
-                                lifted162 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                lifted162 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                        lifted157, lifted162));
-                        break;
-                    }
-                    case 31: {
-
-                        string? lifted170;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted170 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str169 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted170 = str169;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted170);
-                        break;
-                    }
-                    case 32: {
-
-                        string? lifted178;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted178 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str177 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted178 = str177;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted178);
-                        break;
-                    }
-                    case 33: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
-                        break;
-                    }
-                    case 34: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
-                        break;
-                    }
-                    case 35: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
-                        break;
-                    }
-                    case 36: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
-                        break;
-                    }
-                    case 37: {
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
-                        break;
-                    }
-                    case 38: {
-
-                        string? lifted196;
-
-                        switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                            case 0: {
-                                lifted196 = null;
-                                break;
-                            }
-
-                            case 1: {
-
-                                var str195 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
-                                }
-
-                                lifted196 = str195;
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                        }
-
-                        lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted196);
-                        break;
-                    }
-
-                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+        // SAFETY: To be audited
+        unsafe
+        {
+            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                case 0: {
+                    lifted198 = null;
+                    break;
                 }
 
-                lifted198 = lifted197;
-                break;
-            }
+                case 1: {
 
-            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted197;
+
+                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                        case 0: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
+                            break;
+                        }
+                        case 1: {
+
+                            string? lifted;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted = str;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            ushort? lifted14;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                case 0: {
+                                    lifted14 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted14 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 30), 1)[0]);
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
+                            lifted, lifted14));
+                            break;
+                        }
+                        case 2: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
+                            break;
+                        }
+                        case 3: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
+                            break;
+                        }
+                        case 4: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
+                            break;
+                        }
+                        case 5: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
+                            break;
+                        }
+                        case 6: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
+                            break;
+                        }
+                        case 7: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
+                            break;
+                        }
+                        case 8: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
+                            break;
+                        }
+                        case 9: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
+                            break;
+                        }
+                        case 10: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
+                            break;
+                        }
+                        case 11: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
+                            break;
+                        }
+                        case 12: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
+                            break;
+                        }
+                        case 13: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
+                            break;
+                        }
+                        case 14: {
+
+                            byte? lifted45;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted45 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted45 = ((byte)new global::System.Span<byte>((byte*)ptr + 17, 1)[0]);
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            string? lifted51;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
+                                case 0: {
+                                    lifted51 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str50 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
+                                    }
+
+                                    lifted51 = str50;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
+                            lifted45, lifted51));
+                            break;
+                        }
+                        case 15: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
+                            break;
+                        }
+                        case 16: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
+                            break;
+                        }
+                        case 17: {
+
+                            ulong? lifted62;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted62 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted62 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted62);
+                            break;
+                        }
+                        case 18: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
+                            break;
+                        }
+                        case 19: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
+                            break;
+                        }
+                        case 20: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
+                            break;
+                        }
+                        case 21: {
+
+                            uint? lifted75;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted75 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted75 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted75);
+                            break;
+                        }
+                        case 22: {
+
+                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted93;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted93 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    string? lifted87;
+
+                                    switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
+                                        case 0: {
+                                            lifted87 = null;
+                                            break;
+                                        }
+
+                                        case 1: {
+
+                                            var str86 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
+                                            if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
+                                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
+                                            }
+
+                                            lifted87 = str86;
+                                            break;
+                                        }
+
+                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
+                                    }
+
+                                    uint? lifted92;
+
+                                    switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                        case 0: {
+                                            lifted92 = null;
+                                            break;
+                                        }
+
+                                        case 1: {
+
+                                            lifted92 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                            break;
+                                        }
+
+                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                    }
+
+                                    lifted93 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                    lifted87, lifted92);
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted93);
+                            break;
+                        }
+                        case 23: {
+
+                            uint? lifted100;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted100 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted100 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted100);
+                            break;
+                        }
+                        case 24: {
+
+                            string? lifted108;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted108 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str107 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted108 = str107;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            uint? lifted113;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                case 0: {
+                                    lifted113 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted113 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                            lifted108, lifted113));
+                            break;
+                        }
+                        case 25: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
+                            break;
+                        }
+                        case 26: {
+
+                            uint? lifted122;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted122 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted122 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted122);
+                            break;
+                        }
+                        case 27: {
+
+                            string? lifted130;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted130 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str129 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted130 = str129;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            uint? lifted135;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                case 0: {
+                                    lifted135 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted135 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                            lifted130, lifted135));
+                            break;
+                        }
+                        case 28: {
+
+                            ulong? lifted142;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted142 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted142 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted142);
+                            break;
+                        }
+                        case 29: {
+
+                            uint? lifted149;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted149 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted149 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted149);
+                            break;
+                        }
+                        case 30: {
+
+                            string? lifted157;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted157 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str156 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted157 = str156;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            uint? lifted162;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                case 0: {
+                                    lifted162 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    lifted162 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                            lifted157, lifted162));
+                            break;
+                        }
+                        case 31: {
+
+                            string? lifted170;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted170 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str169 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted170 = str169;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted170);
+                            break;
+                        }
+                        case 32: {
+
+                            string? lifted178;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted178 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str177 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted178 = str177;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted178);
+                            break;
+                        }
+                        case 33: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
+                            break;
+                        }
+                        case 34: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
+                            break;
+                        }
+                        case 35: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
+                            break;
+                        }
+                        case 36: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
+                            break;
+                        }
+                        case 37: {
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
+                            break;
+                        }
+                        case 38: {
+
+                            string? lifted196;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                case 0: {
+                                    lifted196 = null;
+                                    break;
+                                }
+
+                                case 1: {
+
+                                    var str195 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                    }
+
+                                    lifted196 = str195;
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                            }
+
+                            lifted197 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted196);
+                            break;
+                        }
+
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                    }
+
+                    lifted198 = lifted197;
+                    break;
+                }
+
+                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+            }
         }
         return lifted198;
 
@@ -1262,18 +1271,27 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]fields"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
 
         internal  unsafe  Fields()
         {
-            var result =  TypesImportsInterop.Fields.ConstructorWasmInterop.wasmImportConstructor();
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.Fields.ConstructorWasmInterop.wasmImportConstructor();
+            }
             this.Handle = result;
 
         }
@@ -1285,13 +1303,28 @@ internal interface ITypesImports {
             void* address;
             if ((16 * entries.Count) < 1024) {
                 var retArea = stackalloc uint[4 * entries.Count + 1];
-                address = MemoryHelper.AlignStackPtr(retArea, 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    address = MemoryHelper.AlignStackPtr(retArea, 4);
+                }
             }
             else
             {
                 var bufferSize = 16 * (nuint)entries.Count;
-                address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
-                cleanups.Add(() => global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
+                }
+                cleanups.Add(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address);
+                    }
+                });
             }
 
             for (int index = 0; index < entries.Count; ++index) {
@@ -1304,59 +1337,76 @@ internal interface ITypesImports {
                 var strPtr = gcHandle.AddrOfPinnedObject();
 
                 cleanups.Add(()=> gcHandle.Free());
-                new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] = length;
-                new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0] = (nint)strPtr.ToInt32();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] = length;
+                    new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0] = (nint)strPtr.ToInt32();
+                }
 
                 var gcHandle0 = global::System.Runtime.InteropServices.GCHandle.Alloc(element.Item2, global::System.Runtime.InteropServices.GCHandleType.Pinned);
                 var listPtr = gcHandle0.AddrOfPinnedObject();
                 cleanups.Add(()=> gcHandle0.Free());
-                new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0] = (element.Item2).Length;
-                new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0] = (nint)(nint)listPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0] = (element.Item2).Length;
+                    new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0] = (nint)(nint)listPtr;
+                }
 
             }
 
             var retArea1 = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea1, 4);
-            TypesImportsInterop.Fields.FromListWasmInterop.wasmImportFromList((int)address, entries.Count, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea1, 4);
+                TypesImportsInterop.Fields.FromListWasmInterop.wasmImportFromList((int)address, entries.Count, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted12;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted12 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(resource);
-                    break;
-                }
-                case 1: {
+                        lifted12 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
+                                break;
+                            }
+                            case 2: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
-                            break;
-                        }
-                        case 2: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted12 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
+                        break;
                     }
 
-                    lifted12 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
 
             foreach (var cleanup in cleanups)
@@ -1388,25 +1438,30 @@ internal interface ITypesImports {
             cleanups.Add(()=> gcHandle.Free());
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.Fields.GetWasmInterop.wasmImportGet(handle, strPtr.ToInt32(), length, ptr);
 
-            var array0 = new global::System.Collections.Generic.List<byte[]>(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
-            for (int index = 0; index < new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]; ++index) {
-                nint basePtr = new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0] + (index * 8);
+            System.Collections.Generic.List<byte[]>? array0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.Fields.GetWasmInterop.wasmImportGet(handle, strPtr.ToInt32(), length, ptr);
+                array0 = new global::System.Collections.Generic.List<byte[]>(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
+                for (int index = 0; index < new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]; ++index) {
+                    nint basePtr = new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0] + (index * 8);
 
-                var array = new byte[new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]];
-                new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]), new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]).CopyTo(new global::System.Span<byte>(array));
+                    var array = new byte[new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]];
+                    new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]), new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]).CopyTo(new global::System.Span<byte>(array));
 
-                if (new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] > 0) {
-                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]);
+                    if (new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] > 0) {
+                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]);
+                    }
+
+                    array0.Add(array);
                 }
 
-                array0.Add(array);
-            }
-
-            if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
-                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+                if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
+                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+                }
             }
 
             foreach (var cleanup in cleanups)
@@ -1428,7 +1483,12 @@ internal interface ITypesImports {
             var strPtr = gcHandle.AddrOfPinnedObject();
 
             cleanups.Add(()=> gcHandle.Free());
-            var result =  TypesImportsInterop.Fields.HasWasmInterop.wasmImportHas(handle, strPtr.ToInt32(), length);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.Fields.HasWasmInterop.wasmImportHas(handle, strPtr.ToInt32(), length);
+            }
 
             foreach (var cleanup in cleanups)
             {
@@ -1453,13 +1513,28 @@ internal interface ITypesImports {
             void* address;
             if ((8 * value.Count) < 1024) {
                 var retArea = stackalloc uint[2 * value.Count + 1];
-                address = MemoryHelper.AlignStackPtr(retArea, 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    address = MemoryHelper.AlignStackPtr(retArea, 4);
+                }
             }
             else
             {
                 var bufferSize = 8 * (nuint)value.Count;
-                address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
-                cleanups.Add(() => global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
+                }
+                cleanups.Add(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address);
+                    }
+                });
             }
 
             for (int index = 0; index < value.Count; ++index) {
@@ -1469,52 +1544,65 @@ internal interface ITypesImports {
                 var gcHandle0 = global::System.Runtime.InteropServices.GCHandle.Alloc(element, global::System.Runtime.InteropServices.GCHandleType.Pinned);
                 var listPtr = gcHandle0.AddrOfPinnedObject();
                 cleanups.Add(()=> gcHandle0.Free());
-                new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] = (element).Length;
-                new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0] = (nint)(nint)listPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] = (element).Length;
+                    new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0] = (nint)(nint)listPtr;
+                }
 
             }
 
             var retArea1 = stackalloc byte[2];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea1, 1);
-            TypesImportsInterop.Fields.SetWasmInterop.wasmImportSet(handle, strPtr.ToInt32(), length, (int)address, value.Count, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea1, 1);
+                TypesImportsInterop.Fields.SetWasmInterop.wasmImportSet(handle, strPtr.ToInt32(), length, (int)address, value.Count, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted12;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted12 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted12 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
-                        case 0: {
+                        switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
+                            case 0: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
+                                break;
+                            }
+                            case 2: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
-                            break;
-                        }
-                        case 2: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
+                        lifted12 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
+                        break;
                     }
 
-                    lifted12 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
 
             foreach (var cleanup in cleanups)
@@ -1546,46 +1634,55 @@ internal interface ITypesImports {
             cleanups.Add(()=> gcHandle.Free());
 
             var retArea = stackalloc byte[2];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
-            TypesImportsInterop.Fields.DeleteWasmInterop.wasmImportDelete(handle, strPtr.ToInt32(), length, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
+                TypesImportsInterop.Fields.DeleteWasmInterop.wasmImportDelete(handle, strPtr.ToInt32(), length, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted8;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted8 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted8 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
-                        case 0: {
+                        switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
+                            case 0: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
+                                break;
+                            }
+                            case 2: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
-                            break;
-                        }
-                        case 2: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
+                        lifted8 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
+                        break;
                     }
 
-                    lifted8 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
 
             foreach (var cleanup in cleanups)
@@ -1621,84 +1718,19 @@ internal interface ITypesImports {
             cleanups.Add(()=> gcHandle0.Free());
 
             var retArea = stackalloc byte[2];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
-            TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
+                TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted9;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-
-                    lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
-                        case 0: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
-                            break;
-                        }
-                        case 2: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
-                    }
-
-                    lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
-            }
-
-            foreach (var cleanup in cleanups)
+            // SAFETY: To be audited
+            unsafe
             {
-                cleanup();
-            }
-            if (lifted9.IsOk)
-            {
-                var tmp = lifted9.AsOk;
-                return ;
-            }
-            else
-            {
-                throw new WitException<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>(lifted9.AsErr!, 0);
-            }
-
-        }
-
-        internal  unsafe void Append(string name, global::System.Span<byte> value)
-        {
-            var cleanups = new global::System.Collections.Generic.List<global::System.Action>();
-            fixed (void* listPtr = value)
-            {
-                var handle = this.Handle;
-
-                var utf8Bytes = global::System.Text.Encoding.UTF8.GetBytes(name);
-                var length = utf8Bytes.Length;
-                var gcHandle = global::System.Runtime.InteropServices.GCHandle.Alloc(utf8Bytes, global::System.Runtime.InteropServices.GCHandleType.Pinned);
-                var strPtr = gcHandle.AddrOfPinnedObject();
-
-                cleanups.Add(()=> gcHandle.Free());
-
-                var retArea = stackalloc byte[2];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
-                TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
-
-                Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted9;
-
                 switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
                     case 0: {
 
@@ -1734,6 +1766,89 @@ internal interface ITypesImports {
                     }
 
                     default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
+                }
+            }
+
+            foreach (var cleanup in cleanups)
+            {
+                cleanup();
+            }
+            if (lifted9.IsOk)
+            {
+                var tmp = lifted9.AsOk;
+                return ;
+            }
+            else
+            {
+                throw new WitException<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>(lifted9.AsErr!, 0);
+            }
+
+        }
+
+        internal  unsafe void Append(string name, global::System.Span<byte> value)
+        {
+            var cleanups = new global::System.Collections.Generic.List<global::System.Action>();
+            fixed (void* listPtr = value)
+            {
+                var handle = this.Handle;
+
+                var utf8Bytes = global::System.Text.Encoding.UTF8.GetBytes(name);
+                var length = utf8Bytes.Length;
+                var gcHandle = global::System.Runtime.InteropServices.GCHandle.Alloc(utf8Bytes, global::System.Runtime.InteropServices.GCHandleType.Pinned);
+                var strPtr = gcHandle.AddrOfPinnedObject();
+
+                cleanups.Add(()=> gcHandle.Free());
+
+                var retArea = stackalloc byte[2];
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
+                    TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
+                }
+
+                Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted9;
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
+
+                            lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
+
+                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
+                                case 0: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
+                                    break;
+                                }
+                                case 2: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
+                            }
+
+                            lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
+                            break;
+                        }
+
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
+                    }
                 }
 
                 foreach (var cleanup in cleanups)
@@ -1768,46 +1883,55 @@ internal interface ITypesImports {
                 cleanups.Add(()=> gcHandle.Free());
 
                 var retArea = stackalloc byte[2];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
-                TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 1);
+                    TypesImportsInterop.Fields.AppendWasmInterop.wasmImportAppend(handle, strPtr.ToInt32(), length, (nint)listPtr, (value).Length, ptr);
+                }
 
                 Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError> lifted9;
 
-                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                    case 0: {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
 
-                        lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
-                        break;
-                    }
-                    case 1: {
+                            lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
 
-                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
+                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError lifted;
 
-                        switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
-                            case 0: {
+                            switch (new global::System.Span<byte>((byte*)ptr + 1, 1)[0]) {
+                                case 0: {
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
-                                break;
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.InvalidSyntax();
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
+                                    break;
+                                }
+                                case 2: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
                             }
-                            case 1: {
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Forbidden();
-                                break;
-                            }
-                            case 2: {
-
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError.Immutable();
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 1, 1)[0]);
+                            lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
+                            break;
                         }
 
-                        lifted9 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.HeaderError>.Err(lifted);
-                        break;
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                     }
-
-                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
 
                 foreach (var cleanup in cleanups)
@@ -1832,30 +1956,35 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.Fields.EntriesWasmInterop.wasmImportEntries(handle, ptr);
 
-            var array0 = new global::System.Collections.Generic.List<(string, byte[])>(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
-            for (int index = 0; index < new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]; ++index) {
-                nint basePtr = new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0] + (index * 16);
+            System.Collections.Generic.List<(string, byte[])>? array0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.Fields.EntriesWasmInterop.wasmImportEntries(handle, ptr);
+                array0 = new global::System.Collections.Generic.List<(string, byte[])>(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
+                for (int index = 0; index < new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]; ++index) {
+                    nint basePtr = new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0] + (index * 16);
 
-                var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0], new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]);
-                if (new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] > 0) {
-                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]);
+                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0], new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0]);
+                    if (new global::System.Span<int>((void*)((byte*)basePtr + 4), 1)[0] > 0) {
+                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 0), 1)[0]);
+                    }
+
+                    var array = new byte[new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0]];
+                    new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0]), new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0]).CopyTo(new global::System.Span<byte>(array));
+
+                    if (new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0] > 0) {
+                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0]);
+                    }
+
+                    array0.Add((str, array));
                 }
 
-                var array = new byte[new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0]];
-                new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0]), new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0]).CopyTo(new global::System.Span<byte>(array));
-
-                if (new global::System.Span<int>((void*)((byte*)basePtr + 12), 1)[0] > 0) {
-                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)basePtr + 8), 1)[0]);
+                if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
+                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
                 }
-
-                array0.Add((str, array));
-            }
-
-            if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
-                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
             }
             return array0;
 
@@ -1864,7 +1993,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields Clone()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.Fields.CloneWasmInterop.wasmImportClone(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.Fields.CloneWasmInterop.wasmImportClone(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(result));
             return resource;
 
@@ -1890,11 +2024,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]incoming-request"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -1904,69 +2042,78 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingRequest.MethodWasmInterop.wasmImportMethod(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingRequest.MethodWasmInterop.wasmImportMethod(handle, ptr);
+            }
 
             global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Get();
-                    break;
-                }
-                case 1: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Get();
+                        break;
+                    }
+                    case 1: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Head();
-                    break;
-                }
-                case 2: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Head();
+                        break;
+                    }
+                    case 2: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Post();
-                    break;
-                }
-                case 3: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Post();
+                        break;
+                    }
+                    case 3: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Put();
-                    break;
-                }
-                case 4: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Put();
+                        break;
+                    }
+                    case 4: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Delete();
-                    break;
-                }
-                case 5: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Delete();
+                        break;
+                    }
+                    case 5: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Connect();
-                    break;
-                }
-                case 6: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Connect();
+                        break;
+                    }
+                    case 6: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Options();
-                    break;
-                }
-                case 7: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Options();
+                        break;
+                    }
+                    case 7: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Trace();
-                    break;
-                }
-                case 8: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Trace();
+                        break;
+                    }
+                    case 8: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Patch();
-                    break;
-                }
-                case 9: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Patch();
+                        break;
+                    }
+                    case 9: {
 
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Other(str);
+                        break;
                     }
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Other(str);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             return lifted;
 
@@ -1977,29 +2124,38 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingRequest.PathWithQueryWasmInterop.wasmImportPathWithQuery(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingRequest.PathWithQueryWasmInterop.wasmImportPathWithQuery(handle, ptr);
+            }
 
             string? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
-                }
-
-                case 1: {
-
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
                     }
 
-                    lifted = str;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = str;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted;
 
@@ -2010,51 +2166,60 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[5];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingRequest.SchemeWasmInterop.wasmImportScheme(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingRequest.SchemeWasmInterop.wasmImportScheme(handle, ptr);
+            }
 
             global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme? lifted8;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted8 = null;
-                    break;
-                }
-
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Http();
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Https();
-                            break;
-                        }
-                        case 2: {
-
-                            var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]);
-                            if (new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0] > 0) {
-                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0]);
-                            }
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Other(str);
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted8 = null;
+                        break;
                     }
 
-                    lifted8 = lifted;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme lifted;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Http();
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Https();
+                                break;
+                            }
+                            case 2: {
+
+                                var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]);
+                                if (new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0] > 0) {
+                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0]);
+                                }
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Other(str);
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        }
+
+                        lifted8 = lifted;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted8;
 
@@ -2065,29 +2230,38 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingRequest.AuthorityWasmInterop.wasmImportAuthority(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingRequest.AuthorityWasmInterop.wasmImportAuthority(handle, ptr);
+            }
 
             string? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
-                }
-
-                case 1: {
-
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
                     }
 
-                    lifted = str;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = str;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted;
 
@@ -2096,7 +2270,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields Headers()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.IncomingRequest.HeadersWasmInterop.wasmImportHeaders(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.IncomingRequest.HeadersWasmInterop.wasmImportHeaders(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(result));
             return resource;
 
@@ -2107,25 +2286,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingRequest.ConsumeWasmInterop.wasmImportConsume(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingRequest.ConsumeWasmInterop.wasmImportConsume(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -2159,11 +2347,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]outgoing-request"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -2172,7 +2364,12 @@ internal interface ITypesImports {
         {
             var handle = headers.Handle;
             headers.Handle = 0;
-            var result =  TypesImportsInterop.OutgoingRequest.ConstructorWasmInterop.wasmImportConstructor(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.ConstructorWasmInterop.wasmImportConstructor(handle);
+            }
             this.Handle = result;
 
         }
@@ -2182,25 +2379,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingRequest.BodyWasmInterop.wasmImportBody(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingRequest.BodyWasmInterop.wasmImportBody(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -2219,69 +2425,78 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingRequest.MethodWasmInterop.wasmImportMethod(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingRequest.MethodWasmInterop.wasmImportMethod(handle, ptr);
+            }
 
             global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Get();
-                    break;
-                }
-                case 1: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Get();
+                        break;
+                    }
+                    case 1: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Head();
-                    break;
-                }
-                case 2: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Head();
+                        break;
+                    }
+                    case 2: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Post();
-                    break;
-                }
-                case 3: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Post();
+                        break;
+                    }
+                    case 3: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Put();
-                    break;
-                }
-                case 4: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Put();
+                        break;
+                    }
+                    case 4: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Delete();
-                    break;
-                }
-                case 5: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Delete();
+                        break;
+                    }
+                    case 5: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Connect();
-                    break;
-                }
-                case 6: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Connect();
+                        break;
+                    }
+                    case 6: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Options();
-                    break;
-                }
-                case 7: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Options();
+                        break;
+                    }
+                    case 7: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Trace();
-                    break;
-                }
-                case 8: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Trace();
+                        break;
+                    }
+                    case 8: {
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Patch();
-                    break;
-                }
-                case 9: {
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Patch();
+                        break;
+                    }
+                    case 9: {
 
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Other(str);
+                        break;
                     }
 
-                    lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Method.Other(str);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             return lifted;
 
@@ -2388,7 +2603,12 @@ internal interface ITypesImports {
 
                 default: throw new global::System.ArgumentException("invalid discriminant: " + method);
             }
-            var result =  TypesImportsInterop.OutgoingRequest.SetMethodWasmInterop.wasmImportSetMethod(handle, lowered, lowered27, lowered28);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.SetMethodWasmInterop.wasmImportSetMethod(handle, lowered, lowered27, lowered28);
+            }
 
             Result<None, None> lifted;
 
@@ -2428,29 +2648,38 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingRequest.PathWithQueryWasmInterop.wasmImportPathWithQuery(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingRequest.PathWithQueryWasmInterop.wasmImportPathWithQuery(handle, ptr);
+            }
 
             string? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
-                }
-
-                case 1: {
-
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
                     }
 
-                    lifted = str;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = str;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted;
 
@@ -2486,7 +2715,12 @@ internal interface ITypesImports {
                 lowered4 = 0;
 
             }
-            var result =  TypesImportsInterop.OutgoingRequest.SetPathWithQueryWasmInterop.wasmImportSetPathWithQuery(handle, lowered, lowered3, lowered4);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.SetPathWithQueryWasmInterop.wasmImportSetPathWithQuery(handle, lowered, lowered3, lowered4);
+            }
 
             Result<None, None> lifted;
 
@@ -2526,51 +2760,60 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[5];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingRequest.SchemeWasmInterop.wasmImportScheme(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingRequest.SchemeWasmInterop.wasmImportScheme(handle, ptr);
+            }
 
             global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme? lifted8;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted8 = null;
-                    break;
-                }
-
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Http();
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Https();
-                            break;
-                        }
-                        case 2: {
-
-                            var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]);
-                            if (new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0] > 0) {
-                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0]);
-                            }
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Other(str);
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted8 = null;
+                        break;
                     }
 
-                    lifted8 = lifted;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme lifted;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Http();
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Https();
+                                break;
+                            }
+                            case 2: {
+
+                                var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]);
+                                if (new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0] > 0) {
+                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 8), 1)[0]);
+                                }
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Scheme.Other(str);
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        }
+
+                        lifted8 = lifted;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted8;
 
@@ -2643,7 +2886,12 @@ internal interface ITypesImports {
                 lowered17 = 0;
 
             }
-            var result =  TypesImportsInterop.OutgoingRequest.SetSchemeWasmInterop.wasmImportSetScheme(handle, lowered14, lowered15, lowered16, lowered17);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.SetSchemeWasmInterop.wasmImportSetScheme(handle, lowered14, lowered15, lowered16, lowered17);
+            }
 
             Result<None, None> lifted;
 
@@ -2683,29 +2931,38 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingRequest.AuthorityWasmInterop.wasmImportAuthority(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingRequest.AuthorityWasmInterop.wasmImportAuthority(handle, ptr);
+            }
 
             string? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
-                }
-
-                case 1: {
-
-                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
                     }
 
-                    lifted = str;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]);
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
+                        }
+
+                        lifted = str;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted;
 
@@ -2741,7 +2998,12 @@ internal interface ITypesImports {
                 lowered4 = 0;
 
             }
-            var result =  TypesImportsInterop.OutgoingRequest.SetAuthorityWasmInterop.wasmImportSetAuthority(handle, lowered, lowered3, lowered4);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.SetAuthorityWasmInterop.wasmImportSetAuthority(handle, lowered, lowered3, lowered4);
+            }
 
             Result<None, None> lifted;
 
@@ -2779,7 +3041,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields Headers()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.OutgoingRequest.HeadersWasmInterop.wasmImportHeaders(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingRequest.HeadersWasmInterop.wasmImportHeaders(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(result));
             return resource;
 
@@ -2810,18 +3077,27 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]request-options"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
 
         internal  unsafe  RequestOptions()
         {
-            var result =  TypesImportsInterop.RequestOptions.ConstructorWasmInterop.wasmImportConstructor();
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.RequestOptions.ConstructorWasmInterop.wasmImportConstructor();
+            }
             this.Handle = result;
 
         }
@@ -2831,24 +3107,33 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.RequestOptions.ConnectTimeoutWasmInterop.wasmImportConnectTimeout(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.RequestOptions.ConnectTimeoutWasmInterop.wasmImportConnectTimeout(handle, ptr);
+            }
 
             ulong? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
+                    }
+
+                    case 1: {
+
+                        lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
                 }
-
-                case 1: {
-
-                    lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
             }
             return lifted;
 
@@ -2873,7 +3158,12 @@ internal interface ITypesImports {
                 lowered3 = 0L;
 
             }
-            var result =  TypesImportsInterop.RequestOptions.SetConnectTimeoutWasmInterop.wasmImportSetConnectTimeout(handle, lowered, lowered3);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.RequestOptions.SetConnectTimeoutWasmInterop.wasmImportSetConnectTimeout(handle, lowered, lowered3);
+            }
 
             Result<None, None> lifted;
 
@@ -2908,24 +3198,33 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.RequestOptions.FirstByteTimeoutWasmInterop.wasmImportFirstByteTimeout(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.RequestOptions.FirstByteTimeoutWasmInterop.wasmImportFirstByteTimeout(handle, ptr);
+            }
 
             ulong? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
+                    }
+
+                    case 1: {
+
+                        lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
                 }
-
-                case 1: {
-
-                    lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
             }
             return lifted;
 
@@ -2950,7 +3249,12 @@ internal interface ITypesImports {
                 lowered3 = 0L;
 
             }
-            var result =  TypesImportsInterop.RequestOptions.SetFirstByteTimeoutWasmInterop.wasmImportSetFirstByteTimeout(handle, lowered, lowered3);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.RequestOptions.SetFirstByteTimeoutWasmInterop.wasmImportSetFirstByteTimeout(handle, lowered, lowered3);
+            }
 
             Result<None, None> lifted;
 
@@ -2985,24 +3289,33 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.RequestOptions.BetweenBytesTimeoutWasmInterop.wasmImportBetweenBytesTimeout(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.RequestOptions.BetweenBytesTimeoutWasmInterop.wasmImportBetweenBytesTimeout(handle, ptr);
+            }
 
             ulong? lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted = null;
-                    break;
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted = null;
+                        break;
+                    }
+
+                    case 1: {
+
+                        lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
                 }
-
-                case 1: {
-
-                    lifted = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0]));
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
             }
             return lifted;
 
@@ -3027,7 +3340,12 @@ internal interface ITypesImports {
                 lowered3 = 0L;
 
             }
-            var result =  TypesImportsInterop.RequestOptions.SetBetweenBytesTimeoutWasmInterop.wasmImportSetBetweenBytesTimeout(handle, lowered, lowered3);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.RequestOptions.SetBetweenBytesTimeoutWasmInterop.wasmImportSetBetweenBytesTimeout(handle, lowered, lowered3);
+            }
 
             Result<None, None> lifted;
 
@@ -3081,11 +3399,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]response-outparam"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -4089,7 +4411,11 @@ internal interface ITypesImports {
 
                 default: throw new global::System.ArgumentException("invalid discriminant: " + response);
             }
-            TypesImportsInterop.ResponseOutparam.SetWasmInterop.wasmImportSet(handle, lowered348, lowered349, lowered350, lowered351, lowered352, lowered353, lowered354, lowered355);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TypesImportsInterop.ResponseOutparam.SetWasmInterop.wasmImportSet(handle, lowered348, lowered349, lowered350, lowered351, lowered352, lowered353, lowered354, lowered355);
+            }
 
             foreach (var cleanup in cleanups)
             {
@@ -4118,11 +4444,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]incoming-response"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -4130,7 +4460,12 @@ internal interface ITypesImports {
         internal  unsafe ushort Status()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.IncomingResponse.StatusWasmInterop.wasmImportStatus(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.IncomingResponse.StatusWasmInterop.wasmImportStatus(handle);
+            }
             return ((ushort)result);
 
         }
@@ -4138,7 +4473,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields Headers()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.IncomingResponse.HeadersWasmInterop.wasmImportHeaders(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.IncomingResponse.HeadersWasmInterop.wasmImportHeaders(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(result));
             return resource;
 
@@ -4149,25 +4489,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingResponse.ConsumeWasmInterop.wasmImportConsume(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingResponse.ConsumeWasmInterop.wasmImportConsume(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingBody, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -4208,11 +4557,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]incoming-body"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -4222,25 +4575,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.IncomingBody.StreamWasmInterop.wasmImportStream(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.IncomingBody.StreamWasmInterop.wasmImportStream(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.InputStream, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -4258,7 +4620,12 @@ internal interface ITypesImports {
         {
             var handle = @this.Handle;
             @this.Handle = 0;
-            var result =  TypesImportsInterop.IncomingBody.FinishWasmInterop.wasmImportFinish(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.IncomingBody.FinishWasmInterop.wasmImportFinish(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FutureTrailers(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FutureTrailers.THandle(result));
             return resource;
 
@@ -4288,11 +4655,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]future-trailers"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -4300,7 +4671,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable Subscribe()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.FutureTrailers.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.FutureTrailers.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
             return resource;
 
@@ -4311,703 +4687,712 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[8];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.FutureTrailers.GetWasmInterop.wasmImportGet(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.FutureTrailers.GetWasmInterop.wasmImportGet(handle, ptr);
+            }
 
             Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>? lifted213;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted213 = null;
-                    break;
-                }
-
-                case 1: {
-
-                    Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None> lifted212;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-
-                            Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode> lifted209;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-
-                                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields? lifted;
-
-                                    switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
-                                        case 0: {
-                                            lifted = null;
-                                            break;
-                                        }
-
-                                        case 1: {
-                                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]));
-
-                                            lifted = resource;
-                                            break;
-                                        }
-
-                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]));
-                                    }
-
-                                    lifted209 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(lifted);
-                                    break;
-                                }
-                                case 1: {
-
-                                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted208;
-
-                                    switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
-                                        case 0: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
-                                            break;
-                                        }
-                                        case 1: {
-
-                                            string? lifted20;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted20 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted20 = str;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            ushort? lifted25;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted25 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted25 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 46), 1)[0]);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
-                                            lifted20, lifted25));
-                                            break;
-                                        }
-                                        case 2: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
-                                            break;
-                                        }
-                                        case 3: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
-                                            break;
-                                        }
-                                        case 4: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
-                                            break;
-                                        }
-                                        case 5: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
-                                            break;
-                                        }
-                                        case 6: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
-                                            break;
-                                        }
-                                        case 7: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
-                                            break;
-                                        }
-                                        case 8: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
-                                            break;
-                                        }
-                                        case 9: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
-                                            break;
-                                        }
-                                        case 10: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
-                                            break;
-                                        }
-                                        case 11: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
-                                            break;
-                                        }
-                                        case 12: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
-                                            break;
-                                        }
-                                        case 13: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
-                                            break;
-                                        }
-                                        case 14: {
-
-                                            byte? lifted56;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted56 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted56 = ((byte)new global::System.Span<byte>((byte*)ptr + 33, 1)[0]);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            string? lifted62;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
-                                                case 0: {
-                                                    lifted62 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str61 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    }
-
-                                                    lifted62 = str61;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
-                                            lifted56, lifted62));
-                                            break;
-                                        }
-                                        case 15: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
-                                            break;
-                                        }
-                                        case 16: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
-                                            break;
-                                        }
-                                        case 17: {
-
-                                            ulong? lifted73;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted73 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted73 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted73);
-                                            break;
-                                        }
-                                        case 18: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
-                                            break;
-                                        }
-                                        case 19: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
-                                            break;
-                                        }
-                                        case 20: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
-                                            break;
-                                        }
-                                        case 21: {
-
-                                            uint? lifted86;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted86 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted86 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted86);
-                                            break;
-                                        }
-                                        case 22: {
-
-                                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted104;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted104 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    string? lifted98;
-
-                                                    switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
-                                                        case 0: {
-                                                            lifted98 = null;
-                                                            break;
-                                                        }
-
-                                                        case 1: {
-
-                                                            var str97 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
-                                                            if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
-                                                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
-                                                            }
-
-                                                            lifted98 = str97;
-                                                            break;
-                                                        }
-
-                                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
-                                                    }
-
-                                                    uint? lifted103;
-
-                                                    switch (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]) {
-                                                        case 0: {
-                                                            lifted103 = null;
-                                                            break;
-                                                        }
-
-                                                        case 1: {
-
-                                                            lifted103 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 52), 1)[0]));
-                                                            break;
-                                                        }
-
-                                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]));
-                                                    }
-
-                                                    lifted104 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                                    lifted98, lifted103);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted104);
-                                            break;
-                                        }
-                                        case 23: {
-
-                                            uint? lifted111;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted111 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted111 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted111);
-                                            break;
-                                        }
-                                        case 24: {
-
-                                            string? lifted119;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted119 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str118 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted119 = str118;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted124;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted124 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted124 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted119, lifted124));
-                                            break;
-                                        }
-                                        case 25: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
-                                            break;
-                                        }
-                                        case 26: {
-
-                                            uint? lifted133;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted133 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted133 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted133);
-                                            break;
-                                        }
-                                        case 27: {
-
-                                            string? lifted141;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted141 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str140 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted141 = str140;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted146;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted146 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted146 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted141, lifted146));
-                                            break;
-                                        }
-                                        case 28: {
-
-                                            ulong? lifted153;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted153 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted153 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted153);
-                                            break;
-                                        }
-                                        case 29: {
-
-                                            uint? lifted160;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted160 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted160 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted160);
-                                            break;
-                                        }
-                                        case 30: {
-
-                                            string? lifted168;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted168 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str167 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted168 = str167;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted173;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted173 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted173 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted168, lifted173));
-                                            break;
-                                        }
-                                        case 31: {
-
-                                            string? lifted181;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted181 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str180 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted181 = str180;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted181);
-                                            break;
-                                        }
-                                        case 32: {
-
-                                            string? lifted189;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted189 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str188 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted189 = str188;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted189);
-                                            break;
-                                        }
-                                        case 33: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
-                                            break;
-                                        }
-                                        case 34: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
-                                            break;
-                                        }
-                                        case 35: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
-                                            break;
-                                        }
-                                        case 36: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
-                                            break;
-                                        }
-                                        case 37: {
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
-                                            break;
-                                        }
-                                        case 38: {
-
-                                            string? lifted207;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted207 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str206 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted207 = str206;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted207);
-                                            break;
-                                        }
-
-                                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 24, 1)[0]);
-                                    }
-
-                                    lifted209 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted208);
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 16, 1)[0]);
-                            }
-
-                            lifted212 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Ok(lifted209);
-                            break;
-                        }
-                        case 1: {
-
-                            lifted212 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Err(new global::WasiHttpWorld.None());
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted213 = null;
+                        break;
                     }
 
-                    lifted213 = lifted212;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None> lifted212;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+
+                                Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode> lifted209;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+
+                                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields? lifted;
+
+                                        switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
+                                            case 0: {
+                                                lifted = null;
+                                                break;
+                                            }
+
+                                            case 1: {
+                                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]));
+
+                                                lifted = resource;
+                                                break;
+                                            }
+
+                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]));
+                                        }
+
+                                        lifted209 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(lifted);
+                                        break;
+                                    }
+                                    case 1: {
+
+                                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted208;
+
+                                        switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
+                                            case 0: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
+                                                break;
+                                            }
+                                            case 1: {
+
+                                                string? lifted20;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted20 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted20 = str;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                ushort? lifted25;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted25 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted25 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 46), 1)[0]);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
+                                                lifted20, lifted25));
+                                                break;
+                                            }
+                                            case 2: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
+                                                break;
+                                            }
+                                            case 3: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
+                                                break;
+                                            }
+                                            case 4: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
+                                                break;
+                                            }
+                                            case 5: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
+                                                break;
+                                            }
+                                            case 6: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
+                                                break;
+                                            }
+                                            case 7: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
+                                                break;
+                                            }
+                                            case 8: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
+                                                break;
+                                            }
+                                            case 9: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
+                                                break;
+                                            }
+                                            case 10: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
+                                                break;
+                                            }
+                                            case 11: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
+                                                break;
+                                            }
+                                            case 12: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
+                                                break;
+                                            }
+                                            case 13: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
+                                                break;
+                                            }
+                                            case 14: {
+
+                                                byte? lifted56;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted56 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted56 = ((byte)new global::System.Span<byte>((byte*)ptr + 33, 1)[0]);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                string? lifted62;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
+                                                    case 0: {
+                                                        lifted62 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str61 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        }
+
+                                                        lifted62 = str61;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
+                                                lifted56, lifted62));
+                                                break;
+                                            }
+                                            case 15: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
+                                                break;
+                                            }
+                                            case 16: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
+                                                break;
+                                            }
+                                            case 17: {
+
+                                                ulong? lifted73;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted73 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted73 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted73);
+                                                break;
+                                            }
+                                            case 18: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
+                                                break;
+                                            }
+                                            case 19: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
+                                                break;
+                                            }
+                                            case 20: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
+                                                break;
+                                            }
+                                            case 21: {
+
+                                                uint? lifted86;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted86 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted86 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted86);
+                                                break;
+                                            }
+                                            case 22: {
+
+                                                global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted104;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted104 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        string? lifted98;
+
+                                                        switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
+                                                            case 0: {
+                                                                lifted98 = null;
+                                                                break;
+                                                            }
+
+                                                            case 1: {
+
+                                                                var str97 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
+                                                                if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
+                                                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
+                                                                }
+
+                                                                lifted98 = str97;
+                                                                break;
+                                                            }
+
+                                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
+                                                        }
+
+                                                        uint? lifted103;
+
+                                                        switch (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]) {
+                                                            case 0: {
+                                                                lifted103 = null;
+                                                                break;
+                                                            }
+
+                                                            case 1: {
+
+                                                                lifted103 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 52), 1)[0]));
+                                                                break;
+                                                            }
+
+                                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]));
+                                                        }
+
+                                                        lifted104 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                        lifted98, lifted103);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted104);
+                                                break;
+                                            }
+                                            case 23: {
+
+                                                uint? lifted111;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted111 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted111 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted111);
+                                                break;
+                                            }
+                                            case 24: {
+
+                                                string? lifted119;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted119 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str118 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted119 = str118;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted124;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted124 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted124 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted119, lifted124));
+                                                break;
+                                            }
+                                            case 25: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
+                                                break;
+                                            }
+                                            case 26: {
+
+                                                uint? lifted133;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted133 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted133 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted133);
+                                                break;
+                                            }
+                                            case 27: {
+
+                                                string? lifted141;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted141 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str140 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted141 = str140;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted146;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted146 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted146 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted141, lifted146));
+                                                break;
+                                            }
+                                            case 28: {
+
+                                                ulong? lifted153;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted153 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted153 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted153);
+                                                break;
+                                            }
+                                            case 29: {
+
+                                                uint? lifted160;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted160 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted160 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted160);
+                                                break;
+                                            }
+                                            case 30: {
+
+                                                string? lifted168;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted168 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str167 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted168 = str167;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted173;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted173 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted173 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted168, lifted173));
+                                                break;
+                                            }
+                                            case 31: {
+
+                                                string? lifted181;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted181 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str180 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted181 = str180;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted181);
+                                                break;
+                                            }
+                                            case 32: {
+
+                                                string? lifted189;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted189 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str188 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted189 = str188;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted189);
+                                                break;
+                                            }
+                                            case 33: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
+                                                break;
+                                            }
+                                            case 34: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
+                                                break;
+                                            }
+                                            case 35: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
+                                                break;
+                                            }
+                                            case 36: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
+                                                break;
+                                            }
+                                            case 37: {
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
+                                                break;
+                                            }
+                                            case 38: {
+
+                                                string? lifted207;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted207 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str206 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted207 = str206;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted208 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted207);
+                                                break;
+                                            }
+
+                                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 24, 1)[0]);
+                                        }
+
+                                        lifted209 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted208);
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 16, 1)[0]);
+                                }
+
+                                lifted212 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Ok(lifted209);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted212 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields?, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Err(new global::WasiHttpWorld.None());
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        }
+
+                        lifted213 = lifted212;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted213;
 
@@ -5033,11 +5418,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]outgoing-response"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -5046,7 +5435,12 @@ internal interface ITypesImports {
         {
             var handle = headers.Handle;
             headers.Handle = 0;
-            var result =  TypesImportsInterop.OutgoingResponse.ConstructorWasmInterop.wasmImportConstructor(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingResponse.ConstructorWasmInterop.wasmImportConstructor(handle);
+            }
             this.Handle = result;
 
         }
@@ -5054,7 +5448,12 @@ internal interface ITypesImports {
         internal  unsafe ushort StatusCode()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.OutgoingResponse.StatusCodeWasmInterop.wasmImportStatusCode(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingResponse.StatusCodeWasmInterop.wasmImportStatusCode(handle);
+            }
             return ((ushort)result);
 
         }
@@ -5062,7 +5461,12 @@ internal interface ITypesImports {
         internal  unsafe void SetStatusCode(ushort statusCode)
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.OutgoingResponse.SetStatusCodeWasmInterop.wasmImportSetStatusCode(handle, statusCode);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingResponse.SetStatusCodeWasmInterop.wasmImportSetStatusCode(handle, statusCode);
+            }
 
             Result<None, None> lifted;
 
@@ -5095,7 +5499,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields Headers()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.OutgoingResponse.HeadersWasmInterop.wasmImportHeaders(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.OutgoingResponse.HeadersWasmInterop.wasmImportHeaders(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.Fields.THandle(result));
             return resource;
 
@@ -5106,25 +5515,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingResponse.BodyWasmInterop.wasmImportBody(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingResponse.BodyWasmInterop.wasmImportBody(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.OutgoingBody, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -5173,11 +5591,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]outgoing-body"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -5187,25 +5609,34 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            TypesImportsInterop.OutgoingBody.WriteWasmInterop.wasmImportWrite(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                TypesImportsInterop.OutgoingBody.WriteWasmInterop.wasmImportWrite(handle, ptr);
+            }
 
             Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream, None> lifted;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream.THandle(new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]));
 
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream, None>.Ok(resource);
-                    break;
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream, None>.Ok(resource);
+                        break;
+                    }
+                    case 1: {
+
+                        lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream, None>.Err(new global::WasiHttpWorld.None());
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                case 1: {
-
-                    lifted = Result<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.OutputStream, None>.Err(new global::WasiHttpWorld.None());
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted.IsOk)
             {
@@ -5243,651 +5674,660 @@ internal interface ITypesImports {
             }
 
             var retArea = stackalloc ulong[6];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.OutgoingBody.FinishWasmInterop.wasmImportFinish(handle, lowered, lowered4, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.OutgoingBody.FinishWasmInterop.wasmImportFinish(handle, lowered, lowered4, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode> lifted205;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted205 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted205 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted204;
+                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted204;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
-                            break;
-                        }
-                        case 1: {
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
+                                break;
+                            }
+                            case 1: {
 
-                            string? lifted;
+                                string? lifted;
 
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted = null;
+                                        break;
                                     }
 
-                                    lifted = str;
-                                    break;
-                                }
+                                    case 1: {
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            ushort? lifted21;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                                case 0: {
-                                    lifted21 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted21 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 30), 1)[0]);
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
-                            lifted, lifted21));
-                            break;
-                        }
-                        case 2: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
-                            break;
-                        }
-                        case 3: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
-                            break;
-                        }
-                        case 4: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
-                            break;
-                        }
-                        case 5: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
-                            break;
-                        }
-                        case 6: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
-                            break;
-                        }
-                        case 7: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
-                            break;
-                        }
-                        case 8: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
-                            break;
-                        }
-                        case 9: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
-                            break;
-                        }
-                        case 10: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
-                            break;
-                        }
-                        case 11: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
-                            break;
-                        }
-                        case 12: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
-                            break;
-                        }
-                        case 13: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
-                            break;
-                        }
-                        case 14: {
-
-                            byte? lifted52;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted52 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted52 = ((byte)new global::System.Span<byte>((byte*)ptr + 17, 1)[0]);
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            string? lifted58;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
-                                case 0: {
-                                    lifted58 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str57 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
-                                    }
-
-                                    lifted58 = str57;
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
-                            lifted52, lifted58));
-                            break;
-                        }
-                        case 15: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
-                            break;
-                        }
-                        case 16: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
-                            break;
-                        }
-                        case 17: {
-
-                            ulong? lifted69;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted69 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted69 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted69);
-                            break;
-                        }
-                        case 18: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
-                            break;
-                        }
-                        case 19: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
-                            break;
-                        }
-                        case 20: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
-                            break;
-                        }
-                        case 21: {
-
-                            uint? lifted82;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted82 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted82 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted82);
-                            break;
-                        }
-                        case 22: {
-
-                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted100;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted100 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    string? lifted94;
-
-                                    switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
-                                        case 0: {
-                                            lifted94 = null;
-                                            break;
+                                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
                                         }
 
-                                        case 1: {
+                                        lifted = str;
+                                        break;
+                                    }
 
-                                            var str93 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
-                                            if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
-                                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                ushort? lifted21;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                    case 0: {
+                                        lifted21 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted21 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 30), 1)[0]);
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
+                                lifted, lifted21));
+                                break;
+                            }
+                            case 2: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
+                                break;
+                            }
+                            case 3: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
+                                break;
+                            }
+                            case 4: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
+                                break;
+                            }
+                            case 5: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
+                                break;
+                            }
+                            case 6: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
+                                break;
+                            }
+                            case 7: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
+                                break;
+                            }
+                            case 8: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
+                                break;
+                            }
+                            case 9: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
+                                break;
+                            }
+                            case 10: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
+                                break;
+                            }
+                            case 11: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
+                                break;
+                            }
+                            case 12: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
+                                break;
+                            }
+                            case 13: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
+                                break;
+                            }
+                            case 14: {
+
+                                byte? lifted52;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted52 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted52 = ((byte)new global::System.Span<byte>((byte*)ptr + 17, 1)[0]);
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                string? lifted58;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
+                                    case 0: {
+                                        lifted58 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str57 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
+                                        }
+
+                                        lifted58 = str57;
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
+                                lifted52, lifted58));
+                                break;
+                            }
+                            case 15: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
+                                break;
+                            }
+                            case 16: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
+                                break;
+                            }
+                            case 17: {
+
+                                ulong? lifted69;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted69 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted69 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted69);
+                                break;
+                            }
+                            case 18: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
+                                break;
+                            }
+                            case 19: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
+                                break;
+                            }
+                            case 20: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
+                                break;
+                            }
+                            case 21: {
+
+                                uint? lifted82;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted82 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted82 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted82);
+                                break;
+                            }
+                            case 22: {
+
+                                global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted100;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted100 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        string? lifted94;
+
+                                        switch (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]) {
+                                            case 0: {
+                                                lifted94 = null;
+                                                break;
                                             }
 
-                                            lifted94 = str93;
-                                            break;
+                                            case 1: {
+
+                                                var str93 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0]);
+                                                if (new global::System.Span<int>((void*)((byte*)ptr + 28), 1)[0] > 0) {
+                                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 24), 1)[0]);
+                                                }
+
+                                                lifted94 = str93;
+                                                break;
+                                            }
+
+                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
                                         }
 
-                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 20, 1)[0]));
-                                    }
+                                        uint? lifted99;
 
-                                    uint? lifted99;
+                                        switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                            case 0: {
+                                                lifted99 = null;
+                                                break;
+                                            }
 
-                                    switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                        case 0: {
-                                            lifted99 = null;
-                                            break;
+                                            case 1: {
+
+                                                lifted99 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                break;
+                                            }
+
+                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
                                         }
 
-                                        case 1: {
+                                        lifted100 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                        lifted94, lifted99);
+                                        break;
+                                    }
 
-                                            lifted99 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                            break;
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted100);
+                                break;
+                            }
+                            case 23: {
+
+                                uint? lifted107;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted107 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted107 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted107);
+                                break;
+                            }
+                            case 24: {
+
+                                string? lifted115;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted115 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str114 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
                                         }
 
-                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                        lifted115 = str114;
+                                        break;
                                     }
 
-                                    lifted100 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                    lifted94, lifted99);
-                                    break;
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
                                 }
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
+                                uint? lifted120;
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted100);
-                            break;
-                        }
-                        case 23: {
-
-                            uint? lifted107;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted107 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted107 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted107);
-                            break;
-                        }
-                        case 24: {
-
-                            string? lifted115;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted115 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str114 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                    case 0: {
+                                        lifted120 = null;
+                                        break;
                                     }
 
-                                    lifted115 = str114;
-                                    break;
-                                }
+                                    case 1: {
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            uint? lifted120;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                                case 0: {
-                                    lifted120 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted120 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                            lifted115, lifted120));
-                            break;
-                        }
-                        case 25: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
-                            break;
-                        }
-                        case 26: {
-
-                            uint? lifted129;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted129 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted129 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted129);
-                            break;
-                        }
-                        case 27: {
-
-                            string? lifted137;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted137 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str136 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        lifted120 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                        break;
                                     }
 
-                                    lifted137 = str136;
-                                    break;
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
                                 }
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                lifted115, lifted120));
+                                break;
                             }
+                            case 25: {
 
-                            uint? lifted142;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                                case 0: {
-                                    lifted142 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted142 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
+                                break;
                             }
+                            case 26: {
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                            lifted137, lifted142));
-                            break;
-                        }
-                        case 28: {
+                                uint? lifted129;
 
-                            ulong? lifted149;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted149 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted149 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted149);
-                            break;
-                        }
-                        case 29: {
-
-                            uint? lifted156;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted156 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted156 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted156);
-                            break;
-                        }
-                        case 30: {
-
-                            string? lifted164;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted164 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str163 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted129 = null;
+                                        break;
                                     }
 
-                                    lifted164 = str163;
-                                    break;
-                                }
+                                    case 1: {
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
-
-                            uint? lifted169;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
-                                case 0: {
-                                    lifted169 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    lifted169 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
-                            }
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                            lifted164, lifted169));
-                            break;
-                        }
-                        case 31: {
-
-                            string? lifted177;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted177 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str176 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        lifted129 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                        break;
                                     }
 
-                                    lifted177 = str176;
-                                    break;
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
                                 }
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted129);
+                                break;
                             }
+                            case 27: {
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted177);
-                            break;
-                        }
-                        case 32: {
+                                string? lifted137;
 
-                            string? lifted185;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted185 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str184 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted137 = null;
+                                        break;
                                     }
 
-                                    lifted185 = str184;
-                                    break;
-                                }
+                                    case 1: {
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
-                            }
+                                        var str136 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        }
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted185);
-                            break;
-                        }
-                        case 33: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
-                            break;
-                        }
-                        case 34: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
-                            break;
-                        }
-                        case 35: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
-                            break;
-                        }
-                        case 36: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
-                            break;
-                        }
-                        case 37: {
-
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
-                            break;
-                        }
-                        case 38: {
-
-                            string? lifted203;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    lifted203 = null;
-                                    break;
-                                }
-
-                                case 1: {
-
-                                    var str202 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
-                                    if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
-                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        lifted137 = str136;
+                                        break;
                                     }
 
-                                    lifted203 = str202;
-                                    break;
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
                                 }
 
-                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                uint? lifted142;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                    case 0: {
+                                        lifted142 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted142 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                lifted137, lifted142));
+                                break;
+                            }
+                            case 28: {
+
+                                ulong? lifted149;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted149 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted149 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 24), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted149);
+                                break;
+                            }
+                            case 29: {
+
+                                uint? lifted156;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted156 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted156 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 20), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted156);
+                                break;
+                            }
+                            case 30: {
+
+                                string? lifted164;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted164 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str163 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        }
+
+                                        lifted164 = str163;
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                uint? lifted169;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]) {
+                                    case 0: {
+                                        lifted169 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        lifted169 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 32), 1)[0]));
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 28, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                lifted164, lifted169));
+                                break;
+                            }
+                            case 31: {
+
+                                string? lifted177;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted177 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str176 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        }
+
+                                        lifted177 = str176;
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted177);
+                                break;
+                            }
+                            case 32: {
+
+                                string? lifted185;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted185 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str184 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        }
+
+                                        lifted185 = str184;
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted185);
+                                break;
+                            }
+                            case 33: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
+                                break;
+                            }
+                            case 34: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
+                                break;
+                            }
+                            case 35: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
+                                break;
+                            }
+                            case 36: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
+                                break;
+                            }
+                            case 37: {
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
+                                break;
+                            }
+                            case 38: {
+
+                                string? lifted203;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        lifted203 = null;
+                                        break;
+                                    }
+
+                                    case 1: {
+
+                                        var str202 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]);
+                                        if (new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0] > 0) {
+                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 20), 1)[0]);
+                                        }
+
+                                        lifted203 = str202;
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]));
+                                }
+
+                                lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted203);
+                                break;
                             }
 
-                            lifted204 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted203);
-                            break;
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
 
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted205 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted204);
+                        break;
                     }
 
-                    lifted205 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted204);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted205.IsOk)
             {
@@ -5925,11 +6365,15 @@ internal interface ITypesImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/types@0.2.8", EntryPoint = "[resource-drop]future-incoming-response"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -5937,7 +6381,12 @@ internal interface ITypesImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable Subscribe()
         {
             var handle = this.Handle;
-            var result =  TypesImportsInterop.FutureIncomingResponse.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  TypesImportsInterop.FutureIncomingResponse.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
             return resource;
 
@@ -5948,686 +6397,695 @@ internal interface ITypesImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[8];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            TypesImportsInterop.FutureIncomingResponse.GetWasmInterop.wasmImportGet(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                TypesImportsInterop.FutureIncomingResponse.GetWasmInterop.wasmImportGet(handle, ptr);
+            }
 
             Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>? lifted208;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-                    lifted208 = null;
-                    break;
-                }
-
-                case 1: {
-
-                    Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None> lifted207;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-
-                            Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode> lifted204;
-
-                            switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
-                                case 0: {
-                                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse.THandle(new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]));
-
-                                    lifted204 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(resource);
-                                    break;
-                                }
-                                case 1: {
-
-                                    global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted203;
-
-                                    switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
-                                        case 0: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
-                                            break;
-                                        }
-                                        case 1: {
-
-                                            string? lifted;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted = str;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            ushort? lifted20;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted20 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted20 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 46), 1)[0]);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
-                                            lifted, lifted20));
-                                            break;
-                                        }
-                                        case 2: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
-                                            break;
-                                        }
-                                        case 3: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
-                                            break;
-                                        }
-                                        case 4: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
-                                            break;
-                                        }
-                                        case 5: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
-                                            break;
-                                        }
-                                        case 6: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
-                                            break;
-                                        }
-                                        case 7: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
-                                            break;
-                                        }
-                                        case 8: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
-                                            break;
-                                        }
-                                        case 9: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
-                                            break;
-                                        }
-                                        case 10: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
-                                            break;
-                                        }
-                                        case 11: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
-                                            break;
-                                        }
-                                        case 12: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
-                                            break;
-                                        }
-                                        case 13: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
-                                            break;
-                                        }
-                                        case 14: {
-
-                                            byte? lifted51;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted51 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted51 = ((byte)new global::System.Span<byte>((byte*)ptr + 33, 1)[0]);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            string? lifted57;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
-                                                case 0: {
-                                                    lifted57 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str56 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    }
-
-                                                    lifted57 = str56;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
-                                            lifted51, lifted57));
-                                            break;
-                                        }
-                                        case 15: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
-                                            break;
-                                        }
-                                        case 16: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
-                                            break;
-                                        }
-                                        case 17: {
-
-                                            ulong? lifted68;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted68 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted68 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted68);
-                                            break;
-                                        }
-                                        case 18: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
-                                            break;
-                                        }
-                                        case 19: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
-                                            break;
-                                        }
-                                        case 20: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
-                                            break;
-                                        }
-                                        case 21: {
-
-                                            uint? lifted81;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted81 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted81 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted81);
-                                            break;
-                                        }
-                                        case 22: {
-
-                                            global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted99;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted99 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    string? lifted93;
-
-                                                    switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
-                                                        case 0: {
-                                                            lifted93 = null;
-                                                            break;
-                                                        }
-
-                                                        case 1: {
-
-                                                            var str92 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
-                                                            if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
-                                                                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
-                                                            }
-
-                                                            lifted93 = str92;
-                                                            break;
-                                                        }
-
-                                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
-                                                    }
-
-                                                    uint? lifted98;
-
-                                                    switch (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]) {
-                                                        case 0: {
-                                                            lifted98 = null;
-                                                            break;
-                                                        }
-
-                                                        case 1: {
-
-                                                            lifted98 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 52), 1)[0]));
-                                                            break;
-                                                        }
-
-                                                        default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]));
-                                                    }
-
-                                                    lifted99 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                                    lifted93, lifted98);
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted99);
-                                            break;
-                                        }
-                                        case 23: {
-
-                                            uint? lifted106;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted106 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted106 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted106);
-                                            break;
-                                        }
-                                        case 24: {
-
-                                            string? lifted114;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted114 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str113 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted114 = str113;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted119;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted119 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted119 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted114, lifted119));
-                                            break;
-                                        }
-                                        case 25: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
-                                            break;
-                                        }
-                                        case 26: {
-
-                                            uint? lifted128;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted128 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted128 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted128);
-                                            break;
-                                        }
-                                        case 27: {
-
-                                            string? lifted136;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted136 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str135 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted136 = str135;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted141;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted141 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted141 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted136, lifted141));
-                                            break;
-                                        }
-                                        case 28: {
-
-                                            ulong? lifted148;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted148 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted148 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted148);
-                                            break;
-                                        }
-                                        case 29: {
-
-                                            uint? lifted155;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted155 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted155 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted155);
-                                            break;
-                                        }
-                                        case 30: {
-
-                                            string? lifted163;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted163 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str162 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted163 = str162;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            uint? lifted168;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
-                                                case 0: {
-                                                    lifted168 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    lifted168 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
-                                            lifted163, lifted168));
-                                            break;
-                                        }
-                                        case 31: {
-
-                                            string? lifted176;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted176 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str175 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted176 = str175;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted176);
-                                            break;
-                                        }
-                                        case 32: {
-
-                                            string? lifted184;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted184 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str183 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted184 = str183;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted184);
-                                            break;
-                                        }
-                                        case 33: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
-                                            break;
-                                        }
-                                        case 34: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
-                                            break;
-                                        }
-                                        case 35: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
-                                            break;
-                                        }
-                                        case 36: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
-                                            break;
-                                        }
-                                        case 37: {
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
-                                            break;
-                                        }
-                                        case 38: {
-
-                                            string? lifted202;
-
-                                            switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
-                                                case 0: {
-                                                    lifted202 = null;
-                                                    break;
-                                                }
-
-                                                case 1: {
-
-                                                    var str201 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
-                                                    if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
-                                                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
-                                                    }
-
-                                                    lifted202 = str201;
-                                                    break;
-                                                }
-
-                                                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
-                                            }
-
-                                            lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted202);
-                                            break;
-                                        }
-
-                                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 24, 1)[0]);
-                                    }
-
-                                    lifted204 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted203);
-                                    break;
-                                }
-
-                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 16, 1)[0]);
-                            }
-
-                            lifted207 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Ok(lifted204);
-                            break;
-                        }
-                        case 1: {
-
-                            lifted207 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Err(new global::WasiHttpWorld.None());
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
+                        lifted208 = null;
+                        break;
                     }
 
-                    lifted208 = lifted207;
-                    break;
-                }
+                    case 1: {
 
-                default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                        Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None> lifted207;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+
+                                Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode> lifted204;
+
+                                switch (new global::System.Span<byte>((byte*)ptr + 16, 1)[0]) {
+                                    case 0: {
+                                        var resource = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse.THandle(new global::System.Span<int>((void*)((byte*)ptr + 24), 1)[0]));
+
+                                        lifted204 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Ok(resource);
+                                        break;
+                                    }
+                                    case 1: {
+
+                                        global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode lifted203;
+
+                                        switch (new global::System.Span<byte>((byte*)ptr + 24, 1)[0]) {
+                                            case 0: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsTimeout();
+                                                break;
+                                            }
+                                            case 1: {
+
+                                                string? lifted;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted = str;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                ushort? lifted20;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted20 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted20 = ((ushort)new global::System.Span<ushort>((void*)((byte*)ptr + 46), 1)[0]);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DnsError(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.DnsErrorPayload (
+                                                lifted, lifted20));
+                                                break;
+                                            }
+                                            case 2: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationNotFound();
+                                                break;
+                                            }
+                                            case 3: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationUnavailable();
+                                                break;
+                                            }
+                                            case 4: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpProhibited();
+                                                break;
+                                            }
+                                            case 5: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.DestinationIpUnroutable();
+                                                break;
+                                            }
+                                            case 6: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionRefused();
+                                                break;
+                                            }
+                                            case 7: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTerminated();
+                                                break;
+                                            }
+                                            case 8: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionTimeout();
+                                                break;
+                                            }
+                                            case 9: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionReadTimeout();
+                                                break;
+                                            }
+                                            case 10: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionWriteTimeout();
+                                                break;
+                                            }
+                                            case 11: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConnectionLimitReached();
+                                                break;
+                                            }
+                                            case 12: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsProtocolError();
+                                                break;
+                                            }
+                                            case 13: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsCertificateError();
+                                                break;
+                                            }
+                                            case 14: {
+
+                                                byte? lifted51;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted51 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted51 = ((byte)new global::System.Span<byte>((byte*)ptr + 33, 1)[0]);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                string? lifted57;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
+                                                    case 0: {
+                                                        lifted57 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str56 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        }
+
+                                                        lifted57 = str56;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.TlsAlertReceived(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.TlsAlertReceivedPayload (
+                                                lifted51, lifted57));
+                                                break;
+                                            }
+                                            case 15: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestDenied();
+                                                break;
+                                            }
+                                            case 16: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestLengthRequired();
+                                                break;
+                                            }
+                                            case 17: {
+
+                                                ulong? lifted68;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted68 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted68 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestBodySize(lifted68);
+                                                break;
+                                            }
+                                            case 18: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestMethodInvalid();
+                                                break;
+                                            }
+                                            case 19: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriInvalid();
+                                                break;
+                                            }
+                                            case 20: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestUriTooLong();
+                                                break;
+                                            }
+                                            case 21: {
+
+                                                uint? lifted81;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted81 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted81 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSectionSize(lifted81);
+                                                break;
+                                            }
+                                            case 22: {
+
+                                                global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload? lifted99;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted99 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        string? lifted93;
+
+                                                        switch (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]) {
+                                                            case 0: {
+                                                                lifted93 = null;
+                                                                break;
+                                                            }
+
+                                                            case 1: {
+
+                                                                var str92 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0]);
+                                                                if (new global::System.Span<int>((void*)((byte*)ptr + 44), 1)[0] > 0) {
+                                                                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 40), 1)[0]);
+                                                                }
+
+                                                                lifted93 = str92;
+                                                                break;
+                                                            }
+
+                                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 36, 1)[0]));
+                                                        }
+
+                                                        uint? lifted98;
+
+                                                        switch (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]) {
+                                                            case 0: {
+                                                                lifted98 = null;
+                                                                break;
+                                                            }
+
+                                                            case 1: {
+
+                                                                lifted98 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 52), 1)[0]));
+                                                                break;
+                                                            }
+
+                                                            default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 48, 1)[0]));
+                                                        }
+
+                                                        lifted99 = new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                        lifted93, lifted98);
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestHeaderSize(lifted99);
+                                                break;
+                                            }
+                                            case 23: {
+
+                                                uint? lifted106;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted106 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted106 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSectionSize(lifted106);
+                                                break;
+                                            }
+                                            case 24: {
+
+                                                string? lifted114;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted114 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str113 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted114 = str113;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted119;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted119 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted119 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpRequestTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted114, lifted119));
+                                                break;
+                                            }
+                                            case 25: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseIncomplete();
+                                                break;
+                                            }
+                                            case 26: {
+
+                                                uint? lifted128;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted128 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted128 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSectionSize(lifted128);
+                                                break;
+                                            }
+                                            case 27: {
+
+                                                string? lifted136;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted136 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str135 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted136 = str135;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted141;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted141 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted141 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseHeaderSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted136, lifted141));
+                                                break;
+                                            }
+                                            case 28: {
+
+                                                ulong? lifted148;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted148 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted148 = unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 40), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseBodySize(lifted148);
+                                                break;
+                                            }
+                                            case 29: {
+
+                                                uint? lifted155;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted155 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted155 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 36), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSectionSize(lifted155);
+                                                break;
+                                            }
+                                            case 30: {
+
+                                                string? lifted163;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted163 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str162 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted163 = str162;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                uint? lifted168;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]) {
+                                                    case 0: {
+                                                        lifted168 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        lifted168 = unchecked((uint)(new global::System.Span<int>((void*)((byte*)ptr + 48), 1)[0]));
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 44, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTrailerSize(new global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.FieldSizePayload (
+                                                lifted163, lifted168));
+                                                break;
+                                            }
+                                            case 31: {
+
+                                                string? lifted176;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted176 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str175 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted176 = str175;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTransferCoding(lifted176);
+                                                break;
+                                            }
+                                            case 32: {
+
+                                                string? lifted184;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted184 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str183 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted184 = str183;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseContentCoding(lifted184);
+                                                break;
+                                            }
+                                            case 33: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpResponseTimeout();
+                                                break;
+                                            }
+                                            case 34: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpUpgradeFailed();
+                                                break;
+                                            }
+                                            case 35: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.HttpProtocolError();
+                                                break;
+                                            }
+                                            case 36: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.LoopDetected();
+                                                break;
+                                            }
+                                            case 37: {
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.ConfigurationError();
+                                                break;
+                                            }
+                                            case 38: {
+
+                                                string? lifted202;
+
+                                                switch (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]) {
+                                                    case 0: {
+                                                        lifted202 = null;
+                                                        break;
+                                                    }
+
+                                                    case 1: {
+
+                                                        var str201 = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0]);
+                                                        if (new global::System.Span<int>((void*)((byte*)ptr + 40), 1)[0] > 0) {
+                                                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 36), 1)[0]);
+                                                        }
+
+                                                        lifted202 = str201;
+                                                        break;
+                                                    }
+
+                                                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 32, 1)[0]));
+                                                }
+
+                                                lifted203 = global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode.InternalError(lifted202);
+                                                break;
+                                            }
+
+                                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 24, 1)[0]);
+                                        }
+
+                                        lifted204 = Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>.Err(lifted203);
+                                        break;
+                                    }
+
+                                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 16, 1)[0]);
+                                }
+
+                                lifted207 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Ok(lifted204);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted207 = Result<Result<global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.IncomingResponse, global::WasiHttpWorld.wit.Imports.wasi.http.v0_2_8.ITypesImports.ErrorCode>, None>.Err(new global::WasiHttpWorld.None());
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        }
+
+                        lifted208 = lifted207;
+                        break;
+                    }
+
+                    default: throw new global::System.ArgumentException("invalid discriminant: " + (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]));
+                }
             }
             return lifted208;
 

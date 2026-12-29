@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class CoreFoundation
     {
         [LibraryImport(Libraries.CoreFoundationLibrary)]
-        internal static partial IntPtr CFDictionaryGetValue(SafeCFDictionaryHandle handle, IntPtr key);
+        internal static unsafe partial IntPtr CFDictionaryGetValue(SafeCFDictionaryHandle handle, IntPtr key);
     }
 }
 
@@ -32,7 +32,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

@@ -293,20 +293,28 @@ internal static partial class Interop
 
                     public WINHTTP_AUTOPROXY_OPTIONS ToManaged()
                     {
-                        return new WINHTTP_AUTOPROXY_OPTIONS
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Flags = Flags,
-                            AutoDetectFlags = AutoDetectFlags,
-                            AutoConfigUrl = AutoConfigUrl != IntPtr.Zero ? Marshal.PtrToStringUni(AutoConfigUrl) : null,
-                            Reserved1 = Reserved1,
-                            Reserved2 = Reserved2,
-                            AutoLoginIfChallenged = AutoLoginIfChallenged != 0
-                        };
+                            return new WINHTTP_AUTOPROXY_OPTIONS
+                            {
+                                Flags = Flags,
+                                AutoDetectFlags = AutoDetectFlags,
+                                AutoConfigUrl = AutoConfigUrl != IntPtr.Zero ? Marshal.PtrToStringUni(AutoConfigUrl) : null,
+                                Reserved1 = Reserved1,
+                                Reserved2 = Reserved2,
+                                AutoLoginIfChallenged = AutoLoginIfChallenged != 0
+                            };
+                        }
                     }
 
                     public void FreeNative()
                     {
-                        Marshal.FreeCoTaskMem(AutoConfigUrl);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeCoTaskMem(AutoConfigUrl);
+                        }
                     }
                 }
             }

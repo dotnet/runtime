@@ -11,7 +11,7 @@ namespace WasiHttpWorld.wit.Imports.wasi.http.v0_2_8
         public static class HandleWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:http/outgoing-handler@0.2.8", EntryPoint = "handle"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern void wasmImportHandle(int p0, int p1, int p2, nint p3);
+            public static extern unsafe void wasmImportHandle(int p0, int p1, int p2, nint p3);
         }
 
     }

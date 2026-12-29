@@ -40,11 +40,15 @@ internal interface IErrorImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/error@0.2.8", EntryPoint = "[resource-drop]error"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -54,12 +58,17 @@ internal interface IErrorImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            ErrorImportsInterop.Error.ToDebugStringWasmInterop.wasmImportToDebugString(handle, ptr);
 
-            var str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
-            if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
-                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+            string? str;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                ErrorImportsInterop.Error.ToDebugStringWasmInterop.wasmImportToDebugString(handle, ptr);
+                str = global::System.Text.Encoding.UTF8.GetString((byte*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0], new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]);
+                if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
+                    global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+                }
             }
 
             return str;

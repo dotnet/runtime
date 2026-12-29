@@ -89,7 +89,11 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
         {
             var bytes = new byte[bufferSize];
 
-            Marshal.Copy(buffer, bytes, 0, (int)bufferSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(buffer, bytes, 0, (int)bufferSize);
+            }
             requestBody.Write(bytes, 0, (int)bufferSize);
         }
 
@@ -110,7 +114,11 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
                     return;
                 }
 
-                System.Runtime.InteropServices.Marshal.WriteByte(IntPtr.Add(buffer, i), (byte)data);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.WriteByte(IntPtr.Add(buffer, i), (byte)data);
+                }
                 bytesRead++;
             }
         }

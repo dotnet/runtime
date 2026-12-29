@@ -14,31 +14,31 @@ namespace WasiHttpWorld.wit.Imports.wasi.io.v0_2_8
             public static class ReadWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]input-stream.read"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportRead(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportRead(int p0, long p1, nint p2);
             }
 
             public static class BlockingReadWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]input-stream.blocking-read"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingRead(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportBlockingRead(int p0, long p1, nint p2);
             }
 
             public static class SkipWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]input-stream.skip"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportSkip(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportSkip(int p0, long p1, nint p2);
             }
 
             public static class BlockingSkipWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]input-stream.blocking-skip"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingSkip(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportBlockingSkip(int p0, long p1, nint p2);
             }
 
             public static class SubscribeWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]input-stream.subscribe"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern int wasmImportSubscribe(int p0);
+                public static extern unsafe int wasmImportSubscribe(int p0);
             }
 
         }
@@ -49,61 +49,61 @@ namespace WasiHttpWorld.wit.Imports.wasi.io.v0_2_8
             public static class CheckWriteWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.check-write"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportCheckWrite(int p0, nint p1);
+                public static extern unsafe void wasmImportCheckWrite(int p0, nint p1);
             }
 
             public static class WriteWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.write"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportWrite(int p0, nint p1, int p2, nint p3);
+                public static extern unsafe void wasmImportWrite(int p0, nint p1, int p2, nint p3);
             }
 
             public static class BlockingWriteAndFlushWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.blocking-write-and-flush"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingWriteAndFlush(int p0, nint p1, int p2, nint p3);
+                public static extern unsafe void wasmImportBlockingWriteAndFlush(int p0, nint p1, int p2, nint p3);
             }
 
             public static class FlushWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.flush"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportFlush(int p0, nint p1);
+                public static extern unsafe void wasmImportFlush(int p0, nint p1);
             }
 
             public static class BlockingFlushWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.blocking-flush"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingFlush(int p0, nint p1);
+                public static extern unsafe void wasmImportBlockingFlush(int p0, nint p1);
             }
 
             public static class SubscribeWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.subscribe"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern int wasmImportSubscribe(int p0);
+                public static extern unsafe int wasmImportSubscribe(int p0);
             }
 
             public static class WriteZeroesWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.write-zeroes"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportWriteZeroes(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportWriteZeroes(int p0, long p1, nint p2);
             }
 
             public static class BlockingWriteZeroesAndFlushWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.blocking-write-zeroes-and-flush"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingWriteZeroesAndFlush(int p0, long p1, nint p2);
+                public static extern unsafe void wasmImportBlockingWriteZeroesAndFlush(int p0, long p1, nint p2);
             }
 
             public static class SpliceWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.splice"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportSplice(int p0, int p1, long p2, nint p3);
+                public static extern unsafe void wasmImportSplice(int p0, int p1, long p2, nint p3);
             }
 
             public static class BlockingSpliceWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[method]output-stream.blocking-splice"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlockingSplice(int p0, int p1, long p2, nint p3);
+                public static extern unsafe void wasmImportBlockingSplice(int p0, int p1, long p2, nint p3);
             }
 
         }

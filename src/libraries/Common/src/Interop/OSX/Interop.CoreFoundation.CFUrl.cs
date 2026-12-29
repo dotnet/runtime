@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class CoreFoundation
     {
         [LibraryImport(Libraries.CoreFoundationLibrary)]
-        private static partial SafeCreateHandle CFURLCreateWithString(
+        private static unsafe partial SafeCreateHandle CFURLCreateWithString(
             IntPtr allocator,
             SafeCreateHandle str,
             IntPtr baseUrl);
@@ -22,7 +22,11 @@ internal static partial class Interop
             Debug.Assert(url != null);
             using (SafeCreateHandle stringHandle = CFStringCreateWithCString(url))
             {
-                return CFURLCreateWithString(IntPtr.Zero, stringHandle, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CFURLCreateWithString(IntPtr.Zero, stringHandle, IntPtr.Zero);
+                }
             }
         }
     }

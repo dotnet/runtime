@@ -29,10 +29,14 @@ namespace System.Net.Http
             pollable.Handle = 0;
             GC.SuppressFinalize(pollable);
 
-            return CallRegisterWasiPollableHandle((Thread)null!, handle, true, cancellationToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CallRegisterWasiPollableHandle((Thread)null!, handle, true, cancellationToken);
+            }
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "RegisterWasiPollableHandle")]
-            static extern Task CallRegisterWasiPollableHandle(Thread t, int handle, bool ownsPollable, CancellationToken cancellationToken);
+            static extern unsafe Task CallRegisterWasiPollableHandle(Thread t, int handle, bool ownsPollable, CancellationToken cancellationToken);
         }
 
         public static Method ConvertMethod(HttpMethod requestMethod)
@@ -161,7 +165,11 @@ namespace System.Net.Http
             }
             try
             {
-                return Fields.FromList(headers);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Fields.FromList(headers);
+                }
             }
             catch (WitException e)
             {
@@ -200,17 +208,21 @@ namespace System.Net.Http
 
         public static void ConvertResponseHeaders(IncomingResponse incomingResponse, HttpResponseMessage response)
         {
-            using var headers = incomingResponse.Headers();
-            foreach ((var key, var value) in headers.Entries())
+            // SAFETY: To be audited
+            unsafe
             {
-                var valueString = Encoding.UTF8.GetString(value);
-                if (IsContentHeader(key))
+                using var headers = incomingResponse.Headers();
+                foreach ((var key, var value) in headers.Entries())
                 {
-                    response.Content.Headers.Add(key, valueString);
-                }
-                else
-                {
-                    response.Headers.Add(key, valueString);
+                    var valueString = Encoding.UTF8.GetString(value);
+                    if (IsContentHeader(key))
+                    {
+                        response.Content.Headers.Add(key, valueString);
+                    }
+                    else
+                    {
+                        response.Headers.Add(key, valueString);
+                    }
                 }
             }
         }

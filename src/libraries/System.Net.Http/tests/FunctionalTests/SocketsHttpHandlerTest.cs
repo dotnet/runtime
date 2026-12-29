@@ -5644,8 +5644,12 @@ namespace System.Net.Http.Functional.Tests
 
                     if (doNotPartitionBySni)
                     {
-                        ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request1);
-                        ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request2);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request1);
+                            ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request2);
+                        }
                     }
 
                     using (HttpResponseMessage response1 = await client.SendAsync(request1))
@@ -5720,7 +5724,11 @@ namespace System.Net.Http.Functional.Tests
 
                     HttpRequestMessage request1 = CreateRequest(HttpMethod.Get, uri, UseVersion, exactVersion: true);
                     request1.Headers.Host = "host1.test";
-                    ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ExperimentalDangerousDoNotPartitionConnectionPoolBySni(request1);
+                    }
 
                     HttpRequestMessage request2 = CreateRequest(HttpMethod.Get, uri, UseVersion, exactVersion: true);
                     request2.Headers.Host = "host1.test";
@@ -5777,7 +5785,7 @@ namespace System.Net.Http.Functional.Tests
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Method)]
-        private static extern void ExperimentalDangerousDoNotPartitionConnectionPoolBySni(HttpRequestMessage request);
+        private static extern unsafe void ExperimentalDangerousDoNotPartitionConnectionPoolBySni(HttpRequestMessage request);
     }
 
     // These tests partition by SNI, so they need TLS (which also implies SocketsHttpHandler is supported).

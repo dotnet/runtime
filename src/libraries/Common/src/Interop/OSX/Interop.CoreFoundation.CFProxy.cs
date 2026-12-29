@@ -14,22 +14,22 @@ internal static partial class Interop
     internal static partial class CoreFoundation
     {
         [LibraryImport(Libraries.CFNetworkLibrary)]
-        internal static partial SafeCFDictionaryHandle CFNetworkCopySystemProxySettings();
+        internal static unsafe partial SafeCFDictionaryHandle CFNetworkCopySystemProxySettings();
 
         [LibraryImport(Libraries.CFNetworkLibrary)]
-        internal static partial SafeCFArrayHandle CFNetworkCopyProxiesForURL(SafeCreateHandle url, SafeCFDictionaryHandle proxySettings);
+        internal static unsafe partial SafeCFArrayHandle CFNetworkCopyProxiesForURL(SafeCreateHandle url, SafeCFDictionaryHandle proxySettings);
 
         internal delegate void CFProxyAutoConfigurationResultCallback(IntPtr client, IntPtr proxyList, IntPtr error);
 
         [LibraryImport(Libraries.CFNetworkLibrary)]
-        internal static partial CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationURL(
+        internal static unsafe partial CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationURL(
             IntPtr proxyAutoConfigURL,
             SafeCreateHandle targetURL,
             CFProxyAutoConfigurationResultCallback cb,
             ref CFStreamClientContext clientContext);
 
         [LibraryImport(Libraries.CFNetworkLibrary)]
-        internal static partial CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationScript(
+        internal static unsafe partial CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationScript(
             IntPtr proxyAutoConfigurationScript,
             SafeCreateHandle targetURL,
             CFProxyAutoConfigurationResultCallback cb,
@@ -96,7 +96,11 @@ internal static partial class Interop
             private static IntPtr LoadSymbol(IntPtr lib, string name)
             {
                 IntPtr indirect = NativeLibrary.GetExport(lib, name);
-                return indirect == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(indirect);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return indirect == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(indirect);
+                }
             }
 
             private static string LoadCFStringSymbol(IntPtr lib, string name)
@@ -110,7 +114,12 @@ internal static partial class Interop
 
             private string? GetString(IntPtr key)
             {
-                IntPtr dictValue = CFDictionaryGetValue(_dictionary, key);
+                IntPtr dictValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dictValue = CFDictionaryGetValue(_dictionary, key);
+                }
                 if (dictValue != IntPtr.Zero)
                 {
                     using (SafeCFStringHandle handle = new SafeCFStringHandle(dictValue, false))
@@ -130,7 +139,13 @@ internal static partial class Interop
             {
                 get
                 {
-                    IntPtr dictValue = CFDictionaryGetValue(_dictionary, kCFProxyPortNumberKey);
+                    IntPtr dictValue;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dictValue = CFDictionaryGetValue(_dictionary, kCFProxyPortNumberKey);
+                    }
+                    // SAFETY: To be audited
                     unsafe
                     {
                         int value;
@@ -143,8 +158,28 @@ internal static partial class Interop
                 }
             }
 
-            public IntPtr AutoConfigurationURL => CFDictionaryGetValue(_dictionary, kCFProxyAutoConfigurationURLKey);
-            public IntPtr AutoConfigurationJavaScript => CFDictionaryGetValue(_dictionary, kCFProxyAutoConfigurationJavaScriptKey);
+            public IntPtr AutoConfigurationURL
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return CFDictionaryGetValue(_dictionary, kCFProxyAutoConfigurationURLKey);
+                    }
+                }
+            }
+            public IntPtr AutoConfigurationJavaScript
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return CFDictionaryGetValue(_dictionary, kCFProxyAutoConfigurationJavaScriptKey);
+                    }
+                }
+            }
         }
     }
 }

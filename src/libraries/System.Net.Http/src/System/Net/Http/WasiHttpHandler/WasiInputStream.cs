@@ -34,7 +34,11 @@ namespace System.Net.Http
         {
             this.wrapper = wrapper;
             this.body = body;
-            this.stream = body.Stream();
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.stream = body.Stream();
+            }
         }
 
         ~WasiInputStream()
@@ -49,7 +53,12 @@ namespace System.Net.Http
                 isClosed = true;
                 closeCts.Cancel();
                 stream.Dispose();
-                var futureTrailers = IncomingBody.Finish(body); // we just passed body ownership to Finish
+                FutureTrailers? futureTrailers;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    futureTrailers = IncomingBody.Finish(body); // we just passed body ownership to Finish
+                }
                 futureTrailers.Dispose();
             }
             base.Close();
@@ -90,10 +99,19 @@ namespace System.Net.Http
                     // TODO: should we add a special case to the bindings generator
                     // to allow passing a buffer to InputStream.Read and
                     // avoid the extra copy?
-                    byte[] result = stream.Read(16 * 1024);
+                    byte[] result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = stream.Read(16 * 1024);
+                    }
                     if (result.Length == 0)
                     {
-                        await WaitAsync(stream.Subscribe(), cancellationToken).ConfigureAwait(false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            await WaitAsync(stream.Subscribe(), cancellationToken).ConfigureAwait(false);
+                        }
                     }
                     else
                     {

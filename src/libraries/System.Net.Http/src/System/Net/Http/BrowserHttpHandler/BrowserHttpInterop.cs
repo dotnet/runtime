@@ -44,8 +44,14 @@ namespace System.Net.Http
             IntPtr bufferPtr,
             int bufferLength);
 
-        public static unsafe Task TransformStreamWriteUnsafe(JSObject httpController, ReadOnlyMemory<byte> buffer, Buffers.MemoryHandle handle)
-            => TransformStreamWrite(httpController, (nint)handle.Pointer, buffer.Length);
+        public static Task TransformStreamWriteUnsafe(JSObject httpController, ReadOnlyMemory<byte> buffer, Buffers.MemoryHandle handle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TransformStreamWrite(httpController, (nint)handle.Pointer, buffer.Length);
+            }
+        }
 
         [JSImport("INTERNAL.httpTransformStreamClose")]
         public static partial Task TransformStreamClose(
@@ -112,9 +118,13 @@ namespace System.Net.Http
             IntPtr bodyPtr,
             int bodyLength);
 
-        public static unsafe Task FetchBytes(JSObject httpController, string uri, string[] headerNames, string[] headerValues, string[] optionNames, object?[] optionValues, MemoryHandle pinBuffer, int bodyLength)
+        public static Task FetchBytes(JSObject httpController, string uri, string[] headerNames, string[] headerValues, string[] optionNames, object?[] optionValues, MemoryHandle pinBuffer, int bodyLength)
         {
-            return FetchBytes(httpController, uri, headerNames, headerValues, optionNames, optionValues, (IntPtr)pinBuffer.Pointer, bodyLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return FetchBytes(httpController, uri, headerNames, headerValues, optionNames, optionValues, (IntPtr)pinBuffer.Pointer, bodyLength);
+            }
         }
 
         [JSImport("INTERNAL.httpGetStreamedResponseBytes")]
@@ -123,8 +133,14 @@ namespace System.Net.Http
             IntPtr bufferPtr,
             int bufferLength);
 
-        public static unsafe Task<int> GetStreamedResponseBytesUnsafe(JSObject jsController, Memory<byte> buffer, MemoryHandle handle)
-            => GetStreamedResponseBytes(jsController, (IntPtr)handle.Pointer, buffer.Length);
+        public static Task<int> GetStreamedResponseBytesUnsafe(JSObject jsController, Memory<byte> buffer, MemoryHandle handle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetStreamedResponseBytes(jsController, (IntPtr)handle.Pointer, buffer.Length);
+            }
+        }
 
 
         [JSImport("INTERNAL.httpGetResponseLength")]

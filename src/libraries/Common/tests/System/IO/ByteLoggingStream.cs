@@ -72,7 +72,11 @@ namespace System.IO
             if (read != -1)
             {
                 byte b = (byte)read;
-                FormatBytes(read: true, MemoryMarshal.CreateReadOnlySpan(ref b, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FormatBytes(read: true, MemoryMarshal.CreateReadOnlySpan(ref b, 1));
+                }
             }
             return read;
         }
@@ -107,7 +111,11 @@ namespace System.IO
 
         public override void WriteByte(byte value)
         {
-            FormatBytes(read: false, MemoryMarshal.CreateReadOnlySpan(ref value, 1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                FormatBytes(read: false, MemoryMarshal.CreateReadOnlySpan(ref value, 1));
+            }
             _stream.WriteByte(value);
         }
 

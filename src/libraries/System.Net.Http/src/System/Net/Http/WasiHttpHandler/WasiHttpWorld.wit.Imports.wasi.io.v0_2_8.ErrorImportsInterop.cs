@@ -14,7 +14,7 @@ namespace WasiHttpWorld.wit.Imports.wasi.io.v0_2_8
             public static class ToDebugStringWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/error@0.2.8", EntryPoint = "[method]error.to-debug-string"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportToDebugString(int p0, nint p1);
+                public static extern unsafe void wasmImportToDebugString(int p0, nint p1);
             }
 
         }

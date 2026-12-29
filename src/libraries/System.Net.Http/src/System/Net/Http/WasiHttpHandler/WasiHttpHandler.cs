@@ -41,11 +41,16 @@ namespace System.Net.Http
             try
             {
                 var requestHeaders = WasiHttpInterop.ConvertRequestHeaders(request);
-                var outgoingRequest = new OutgoingRequest(requestHeaders); // passing requestHeaders ownership
-                outgoingRequest.SetMethod(WasiHttpInterop.ConvertMethod(request.Method));
-                outgoingRequest.SetScheme(WasiHttpInterop.ConvertScheme(request.RequestUri));
-                outgoingRequest.SetAuthority(WasiHttpInterop.ConvertAuthority(request.RequestUri));
-                outgoingRequest.SetPathWithQuery(request.RequestUri.PathAndQuery);
+                OutgoingRequest? outgoingRequest;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    outgoingRequest = new OutgoingRequest(requestHeaders); // passing requestHeaders ownership
+                    outgoingRequest.SetMethod(WasiHttpInterop.ConvertMethod(request.Method));
+                    outgoingRequest.SetScheme(WasiHttpInterop.ConvertScheme(request.RequestUri));
+                    outgoingRequest.SetAuthority(WasiHttpInterop.ConvertAuthority(request.RequestUri));
+                    outgoingRequest.SetPathWithQuery(request.RequestUri.PathAndQuery);
+                }
 
                 // The request body is streamed concurrently with waiting for the response,
                 // which may arrive before the body has been fully sent.
@@ -53,7 +58,11 @@ namespace System.Net.Http
                 Task sendContentTask = SendContent(request.Content, outgoingRequest, cancellationToken);
 #pragma warning restore CA2025
 
-                future = IOutgoingHandlerImports.Handle(outgoingRequest, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    future = IOutgoingHandlerImports.Handle(outgoingRequest, null);
+                }
 
                 using var incomingResponse = await SendRequest(sendContentTask, cancellationToken).ConfigureAwait(false);
 
@@ -63,14 +72,19 @@ namespace System.Net.Http
                 ObjectDisposedException.ThrowIf(isDisposed, this);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var response = new HttpResponseMessage((HttpStatusCode)incomingResponse.Status());
-                response.RequestMessage = request;
+                HttpResponseMessage? response;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    response = new HttpResponseMessage((HttpStatusCode)incomingResponse.Status());
+                    response.RequestMessage = request;
 
-                // request body could be still streaming after response headers are received and started streaming response
-                // we will leave scope of this method
-                // we need to pass the ownership of the request and this wrapper to the response (via response content stream)
-                // unless we know that we are not streaming anymore
-                incomingStream = new WasiInputStream(this, incomingResponse.Consume());// passing self ownership, passing body ownership
+                    // request body could be still streaming after response headers are received and started streaming response
+                    // we will leave scope of this method
+                    // we need to pass the ownership of the request and this wrapper to the response (via response content stream)
+                    // unless we know that we are not streaming anymore
+                    incomingStream = new WasiInputStream(this, incomingResponse.Consume());// passing self ownership, passing body ownership
+                }
                 response.Content = new StreamContent(incomingStream); // passing incomingStream ownership to SendAsync() caller
                 WasiHttpInterop.ConvertResponseHeaders(incomingResponse, response);
 
@@ -93,7 +107,12 @@ namespace System.Net.Http
             {
                 while (true)
                 {
-                    var response = (Result<Result<IncomingResponse, ErrorCode>, None>?)future!.Get();
+                    Result<Result<IncomingResponse, ErrorCode>, None>? response;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        response = (Result<Result<IncomingResponse, ErrorCode>, None>?)future!.Get();
+                    }
                     if (response.HasValue)
                     {
                         var result = response.Value.AsOk;
@@ -109,7 +128,12 @@ namespace System.Net.Http
                     }
                     else
                     {
-                        Task pollTask = WasiHttpInterop.RegisterWasiPollable(future.Subscribe(), pollCts.Token);
+                        Task pollTask;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pollTask = WasiHttpInterop.RegisterWasiPollable(future.Subscribe(), pollCts.Token);
+                        }
                         if (!sendContentTask.IsCompleted)
                         {
                             await Task.WhenAny(pollTask, sendContentTask).ConfigureAwait(false);
@@ -141,7 +165,11 @@ namespace System.Net.Http
         {
             if (content is not null)
             {
-                wasiOutputStream = new WasiOutputStream(outgoingRequest.Body()); // passing body ownership
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasiOutputStream = new WasiOutputStream(outgoingRequest.Body()); // passing body ownership
+                }
                 try
                 {
                     await content.CopyToAsync(wasiOutputStream, cancellationToken).ConfigureAwait(false);

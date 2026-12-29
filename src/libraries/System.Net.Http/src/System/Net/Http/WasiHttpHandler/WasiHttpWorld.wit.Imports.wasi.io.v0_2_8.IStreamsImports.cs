@@ -69,11 +69,15 @@ internal interface IStreamsImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[resource-drop]input-stream"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -83,49 +87,58 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.InputStream.ReadWasmInterop.wasmImportRead(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.InputStream.ReadWasmInterop.wasmImportRead(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    var array = new byte[new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]];
-                    new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]).CopyTo(new global::System.Span<byte>(array));
+                        var array = new byte[new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]];
+                        new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]).CopyTo(new global::System.Span<byte>(array));
 
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
-                    }
-
-                    lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(array);
-                    break;
-                }
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
                         }
 
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(array);
+                        break;
+                    }
+                    case 1: {
+
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        }
+
+                        lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -144,49 +157,58 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.InputStream.BlockingReadWasmInterop.wasmImportBlockingRead(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.InputStream.BlockingReadWasmInterop.wasmImportBlockingRead(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    var array = new byte[new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]];
-                    new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]).CopyTo(new global::System.Span<byte>(array));
+                        var array = new byte[new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]];
+                        new global::System.Span<byte>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]).CopyTo(new global::System.Span<byte>(array));
 
-                    if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
-                        global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
-                    }
-
-                    lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(array);
-                    break;
-                }
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
+                        if (new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0] > 0) {
+                            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 4), 1)[0]);
                         }
 
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(array);
+                        break;
+                    }
+                    case 1: {
+
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        }
+
+                        lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<byte[], global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -205,42 +227,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            StreamsImportsInterop.InputStream.SkipWasmInterop.wasmImportSkip(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                StreamsImportsInterop.InputStream.SkipWasmInterop.wasmImportSkip(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -259,42 +290,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            StreamsImportsInterop.InputStream.BlockingSkipWasmInterop.wasmImportBlockingSkip(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                StreamsImportsInterop.InputStream.BlockingSkipWasmInterop.wasmImportBlockingSkip(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -311,7 +351,12 @@ internal interface IStreamsImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable Subscribe()
         {
             var handle = this.Handle;
-            var result =  StreamsImportsInterop.InputStream.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  StreamsImportsInterop.InputStream.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
             return resource;
 
@@ -348,11 +393,15 @@ internal interface IStreamsImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/streams@0.2.8", EntryPoint = "[resource-drop]output-stream"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -362,42 +411,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            StreamsImportsInterop.OutputStream.CheckWriteWasmInterop.wasmImportCheckWrite(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                StreamsImportsInterop.OutputStream.CheckWriteWasmInterop.wasmImportCheckWrite(handle, ptr);
+            }
 
             Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -421,42 +479,51 @@ internal interface IStreamsImports {
             cleanups.Add(()=> gcHandle.Free());
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
 
             foreach (var cleanup in cleanups)
@@ -482,42 +549,51 @@ internal interface IStreamsImports {
                 var handle = this.Handle;
 
                 var retArea = stackalloc uint[4];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-                StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                    StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+                }
 
                 Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                    case 0: {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                        break;
-                    }
-                    case 1: {
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
 
-                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                            global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                            case 0: {
-                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                            switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                                case 0: {
+                                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                                break;
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                             }
-                            case 1: {
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                            break;
                         }
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                        break;
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                     }
-
-                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
                 if (lifted6.IsOk)
                 {
@@ -539,42 +615,51 @@ internal interface IStreamsImports {
                 var handle = this.Handle;
 
                 var retArea = stackalloc uint[4];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-                StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                    StreamsImportsInterop.OutputStream.WriteWasmInterop.wasmImportWrite(handle, (nint)listPtr, (contents).Length, ptr);
+                }
 
                 Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                    case 0: {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                        break;
-                    }
-                    case 1: {
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
 
-                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                            global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                            case 0: {
-                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                            switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                                case 0: {
+                                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                                break;
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                             }
-                            case 1: {
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                            break;
                         }
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                        break;
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                     }
-
-                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
                 if (lifted6.IsOk)
                 {
@@ -599,42 +684,51 @@ internal interface IStreamsImports {
             cleanups.Add(()=> gcHandle.Free());
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
 
             foreach (var cleanup in cleanups)
@@ -660,42 +754,51 @@ internal interface IStreamsImports {
                 var handle = this.Handle;
 
                 var retArea = stackalloc uint[4];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-                StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                    StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+                }
 
                 Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                    case 0: {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                        break;
-                    }
-                    case 1: {
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
 
-                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                            global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                            case 0: {
-                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                            switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                                case 0: {
+                                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                                break;
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                             }
-                            case 1: {
 
-                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                                break;
-                            }
-
-                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                            break;
                         }
 
-                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                        break;
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                     }
-
-                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
                 if (lifted6.IsOk)
                 {
@@ -717,11 +820,83 @@ internal interface IStreamsImports {
                 var handle = this.Handle;
 
                 var retArea = stackalloc uint[4];
-                var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-                StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                    StreamsImportsInterop.OutputStream.BlockingWriteAndFlushWasmInterop.wasmImportBlockingWriteAndFlush(handle, (nint)listPtr, (contents).Length, ptr);
+                }
 
                 Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
+                // SAFETY: To be audited
+                unsafe
+                {
+                    switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                        case 0: {
+
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                            break;
+                        }
+                        case 1: {
+
+                            global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+
+                            switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                                case 0: {
+                                    var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                    break;
+                                }
+                                case 1: {
+
+                                    lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                    break;
+                                }
+
+                                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                            }
+
+                            lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                            break;
+                        }
+
+                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
+                    }
+                }
+                if (lifted6.IsOk)
+                {
+                    var tmp = lifted6.AsOk;
+                    return ;
+                }
+                else
+                {
+                    throw new WitException<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>(lifted6.AsErr!, 0);
+                }
+            }
+
+        }
+
+        internal  unsafe void Flush()
+        {
+            var handle = this.Handle;
+
+            var retArea = stackalloc uint[4];
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.FlushWasmInterop.wasmImportFlush(handle, ptr);
+            }
+
+            Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
+
+            // SAFETY: To be audited
+            unsafe
+            {
                 switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
                     case 0: {
 
@@ -754,60 +929,6 @@ internal interface IStreamsImports {
 
                     default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-                if (lifted6.IsOk)
-                {
-                    var tmp = lifted6.AsOk;
-                    return ;
-                }
-                else
-                {
-                    throw new WitException<global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>(lifted6.AsErr!, 0);
-                }
-            }
-
-        }
-
-        internal  unsafe void Flush()
-        {
-            var handle = this.Handle;
-
-            var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.FlushWasmInterop.wasmImportFlush(handle, ptr);
-
-            Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
-
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
-
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
-
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
-
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
-                        }
-                        case 1: {
-
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
-                    }
-
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
-                }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -826,42 +947,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.BlockingFlushWasmInterop.wasmImportBlockingFlush(handle, ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.BlockingFlushWasmInterop.wasmImportBlockingFlush(handle, ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -878,7 +1008,12 @@ internal interface IStreamsImports {
         internal  unsafe global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable Subscribe()
         {
             var handle = this.Handle;
-            var result =  StreamsImportsInterop.OutputStream.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  StreamsImportsInterop.OutputStream.SubscribeWasmInterop.wasmImportSubscribe(handle);
+            }
             var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
             return resource;
 
@@ -889,42 +1024,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.WriteZeroesWasmInterop.wasmImportWriteZeroes(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.WriteZeroesWasmInterop.wasmImportWriteZeroes(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -943,42 +1087,51 @@ internal interface IStreamsImports {
             var handle = this.Handle;
 
             var retArea = stackalloc uint[4];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
-            StreamsImportsInterop.OutputStream.BlockingWriteZeroesAndFlushWasmInterop.wasmImportBlockingWriteZeroesAndFlush(handle, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 4);
+                StreamsImportsInterop.OutputStream.BlockingWriteZeroesAndFlushWasmInterop.wasmImportBlockingWriteZeroesAndFlush(handle, unchecked((long)(len)), ptr);
+            }
 
             Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted6;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
-                    break;
-                }
-                case 1: {
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(new global::WasiHttpWorld.None());
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 4, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 8), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 4, 1)[0]);
+                        lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted6 = Result<None, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted6.IsOk)
             {
@@ -998,42 +1151,51 @@ internal interface IStreamsImports {
             var handle0 = src.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            StreamsImportsInterop.OutputStream.SpliceWasmInterop.wasmImportSplice(handle, handle0, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                StreamsImportsInterop.OutputStream.SpliceWasmInterop.wasmImportSplice(handle, handle0, unchecked((long)(len)), ptr);
+            }
 
             Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted7;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
-                    break;
-                }
-                case 1: {
+                        lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted7.IsOk)
             {
@@ -1053,42 +1215,51 @@ internal interface IStreamsImports {
             var handle0 = src.Handle;
 
             var retArea = stackalloc ulong[3];
-            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
-            StreamsImportsInterop.OutputStream.BlockingSpliceWasmInterop.wasmImportBlockingSplice(handle, handle0, unchecked((long)(len)), ptr);
+            nint ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = (nint)MemoryHelper.AlignStackPtr(retArea, 8);
+                StreamsImportsInterop.OutputStream.BlockingSpliceWasmInterop.wasmImportBlockingSplice(handle, handle0, unchecked((long)(len)), ptr);
+            }
 
             Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError> lifted7;
 
-            switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
-                case 0: {
+            // SAFETY: To be audited
+            unsafe
+            {
+                switch (new global::System.Span<byte>((byte*)ptr + 0, 1)[0]) {
+                    case 0: {
 
-                    lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
-                    break;
-                }
-                case 1: {
+                        lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Ok(unchecked((ulong)(new global::System.Span<long>((void*)((byte*)ptr + 8), 1)[0])));
+                        break;
+                    }
+                    case 1: {
 
-                    global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
+                        global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError lifted;
 
-                    switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
-                        case 0: {
-                            var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
+                        switch (new global::System.Span<byte>((byte*)ptr + 8, 1)[0]) {
+                            case 0: {
+                                var resource = new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error(new global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IErrorImports.Error.THandle(new global::System.Span<int>((void*)((byte*)ptr + 12), 1)[0]));
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
-                            break;
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.LastOperationFailed(resource);
+                                break;
+                            }
+                            case 1: {
+
+                                lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
+                                break;
+                            }
+
+                            default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
                         }
-                        case 1: {
 
-                            lifted = global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError.Closed();
-                            break;
-                        }
-
-                        default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 8, 1)[0]);
+                        lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
+                        break;
                     }
 
-                    lifted7 = Result<ulong, global::WasiHttpWorld.wit.Imports.wasi.io.v0_2_8.IStreamsImports.StreamError>.Err(lifted);
-                    break;
+                    default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
                 }
-
-                default: throw new global::System.ArgumentException("invalid discriminant:" + new global::System.Span<byte>((byte*)ptr + 0, 1)[0]);
             }
             if (lifted7.IsOk)
             {

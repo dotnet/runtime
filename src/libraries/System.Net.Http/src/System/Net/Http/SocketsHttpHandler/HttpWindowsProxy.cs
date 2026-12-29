@@ -38,10 +38,14 @@ namespace System.Net.Http
             if (_internetSettingsRegistry != null && proxy == null)
             {
                 // we register for change notifications so we can react to changes during lifetime.
-                if (Interop.Advapi32.RegNotifyChangeKeyValue(_internetSettingsRegistry.Handle, true, RegistrationFlags, _waitHandle.SafeWaitHandle, true) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The shared proxy must not retain the initializing request's ExecutionContext.
-                    _registeredWaitHandle = ThreadPool.UnsafeRegisterWaitForSingleObject(_waitHandle, RegistryChangeNotificationCallback, this, -1, false);
+                    if (Interop.Advapi32.RegNotifyChangeKeyValue(_internetSettingsRegistry.Handle, true, RegistrationFlags, _waitHandle.SafeWaitHandle, true) == 0)
+                    {
+                        // The shared proxy must not retain the initializing request's ExecutionContext.
+                        _registeredWaitHandle = ThreadPool.UnsafeRegisterWaitForSingleObject(_waitHandle, RegistryChangeNotificationCallback, this, -1, false);
+                    }
                 }
             }
 
@@ -59,7 +63,11 @@ namespace System.Net.Http
                 {
                     // We need to register for notification every time. We regisrerand lock before we process configuration
                     // so if there is update it would be serialized to ensure consistency.
-                    Interop.Advapi32.RegNotifyChangeKeyValue(proxy._internetSettingsRegistry!.Handle, true, RegistrationFlags, proxy._waitHandle.SafeWaitHandle, true);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Advapi32.RegNotifyChangeKeyValue(proxy._internetSettingsRegistry!.Handle, true, RegistrationFlags, proxy._waitHandle.SafeWaitHandle, true);
+                    }
                     lock (proxy)
                     {
                         proxy.UpdateConfiguration();
@@ -81,12 +89,17 @@ namespace System.Net.Http
             if (proxyHelper.AutoSettingsUsed)
             {
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(proxyHelper, $"AutoSettingsUsed, calling {nameof(Interop.WinHttp.WinHttpOpen)}");
-                SafeWinHttpHandle? sessionHandle = Interop.WinHttp.WinHttpOpen(
-                    IntPtr.Zero,
-                    Interop.WinHttp.WINHTTP_ACCESS_TYPE_NO_PROXY,
-                    Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
-                    Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
-                    (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC);
+                SafeWinHttpHandle? sessionHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sessionHandle = Interop.WinHttp.WinHttpOpen(
+                        IntPtr.Zero,
+                        Interop.WinHttp.WINHTTP_ACCESS_TYPE_NO_PROXY,
+                        Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
+                        Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
+                        (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC);
+                }
 
                 if (sessionHandle.IsInvalid)
                 {
@@ -250,7 +263,12 @@ namespace System.Net.Http
                         {
                             if (proxyInfo.Proxy != IntPtr.Zero)
                             {
-                                string proxyStr = Marshal.PtrToStringUni(proxyInfo.Proxy)!;
+                                string proxyStr;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    proxyStr = Marshal.PtrToStringUni(proxyInfo.Proxy)!;
+                                }
 
                                 return MultiProxy.CreateLazy(_failedProxies, proxyStr, IsSecureUri(uri));
                             }
@@ -273,8 +291,12 @@ namespace System.Net.Http
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(proxyInfo.Proxy);
-                    Marshal.FreeHGlobal(proxyInfo.ProxyBypass);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(proxyInfo.Proxy);
+                        Marshal.FreeHGlobal(proxyInfo.ProxyBypass);
+                    }
                 }
             }
 

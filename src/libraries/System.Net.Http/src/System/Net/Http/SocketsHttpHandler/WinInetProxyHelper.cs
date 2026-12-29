@@ -25,25 +25,29 @@ namespace System.Net.Http
 
             try
             {
-                if (Interop.WinHttp.WinHttpGetIEProxyConfigForCurrentUser(out proxyConfig))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _autoConfigUrl = Marshal.PtrToStringUni(proxyConfig.AutoConfigUrl)!;
-                    _autoDetect = proxyConfig.AutoDetect != 0;
-                    _proxy = Marshal.PtrToStringUni(proxyConfig.Proxy)!;
-                    _proxyBypass = Marshal.PtrToStringUni(proxyConfig.ProxyBypass)!;
-
-                    if (NetEventSource.Log.IsEnabled())
+                    if (Interop.WinHttp.WinHttpGetIEProxyConfigForCurrentUser(out proxyConfig))
                     {
-                        NetEventSource.Info(this, $"AutoConfigUrl={AutoConfigUrl}, AutoDetect={AutoDetect}, Proxy={Proxy}, ProxyBypass={ProxyBypass}");
-                    }
+                        _autoConfigUrl = Marshal.PtrToStringUni(proxyConfig.AutoConfigUrl)!;
+                        _autoDetect = proxyConfig.AutoDetect != 0;
+                        _proxy = Marshal.PtrToStringUni(proxyConfig.Proxy)!;
+                        _proxyBypass = Marshal.PtrToStringUni(proxyConfig.ProxyBypass)!;
 
-                    _useProxy = true;
-                }
-                else
-                {
-                    // We match behavior of WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY and ignore errors.
-                    int lastError = Marshal.GetLastWin32Error();
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"error={lastError}");
+                        if (NetEventSource.Log.IsEnabled())
+                        {
+                            NetEventSource.Info(this, $"AutoConfigUrl={AutoConfigUrl}, AutoDetect={AutoDetect}, Proxy={Proxy}, ProxyBypass={ProxyBypass}");
+                        }
+
+                        _useProxy = true;
+                    }
+                    else
+                    {
+                        // We match behavior of WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY and ignore errors.
+                        int lastError = Marshal.GetLastWin32Error();
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"error={lastError}");
+                    }
                 }
 
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"_useProxy={_useProxy}");
@@ -52,9 +56,13 @@ namespace System.Net.Http
             finally
             {
                 // FreeHGlobal already checks for null pointer before freeing the memory.
-                Marshal.FreeHGlobal(proxyConfig.AutoConfigUrl);
-                Marshal.FreeHGlobal(proxyConfig.Proxy);
-                Marshal.FreeHGlobal(proxyConfig.ProxyBypass);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(proxyConfig.AutoConfigUrl);
+                    Marshal.FreeHGlobal(proxyConfig.Proxy);
+                    Marshal.FreeHGlobal(proxyConfig.ProxyBypass);
+                }
             }
         }
 
@@ -135,44 +143,48 @@ namespace System.Net.Http
             do
             {
                 _autoDetectionFailed = false;
-                if (Interop.WinHttp.WinHttpGetProxyForUrl(
-                    sessionHandle!,
-                    destination,
-                    ref autoProxyOptions,
-                    out proxyInfo))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Using autoconfig proxy settings");
-                    useProxy = true;
-
-                    break;
-                }
-                else
-                {
-                    var lastError = Marshal.GetLastWin32Error();
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"error={lastError}");
-
-                    if (lastError == Interop.WinHttp.ERROR_WINHTTP_LOGIN_FAILURE)
+                    if (Interop.WinHttp.WinHttpGetProxyForUrl(
+                        sessionHandle!,
+                        destination,
+                        ref autoProxyOptions,
+                        out proxyInfo))
                     {
-                        if (repeat)
-                        {
-                            // We don't retry more than once.
-                            break;
-                        }
-                        else
-                        {
-                            repeat = true;
-                            autoProxyOptions.AutoLoginIfChallenged = true;
-                        }
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Using autoconfig proxy settings");
+                        useProxy = true;
+
+                        break;
                     }
                     else
                     {
-                        if (lastError == Interop.WinHttp.ERROR_WINHTTP_AUTODETECTION_FAILED)
-                        {
-                            _autoDetectionFailed = true;
-                            _lastTimeAutoDetectionFailed = Environment.TickCount;
-                        }
+                        var lastError = Marshal.GetLastWin32Error();
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"error={lastError}");
 
-                        break;
+                        if (lastError == Interop.WinHttp.ERROR_WINHTTP_LOGIN_FAILURE)
+                        {
+                            if (repeat)
+                            {
+                                // We don't retry more than once.
+                                break;
+                            }
+                            else
+                            {
+                                repeat = true;
+                                autoProxyOptions.AutoLoginIfChallenged = true;
+                            }
+                        }
+                        else
+                        {
+                            if (lastError == Interop.WinHttp.ERROR_WINHTTP_AUTODETECTION_FAILED)
+                            {
+                                _autoDetectionFailed = true;
+                                _lastTimeAutoDetectionFailed = Environment.TickCount;
+                            }
+
+                            break;
+                        }
                     }
                 }
             } while (repeat);

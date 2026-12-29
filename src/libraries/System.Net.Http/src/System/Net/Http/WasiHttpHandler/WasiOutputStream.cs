@@ -29,7 +29,11 @@ namespace System.Net.Http
         public WasiOutputStream(OutgoingBody body)
         {
             this.body = body;
-            this.stream = body.Write();
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.stream = body.Write();
+            }
         }
 
         ~WasiOutputStream()
@@ -44,7 +48,11 @@ namespace System.Net.Http
             isClosed = true;
             closeCts.Cancel();
             stream.Dispose();
-            OutgoingBody.Finish(body, null); // passing body ownership
+            // SAFETY: To be audited
+            unsafe
+            {
+                OutgoingBody.Finish(body, null); // passing body ownership
+            }
             GC.SuppressFinalize(this);
         }
 
@@ -66,10 +74,19 @@ namespace System.Net.Http
             bool flushing = false;
             while (true)
             {
-                int count = (int)stream.CheckWrite();
+                int count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = (int)stream.CheckWrite();
+                }
                 if (count == 0)
                 {
-                    await WaitAsync(stream.Subscribe(), cancellationToken).ConfigureAwait(false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        await WaitAsync(stream.Subscribe(), cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 else if (!buffer.IsEmpty)
                 {
@@ -80,12 +97,20 @@ namespace System.Net.Http
                     byte[] bytes = MemoryMarshal.TryGetArray(chunk, out ArraySegment<byte> segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length
                         ? segment.Array
                         : chunk.ToArray();
-                    stream.Write(bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        stream.Write(bytes);
+                    }
                     buffer = buffer.Slice(chunk.Length);
                 }
                 else if (!flushing)
                 {
-                    stream.Flush();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        stream.Flush();
+                    }
                     flushing = true;
                 }
                 else

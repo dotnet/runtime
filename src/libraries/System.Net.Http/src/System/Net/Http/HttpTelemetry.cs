@@ -237,7 +237,7 @@ namespace System.Net.Http
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
             Justification = "Parameters to this method are primitive and are trimmer safe")]
         [NonEvent]
-        private unsafe void WriteEvent(int eventId, string? arg1, string? arg2, int arg3, string? arg4, byte arg5, byte arg6, HttpVersionPolicy arg7)
+        private void WriteEvent(int eventId, string? arg1, string? arg2, int arg3, string? arg4, byte arg5, byte arg6, HttpVersionPolicy arg7)
         {
             arg1 ??= "";
             arg2 ??= "";
@@ -250,40 +250,75 @@ namespace System.Net.Http
                 const int NumEventDatas = 7;
                 EventData* descrs = stackalloc EventData[NumEventDatas];
 
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)(arg1Ptr),
+                        Size = (arg1.Length + 1) * sizeof(char)
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)(arg2Ptr),
+                        Size = (arg2.Length + 1) * sizeof(char)
+                    };
+                    descrs[2] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg3),
+                        Size = sizeof(int)
+                    };
+                    descrs[3] = new EventData
+                    {
+                        DataPointer = (IntPtr)(arg4Ptr),
+                        Size = (arg4.Length + 1) * sizeof(char)
+                    };
+                    descrs[4] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg5),
+                        Size = sizeof(byte)
+                    };
+                    descrs[5] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg6),
+                        Size = sizeof(byte)
+                    };
+                    descrs[6] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg7),
+                        Size = sizeof(HttpVersionPolicy)
+                    };
+
+                    WriteEventCore(eventId, NumEventDatas, descrs);
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "Parameters to this method are primitive and are trimmer safe")]
+        [NonEvent]
+        private void WriteEvent(int eventId, double arg1, byte arg2, byte arg3)
+        {
+            const int NumEventDatas = 3;
+            EventData* descrs = stackalloc EventData[NumEventDatas];
+
+            // SAFETY: To be audited
+            unsafe
+            {
                 descrs[0] = new EventData
                 {
-                    DataPointer = (IntPtr)(arg1Ptr),
-                    Size = (arg1.Length + 1) * sizeof(char)
+                    DataPointer = (IntPtr)(&arg1),
+                    Size = sizeof(double)
                 };
                 descrs[1] = new EventData
                 {
-                    DataPointer = (IntPtr)(arg2Ptr),
-                    Size = (arg2.Length + 1) * sizeof(char)
+                    DataPointer = (IntPtr)(&arg2),
+                    Size = sizeof(byte)
                 };
                 descrs[2] = new EventData
                 {
                     DataPointer = (IntPtr)(&arg3),
-                    Size = sizeof(int)
-                };
-                descrs[3] = new EventData
-                {
-                    DataPointer = (IntPtr)(arg4Ptr),
-                    Size = (arg4.Length + 1) * sizeof(char)
-                };
-                descrs[4] = new EventData
-                {
-                    DataPointer = (IntPtr)(&arg5),
                     Size = sizeof(byte)
-                };
-                descrs[5] = new EventData
-                {
-                    DataPointer = (IntPtr)(&arg6),
-                    Size = sizeof(byte)
-                };
-                descrs[6] = new EventData
-                {
-                    DataPointer = (IntPtr)(&arg7),
-                    Size = sizeof(HttpVersionPolicy)
                 };
 
                 WriteEventCore(eventId, NumEventDatas, descrs);
@@ -293,73 +328,14 @@ namespace System.Net.Http
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
             Justification = "Parameters to this method are primitive and are trimmer safe")]
         [NonEvent]
-        private unsafe void WriteEvent(int eventId, double arg1, byte arg2, byte arg3)
+        private void WriteEvent(int eventId, byte arg1, byte arg2, long arg3)
         {
             const int NumEventDatas = 3;
             EventData* descrs = stackalloc EventData[NumEventDatas];
 
-            descrs[0] = new EventData
+            // SAFETY: To be audited
+            unsafe
             {
-                DataPointer = (IntPtr)(&arg1),
-                Size = sizeof(double)
-            };
-            descrs[1] = new EventData
-            {
-                DataPointer = (IntPtr)(&arg2),
-                Size = sizeof(byte)
-            };
-            descrs[2] = new EventData
-            {
-                DataPointer = (IntPtr)(&arg3),
-                Size = sizeof(byte)
-            };
-
-            WriteEventCore(eventId, NumEventDatas, descrs);
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-            Justification = "Parameters to this method are primitive and are trimmer safe")]
-        [NonEvent]
-        private unsafe void WriteEvent(int eventId, byte arg1, byte arg2, long arg3)
-        {
-            const int NumEventDatas = 3;
-            EventData* descrs = stackalloc EventData[NumEventDatas];
-
-            descrs[0] = new EventData
-            {
-                DataPointer = (IntPtr)(&arg1),
-                Size = sizeof(byte)
-            };
-            descrs[1] = new EventData
-            {
-                DataPointer = (IntPtr)(&arg2),
-                Size = sizeof(byte)
-            };
-            descrs[2] = new EventData
-            {
-                DataPointer = (IntPtr)(&arg3),
-                Size = sizeof(long)
-            };
-
-            WriteEventCore(eventId, NumEventDatas, descrs);
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-           Justification = "Parameters to this method are primitive and are trimmer safe")]
-        [NonEvent]
-        private unsafe void WriteEvent(int eventId, byte arg1, byte arg2, long arg3, string? arg4, string arg5, int arg6, string? arg7)
-        {
-            arg4 ??= "";
-            arg5 ??= "";
-            arg7 ??= "";
-
-            fixed (char* arg4Ptr = arg4)
-            fixed (char* arg5Ptr = arg5)
-            fixed (char* arg7Ptr = arg7)
-            {
-                const int NumEventDatas = 7;
-                EventData* descrs = stackalloc EventData[NumEventDatas];
-
                 descrs[0] = new EventData
                 {
                     DataPointer = (IntPtr)(&arg1),
@@ -375,28 +351,68 @@ namespace System.Net.Http
                     DataPointer = (IntPtr)(&arg3),
                     Size = sizeof(long)
                 };
-                descrs[3] = new EventData
-                {
-                    DataPointer = (IntPtr)arg4Ptr,
-                    Size = (arg4.Length + 1) * sizeof(char)
-                };
-                descrs[4] = new EventData
-                {
-                    DataPointer = (IntPtr)arg5Ptr,
-                    Size = (arg5.Length + 1) * sizeof(char)
-                };
-                descrs[5] = new EventData
-                {
-                    DataPointer = (IntPtr)(&arg6),
-                    Size = sizeof(int)
-                };
-                descrs[6] = new EventData
-                {
-                    DataPointer = (IntPtr)arg7Ptr,
-                    Size = (arg7.Length + 1) * sizeof(char)
-                };
 
                 WriteEventCore(eventId, NumEventDatas, descrs);
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+           Justification = "Parameters to this method are primitive and are trimmer safe")]
+        [NonEvent]
+        private void WriteEvent(int eventId, byte arg1, byte arg2, long arg3, string? arg4, string arg5, int arg6, string? arg7)
+        {
+            arg4 ??= "";
+            arg5 ??= "";
+            arg7 ??= "";
+
+            fixed (char* arg4Ptr = arg4)
+            fixed (char* arg5Ptr = arg5)
+            fixed (char* arg7Ptr = arg7)
+            {
+                const int NumEventDatas = 7;
+                EventData* descrs = stackalloc EventData[NumEventDatas];
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg1),
+                        Size = sizeof(byte)
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg2),
+                        Size = sizeof(byte)
+                    };
+                    descrs[2] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg3),
+                        Size = sizeof(long)
+                    };
+                    descrs[3] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg4Ptr,
+                        Size = (arg4.Length + 1) * sizeof(char)
+                    };
+                    descrs[4] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg5Ptr,
+                        Size = (arg5.Length + 1) * sizeof(char)
+                    };
+                    descrs[5] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg6),
+                        Size = sizeof(int)
+                    };
+                    descrs[6] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg7Ptr,
+                        Size = (arg7.Length + 1) * sizeof(char)
+                    };
+
+                    WriteEventCore(eventId, NumEventDatas, descrs);
+                }
             }
         }
     }

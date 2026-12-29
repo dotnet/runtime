@@ -20,13 +20,21 @@ namespace System.Net.Http.Functional.Tests
 
         public static X509Certificate2 GetCertificateViaAlias(X509Store store, string alias)
         {
-            IntPtr privateKeyEntry = Interop.AndroidCrypto.X509StoreGetPrivateKeyEntry(store.StoreHandle, alias);
-            return new X509Certificate2(privateKeyEntry);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr privateKeyEntry = Interop.AndroidCrypto.X509StoreGetPrivateKeyEntry(store.StoreHandle, alias);
+                return new X509Certificate2(privateKeyEntry);
+            }
         }
 
         public static bool DeleteAlias(X509Store store, string alias)
         {
-            return Interop.AndroidCrypto.X509StoreDeleteEntry(store.StoreHandle, alias);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.AndroidCrypto.X509StoreDeleteEntry(store.StoreHandle, alias);
+            }
         }
     }
 }

@@ -20,7 +20,7 @@ namespace System.Net.Http.Tests
     public partial class CFProxyTest
     {
         [LibraryImport(Interop.Libraries.CFNetworkLibrary)]
-        private static partial SafeCFArrayHandle CFNetworkCopyProxiesForAutoConfigurationScript(
+        private static unsafe partial SafeCFArrayHandle CFNetworkCopyProxiesForAutoConfigurationScript(
             SafeCreateHandle script, SafeCreateHandle targetUrl, out SafeCFErrorHandle error);
 
         [Theory]
@@ -35,17 +35,21 @@ namespace System.Net.Http.Tests
             using SafeCreateHandle script = Interop.CoreFoundation.CFStringCreateWithCString(
                 $"function FindProxyForURL(url, host) {{ return '{scriptResult}'; }}");
             using SafeCreateHandle url = Interop.CoreFoundation.CFURLCreateWithString("https://example.invalid/");
-            using SafeCFArrayHandle proxies = CFNetworkCopyProxiesForAutoConfigurationScript(script, url, out SafeCFErrorHandle error);
-            using (error)
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.True(error.IsInvalid, Interop.CoreFoundation.GetErrorDescription(error));
-                Assert.False(proxies.IsInvalid);
-                Assert.Equal(1, Interop.CoreFoundation.CFArrayGetCount(proxies));
+                using SafeCFArrayHandle proxies = CFNetworkCopyProxiesForAutoConfigurationScript(script, url, out SafeCFErrorHandle error);
+                using (error)
+                {
+                    Assert.True(error.IsInvalid, Interop.CoreFoundation.GetErrorDescription(error));
+                    Assert.False(proxies.IsInvalid);
+                    Assert.Equal(1, Interop.CoreFoundation.CFArrayGetCount(proxies));
 
-                using SafeCFDictionaryHandle dictionary = new SafeCFDictionaryHandle(
-                    Interop.CoreFoundation.CFArrayGetValueAtIndex(proxies, 0), ownsHandle: false);
-                Interop.CoreFoundation.CFProxy proxy = new Interop.CoreFoundation.CFProxy(dictionary);
-                Assert.Equal(expectedPort, proxy.PortNumber);
+                    using SafeCFDictionaryHandle dictionary = new SafeCFDictionaryHandle(
+                        Interop.CoreFoundation.CFArrayGetValueAtIndex(proxies, 0), ownsHandle: false);
+                    Interop.CoreFoundation.CFProxy proxy = new Interop.CoreFoundation.CFProxy(dictionary);
+                    Assert.Equal(expectedPort, proxy.PortNumber);
+                }
             }
         }
     }

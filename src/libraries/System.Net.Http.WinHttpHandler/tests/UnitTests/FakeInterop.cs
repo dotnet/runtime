@@ -21,21 +21,21 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal unsafe struct CERT_CHAIN_POLICY_PARA
+        internal struct CERT_CHAIN_POLICY_PARA
         {
             public uint cbSize;
             public uint dwFlags;
-            public void* pvExtraPolicyPara;
+            public unsafe void* pvExtraPolicyPara;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        internal unsafe struct CERT_CHAIN_POLICY_STATUS
+        internal struct CERT_CHAIN_POLICY_STATUS
         {
             public uint cbSize;
             public uint dwError;
             public int lChainIndex;
             public int lElementIndex;
-            public void* pvExtraPolicyStatus;
+            public unsafe void* pvExtraPolicyStatus;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -107,7 +107,11 @@ internal static partial class Interop
 
         public static bool WinHttpCloseHandle(IntPtr sessionHandle)
         {
-            Marshal.FreeHGlobal(sessionHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(sessionHandle);
+            }
 
             return true;
         }
@@ -229,9 +233,13 @@ internal static partial class Interop
                 {
                     int bufferSize = sizeof(int);
                     IntPtr buffer = Marshal.AllocHGlobal(bufferSize);
-                    Marshal.WriteInt32(buffer, TestServer.DataAvailable);
-                    fakeHandle.InvokeCallback(Interop.WinHttp.WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE, buffer, (uint)bufferSize);
-                    Marshal.FreeHGlobal(buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteInt32(buffer, TestServer.DataAvailable);
+                        fakeHandle.InvokeCallback(Interop.WinHttp.WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE, buffer, (uint)bufferSize);
+                        Marshal.FreeHGlobal(buffer);
+                    }
                 }
             });
 
@@ -346,7 +354,11 @@ internal static partial class Interop
             // Copy the string to the buffer.
             char[] temp = new char[value.Length + 1]; // null terminated.
             value.CopyTo(0, temp, 0, value.Length);
-            Marshal.Copy(temp, 0, buffer, temp.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(temp, 0, buffer, temp.Length);
+            }
 
             // The length in bytes, minus the length of the null char at the end.
             bufferLength = (uint)value.Length * sizeof(char);
@@ -539,7 +551,7 @@ internal static partial class Interop
             return true;
         }
 
-        public unsafe static bool WinHttpSetOption(
+        public static bool WinHttpSetOption(
             SafeWinHttpHandle handle,
             uint option,
             IntPtr optionData,
@@ -547,11 +559,20 @@ internal static partial class Interop
         {
             if (option == Interop.WinHttp.WINHTTP_OPTION_PROXY)
             {
-                var proxyInfo = Marshal.PtrToStructure<Interop.WinHttp.WINHTTP_PROXY_INFO>(optionData);
+                WINHTTP_PROXY_INFO proxyInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    proxyInfo = Marshal.PtrToStructure<Interop.WinHttp.WINHTTP_PROXY_INFO>(optionData);
+                }
                 var proxyInfoHistory = new APICallHistory.ProxyInfo();
                 proxyInfoHistory.AccessType = proxyInfo.AccessType;
-                proxyInfoHistory.Proxy = Marshal.PtrToStringUni(proxyInfo.Proxy);
-                proxyInfoHistory.ProxyBypass = Marshal.PtrToStringUni(proxyInfo.ProxyBypass);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    proxyInfoHistory.Proxy = Marshal.PtrToStringUni(proxyInfo.Proxy);
+                    proxyInfoHistory.ProxyBypass = Marshal.PtrToStringUni(proxyInfo.ProxyBypass);
+                }
                 APICallHistory.RequestProxySettings = proxyInfoHistory;
             }
             else if (option == Interop.WinHttp.WINHTTP_OPTION_CLIENT_CERT_CONTEXT)
@@ -561,7 +582,11 @@ internal static partial class Interop
             else if (option == Interop.WinHttp.WINHTTP_OPTION_TCP_KEEPALIVE)
             {
                 Interop.WinHttp.tcp_keepalive* ptr = (Interop.WinHttp.tcp_keepalive*)optionData;
-                APICallHistory.WinHttpOptionTcpKeepAlive = (ptr->onoff, ptr->keepalivetime, ptr->keepaliveinterval);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    APICallHistory.WinHttpOptionTcpKeepAlive = (ptr->onoff, ptr->keepalivetime, ptr->keepaliveinterval);
+                }
             }
 
             return true;

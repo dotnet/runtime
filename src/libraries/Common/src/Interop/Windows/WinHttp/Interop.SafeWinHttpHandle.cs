@@ -53,7 +53,11 @@ internal static partial class Interop
                     _parentHandle = null;
                 }
 
-                return Interop.WinHttp.WinHttpCloseHandle(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.WinHttp.WinHttpCloseHandle(handle);
+                }
             }
         }
     }

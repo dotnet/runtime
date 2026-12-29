@@ -96,7 +96,7 @@ namespace System.Net.Http
             // Cold path: copy to a temporary buffer before calling span-based read.
             return TryReadSlow(ref reader, out value);
 
-            static unsafe bool TryReadSlow(ref SequenceReader<byte> reader, out long value)
+            static bool TryReadSlow(ref SequenceReader<byte> reader, out long value)
             {
                 ReadOnlySpan<byte> span = reader.CurrentSpan;
 

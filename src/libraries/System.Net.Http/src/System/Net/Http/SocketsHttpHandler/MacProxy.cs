@@ -32,7 +32,12 @@ namespace System.Net.Http
         private static Uri? ExecuteProxyAutoConfiguration(SafeCreateHandle cfurl, CFProxy proxy)
         {
             Uri? result = null;
-            CFRunLoopRef runLoop = CFRunLoopGetCurrent();
+            CFRunLoopRef runLoop;
+            // SAFETY: To be audited
+            unsafe
+            {
+                runLoop = CFRunLoopGetCurrent();
+            }
 
             // Callback that will be called after executing the configuration script
             CFProxyAutoConfigurationResultCallback cb = (IntPtr client, IntPtr proxyListHandle, IntPtr error) =>
@@ -57,21 +62,34 @@ namespace System.Net.Http
                         }
                     }
                 }
-                CFRunLoopStop(runLoop);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CFRunLoopStop(runLoop);
+                }
             };
 
             CFStreamClientContext clientContext = default;
-            CFRunLoopSourceRef loopSource =
-                proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL ?
-                CFNetworkExecuteProxyAutoConfigurationURL(proxy.AutoConfigurationURL, cfurl, cb, ref clientContext) :
-                CFNetworkExecuteProxyAutoConfigurationScript(proxy.AutoConfigurationJavaScript, cfurl, cb, ref clientContext);
+            CFRunLoopSourceRef loopSource;
+            // SAFETY: To be audited
+            unsafe
+            {
+                loopSource =
+                    proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL ?
+                    CFNetworkExecuteProxyAutoConfigurationURL(proxy.AutoConfigurationURL, cfurl, cb, ref clientContext) :
+                    CFNetworkExecuteProxyAutoConfigurationScript(proxy.AutoConfigurationJavaScript, cfurl, cb, ref clientContext);
+            }
 
             using (var mode = CFStringCreateWithCString(typeof(MacProxy).FullName!))
             {
                 IntPtr modeHandle = mode.DangerousGetHandle();
-                CFRunLoopAddSource(runLoop, loopSource, modeHandle);
-                CFRunLoopRunInMode(modeHandle, double.MaxValue, 0);
-                CFRunLoopSourceInvalidate(loopSource);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CFRunLoopAddSource(runLoop, loopSource, modeHandle);
+                    CFRunLoopRunInMode(modeHandle, double.MaxValue, 0);
+                    CFRunLoopSourceInvalidate(loopSource);
+                }
             }
 
             GC.KeepAlive(cb);
@@ -81,27 +99,31 @@ namespace System.Net.Http
 
         public Uri? GetProxy(Uri targetUri)
         {
-            using (SafeCFDictionaryHandle systemProxySettings = CFNetworkCopySystemProxySettings())
-            using (SafeCreateHandle cfurl = CFURLCreateWithString(targetUri.AbsoluteUri))
-            using (SafeCFArrayHandle proxies = CFNetworkCopyProxiesForURL(cfurl, systemProxySettings))
+            // SAFETY: To be audited
+            unsafe
             {
-                long proxyCount = CFArrayGetCount(proxies);
-                for (int i = 0; i < proxyCount; i++)
+                using (SafeCFDictionaryHandle systemProxySettings = CFNetworkCopySystemProxySettings())
+                using (SafeCreateHandle cfurl = CFURLCreateWithString(targetUri.AbsoluteUri))
+                using (SafeCFArrayHandle proxies = CFNetworkCopyProxiesForURL(cfurl, systemProxySettings))
                 {
-                    IntPtr proxyValue = CFArrayGetValueAtIndex(proxies, i);
-                    using (SafeCFDictionaryHandle proxyDict = new SafeCFDictionaryHandle(proxyValue, false))
+                    long proxyCount = CFArrayGetCount(proxies);
+                    for (int i = 0; i < proxyCount; i++)
                     {
-                        CFProxy proxy = new CFProxy(proxyDict);
+                        IntPtr proxyValue = CFArrayGetValueAtIndex(proxies, i);
+                        using (SafeCFDictionaryHandle proxyDict = new SafeCFDictionaryHandle(proxyValue, false))
+                        {
+                            CFProxy proxy = new CFProxy(proxyDict);
 
-                        if (proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL || proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationJavaScript)
-                        {
-                            Uri? result = ExecuteProxyAutoConfiguration(cfurl, proxy);
-                            if (result != null)
-                                return result;
-                        }
-                        else if (proxy.ProxyType == CFProxy.kCFProxyTypeHTTP || proxy.ProxyType == CFProxy.kCFProxyTypeHTTPS)
-                        {
-                            return GetProxyUri("http", proxy);
+                            if (proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL || proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationJavaScript)
+                            {
+                                Uri? result = ExecuteProxyAutoConfiguration(cfurl, proxy);
+                                if (result != null)
+                                    return result;
+                            }
+                            else if (proxy.ProxyType == CFProxy.kCFProxyTypeHTTP || proxy.ProxyType == CFProxy.kCFProxyTypeHTTPS)
+                            {
+                                return GetProxyUri("http", proxy);
+                            }
                         }
                     }
                 }
