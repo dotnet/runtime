@@ -1114,6 +1114,8 @@ uint8_t*    gc_heap::background_mark_queue[gc_heap::background_mark_queue_slot_c
 
 size_t      gc_heap::background_mark_queue_index = 0;
 
+size_t      gc_heap::background_mark_queue_count = 0;
+
 BOOL        gc_heap::processed_eph_overflow_p = FALSE;
 
 #ifdef USE_REGIONS

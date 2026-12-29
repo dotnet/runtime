@@ -2778,6 +2778,7 @@ private:
     PER_HEAP_METHOD void background_mark_simple (uint8_t* o THREAD_NUMBER_DCL);
     PER_HEAP_METHOD void background_mark_simple1 (uint8_t* o THREAD_NUMBER_DCL);
     PER_HEAP_METHOD uint8_t* background_queue_marked (uint8_t* o);
+    PER_HEAP_METHOD size_t background_mark_queue_oldest_index ();
     PER_HEAP_METHOD uint8_t* background_dequeue_marked ();
     PER_HEAP_ISOLATED_METHOD void background_promote (Object**, ScanContext* , uint32_t);
     PER_HEAP_METHOD BOOL background_object_marked (uint8_t* o, BOOL clearp);
@@ -3865,7 +3866,9 @@ private:
     // must report them. It is always empty outside of background_mark_simple1.
     static const size_t background_mark_queue_slot_count = 16;
     PER_HEAP_FIELD_MAINTAINED uint8_t*  background_mark_queue[background_mark_queue_slot_count];
+    // The next slot to write. The queued objects are in the background_mark_queue_count slots before it.
     PER_HEAP_FIELD_MAINTAINED size_t    background_mark_queue_index;
+    PER_HEAP_FIELD_MAINTAINED size_t    background_mark_queue_count;
 
     // Loosedly maintained, can be reinit-ed in background_grow_c_mark_list.
     // The content of c_mark_list is only maintained during a single BGC, c_mark_list_index is init-ed to 0
