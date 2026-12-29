@@ -2332,8 +2332,12 @@ namespace System.Xml
 
                 int cch = dstChars.Length;
                 ReadOnlySpan<byte> srcBytes = state._data.AsSpan(state.pos, checked(cch * sizeof(char)));
-                Span<byte> dstBytes = MemoryMarshal.AsBytes(dstChars);
-                srcBytes.CopyTo(dstBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> dstBytes = MemoryMarshal.AsBytes(dstChars);
+                    srcBytes.CopyTo(dstBytes);
+                }
             });
         }
 

@@ -291,7 +291,7 @@ namespace System.Xml.Xsl
             }
 
             // Multiply by ten and add a base 10 digit.
-            private unsafe uint MulTenAdd(uint digit)
+            private uint MulTenAdd(uint digit)
             {
                 Debug.Assert(digit <= 9);
                 Debug.Assert(0 != (_u2 & 0x80000000));
@@ -304,59 +304,91 @@ namespace System.Xml.Xsl
                 uint* rgu = stackalloc uint[5];
                 for (int i = 0; i < 5; i++)
                 {
-                    rgu[i] = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rgu[i] = 0;
+                    }
                 }
                 if (0 != digit)
                 {
                     int idx = 3 - (_exp >> 5);
                     if (idx < 0)
                     {
-                        rgu[0] = 1;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            rgu[0] = 1;
+                        }
                     }
                     else
                     {
                         int ibit = _exp & 0x1F;
                         if (ibit < 4)
                         {
-                            rgu[idx + 1] = digit >> ibit;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                rgu[idx + 1] = digit >> ibit;
+                            }
                             if (ibit > 0)
                             {
-                                rgu[idx] = digit << (32 - ibit);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    rgu[idx] = digit << (32 - ibit);
+                                }
                             }
                         }
                         else
                         {
-                            rgu[idx] = digit << (32 - ibit);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                rgu[idx] = digit << (32 - ibit);
+                            }
                         }
                     }
                 }
 
                 // Shift and add to multiply by ten.
-                rgu[1] += AddU(ref rgu[0], _u0 << 30);
-                rgu[2] += AddU(ref _u0, (_u0 >> 2) + (_u1 << 30));
-                if (0 != rgu[1])
+                // SAFETY: To be audited
+                unsafe
                 {
-                    rgu[2] += AddU(ref _u0, rgu[1]);
+                    rgu[1] += AddU(ref rgu[0], _u0 << 30);
+                    rgu[2] += AddU(ref _u0, (_u0 >> 2) + (_u1 << 30));
+                    if (0 != rgu[1])
+                    {
+                        rgu[2] += AddU(ref _u0, rgu[1]);
+                    }
+                    rgu[3] += AddU(ref _u1, (_u1 >> 2) + (_u2 << 30));
+                    if (0 != rgu[2])
+                    {
+                        rgu[3] += AddU(ref _u1, rgu[2]);
+                    }
+                    rgu[4] = AddU(ref _u2, (_u2 >> 2) + rgu[3]);
                 }
-                rgu[3] += AddU(ref _u1, (_u1 >> 2) + (_u2 << 30));
-                if (0 != rgu[2])
-                {
-                    rgu[3] += AddU(ref _u1, rgu[2]);
-                }
-                rgu[4] = AddU(ref _u2, (_u2 >> 2) + rgu[3]);
 
                 // Handle the final carry.
-                if (0 != rgu[4])
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(1 == rgu[4]);
-                    rgu[0] = (rgu[0] >> 1) | (rgu[0] & 1) | (_u0 << 31);
-                    _u0 = (_u0 >> 1) | (_u1 << 31);
-                    _u1 = (_u1 >> 1) | (_u2 << 31);
-                    _u2 = (_u2 >> 1) | 0x80000000;
-                    _exp++;
+                    if (0 != rgu[4])
+                    {
+                        Debug.Assert(1 == rgu[4]);
+                        rgu[0] = (rgu[0] >> 1) | (rgu[0] & 1) | (_u0 << 31);
+                        _u0 = (_u0 >> 1) | (_u1 << 31);
+                        _u1 = (_u1 >> 1) | (_u2 << 31);
+                        _u2 = (_u2 >> 1) | 0x80000000;
+                        _exp++;
+                    }
                 }
 
-                return rgu[0];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return rgu[0];
+                }
             }
 
             // Round based on the given extra data using IEEE round to nearest rule.
@@ -2897,6 +2929,7 @@ namespace System.Xml.Xsl
             // Sign + integer + fraction + decimal point + leading zero + terminating null
             maxSize = sizeInt + sizeFract + 4;
 
+            // SAFETY: To be audited
             unsafe
             {
                 // Allocate output memory
