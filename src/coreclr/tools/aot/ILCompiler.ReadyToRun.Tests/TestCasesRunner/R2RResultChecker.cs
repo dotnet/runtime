@@ -997,6 +997,48 @@ internal static class R2RAssert
         return failures.Count == 0;
     }
 
+    /// <summary>
+    /// Returns true if every location written by a StoreMultiCallableAddrOfCode fixup is zero in the image.
+    /// Anything else is a leftover compile-time value, such as a JIT handle that varies between compilations.
+    /// </summary>
+    public static bool StoreMultiCallableAddrOfCodeLocationsAreZero(ReadyToRunReader reader, out string diagnostic)
+    {
+        var failures = new List<string>();
+        int checkedLocationCount = 0;
+
+        foreach (ReadyToRunImportSection section in reader.ImportSections)
+        {
+            if (section.Entries is null)
+                continue;
+
+            foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+            {
+                if (entry.Signature?.FixupKind != ReadyToRunFixupKind.StoreMultiCallableAddrOfCode)
+                    continue;
+
+                // The location RVA follows the fixup kind byte and the target code index.
+                int signatureOffset = entry.GetSignatureOffset(reader) + sizeof(byte) + sizeof(uint);
+                int locationRva = BinaryPrimitives.ReadInt32LittleEndian(reader.Image.AsSpan(signatureOffset, sizeof(int)));
+                int locationOffset = reader.CompositeReader.GetOffset(locationRva);
+                uint value = BinaryPrimitives.ReadUInt32LittleEndian(reader.Image.AsSpan(locationOffset, sizeof(uint)));
+                checkedLocationCount++;
+                if (value != 0)
+                    failures.Add($"Location 0x{locationRva:X} contains 0x{value:X}; expected 0.");
+            }
+        }
+
+        if (checkedLocationCount == 0)
+        {
+            diagnostic = "No StoreMultiCallableAddrOfCode fixups were found.";
+            return false;
+        }
+
+        diagnostic = failures.Count == 0
+            ? $"All {checkedLocationCount} StoreMultiCallableAddrOfCode location(s) are zero."
+            : string.Join(Environment.NewLine, failures);
+        return failures.Count == 0;
+    }
+
     private static bool HasWasmVirtualDispatchThunk(ReadyToRunReader reader)
     {
         foreach (ReadyToRunImportSection section in reader.ImportSections)

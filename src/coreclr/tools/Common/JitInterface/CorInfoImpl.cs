@@ -4804,6 +4804,9 @@ namespace Internal.JitInterface
             TryUseWasmMethodCodeStoreFixup(target, fRelocType, locationBlock, relocOffset, addlDelta, ref handledByCodeStoreFixup);
             if (handledByCodeStoreFixup)
             {
+                // No relocation will overwrite the JIT handle stored at the location. Handle values depend on
+                // which compilation thread allocated them, so clear it to keep the output deterministic.
+                Relocation.WriteValue(GetRelocType(fRelocType), location, 0);
                 return;
             }
 

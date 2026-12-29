@@ -3397,6 +3397,9 @@ public class R2RTestSuites
             Assert.True(
                 R2RAssert.WasmAsyncResumeTargetsMatchRuntimeFunctionOrder(reader, out diagnostic),
                 diagnostic);
+            Assert.True(
+                R2RAssert.StoreMultiCallableAddrOfCodeLocationsAreZero(reader, out diagnostic),
+                diagnostic);
         }
     }
 
