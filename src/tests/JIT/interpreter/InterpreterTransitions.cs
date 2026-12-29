@@ -173,8 +173,10 @@ public unsafe class InterpreterTransitionsTests
     private const long SmallArgsHash = 841048816914586735;
     private const long StackStructArgHash = 27130606997161158;
 
-    // Without the interpreter, or without a JIT, the calls below never cross between the two.
-    public static bool IsMixedModeInterpreter => Utilities.IsInterpreter && RuntimeFeature.IsDynamicCodeCompiled;
+    // Without the interpreter, or without a JIT, the calls below never cross between the two. Release runtimes
+    // ignore DOTNET_InterpreterExclude, so JitCode would be interpreted as well.
+    public static bool IsMixedModeInterpreter =>
+        Utilities.IsInterpreter && RuntimeFeature.IsDynamicCodeCompiled && !TestLibrary.CoreClrConfigurationDetection.IsReleaseRuntime;
 
     [ConditionalFact(nameof(IsMixedModeInterpreter))]
     public static void PrimitiveArgs()
@@ -235,7 +237,6 @@ public unsafe class InterpreterTransitionsTests
     [ConditionalFact(nameof(IsMixedModeInterpreter))]
     public static void ReturnVector2()
     {
-        // Interpreter-TODO: also return a Vector2 from JIT compiled code once its alignment is handled by the interpreter.
         Assert.Equal(new Vector2(1, 2), JitCode.CallReturnVector2(&ReturnVector2Callee));
     }
 
