@@ -27,6 +27,7 @@ public class RuntimeLookupHoisting
             // ARM64: cbz {{x[0-9]+}}
             // ARM64: cbz {{x[0-9]+}}
             // ARM64: [[LOOP:G_M[0-9]+_IG[0-9]+]]:
+            // ARM64-NOT: cbz {{x[0-9]+}}
             // ARM64: RuntimeLookupHoisting:Consume
             // ARM64: cbnz {{w[0-9]+}}, [[LOOP]]
             int sum = 0;
