@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -98,7 +99,7 @@ public static class McjCollectibleAssembly
         bool passed = true;
         if (play)
         {
-            WaitForPlayback();
+            passed = WaitForPlayback();
         }
         else
         {
@@ -106,9 +107,14 @@ public static class McjCollectibleAssembly
         }
 
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
+        if (!play)
+        {
+            UseLastAssembly();
+        }
+
         AssemblyLoadContext.Default.StartProfileOptimization(null);
 
-        Console.WriteLine($"{scenario}: the player needed the assembly: {resolving}, the main thread compiled {appMethods} methods of the app");
+        Console.WriteLine($"{scenario}: as expected until the measurement: {passed}, the player needed the assembly: {resolving}, the main thread compiled {appMethods} methods of the app");
         return passed && !resolving && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
     }
 
@@ -121,7 +127,6 @@ public static class McjCollectibleAssembly
         bool isStartedByCollectible = scenario.StartsWith("context");
         using ManualResetEventSlim resolving = new();
         using ManualResetEventSlim unloaded = new();
-        using ManualResetEventSlim loaded = new();
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (name.Name == FirstLibName)
@@ -131,31 +136,16 @@ public static class McjCollectibleAssembly
                 unloaded.Wait();
             }
 
-            Assembly assembly = name.Name is FirstLibName or LibName ? context.LoadFromAssemblyPath(GetPath(prefix, name.Name)) : null;
-            if (name.Name == LibName)
-            {
-                loaded.Set();
-            }
-
-            return assembly;
+            return name.Name is FirstLibName or LibName ? context.LoadFromAssemblyPath(GetPath(prefix, name.Name)) : null;
         };
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
-        WeakReference collectible = play || isStartedByCollectible
-            ? CreateCollectibleContext(prefix, isStartedByCollectible ? profile : null)
-            : null;
-        if (!isStartedByCollectible)
-        {
-            StartProfile(AssemblyLoadContext.Default, profile);
-        }
-
-        bool passed = true;
+        bool passed;
         if (play)
         {
-            passed = resolving.Wait(TimeSpan.FromSeconds(50));
-            Unload(collectible);
+            passed = PlayAndUnload(prefix, profile, isStartedByCollectible, resolving, out WeakReference collectible);
             for (int i = 0; i < 100 && collectible.IsAlive; i++)
             {
                 GC.Collect();
@@ -165,16 +155,21 @@ public static class McjCollectibleAssembly
 
             passed &= !collectible.IsAlive;
             unloaded.Set();
-            passed &= loaded.Wait(TimeSpan.FromSeconds(20));
-            WaitForPlayback();
+            passed &= WaitForPlayback();
         }
         else
         {
+            StartProfile(isStartedByCollectible ? new AssemblyLoadContext("collectible", isCollectible: true) : AssemblyLoadContext.Default, profile);
             passed = LoadLib(AssemblyLoadContext.Default, prefix, FirstLibName)() == 1;
         }
 
         Func<int> run = LoadLib(AssemblyLoadContext.Default, prefix, LibName);
         long libMethods = CountCompiledMethods(run, out int libResult);
+        if (!play)
+        {
+            UseLastAssembly();
+        }
+
         AssemblyLoadContext.Default.StartProfileOptimization(null);
 
         Console.WriteLine($"{scenario}: as expected until the measurement: {passed}, the main thread compiled {libMethods} methods of the assembly");
@@ -187,24 +182,23 @@ public static class McjCollectibleAssembly
         context.StartProfileOptimization(profile);
     }
 
+    // Starts playback, and unloads the collectible load context when the player has looked for loaded assemblies. Until then, the
+    // reference in this method keeps it alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateCollectibleContext(string prefix, string profile)
+    private static bool PlayAndUnload(string prefix, string profile, bool isStartedByCollectible, ManualResetEventSlim resolving, out WeakReference collectible)
     {
         AssemblyLoadContext context = new("collectible", isCollectible: true);
-        if (profile != null)
-        {
-            StartProfile(context, profile);
-        }
-        else
+        if (!isStartedByCollectible)
         {
             LoadLib(context, prefix, LibName);
         }
 
-        return new WeakReference(context, trackResurrection: true);
+        StartProfile(isStartedByCollectible ? context : AssemblyLoadContext.Default, profile);
+        bool passed = resolving.Wait(TimeSpan.FromSeconds(50));
+        collectible = new WeakReference(context, trackResurrection: true);
+        context.Unload();
+        return passed;
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Unload(WeakReference context) => ((AssemblyLoadContext)context.Target)?.Unload();
 
     // public static int Run() => 1;
     private static void CreateLib(string name, string path)
@@ -234,17 +228,14 @@ public static class McjCollectibleAssembly
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for two seconds
-    private static void WaitForPlayback()
-    {
-        long last = -1;
-        int unchanged = 0;
-        for (int i = 0; i < 60 && unchanged < 4; i++)
-        {
-            Thread.Sleep(500);
-            long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            unchanged = current != 0 && current == last ? unchanged + 1 : 0;
-            last = current;
-        }
-    }
+    // Nothing else in this test uses the assembly of NameValueCollection. The runtime loads it when it compiles this method.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type UseLastAssembly() => typeof(NameValueCollection);
+
+    // The multi-core JIT thread goes through the profile in the recorded order. UseLastAssembly is called at the end of the recording,
+    // so when the thread loads that assembly, it is done with all other methods.
+    private static bool WaitForPlayback()
+        => SpinWait.SpinUntil(
+            () => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized"),
+            TimeSpan.FromMinutes(1));
 }
