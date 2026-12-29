@@ -11,7 +11,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        internal static partial SocketError WSAEventSelect(
+        internal static unsafe partial SocketError WSAEventSelect(
             SafeSocketHandle socketHandle,
             SafeHandle Event,
             AsyncEventBits NetworkEvents);

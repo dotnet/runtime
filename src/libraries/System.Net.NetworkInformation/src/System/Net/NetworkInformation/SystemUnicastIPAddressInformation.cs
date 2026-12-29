@@ -135,15 +135,19 @@ namespace System.Net.NetworkInformation
         }
 
         // Helper method that marshals the address information into the classes.
-        internal static unsafe UnicastIPAddressInformationCollection MarshalUnicastIpAddressInformationCollection(IntPtr ptr)
+        internal static UnicastIPAddressInformationCollection MarshalUnicastIpAddressInformationCollection(IntPtr ptr)
         {
             UnicastIPAddressInformationCollection addressList = new UnicastIPAddressInformationCollection();
 
             Interop.IpHlpApi.IpAdapterUnicastAddress* pIpAdapterAddress = (Interop.IpHlpApi.IpAdapterUnicastAddress*)ptr;
             while (pIpAdapterAddress != null)
             {
-                addressList.InternalAdd(new SystemUnicastIPAddressInformation(in *pIpAdapterAddress));
-                pIpAdapterAddress = pIpAdapterAddress->next;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    addressList.InternalAdd(new SystemUnicastIPAddressInformation(in *pIpAdapterAddress));
+                    pIpAdapterAddress = pIpAdapterAddress->next;
+                }
             }
 
             return addressList;
