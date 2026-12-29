@@ -175,6 +175,8 @@ namespace System.Collections.Generic
                 CopyEntries(source._entries!, source._count);
             }
 
+            _version++;
+
             Debug.Assert(Count == source.Count);
         }
 
