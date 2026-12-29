@@ -83,15 +83,19 @@ namespace System.Net.Http
                     // parameter which is included in the supportedSchemes flags already.
                     // We pass the schemes to ChooseAuthScheme which will pick the scheme
                     // based on most secure scheme to least secure scheme ordering.
-                    if (!Interop.WinHttp.WinHttpQueryAuthSchemes(
-                        state.RequestHandle,
-                        out supportedSchemes,
-                        out _,
-                        out authTarget))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // WinHTTP returns an error for schemes it doesn't handle.
-                        // So, we need to ignore the error and just let it stay at 401.
-                        break;
+                        if (!Interop.WinHttp.WinHttpQueryAuthSchemes(
+                            state.RequestHandle,
+                            out supportedSchemes,
+                            out _,
+                            out authTarget))
+                        {
+                            // WinHTTP returns an error for schemes it doesn't handle.
+                            // So, we need to ignore the error and just let it stay at 401.
+                            break;
+                        }
                     }
 
                     // WinHTTP returns the proper authTarget based on the status code (401, 407).
@@ -136,15 +140,19 @@ namespace System.Net.Http
                     // parameter which is included in the supportedSchemes flags already.
                     // We pass the schemes to ChooseAuthScheme which will pick the scheme
                     // based on most secure scheme to least secure scheme ordering.
-                    if (!Interop.WinHttp.WinHttpQueryAuthSchemes(
-                        state.RequestHandle,
-                        out supportedSchemes,
-                        out _,
-                        out authTarget))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // WinHTTP returns an error for schemes it doesn't handle.
-                        // So, we need to ignore the error and just let it stay at 407.
-                        break;
+                        if (!Interop.WinHttp.WinHttpQueryAuthSchemes(
+                            state.RequestHandle,
+                            out supportedSchemes,
+                            out _,
+                            out authTarget))
+                        {
+                            // WinHTTP returns an error for schemes it doesn't handle.
+                            // So, we need to ignore the error and just let it stay at 407.
+                            break;
+                        }
                     }
 
                     // WinHTTP returns the proper authTarget based on the status code (401, 407).
@@ -299,12 +307,16 @@ namespace System.Net.Http
                     Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW) :
                 Interop.WinHttp.WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
 
-            if (!Interop.WinHttp.WinHttpSetOption(
-                requestHandle,
-                Interop.WinHttp.WINHTTP_OPTION_AUTOLOGON_POLICY,
-                ref optionData))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                if (!Interop.WinHttp.WinHttpSetOption(
+                    requestHandle,
+                    Interop.WinHttp.WINHTTP_OPTION_AUTOLOGON_POLICY,
+                    ref optionData))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                }
             }
         }
 
@@ -367,15 +379,19 @@ namespace System.Net.Http
                 }
             }
 
-            if (!Interop.WinHttp.WinHttpSetCredentials(
-                requestHandle,
-                authTarget,
-                authScheme,
-                userName,
-                password,
-                IntPtr.Zero))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetCredentials));
+                if (!Interop.WinHttp.WinHttpSetCredentials(
+                    requestHandle,
+                    authTarget,
+                    authScheme,
+                    userName,
+                    password,
+                    IntPtr.Zero))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetCredentials));
+                }
             }
 
             return true;

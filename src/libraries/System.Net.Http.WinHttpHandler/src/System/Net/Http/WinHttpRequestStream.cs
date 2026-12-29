@@ -227,14 +227,18 @@ namespace System.Net.Http
 
             lock (_state.Lock)
             {
-                if (!Interop.WinHttp.WinHttpWriteData(
-                    _requestHandle,
-                    Marshal.UnsafeAddrOfPinnedArrayElement(buffer, offset),
-                    (uint)count,
-                    IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _state.TcsInternalWriteDataToRequestStream.TrySetException(
-                        new IOException(SR.net_http_io_write, WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpWriteData))));
+                    if (!Interop.WinHttp.WinHttpWriteData(
+                        _requestHandle,
+                        Marshal.UnsafeAddrOfPinnedArrayElement(buffer, offset),
+                        (uint)count,
+                        IntPtr.Zero))
+                    {
+                        _state.TcsInternalWriteDataToRequestStream.TrySetException(
+                            new IOException(SR.net_http_io_write, WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpWriteData))));
+                    }
                 }
             }
 
@@ -248,14 +252,18 @@ namespace System.Net.Http
 
             lock (_state.Lock)
             {
-                if (!Interop.WinHttp.WinHttpWriteData(
-                    _requestHandle,
-                    IntPtr.Zero,
-                    0,
-                    IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _state.TcsInternalWriteDataToRequestStream.TrySetException(
-                        new IOException(SR.net_http_io_write, WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpWriteData))));
+                    if (!Interop.WinHttp.WinHttpWriteData(
+                        _requestHandle,
+                        IntPtr.Zero,
+                        0,
+                        IntPtr.Zero))
+                    {
+                        _state.TcsInternalWriteDataToRequestStream.TrySetException(
+                            new IOException(SR.net_http_io_write, WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpWriteData))));
+                    }
                 }
             }
 

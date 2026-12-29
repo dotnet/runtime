@@ -56,16 +56,20 @@ namespace System.Net.Http
             Debug.Assert(requestHandle != null);
 
             // Clear cookies.
-            if (!Interop.WinHttp.WinHttpAddRequestHeaders(
-                requestHandle,
-                CookieHeaderNameWithColon,
-                (uint)CookieHeaderNameWithColon.Length,
-                Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE))
+            // SAFETY: To be audited
+            unsafe
             {
-                int lastError = Marshal.GetLastWin32Error();
-                if (lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                if (!Interop.WinHttp.WinHttpAddRequestHeaders(
+                    requestHandle,
+                    CookieHeaderNameWithColon,
+                    (uint)CookieHeaderNameWithColon.Length,
+                    Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE))
                 {
-                    throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                    int lastError = Marshal.GetLastWin32Error();
+                    if (lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                    {
+                        throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                    }
                 }
             }
 
@@ -74,13 +78,17 @@ namespace System.Net.Http
             string? cookieHeader = GetCookieHeader(redirectUri, state.Handler.CookieContainer);
             if (!string.IsNullOrEmpty(cookieHeader))
             {
-                if (!Interop.WinHttp.WinHttpAddRequestHeaders(
-                    requestHandle,
-                    cookieHeader,
-                    (uint)cookieHeader.Length,
-                    Interop.WinHttp.WINHTTP_ADDREQ_FLAG_ADD))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                    if (!Interop.WinHttp.WinHttpAddRequestHeaders(
+                        requestHandle,
+                        cookieHeader,
+                        (uint)cookieHeader.Length,
+                        Interop.WinHttp.WINHTTP_ADDREQ_FLAG_ADD))
+                    {
+                        throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                    }
                 }
             }
         }

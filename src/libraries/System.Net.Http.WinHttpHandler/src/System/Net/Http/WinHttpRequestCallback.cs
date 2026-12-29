@@ -66,7 +66,12 @@ namespace System.Net.Http
                     case Interop.WinHttp.WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER:
                         if (WinHttpHandler.CertificateCachingAppContextSwitchEnabled)
                         {
-                            IPAddress connectedToIPAddress = IPAddress.Parse(Marshal.PtrToStringUni(statusInformation)!);
+                            IPAddress connectedToIPAddress;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                connectedToIPAddress = IPAddress.Parse(Marshal.PtrToStringUni(statusInformation)!);
+                            }
                             OnRequestConnectedToServer(state, connectedToIPAddress);
                         }
                         return;
@@ -81,7 +86,12 @@ namespace System.Net.Http
 
                     case Interop.WinHttp.WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE:
                         Debug.Assert(statusInformationLength == sizeof(int));
-                        int bytesAvailable = Marshal.ReadInt32(statusInformation);
+                        int bytesAvailable;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            bytesAvailable = Marshal.ReadInt32(statusInformation);
+                        }
                         OnRequestDataAvailable(state, bytesAvailable);
                         return;
 
@@ -98,7 +108,12 @@ namespace System.Net.Http
                         return;
 
                     case Interop.WinHttp.WINHTTP_CALLBACK_STATUS_REDIRECT:
-                        var redirectUri = new Uri(Marshal.PtrToStringUni(statusInformation)!);
+                        Uri? redirectUri;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            redirectUri = new Uri(Marshal.PtrToStringUni(statusInformation)!);
+                        }
                         OnRequestRedirect(state, redirectUri);
                         return;
 
@@ -112,7 +127,12 @@ namespace System.Net.Http
                             "RequestCallback: statusInformationLength=" + statusInformationLength +
                             " must be sizeof(WINHTTP_ASYNC_RESULT)=" + Marshal.SizeOf<Interop.WinHttp.WINHTTP_ASYNC_RESULT>());
 
-                        var asyncResult = Marshal.PtrToStructure<Interop.WinHttp.WINHTTP_ASYNC_RESULT>(statusInformation);
+                        Interop.WinHttp.WINHTTP_ASYNC_RESULT asyncResult;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            asyncResult = Marshal.PtrToStructure<Interop.WinHttp.WINHTTP_ASYNC_RESULT>(statusInformation);
+                        }
                         OnRequestError(state, asyncResult);
                         return;
 
@@ -294,25 +314,29 @@ namespace System.Net.Http
                 IntPtr certHandle = IntPtr.Zero;
                 uint certHandleSize = (uint)IntPtr.Size;
 
-                if (!Interop.WinHttp.WinHttpQueryOption(
-                    state.RequestHandle,
-                    Interop.WinHttp.WINHTTP_OPTION_SERVER_CERT_CONTEXT,
-                    ref certHandle,
-                    ref certHandleSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int lastError = Marshal.GetLastWin32Error();
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(state, $"Error getting WINHTTP_OPTION_SERVER_CERT_CONTEXT, {lastError}");
-
-                    if (lastError == Interop.WinHttp.ERROR_WINHTTP_INCORRECT_HANDLE_STATE)
+                    if (!Interop.WinHttp.WinHttpQueryOption(
+                        state.RequestHandle,
+                        Interop.WinHttp.WINHTTP_OPTION_SERVER_CERT_CONTEXT,
+                        ref certHandle,
+                        ref certHandleSize))
                     {
-                        // Not yet an SSL/TLS connection. This occurs while connecting thru a proxy where the
-                        // CONNECT verb hasn't yet been processed due to the proxy requiring authentication.
-                        // We need to ignore this notification. Another notification will be sent once the final
-                        // connection thru the proxy is completed.
-                        return;
-                    }
+                        int lastError = Marshal.GetLastWin32Error();
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(state, $"Error getting WINHTTP_OPTION_SERVER_CERT_CONTEXT, {lastError}");
 
-                    throw WinHttpException.CreateExceptionUsingError(lastError, "WINHTTP_CALLBACK_STATUS_SENDING_REQUEST/WinHttpQueryOption");
+                        if (lastError == Interop.WinHttp.ERROR_WINHTTP_INCORRECT_HANDLE_STATE)
+                        {
+                            // Not yet an SSL/TLS connection. This occurs while connecting thru a proxy where the
+                            // CONNECT verb hasn't yet been processed due to the proxy requiring authentication.
+                            // We need to ignore this notification. Another notification will be sent once the final
+                            // connection thru the proxy is completed.
+                            return;
+                        }
+
+                        throw WinHttpException.CreateExceptionUsingError(lastError, "WINHTTP_CALLBACK_STATUS_SENDING_REQUEST/WinHttpQueryOption");
+                    }
                 }
 
                 // Get any additional certificates sent from the remote server during the TLS/SSL handshake.
@@ -321,12 +345,18 @@ namespace System.Net.Http
 
                 // Create a managed wrapper around the certificate handle. Since this results in duplicating
                 // the handle, we will close the original handle after creating the wrapper.
-                var serverCertificate = new X509Certificate2(certHandle);
-                Interop.Crypt32.CertFreeCertificateContext(certHandle);
+                X509Certificate2? serverCertificate;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    serverCertificate = new X509Certificate2(certHandle);
+                    Interop.Crypt32.CertFreeCertificateContext(certHandle);
+                }
 
                 IPAddress? ipAddress = null;
                 if (WinHttpHandler.CertificateCachingAppContextSwitchEnabled)
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         Interop.WinHttp.WINHTTP_CONNECTION_INFO connectionInfo;
@@ -550,16 +580,20 @@ namespace System.Net.Http
 
         private static void ClearRequestHeader(SafeWinHttpHandle requestHandle, string headerNameWithColon)
         {
-            if (!Interop.WinHttp.WinHttpAddRequestHeaders(
-                requestHandle,
-                headerNameWithColon,
-                (uint)headerNameWithColon.Length,
-                Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE))
+            // SAFETY: To be audited
+            unsafe
             {
-                int lastError = Marshal.GetLastWin32Error();
-                if (lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                if (!Interop.WinHttp.WinHttpAddRequestHeaders(
+                    requestHandle,
+                    headerNameWithColon,
+                    (uint)headerNameWithColon.Length,
+                    Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE))
                 {
-                    throw WinHttpException.CreateExceptionUsingError(lastError, "WINHTTP_CALLBACK_STATUS_REDIRECT/WinHttpAddRequestHeaders");
+                    int lastError = Marshal.GetLastWin32Error();
+                    if (lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                    {
+                        throw WinHttpException.CreateExceptionUsingError(lastError, "WINHTTP_CALLBACK_STATUS_REDIRECT/WinHttpAddRequestHeaders");
+                    }
                 }
             }
         }

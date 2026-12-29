@@ -52,7 +52,12 @@ namespace System.Net.Http
 
         public static WinHttpRequestState? FromIntPtr(IntPtr gcHandle)
         {
-            GCHandle stateHandle = GCHandle.FromIntPtr(gcHandle);
+            GCHandle stateHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                stateHandle = GCHandle.FromIntPtr(gcHandle);
+            }
             return (WinHttpRequestState?)stateHandle.Target;
         }
 
@@ -165,7 +170,11 @@ namespace System.Net.Http
             {
                 if (_cachedReceivePinnedBuffer.IsAllocated)
                 {
-                    _cachedReceivePinnedBuffer.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _cachedReceivePinnedBuffer.Free();
+                    }
                 }
 
                 _cachedReceivePinnedBuffer = GCHandle.Alloc(buffer, GCHandleType.Pinned);
@@ -178,7 +187,11 @@ namespace System.Net.Http
             {
                 if (_cachedSendPinnedBuffer.IsAllocated)
                 {
-                    _cachedSendPinnedBuffer.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _cachedSendPinnedBuffer.Free();
+                    }
                 }
 
                 _cachedSendPinnedBuffer = GCHandle.Alloc(buffer, GCHandleType.Pinned);
@@ -208,19 +221,31 @@ namespace System.Net.Http
                 // the strong GCHandle for the pinned buffers.
                 if (_cachedReceivePinnedBuffer.IsAllocated)
                 {
-                    _cachedReceivePinnedBuffer.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _cachedReceivePinnedBuffer.Free();
+                    }
                     _cachedReceivePinnedBuffer = default(GCHandle);
                 }
 
                 if (_cachedSendPinnedBuffer.IsAllocated)
                 {
-                    _cachedSendPinnedBuffer.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _cachedSendPinnedBuffer.Free();
+                    }
                     _cachedSendPinnedBuffer = default(GCHandle);
                 }
 #if DEBUG
                 Interlocked.Increment(ref s_dbg_operationHandleFree);
 #endif
-                _operationHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _operationHandle.Free();
+                }
                 _operationHandle = default(GCHandle);
             }
         }

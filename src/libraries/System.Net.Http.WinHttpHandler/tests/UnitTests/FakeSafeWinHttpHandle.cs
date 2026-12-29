@@ -90,7 +90,11 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
 
             InvokeCallback(internetStatus, statusInformation, statusInformationLength);
 
-            pinnedAsyncResult.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                pinnedAsyncResult.Free();
+            }
         }
 
         public void InvokeCallback(uint internetStatus, IntPtr statusInformation, uint statusInformationLength)

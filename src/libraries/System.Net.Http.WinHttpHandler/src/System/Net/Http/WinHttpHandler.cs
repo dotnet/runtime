@@ -759,13 +759,17 @@ namespace System.Net.Http
             }
 
             // Add request headers to WinHTTP request handle.
-            if (!Interop.WinHttp.WinHttpAddRequestHeaders(
-                requestHandle,
-                requestHeadersBuffer,
-                (uint)requestHeadersBuffer.Length,
-                Interop.WinHttp.WINHTTP_ADDREQ_FLAG_ADD))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                if (!Interop.WinHttp.WinHttpAddRequestHeaders(
+                    requestHandle,
+                    requestHeadersBuffer,
+                    (uint)requestHeadersBuffer.Length,
+                    Interop.WinHttp.WINHTTP_ADDREQ_FLAG_ADD))
+                {
+                    throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpAddRequestHeaders));
+                }
             }
         }
 
@@ -822,28 +826,36 @@ namespace System.Net.Http
 
                         if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Proxy accessType={accessType}");
 
-                        sessionHandle = Interop.WinHttp.WinHttpOpen(
-                            IntPtr.Zero,
-                            accessType,
-                            Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
-                            Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
-                            (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sessionHandle = Interop.WinHttp.WinHttpOpen(
+                                IntPtr.Zero,
+                                accessType,
+                                Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
+                                Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
+                                (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC);
+                        }
                         ThrowOnInvalidHandle(sessionHandle, nameof(Interop.WinHttp.WinHttpOpen));
 
                         uint optionAssuredNonBlockingTrue = 1; // TRUE
 
-                        if (!Interop.WinHttp.WinHttpSetOption(
-                            sessionHandle,
-                            Interop.WinHttp.WINHTTP_OPTION_ASSURED_NON_BLOCKING_CALLBACKS,
-                            ref optionAssuredNonBlockingTrue,
-                            (uint)sizeof(uint)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // This option is not available on downlevel Windows versions. While it improves
-                            // performance, we can ignore the error that the option is not available.
-                            int lastError = Marshal.GetLastWin32Error();
-                            if (lastError != Interop.WinHttp.ERROR_WINHTTP_INVALID_OPTION)
+                            if (!Interop.WinHttp.WinHttpSetOption(
+                                sessionHandle,
+                                Interop.WinHttp.WINHTTP_OPTION_ASSURED_NON_BLOCKING_CALLBACKS,
+                                ref optionAssuredNonBlockingTrue,
+                                (uint)sizeof(uint)))
                             {
-                                throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpSetOption));
+                                // This option is not available on downlevel Windows versions. While it improves
+                                // performance, we can ignore the error that the option is not available.
+                                int lastError = Marshal.GetLastWin32Error();
+                                if (lastError != Interop.WinHttp.ERROR_WINHTTP_INVALID_OPTION)
+                                {
+                                    throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpSetOption));
+                                }
                             }
                         }
 
@@ -885,11 +897,15 @@ namespace System.Net.Http
                 SetEnableHttp2PlusClientCertificate(state.RequestMessage.RequestUri, state.RequestMessage.Version);
 
                 // Specify an HTTP server.
-                connectHandle = Interop.WinHttp.WinHttpConnect(
-                    _sessionHandle,
-                    state.RequestMessage.RequestUri.HostNameType == UriHostNameType.IPv6 ? "[" + state.RequestMessage.RequestUri.IdnHost + "]" : state.RequestMessage.RequestUri.IdnHost,
-                    (ushort)state.RequestMessage.RequestUri.Port,
-                    0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    connectHandle = Interop.WinHttp.WinHttpConnect(
+                        _sessionHandle,
+                        state.RequestMessage.RequestUri.HostNameType == UriHostNameType.IPv6 ? "[" + state.RequestMessage.RequestUri.IdnHost + "]" : state.RequestMessage.RequestUri.IdnHost,
+                        (ushort)state.RequestMessage.RequestUri.Port,
+                        0);
+                }
                 ThrowOnInvalidHandle(connectHandle, nameof(Interop.WinHttp.WinHttpConnect));
                 connectHandle.SetParentHandle(_sessionHandle);
 
@@ -1045,14 +1061,18 @@ namespace System.Net.Http
             chunkedModeForSend = GetChunkedModeForSend(state.RequestMessage);
 
             // Create an HTTP request handle.
-            requestHandle = Interop.WinHttp.WinHttpOpenRequest(
-                connectHandle,
-                state.RequestMessage.Method.Method,
-                state.RequestMessage.RequestUri.PathAndQuery,
-                httpVersion,
-                Interop.WinHttp.WINHTTP_NO_REFERER,
-                Interop.WinHttp.WINHTTP_DEFAULT_ACCEPT_TYPES,
-                GetRequestFlags(state, chunkedModeForSend));
+            // SAFETY: To be audited
+            unsafe
+            {
+                requestHandle = Interop.WinHttp.WinHttpOpenRequest(
+                    connectHandle,
+                    state.RequestMessage.Method.Method,
+                    state.RequestMessage.RequestUri.PathAndQuery,
+                    httpVersion,
+                    Interop.WinHttp.WINHTTP_NO_REFERER,
+                    Interop.WinHttp.WINHTTP_DEFAULT_ACCEPT_TYPES,
+                    GetRequestFlags(state, chunkedModeForSend));
+            }
 
             // It is possible the request was made with the WINHTTP_FLAG_AUTOMATIC_CHUNKING flag
             // and the platform doesn't support that flag.
@@ -1070,14 +1090,18 @@ namespace System.Net.Http
                 chunkedModeForSend = WinHttpChunkMode.Manual;
                 state.RequestMessage.Headers.TransferEncodingChunked = true;
 
-                requestHandle = Interop.WinHttp.WinHttpOpenRequest(
-                    connectHandle,
-                    state.RequestMessage.Method.Method,
-                    state.RequestMessage.RequestUri.PathAndQuery,
-                    httpVersion,
-                    Interop.WinHttp.WINHTTP_NO_REFERER,
-                    Interop.WinHttp.WINHTTP_DEFAULT_ACCEPT_TYPES,
-                    GetRequestFlags(state, chunkedModeForSend));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    requestHandle = Interop.WinHttp.WinHttpOpenRequest(
+                        connectHandle,
+                        state.RequestMessage.Method.Method,
+                        state.RequestMessage.RequestUri.PathAndQuery,
+                        httpVersion,
+                        Interop.WinHttp.WINHTTP_NO_REFERER,
+                        Interop.WinHttp.WINHTTP_DEFAULT_ACCEPT_TYPES,
+                        GetRequestFlags(state, chunkedModeForSend));
+                }
 
                 ThrowOnInvalidHandle(requestHandle, nameof(Interop.WinHttp.WinHttpOpenRequest));
             }
@@ -1111,7 +1135,7 @@ namespace System.Net.Http
             SetRequireStreamEnd(sessionHandle);
         }
 
-        private unsafe void SetTcpKeepalive(SafeWinHttpHandle sessionHandle)
+        private void SetTcpKeepalive(SafeWinHttpHandle sessionHandle)
         {
             if (_tcpKeepAliveEnabled)
             {
@@ -1145,11 +1169,15 @@ namespace System.Net.Http
                 // WINHTTP_OPTION_REQUIRE_STREAM_END doesn't have effect on HTTP 1.1 requests, therefore it's safe to set it on
                 // the session handle so it is inhereted by all request handles.
                 uint optionData = 1;
-                if (!Interop.WinHttp.WinHttpSetOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_REQUIRE_STREAM_END, ref optionData))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (NetEventSource.Log.IsEnabled())
+                    if (!Interop.WinHttp.WinHttpSetOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_REQUIRE_STREAM_END, ref optionData))
                     {
-                        NetEventSource.Info(this, "Failed to enable WINHTTP_OPTION_REQUIRE_STREAM_END error code: " + Marshal.GetLastWin32Error());
+                        if (NetEventSource.Log.IsEnabled())
+                        {
+                            NetEventSource.Info(this, "Failed to enable WINHTTP_OPTION_REQUIRE_STREAM_END error code: " + Marshal.GetLastWin32Error());
+                        }
                     }
                 }
             }
@@ -1222,18 +1250,22 @@ namespace System.Net.Http
         {
             try
             {
-                using (var handler = new WinHttpHandler())
-                using (SafeWinHttpHandle sessionHandle = Interop.WinHttp.WinHttpOpen(
-                            IntPtr.Zero,
-                            Interop.WinHttp.WINHTTP_ACCESS_TYPE_NO_PROXY,
-                            Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
-                            Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
-                            (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    uint optionData = Interop.WinHttp.WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+                    using (var handler = new WinHttpHandler())
+                    using (SafeWinHttpHandle sessionHandle = Interop.WinHttp.WinHttpOpen(
+                                IntPtr.Zero,
+                                Interop.WinHttp.WINHTTP_ACCESS_TYPE_NO_PROXY,
+                                Interop.WinHttp.WINHTTP_NO_PROXY_NAME,
+                                Interop.WinHttp.WINHTTP_NO_PROXY_BYPASS,
+                                (int)Interop.WinHttp.WINHTTP_FLAG_ASYNC))
+                    {
+                        uint optionData = Interop.WinHttp.WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
 
-                    handler.SetWinHttpOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_SECURE_PROTOCOLS, ref optionData);
-                    return true;
+                        handler.SetWinHttpOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_SECURE_PROTOCOLS, ref optionData);
+                        return true;
+                    }
                 }
             }
             catch
@@ -1244,14 +1276,18 @@ namespace System.Net.Http
 
         private void SetSessionHandleTimeoutOptions(SafeWinHttpHandle sessionHandle)
         {
-            if (!Interop.WinHttp.WinHttpSetTimeouts(
-                sessionHandle,
-                0,
-                0,
-                (int)_sendTimeout.TotalMilliseconds,
-                (int)_receiveHeadersTimeout.TotalMilliseconds))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetTimeouts));
+                if (!Interop.WinHttp.WinHttpSetTimeouts(
+                    sessionHandle,
+                    0,
+                    0,
+                    (int)_sendTimeout.TotalMilliseconds,
+                    (int)_receiveHeadersTimeout.TotalMilliseconds))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetTimeouts));
+                }
             }
         }
 
@@ -1319,14 +1355,22 @@ namespace System.Net.Http
                         }
                         finally
                         {
-                            pinnedHandle.Free();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pinnedHandle.Free();
+                            }
                         }
                     }
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(proxyInfo.Proxy);
-                    Marshal.FreeHGlobal(proxyInfo.ProxyBypass);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(proxyInfo.Proxy);
+                        Marshal.FreeHGlobal(proxyInfo.ProxyBypass);
+                    }
                 }
             }
         }
@@ -1446,16 +1490,20 @@ namespace System.Net.Http
             // Newer versions of WinHTTP fully support HTTP/2 with TLS client certificates.
             // But the support must be opted in.
             uint optionData = Interop.WinHttp.WINHTTP_HTTP2_PLUS_CLIENT_CERT_FLAG;
-            if (Interop.WinHttp.WinHttpSetOption(
-                _sessionHandle,
-                Interop.WinHttp.WINHTTP_OPTION_ENABLE_HTTP2_PLUS_CLIENT_CERT,
-                ref optionData))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 with TLS client cert supported");
-            }
-            else
-            {
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 with TLS client cert not supported");
+                if (Interop.WinHttp.WinHttpSetOption(
+                    _sessionHandle,
+                    Interop.WinHttp.WINHTTP_OPTION_ENABLE_HTTP2_PLUS_CLIENT_CERT,
+                    ref optionData))
+                {
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 with TLS client cert supported");
+                }
+                else
+                {
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 with TLS client cert not supported");
+                }
             }
         }
 
@@ -1464,13 +1512,17 @@ namespace System.Net.Http
             if (_enableMultipleHttp2Connections)
             {
                 uint optionData = 1;
-                if (Interop.WinHttp.WinHttpSetOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_DISABLE_STREAM_QUEUE, ref optionData))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Multiple HTTP/2 connections enabled.");
-                }
-                else
-                {
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Multiple HTTP/2 connections cannot be enabled.");
+                    if (Interop.WinHttp.WinHttpSetOption(sessionHandle, Interop.WinHttp.WINHTTP_OPTION_DISABLE_STREAM_QUEUE, ref optionData))
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Multiple HTTP/2 connections enabled.");
+                    }
+                    else
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "Multiple HTTP/2 connections cannot be enabled.");
+                    }
                 }
             }
         }
@@ -1513,28 +1565,36 @@ namespace System.Net.Http
         {
             Debug.Assert(requestHandle != null);
             uint optionData = (requestVersion == HttpVersion20) ? Interop.WinHttp.WINHTTP_PROTOCOL_FLAG_HTTP2 : 0;
-            if (Interop.WinHttp.WinHttpSetOption(
-                requestHandle,
-                Interop.WinHttp.WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL,
-                ref optionData))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"HTTP/2 option supported, setting to {optionData}");
-            }
-            else
-            {
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 option not supported");
+                if (Interop.WinHttp.WinHttpSetOption(
+                    requestHandle,
+                    Interop.WinHttp.WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL,
+                    ref optionData))
+                {
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"HTTP/2 option supported, setting to {optionData}");
+                }
+                else
+                {
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, "HTTP/2 option not supported");
+                }
             }
         }
 
         private void SetWinHttpOption(SafeWinHttpHandle handle, uint option, ref uint optionData)
         {
             Debug.Assert(handle != null);
-            if (!Interop.WinHttp.WinHttpSetOption(
-                handle,
-                option,
-                ref optionData))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                if (!Interop.WinHttp.WinHttpSetOption(
+                    handle,
+                    option,
+                    ref optionData))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                }
             }
         }
 
@@ -1545,13 +1605,17 @@ namespace System.Net.Http
             uint optionSize)
         {
             Debug.Assert(handle != null);
-            if (!Interop.WinHttp.WinHttpSetOption(
-                handle,
-                option,
-                optionData,
-                optionSize))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                if (!Interop.WinHttp.WinHttpSetOption(
+                    handle,
+                    option,
+                    optionData,
+                    optionSize))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSetOption));
+                }
             }
         }
 
@@ -1620,11 +1684,16 @@ namespace System.Net.Http
                 Interop.WinHttp.WINHTTP_CALLBACK_FLAG_SEND_REQUEST |
                 Interop.WinHttp.WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER;
 
-            IntPtr oldCallback = Interop.WinHttp.WinHttpSetStatusCallback(
-                requestHandle,
-                callback,
-                notificationFlags,
-                IntPtr.Zero);
+            IntPtr oldCallback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                oldCallback = Interop.WinHttp.WinHttpSetStatusCallback(
+                    requestHandle,
+                    callback,
+                    notificationFlags,
+                    IntPtr.Zero);
+            }
 
             if (oldCallback == new IntPtr(Interop.WinHttp.WINHTTP_INVALID_STATUS_CALLBACK))
             {
@@ -1656,22 +1725,26 @@ namespace System.Net.Http
                 Debug.Assert(state.RequestHandle != null);
 
                 state.Pin();
-                if (!Interop.WinHttp.WinHttpSendRequest(
-                    state.RequestHandle,
-                    IntPtr.Zero,
-                    0,
-                    IntPtr.Zero,
-                    0,
-                    0,
-                    state.ToIntPtr()))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // WinHTTP doesn't always associate our context value (state object) to the request handle.
-                    // And thus we might not get a HANDLE_CLOSING notification which would normally cause the
-                    // state object to be unpinned and disposed. So, we manually dispose the request handle and
-                    // state object here.
-                    state.RequestHandle.Dispose();
-                    state.Dispose();
-                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSendRequest));
+                    if (!Interop.WinHttp.WinHttpSendRequest(
+                        state.RequestHandle,
+                        IntPtr.Zero,
+                        0,
+                        IntPtr.Zero,
+                        0,
+                        0,
+                        state.ToIntPtr()))
+                    {
+                        // WinHTTP doesn't always associate our context value (state object) to the request handle.
+                        // And thus we might not get a HANDLE_CLOSING notification which would normally cause the
+                        // state object to be unpinned and disposed. So, we manually dispose the request handle and
+                        // state object here.
+                        state.RequestHandle.Dispose();
+                        state.Dispose();
+                        WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpSendRequest));
+                    }
                 }
             }
 
@@ -1696,9 +1769,13 @@ namespace System.Net.Http
             {
                 Debug.Assert(state.RequestHandle != null);
 
-                if (!Interop.WinHttp.WinHttpReceiveResponse(state.RequestHandle, IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpReceiveResponse));
+                    if (!Interop.WinHttp.WinHttpReceiveResponse(state.RequestHandle, IntPtr.Zero))
+                    {
+                        throw WinHttpException.CreateExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpReceiveResponse));
+                    }
                 }
             }
 

@@ -87,21 +87,25 @@ namespace System.Net.Http
             uint result = 0;
             uint resultSize = sizeof(uint);
 
-            if (!Interop.WinHttp.WinHttpQueryHeaders(
-                requestHandle,
-                infoLevel | Interop.WinHttp.WINHTTP_QUERY_FLAG_NUMBER,
-                Interop.WinHttp.WINHTTP_HEADER_NAME_BY_INDEX,
-                ref result,
-                ref resultSize,
-                IntPtr.Zero))
+            // SAFETY: To be audited
+            unsafe
             {
-                WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpQueryHeaders));
+                if (!Interop.WinHttp.WinHttpQueryHeaders(
+                    requestHandle,
+                    infoLevel | Interop.WinHttp.WINHTTP_QUERY_FLAG_NUMBER,
+                    Interop.WinHttp.WINHTTP_HEADER_NAME_BY_INDEX,
+                    ref result,
+                    ref resultSize,
+                    IntPtr.Zero))
+                {
+                    WinHttpException.ThrowExceptionUsingLastError(nameof(Interop.WinHttp.WinHttpQueryHeaders));
+                }
             }
 
             return result;
         }
 
-        public static unsafe bool GetResponseHeader(
+        public static bool GetResponseHeader(
             SafeWinHttpHandle requestHandle,
             uint infoLevel,
             ref char[]? buffer,
@@ -119,10 +123,14 @@ namespace System.Net.Http
             {
                 bufferLength = StackLimit;
                 char* pBuffer = stackalloc char[bufferLength];
-                if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    headerValue = new string(pBuffer, 0, bufferLength);
-                    return true;
+                    if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                    {
+                        headerValue = new string(pBuffer, 0, bufferLength);
+                        return true;
+                    }
                 }
             }
             else
@@ -130,10 +138,14 @@ namespace System.Net.Http
                 bufferLength = buffer.Length;
                 fixed (char* pBuffer = &buffer[0])
                 {
-                    if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        headerValue = new string(pBuffer, 0, bufferLength);
-                        return true;
+                        if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                        {
+                            headerValue = new string(pBuffer, 0, bufferLength);
+                            return true;
+                        }
                     }
                 }
             }
@@ -156,10 +168,14 @@ namespace System.Net.Http
                 buffer = new char[bufferLength];
                 fixed (char* pBuffer = &buffer[0])
                 {
-                    if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        headerValue = new string(pBuffer, 0, bufferLength);
-                        return true;
+                        if (QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                        {
+                            headerValue = new string(pBuffer, 0, bufferLength);
+                            return true;
+                        }
                     }
                 }
 
@@ -172,7 +188,7 @@ namespace System.Net.Http
         /// <summary>
         /// Fills the buffer with the header value and returns the length, or returns 0 if the header isn't found.
         /// </summary>
-        private static unsafe int GetResponseHeader(SafeWinHttpHandle requestHandle, uint infoLevel, char[] buffer)
+        private static int GetResponseHeader(SafeWinHttpHandle requestHandle, uint infoLevel, char[] buffer)
         {
             Debug.Assert(buffer != null, "buffer must not be null.");
             Debug.Assert(buffer.Length > 0, "buffer must not be empty.");
@@ -182,18 +198,22 @@ namespace System.Net.Http
 
             fixed (char* pBuffer = &buffer[0])
             {
-                if (!QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int lastError = Marshal.GetLastWin32Error();
-
-                    if (lastError == Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                    if (!QueryHeaders(requestHandle, infoLevel, pBuffer, ref bufferLength, ref index))
                     {
-                        return 0;
+                        int lastError = Marshal.GetLastWin32Error();
+
+                        if (lastError == Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND)
+                        {
+                            return 0;
+                        }
+
+                        Debug.Assert(lastError != Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER, "buffer must be of sufficient size.");
+
+                        throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpQueryHeaders));
                     }
-
-                    Debug.Assert(lastError != Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER, "buffer must be of sufficient size.");
-
-                    throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpQueryHeaders));
                 }
             }
 
@@ -203,7 +223,7 @@ namespace System.Net.Http
         /// <summary>
         /// Returns the size of the char array buffer.
         /// </summary>
-        public static unsafe int GetResponseHeaderCharBufferLength(SafeWinHttpHandle requestHandle, bool isTrailingHeaders)
+        public static int GetResponseHeaderCharBufferLength(SafeWinHttpHandle requestHandle, bool isTrailingHeaders)
         {
             char* buffer = null;
             int bufferLength = 0;
@@ -215,16 +235,20 @@ namespace System.Net.Http
                 infoLevel |= Interop.WinHttp.WINHTTP_QUERY_FLAG_TRAILERS;
             }
 
-            if (!QueryHeaders(requestHandle, infoLevel, buffer, ref bufferLength, ref index))
+            // SAFETY: To be audited
+            unsafe
             {
-                int lastError = Marshal.GetLastWin32Error();
-
-                Debug.Assert(isTrailingHeaders || lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND);
-
-                if (lastError != Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER &&
-                    (!isTrailingHeaders || lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND))
+                if (!QueryHeaders(requestHandle, infoLevel, buffer, ref bufferLength, ref index))
                 {
-                    throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpQueryHeaders));
+                    int lastError = Marshal.GetLastWin32Error();
+
+                    Debug.Assert(isTrailingHeaders || lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND);
+
+                    if (lastError != Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER &&
+                        (!isTrailingHeaders || lastError != Interop.WinHttp.ERROR_WINHTTP_HEADER_NOT_FOUND))
+                    {
+                        throw WinHttpException.CreateExceptionUsingError(lastError, nameof(Interop.WinHttp.WinHttpQueryHeaders));
+                    }
                 }
             }
 
@@ -245,13 +269,18 @@ namespace System.Net.Http
 
             // The WinHttpQueryHeaders buffer length is in bytes,
             // but the API actually returns Unicode characters.
-            bool result = Interop.WinHttp.WinHttpQueryHeaders(
-                requestHandle,
-                infoLevel,
-                Interop.WinHttp.WINHTTP_HEADER_NAME_BY_INDEX,
-                new IntPtr(buffer),
-                ref bufferLengthInBytes,
-                ref index);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.WinHttp.WinHttpQueryHeaders(
+                    requestHandle,
+                    infoLevel,
+                    Interop.WinHttp.WINHTTP_HEADER_NAME_BY_INDEX,
+                    new IntPtr(buffer),
+                    ref bufferLengthInBytes,
+                    ref index);
+            }
 
             // Convert the byte buffer length back to the length in chars.
             bufferLength = (int)bufferLengthInBytes / sizeof(char);
@@ -341,16 +370,20 @@ namespace System.Net.Http
             uint data = 0;
             uint dataSize = sizeof(uint);
 
-            if (Interop.WinHttp.WinHttpQueryOption(
-                requestHandle,
-                Interop.WinHttp.WINHTTP_OPTION_HTTP_PROTOCOL_USED,
-                ref data,
-                ref dataSize))
+            // SAFETY: To be audited
+            unsafe
             {
-                if ((data & Interop.WinHttp.WINHTTP_PROTOCOL_FLAG_HTTP2) != 0)
+                if (Interop.WinHttp.WinHttpQueryOption(
+                    requestHandle,
+                    Interop.WinHttp.WINHTTP_OPTION_HTTP_PROTOCOL_USED,
+                    ref data,
+                    ref dataSize))
                 {
-                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(requestHandle, nameof(Interop.WinHttp.WINHTTP_PROTOCOL_FLAG_HTTP2));
-                    return true;
+                    if ((data & Interop.WinHttp.WINHTTP_PROTOCOL_FLAG_HTTP2) != 0)
+                    {
+                        if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(requestHandle, nameof(Interop.WinHttp.WINHTTP_PROTOCOL_FLAG_HTTP2));
+                        return true;
+                    }
                 }
             }
 
