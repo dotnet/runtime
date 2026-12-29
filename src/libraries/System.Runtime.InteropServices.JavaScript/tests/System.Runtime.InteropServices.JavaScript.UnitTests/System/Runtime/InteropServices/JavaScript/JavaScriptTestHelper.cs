@@ -596,6 +596,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("awaitvoid", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task awaitvoid([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
+        [JSImport("describeTaskResult", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+        internal static partial Task<string> describeTaskResult([JSMarshalAs<JSType.Promise<JSType.Void>>] Task task);
+        [JSImport("describeFirstTaskResult", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+        internal static partial Task<string> describeFirstTaskResult([JSMarshalAs<JSType.Array<JSType.Any>>] object[] tasks);
         [JSImport("sleep", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task sleep([JSMarshalAs<JSType.Number>] int ms);

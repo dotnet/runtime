@@ -245,7 +245,7 @@ namespace System.Security.Cryptography
         }
 
         /// <inheritdoc/>
-        protected override unsafe void SignDataCore(ReadOnlySpan<byte> data, ReadOnlySpan<byte> context, Span<byte> destination)
+        protected override void SignDataCore(ReadOnlySpan<byte> data, ReadOnlySpan<byte> context, Span<byte> destination)
         {
             using (SafeNCryptKeyHandle duplicatedHandle = _key.Handle)
             {
@@ -255,17 +255,21 @@ namespace System.Security.Cryptography
                     paddingInfo.pbCtx = (IntPtr)pContext;
                     paddingInfo.cbCtx = context.Length;
 
-                    duplicatedHandle.SignHash(
-                        data,
-                        destination,
-                        Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
-                        &paddingInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        duplicatedHandle.SignHash(
+                            data,
+                            destination,
+                            Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
+                            &paddingInfo);
+                    }
                 }
             }
         }
 
         /// <inheritdoc/>
-        protected override unsafe bool VerifyDataCore(ReadOnlySpan<byte> data, ReadOnlySpan<byte> context, ReadOnlySpan<byte> signature)
+        protected override bool VerifyDataCore(ReadOnlySpan<byte> data, ReadOnlySpan<byte> context, ReadOnlySpan<byte> signature)
         {
             using (SafeNCryptKeyHandle duplicatedHandle = _key.Handle)
             {
@@ -275,17 +279,21 @@ namespace System.Security.Cryptography
                     paddingInfo.pbCtx = (IntPtr)pContext;
                     paddingInfo.cbCtx = context.Length;
 
-                    return duplicatedHandle.VerifyHash(
-                        data,
-                        signature,
-                        Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
-                        &paddingInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return duplicatedHandle.VerifyHash(
+                            data,
+                            signature,
+                            Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
+                            &paddingInfo);
+                    }
                 }
             }
         }
 
         /// <inheritdoc/>
-        protected override unsafe void SignPreHashCore(
+        protected override void SignPreHashCore(
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> context,
             string hashAlgorithmOid,
@@ -310,17 +318,21 @@ namespace System.Security.Cryptography
                     paddingInfo.cbCtx = context.Length;
                     paddingInfo.pszPreHashAlgId = (IntPtr)pHashAlgorithmIdentifier;
 
-                    duplicatedHandle.SignHash(
-                        hash,
-                        destination,
-                        Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
-                        &paddingInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        duplicatedHandle.SignHash(
+                            hash,
+                            destination,
+                            Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
+                            &paddingInfo);
+                    }
                 }
             }
         }
 
         /// <inheritdoc/>
-        protected override unsafe bool VerifyPreHashCore(
+        protected override bool VerifyPreHashCore(
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> context,
             string hashAlgorithmOid,
@@ -345,11 +357,15 @@ namespace System.Security.Cryptography
                     paddingInfo.cbCtx = context.Length;
                     paddingInfo.pszPreHashAlgId = (IntPtr)pHashAlgorithmIdentifier;
 
-                    return duplicatedHandle.VerifyHash(
-                        hash,
-                        signature,
-                        Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
-                        &paddingInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return duplicatedHandle.VerifyHash(
+                            hash,
+                            signature,
+                            Interop.NCrypt.AsymmetricPaddingMode.NCRYPT_PAD_PQDSA_FLAG,
+                            &paddingInfo);
+                    }
                 }
             }
         }

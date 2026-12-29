@@ -34,7 +34,7 @@ endif(CLR_CMAKE_HOST_UNIX)
 install_with_stripped_symbols(hostpolicy TARGETS corehost)
 target_link_libraries(hostpolicy PRIVATE libhostcommon)
 
-if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARMV6)
+if(CLR_CMAKE_TARGET_ARCH_ARM)
     target_link_libraries(hostpolicy INTERFACE 
     $<$<BOOL:${ATOMIC_SUPPORT_LIB}>:${ATOMIC_SUPPORT_LIB}>)
 endif()

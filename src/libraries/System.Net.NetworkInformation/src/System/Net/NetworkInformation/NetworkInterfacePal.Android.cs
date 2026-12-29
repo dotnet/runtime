@@ -14,20 +14,24 @@ namespace System.Net.NetworkInformation
         public static int IPv6LoopbackInterfaceIndex => LoopbackInterfaceIndex;
         public static int LoopbackInterfaceIndex => TransformNetworkInterfacess(FindLoopbackInterfaceIndex);
 
-        internal static unsafe AndroidNetworkInterface[] GetAndroidNetworkInterfaces()
+        internal static AndroidNetworkInterface[] GetAndroidNetworkInterfaces()
             => TransformNetworkInterfacess(ToAndroidNetworkInterfaceArray);
 
-        private static unsafe T TransformNetworkInterfacess<T>(Func<int, IntPtr, int, IntPtr, T> transform)
+        private static T TransformNetworkInterfacess<T>(Func<int, IntPtr, int, IntPtr, T> transform)
         {
             int interfaceCount = 0;
             int addressCount = 0;
             Interop.Sys.NetworkInterfaceInfo *networkInterfaceInfo = null;
             Interop.Sys.IpAddressInfo *addressInfo = null;
 
-            if (Interop.Sys.GetNetworkInterfaces(&interfaceCount, &networkInterfaceInfo, &addressCount, &addressInfo) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                string message = Interop.Sys.GetLastErrorInfo().GetErrorMessage();
-                throw new NetworkInformationException(message);
+                if (Interop.Sys.GetNetworkInterfaces(&interfaceCount, &networkInterfaceInfo, &addressCount, &addressInfo) != 0)
+                {
+                    string message = Interop.Sys.GetLastErrorInfo().GetErrorMessage();
+                    throw new NetworkInformationException(message);
+                }
             }
 
             // the native implementation of Interop.Sys.GetNetworkInterfaces allocates one block of memory
@@ -41,19 +45,27 @@ namespace System.Net.NetworkInformation
             }
             finally
             {
-                Marshal.FreeHGlobal(globalMemory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(globalMemory);
+                }
             }
         }
 
-        private static unsafe AndroidNetworkInterface[] ToAndroidNetworkInterfaceArray(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
+        private static AndroidNetworkInterface[] ToAndroidNetworkInterfaceArray(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
         {
             var networkInterfaces = new AndroidNetworkInterface[interfaceCount];
 
             var networkInterfaceInfo = (Interop.Sys.NetworkInterfaceInfo*)networkInterfacesPtr;
             for (int i = 0; i < interfaceCount; i++, networkInterfaceInfo++)
             {
-                var name = Utf8StringMarshaller.ConvertToManaged((byte*)&networkInterfaceInfo->Name);
-                networkInterfaces[i] = new AndroidNetworkInterface(name!, networkInterfaceInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var name = Utf8StringMarshaller.ConvertToManaged((byte*)&networkInterfaceInfo->Name);
+                    networkInterfaces[i] = new AndroidNetworkInterface(name!, networkInterfaceInfo);
+                }
             }
 
             var addressInfo = (Interop.Sys.IpAddressInfo*)addressPtr;
@@ -63,10 +75,14 @@ namespace System.Net.NetworkInformation
                 // and this linear search does not have any impact on performance
                 foreach (var networkInterface in networkInterfaces)
                 {
-                    if (networkInterface.Index == addressInfo->InterfaceIndex)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        networkInterface.AddAddress(addressInfo);
-                        break;
+                        if (networkInterface.Index == addressInfo->InterfaceIndex)
+                        {
+                            networkInterface.AddAddress(addressInfo);
+                            break;
+                        }
                     }
                 }
             }
@@ -74,34 +90,42 @@ namespace System.Net.NetworkInformation
             return networkInterfaces;
         }
 
-        private static unsafe int FindLoopbackInterfaceIndex(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
+        private static int FindLoopbackInterfaceIndex(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
         {
             var networkInterfaceInfo = (Interop.Sys.NetworkInterfaceInfo*)networkInterfacesPtr;
             for (int i = 0; i < interfaceCount; i++, networkInterfaceInfo++)
             {
-                if (networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Loopback)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return networkInterfaceInfo->InterfaceIndex;
+                    if (networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Loopback)
+                    {
+                        return networkInterfaceInfo->InterfaceIndex;
+                    }
                 }
             }
 
             throw new NetworkInformationException(SR.net_NoLoopback);
         }
 
-        private static unsafe bool IsSomeNetworkUp(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
+        private static bool IsSomeNetworkUp(int interfaceCount, IntPtr networkInterfacesPtr, int addressCount, IntPtr addressPtr)
         {
             var networkInterfaceInfo = (Interop.Sys.NetworkInterfaceInfo*)networkInterfacesPtr;
             for (int i = 0; i < interfaceCount; i++, networkInterfaceInfo++)
             {
-                if (networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Loopback
-                    || networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Tunnel)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    continue;
-                }
+                    if (networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Loopback
+                        || networkInterfaceInfo->HardwareType == (int)NetworkInterfaceType.Tunnel)
+                    {
+                        continue;
+                    }
 
-                if (networkInterfaceInfo->OperationalState == (int)OperationalStatus.Up)
-                {
-                    return true;
+                    if (networkInterfaceInfo->OperationalState == (int)OperationalStatus.Up)
+                    {
+                        return true;
+                    }
                 }
             }
 

@@ -44,7 +44,11 @@ namespace System.Net
                     return null;
                 }
 
-                result = new X509Certificate2(remoteCertificate);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = new X509Certificate2(remoteCertificate);
+                }
 
                 if (retrieveChainCertificates)
                 {
@@ -59,16 +63,31 @@ namespace System.Net
                     {
                         if (!chainStack.IsInvalid)
                         {
-                            int count = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                            int count;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                count = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                            }
 
                             for (int i = 0; i < count; i++)
                             {
-                                IntPtr certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
+                                IntPtr certPtr;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
+                                }
 
                                 if (certPtr != IntPtr.Zero)
                                 {
                                     // X509Certificate2(IntPtr) calls X509_dup, so the reference is appropriately tracked.
-                                    X509Certificate2 chainCert = new X509Certificate2(certPtr);
+                                    X509Certificate2 chainCert;
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        chainCert = new X509Certificate2(certPtr);
+                                    }
                                     chain.ChainPolicy.ExtraStore.Add(chainCert);
                                 }
                             }
@@ -87,7 +106,11 @@ namespace System.Net
                 {
                     // Creating X509Certificate will increase the reference count
                     // so we need to release it explicitly on either success or failure.
-                    Interop.Crypto.X509Destroy(remoteCertificate);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Crypto.X509Destroy(remoteCertificate);
+                    }
                 }
             }
 
@@ -102,11 +125,15 @@ namespace System.Net
                 return false;
             }
 
-            if (!Interop.Ssl.SslSessionReused(ssl))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Fresh session, we set the certificate on the SSL object only
-                // if the peer explicitly requested it.
-                return Interop.Ssl.SslGetCertificate(ssl) != IntPtr.Zero;
+                if (!Interop.Ssl.SslSessionReused(ssl))
+                {
+                    // Fresh session, we set the certificate on the SSL object only
+                    // if the peer explicitly requested it.
+                    return Interop.Ssl.SslGetCertificate(ssl) != IntPtr.Zero;
+                }
             }
 
             // resumed session, we keep the information about cert being used in the SSL_SESSION
@@ -120,9 +147,13 @@ namespace System.Net
                 ssl.DangerousAddRef(ref addref);
 
                 // the information about certificate usage is stored in the session ex data
-                IntPtr session = Interop.Ssl.SslGetSession(ssl);
-                Debug.Assert(session != IntPtr.Zero);
-                return Interop.Ssl.SslSessionGetData(session) != IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr session = Interop.Ssl.SslGetSession(ssl);
+                    Debug.Assert(session != IntPtr.Zero);
+                    return Interop.Ssl.SslSessionGetData(session) != IntPtr.Zero;
+                }
             }
             finally
             {
@@ -145,7 +176,12 @@ namespace System.Net
                     return Array.Empty<string>();
                 }
 
-                int nameCount = Interop.Crypto.GetX509NameStackFieldCount(names);
+                int nameCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nameCount = Interop.Crypto.GetX509NameStackFieldCount(names);
+                }
 
                 if (nameCount == 0)
                 {

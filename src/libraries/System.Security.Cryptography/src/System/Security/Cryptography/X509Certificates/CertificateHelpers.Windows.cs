@@ -177,7 +177,11 @@ namespace System.Security.Cryptography.X509Certificates
                 if (handle is not null)
                 {
                     handle.DangerousAddRef(ref addedRef);
-                    return Interop.Crypt32.CertDuplicateCertificateContext(handle.DangerousGetHandle());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Crypt32.CertDuplicateCertificateContext(handle.DangerousGetHandle());
+                    }
                 }
             }
             catch (ObjectDisposedException)

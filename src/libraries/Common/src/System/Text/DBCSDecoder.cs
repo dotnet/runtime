@@ -45,7 +45,7 @@ namespace System.Text
             return GetCharCount(bytes, index, count, false);
         }
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count, bool flush)
+        public override int GetCharCount(byte[] bytes, int index, int count, bool flush)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -60,9 +60,13 @@ namespace System.Text
             fixed (byte* pBytes = bytes)
             {
                 byte dummyByte;
-                byte* pBuffer = pBytes == null ? &dummyByte : pBytes + index;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* pBuffer = pBytes == null ? &dummyByte : pBytes + index;
 
-                return GetCharCount(pBuffer, count, flush);
+                    return GetCharCount(pBuffer, count, flush);
+                }
             }
         }
 
@@ -70,24 +74,43 @@ namespace System.Text
         {
             Debug.Assert(_leftOverLeadByte != 0);
             byte* pTempBuffer = stackalloc byte[2];
-            pTempBuffer[0] = _leftOverLeadByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pTempBuffer[0] = _leftOverLeadByte;
+            }
 
             int index = 0;
 
             if (count > 0)
             {
-                pTempBuffer[1] = bytes[0];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTempBuffer[1] = bytes[0];
+                }
                 index++;
             }
 
-            int result = OSEncoding.MultiByteToWideChar(_encoding.CodePage, pTempBuffer, index + 1, chars, charCount);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = OSEncoding.MultiByteToWideChar(_encoding.CodePage, pTempBuffer, index + 1, chars, charCount);
+            }
 
             if (count - index > 0)
-                result += OSEncoding.MultiByteToWideChar(
-                                        _encoding.CodePage, bytes + index,
-                                        count - index,
-                                        chars == null ? null : chars + result,
-                                        chars == null ? 0 : charCount - result);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result += OSEncoding.MultiByteToWideChar(
+                                            _encoding.CodePage, bytes + index,
+                                            count - index,
+                                            chars == null ? null : chars + result,
+                                            chars == null ? 0 : charCount - result);
+                }
+            }
 
             return result;
         }
@@ -98,7 +121,12 @@ namespace System.Text
 
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
-            bool excludeLastByte = count > 0 && !flush && IsLastByteALeadByte(bytes, count);
+            bool excludeLastByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                excludeLastByte = count > 0 && !flush && IsLastByteALeadByte(bytes, count);
+            }
 
             if (excludeLastByte)
                 count--;
@@ -108,13 +136,21 @@ namespace System.Text
                 if (count <= 0)
                     return 0;
 
-                return OSEncoding.MultiByteToWideChar(_encoding.CodePage, bytes, count, null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return OSEncoding.MultiByteToWideChar(_encoding.CodePage, bytes, count, null, 0);
+                }
             }
 
             if (count == 0 && !excludeLastByte && !flush)
                 return 0;
 
-            return ConvertWithLeftOverByte(bytes, count, null, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ConvertWithLeftOverByte(bytes, count, null, 0);
+            }
         }
 
         public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
@@ -123,7 +159,7 @@ namespace System.Text
             return GetChars(bytes, byteIndex, byteCount, chars, charIndex, false);
         }
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                              char[] chars, int charIndex, bool flush)
         {
             ArgumentNullException.ThrowIfNull(bytes);
@@ -148,9 +184,13 @@ namespace System.Text
             fixed (byte* pBytes = bytes)
             {
                 byte dummyByte;
-                byte* pBuffer = pBytes == null ? &dummyByte : pBytes + byteIndex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* pBuffer = pBytes == null ? &dummyByte : pBytes + byteIndex;
 
-                return GetChars(pBuffer, byteCount, pChars + charIndex, chars.Length - charIndex, flush);
+                    return GetChars(pBuffer, byteCount, pChars + charIndex, chars.Length - charIndex, flush);
+                }
             }
         }
 
@@ -165,7 +205,12 @@ namespace System.Text
             if (charCount == 0)
                 return 0;
 
-            byte lastByte = byteCount > 0 && !flush && IsLastByteALeadByte(bytes, byteCount) ? bytes[byteCount - 1] : (byte)0;
+            byte lastByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                lastByte = byteCount > 0 && !flush && IsLastByteALeadByte(bytes, byteCount) ? bytes[byteCount - 1] : (byte)0;
+            }
 
             if (lastByte != 0)
                 byteCount--;
@@ -178,7 +223,12 @@ namespace System.Text
                     return 0;
                 }
 
-                int result = OSEncoding.MultiByteToWideChar(_encoding.CodePage, bytes, byteCount, chars, charCount);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = OSEncoding.MultiByteToWideChar(_encoding.CodePage, bytes, byteCount, chars, charCount);
+                }
                 _leftOverLeadByte = lastByte;
                 return result;
             }
@@ -187,12 +237,17 @@ namespace System.Text
             if (byteCount == 0 && lastByte == 0 && !flush)
                 return 0;
 
-            int res = ConvertWithLeftOverByte(bytes, byteCount, chars, charCount);
+            int res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = ConvertWithLeftOverByte(bytes, byteCount, chars, charCount);
+            }
             _leftOverLeadByte = lastByte;
             return res;
         }
 
-        public override unsafe void Convert(byte[] bytes, int byteIndex, int byteCount,
+        public override void Convert(byte[] bytes, int byteIndex, int byteCount,
                                               char[] chars, int charIndex, int charCount, bool flush,
                                               out int bytesUsed, out int charsUsed, out bool completed)
         {
@@ -223,9 +278,13 @@ namespace System.Text
             fixed (byte* pBytes = bytes)
             {
                 byte dummyByte;
-                byte* pBuffer = pBytes == null ? &dummyByte : pBytes + byteIndex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* pBuffer = pBytes == null ? &dummyByte : pBytes + byteIndex;
 
-                Convert(pBuffer, byteCount, pChars + charIndex, charCount, flush, out bytesUsed, out charsUsed, out completed);
+                    Convert(pBuffer, byteCount, pChars + charIndex, charCount, flush, out bytesUsed, out charsUsed, out completed);
+                }
             }
         }
 
@@ -242,7 +301,12 @@ namespace System.Text
             int count = byteCount;
             while (count > 0)
             {
-                int returnedCharCount = GetCharCount(bytes, count, flush);
+                int returnedCharCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    returnedCharCount = GetCharCount(bytes, count, flush);
+                }
                 if (returnedCharCount <= charCount)
                     break;
 
@@ -252,7 +316,11 @@ namespace System.Text
             if (count > 0)
             {
                 // note GetChars can change the _leftOverLeadByte state
-                charsUsed = GetChars(bytes, count, chars, charCount, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    charsUsed = GetChars(bytes, count, chars, charCount, flush);
+                }
                 bytesUsed = count;
                 completed = _leftOverLeadByte == 0 && byteCount == count;
                 return;
@@ -266,8 +334,12 @@ namespace System.Text
         // not IsLastByteALeadByte depends on the _leftOverLeadByte state
         private unsafe bool IsLastByteALeadByte(byte* bytes, int count)
         {
-            if (!IsLeadByte(bytes[count - 1]))
-                return false; // no need to process the buffer
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!IsLeadByte(bytes[count - 1]))
+                    return false; // no need to process the buffer
+            }
 
             int index = 0;
             if (_leftOverLeadByte != 0)
@@ -275,11 +347,15 @@ namespace System.Text
 
             while (index < count)
             {
-                if (IsLeadByte(bytes[index]))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    index++;
-                    if (index >= count)
-                        return true;
+                    if (IsLeadByte(bytes[index]))
+                    {
+                        index++;
+                        if (index >= count)
+                            return true;
+                    }
                 }
                 index++;
             }

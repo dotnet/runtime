@@ -26,7 +26,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial ulong AppleCryptoNative_SecKeyGetSimpleKeySizeInBytes(SafeSecKeyRefHandle publicKey);
+        private static unsafe partial ulong AppleCryptoNative_SecKeyGetSimpleKeySizeInBytes(SafeSecKeyRefHandle publicKey);
 
         private delegate int SecKeyTransform(ReadOnlySpan<byte> source, out SafeCFDataHandle outputHandle, out SafeCFErrorHandle errorHandle);
 
@@ -84,7 +84,12 @@ internal static partial class Interop
 
         internal static int GetSimpleKeySizeInBits(SafeSecKeyRefHandle publicKey)
         {
-            ulong keySizeInBytes = AppleCryptoNative_SecKeyGetSimpleKeySizeInBytes(publicKey);
+            ulong keySizeInBytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                keySizeInBytes = AppleCryptoNative_SecKeyGetSimpleKeySizeInBytes(publicKey);
+            }
 
             checked
             {
@@ -92,20 +97,27 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe SafeSecKeyRefHandle CreateDataKey(
+        internal static SafeSecKeyRefHandle CreateDataKey(
             ReadOnlySpan<byte> keyData,
             PAL_KeyAlgorithm keyAlgorithm,
             bool isPublic)
         {
             fixed (byte* pKey = keyData)
             {
-                int result = AppleCryptoNative_SecKeyCreateWithData(
-                    pKey,
-                    keyData.Length,
-                    keyAlgorithm,
-                    isPublic ? 1 : 0,
-                    out SafeSecKeyRefHandle dataKey,
-                    out SafeCFErrorHandle errorHandle);
+                SafeSecKeyRefHandle dataKey;
+                SafeCFErrorHandle errorHandle;
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = AppleCryptoNative_SecKeyCreateWithData(
+                        pKey,
+                        keyData.Length,
+                        keyAlgorithm,
+                        isPublic ? 1 : 0,
+                        out dataKey,
+                        out errorHandle);
+                }
 
                 using (errorHandle)
                 {
@@ -127,10 +139,17 @@ internal static partial class Interop
             SafeSecKeyRefHandle key,
             out byte[] externalRepresentation)
         {
-            int result = AppleCryptoNative_SecKeyCopyExternalRepresentation(
-                key,
-                out SafeCFDataHandle data,
-                out SafeCFErrorHandle errorHandle);
+            SafeCFDataHandle data;
+            SafeCFErrorHandle errorHandle;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_SecKeyCopyExternalRepresentation(
+                    key,
+                    out data,
+                    out errorHandle);
+            }
 
             using (errorHandle)
             using (data)
@@ -204,7 +223,11 @@ namespace System.Security.Cryptography.Apple
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
 
             _parentHandle?.DangerousRelease();

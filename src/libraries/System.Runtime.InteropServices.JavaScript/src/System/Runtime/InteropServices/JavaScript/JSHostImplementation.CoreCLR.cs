@@ -30,7 +30,8 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 throw new ArithmeticException($"BindAssemblyExports: __Register_ method not found in type '{generatedInitializerType.FullName}' in assembly '{assemblyName}'");
             }
-            registerMethod.Invoke(null, null);
+            // A delegate call avoids keeping the reflection invoke machinery in trimmed apps.
+            registerMethod.CreateDelegate<Action>()();
             return Task.CompletedTask;
         }
     }

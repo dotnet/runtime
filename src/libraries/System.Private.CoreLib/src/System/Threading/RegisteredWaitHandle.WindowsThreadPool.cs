@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Runtime;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
@@ -65,7 +66,16 @@ namespace System.Threading
             Debug.Assert((handle.Equals(registeredWaitHandle._gcHandle)) && (wait == registeredWaitHandle._tpWait));
 
             bool timedOut = (waitResult == (uint)Interop.Kernel32.WAIT_TIMEOUT);
-            registeredWaitHandle.PerformCallbackWindowsThreadPool(timedOut);
+            try
+            {
+                registeredWaitHandle.PerformCallbackWindowsThreadPool(timedOut);
+            }
+            catch (Exception e) when (ExceptionHandling.IsHandledByGlobalHandler(e))
+            {
+                // the handler returned "true" means the exception is now "handled" and we should continue.
+            }
+            // Windows might reuse this thread.
+            ExecutionContext.ResetThreadPoolThread(wrapper.CurrentThread);
             ThreadPool.IncrementCompletedWorkItemCount();
 
             wrapper.Exit();

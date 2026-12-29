@@ -34,10 +34,19 @@ namespace System.Security.Cryptography.EcDiffieHellman.Tests
                 return false;
             }
 
-            IntPtr key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            IntPtr key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            }
             if (key != IntPtr.Zero)
             {
-                Interop.Crypto.EcKeyDestroy(key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(key);
+                }
                 return true;
             }
             return false;

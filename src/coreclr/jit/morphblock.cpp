@@ -53,8 +53,8 @@ protected:
         FieldByField,
         OneStoreBlock,
         StructBlock,
+        StoreLclVars,
         SkipMultiRegSrc,
-        SkipSingleRegCallSrc,
         Nop
     };
 
@@ -665,20 +665,30 @@ void MorphCopyBlockHelper::PrepareSrc()
 //
 void MorphCopyBlockHelper::TrySpecialCases()
 {
-    if (m_src->IsMultiRegNode())
-    {
-        assert(m_store->OperIs(GT_STORE_LCL_VAR));
+    const bool isMultiReg = m_src->IsMultiRegNode();
+    assert(!isMultiReg || m_store->OperIs(GT_STORE_LCL_VAR));
 
-        m_dstVarDsc->SetIsMultiRegDest();
+    if (m_store->OperIs(GT_STORE_LCL_VAR) && m_dstVarDsc->lvPromoted && !m_dstVarDsc->lvDoNotEnregister &&
+        (isMultiReg || m_src->IsCall()))
+    {
+        GenTreeStoreLclVars* store = m_compiler->gtNewStoreLclVarsNode(m_src, m_dstVarDsc->lvFieldCnt);
+        for (unsigned i = 0; i < store->gtCount; i++)
+        {
+            unsigned                          fieldLclNum = m_dstVarDsc->lvFieldLclStart + i;
+            GenTreeStoreLclVars::Destination& dest        = store->GetDestination(i);
+            dest.LclNum                                   = fieldLclNum;
+            dest.Offset                                   = m_compiler->lvaGetDesc(fieldLclNum)->lvFldOffset;
+        }
+        m_compiler->gtUpdateNodeSideEffects(store);
+        m_transformationDecision = BlockTransformation::StoreLclVars;
+        m_result                 = store;
+    }
+    else if (isMultiReg)
+    {
+        m_dstVarDsc->lvIsMultiRegRet = true;
 
         JITDUMP("Not morphing a multireg node return\n");
         m_transformationDecision = BlockTransformation::SkipMultiRegSrc;
-        m_result                 = m_store;
-    }
-    else if (m_src->IsCall() && m_store->OperIs(GT_STORE_LCL_VAR) && m_dstVarDsc->CanBeReplacedWithItsField(m_compiler))
-    {
-        JITDUMP("Not morphing a single reg call return\n");
-        m_transformationDecision = BlockTransformation::SkipSingleRegCallSrc;
         m_result                 = m_store;
     }
 }

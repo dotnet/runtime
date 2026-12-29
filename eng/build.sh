@@ -17,7 +17,7 @@ scriptroot="$( cd -P "$( dirname "$source" )" && pwd )"
 usage()
 {
   echo "Common settings:"
-  echo "  --arch (-a)                     Target platform: x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm or wasm64."
+  echo "  --arch (-a)                     Target platform: x86, x64, arm, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm or wasm64."
   echo "                                  [Default: Your machine's architecture.]"
   echo "  --binaryLog (-bl)               Output binary log."
   echo "  --cross                         Optional argument to signify cross compilation."
@@ -214,12 +214,12 @@ while [[ $# -gt 0 ]]; do
       fi
       passedArch="$(echo "$2" | tr "[:upper:]" "[:lower:]")"
       case "$passedArch" in
-        x64|x86|arm|armv6|armel|arm64|loongarch64|riscv64|s390x|ppc64le|wasm|wasm64)
+        x64|x86|arm|armel|arm64|loongarch64|riscv64|s390x|ppc64le|wasm|wasm64)
           arch=$passedArch
           ;;
         *)
           echo "Unsupported target architecture '$2'."
-          echo "The allowed values are x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm and wasm64."
+          echo "The allowed values are x86, x64, arm, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm and wasm64."
           exit 1
           ;;
       esac

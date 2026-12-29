@@ -9,7 +9,7 @@ namespace System.Net.Test.Common
     public static partial class Capability
     {
         [DllImport("ntdll", CharSet = CharSet.Unicode)]
-        private static extern int RtlGetVersion(ref RTL_OSVERSIONINFOW lpVersionInformation);
+        private static extern unsafe int RtlGetVersion(ref RTL_OSVERSIONINFOW lpVersionInformation);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct RTL_OSVERSIONINFOW
@@ -29,7 +29,11 @@ namespace System.Net.Test.Common
             {
                 RTL_OSVERSIONINFOW v = default(RTL_OSVERSIONINFOW);
                 v.dwOSVersionInfoSize = (uint)Marshal.SizeOf<RTL_OSVERSIONINFOW>();
-                RtlGetVersion(ref v);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RtlGetVersion(ref v);
+                }
 
                 if (v.dwMajorVersion == 10)
                 {

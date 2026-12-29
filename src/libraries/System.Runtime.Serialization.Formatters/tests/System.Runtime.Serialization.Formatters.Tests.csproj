@@ -27,8 +27,6 @@
     <Compile Include="TargetFrameworkMoniker.cs" />
     <Compile Include="TestConfiguration.cs" />
     <Compile Include="TypeSerializableValue.cs" />
-    <Compile Include="$(CommonTestPath)System\Drawing\Helpers.cs"
-             Link="Common\System\Drawing\Helpers.cs" />
     <Compile Include="$(CommonTestPath)System\NonRuntimeType.cs"
              Link="Common\System\NonRuntimeType.cs" />
     <Compile Include="$(CommonTestPath)System\Runtime\Serialization\Formatters\BinaryFormatterHelpers.cs"

@@ -35,6 +35,7 @@ namespace System.Security.Cryptography.X509Certificates
 
             try
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (byte* pRawData = rawData)
@@ -118,40 +119,60 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private static unsafe SafeCertContextHandle GetSignerInPKCS7Store(SafeCertStoreHandle hCertStore, SafeCryptMsgHandle hCryptMsg)
+        private static SafeCertContextHandle GetSignerInPKCS7Store(SafeCertStoreHandle hCertStore, SafeCryptMsgHandle hCryptMsg)
         {
             // make sure that there is at least one signer of the certificate store
             int dwSigners;
             int cbSigners = sizeof(int);
-            if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_COUNT_PARAM, 0, out dwSigners, ref cbSigners))
-                throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_COUNT_PARAM, 0, out dwSigners, ref cbSigners))
+                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+            }
             if (dwSigners == 0)
                 throw ErrorCode.CRYPT_E_SIGNER_NOT_FOUND.ToCryptographicException();
 
             // get the first signer from the store, and use that as the loaded certificate
             int cbData = 0;
-            if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_INFO_PARAM, 0, default(byte*), ref cbData))
-                throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_INFO_PARAM, 0, default(byte*), ref cbData))
+                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+            }
 
             fixed (byte* pCmsgSignerBytes = new byte[cbData])
             {
-                if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_INFO_PARAM, 0, pCmsgSignerBytes, ref cbData))
-                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, Interop.Crypt32.CryptMsgParamType.CMSG_SIGNER_INFO_PARAM, 0, pCmsgSignerBytes, ref cbData))
+                        throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                }
 
                 CMSG_SIGNER_INFO_Partial* pCmsgSignerInfo = (CMSG_SIGNER_INFO_Partial*)pCmsgSignerBytes;
 
                 Interop.Crypt32.CERT_INFO certInfo = default(Interop.Crypt32.CERT_INFO);
-                certInfo.Issuer.cbData = pCmsgSignerInfo->Issuer.cbData;
-                certInfo.Issuer.pbData = pCmsgSignerInfo->Issuer.pbData;
-                certInfo.SerialNumber.cbData = pCmsgSignerInfo->SerialNumber.cbData;
-                certInfo.SerialNumber.pbData = pCmsgSignerInfo->SerialNumber.pbData;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    certInfo.Issuer.cbData = pCmsgSignerInfo->Issuer.cbData;
+                    certInfo.Issuer.pbData = pCmsgSignerInfo->Issuer.pbData;
+                    certInfo.SerialNumber.cbData = pCmsgSignerInfo->SerialNumber.cbData;
+                    certInfo.SerialNumber.pbData = pCmsgSignerInfo->SerialNumber.pbData;
+                }
 
                 SafeCertContextHandle? pCertContext = null;
-                if (!Interop.crypt32.CertFindCertificateInStore(hCertStore, Interop.Crypt32.CertFindType.CERT_FIND_SUBJECT_CERT, &certInfo, ref pCertContext))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Exception e = Marshal.GetHRForLastWin32Error().ToCryptographicException();
-                    pCertContext.Dispose();
-                    throw e;
+                    if (!Interop.crypt32.CertFindCertificateInStore(hCertStore, Interop.Crypt32.CertFindType.CERT_FIND_SUBJECT_CERT, &certInfo, ref pCertContext))
+                    {
+                        Exception e = Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                        pCertContext.Dispose();
+                        throw e;
+                    }
                 }
 
                 return pCertContext;

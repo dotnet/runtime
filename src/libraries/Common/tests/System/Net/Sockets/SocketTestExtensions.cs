@@ -180,7 +180,7 @@ namespace System.Net.Sockets.Tests
         // Socket.Bind() auto-enables SO_REUSEADDR on Unix to allow Bind() during TIME_WAIT to emulate Windows behavior, see SystemNative_Bind() in 'pal_networking.c'.
         // To prevent other sockets from succesfully binding to the same port port, we need to avoid this logic when binding the shadow socket.
         // This method is doing a custom P/Invoke to bind() on Unix to achieve that.
-        private static unsafe bool TryBindWithoutReuseAddress(Socket socket, IPEndPoint endPoint, out int port)
+        private static bool TryBindWithoutReuseAddress(Socket socket, IPEndPoint endPoint, out int port)
         {
             // WASI emulates SO_REUSEADDR as a no-op, so Socket.Bind() already has the desired behavior there.
             if (PlatformDetection.IsWindows || PlatformDetection.IsWasi)
@@ -208,14 +208,23 @@ namespace System.Net.Sockets.Tests
 
             fixed (byte* dataPtr = data)
             {
-                int result = bind(socket.SafeHandle, (nint)dataPtr, (uint)data.Length);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = bind(socket.SafeHandle, (nint)dataPtr, (uint)data.Length);
+                }
                 if (result != 0)
                 {
                     port = default;
                     return false;
                 }
                 uint sockLen = (uint)data.Length;
-                result = getsockname(socket.SafeHandle, (nint)dataPtr, (IntPtr)(&sockLen));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = getsockname(socket.SafeHandle, (nint)dataPtr, (IntPtr)(&sockLen));
+                }
                 if (result != 0)
                 {
                     port = default;
@@ -234,10 +243,10 @@ namespace System.Net.Sockets.Tests
             return true;
 
             [Runtime.InteropServices.DllImport("libc", SetLastError = true)]
-            static extern int bind(SafeSocketHandle socket, IntPtr socketAddress, uint addrLen);
+            static extern unsafe int bind(SafeSocketHandle socket, IntPtr socketAddress, uint addrLen);
 
             [Runtime.InteropServices.DllImport("libc", SetLastError = true)]
-            static extern int getsockname(SafeSocketHandle socket, IntPtr socketAddress, IntPtr addrLenPtr);
+            static extern unsafe int getsockname(SafeSocketHandle socket, IntPtr socketAddress, IntPtr addrLenPtr);
         }
     }
 }

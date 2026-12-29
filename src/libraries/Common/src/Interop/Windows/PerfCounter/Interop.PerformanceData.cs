@@ -11,11 +11,11 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32)]
-        internal static partial uint PerfStopProvider(
+        internal static unsafe partial uint PerfStopProvider(
             IntPtr hProvider
         );
 
-        internal unsafe delegate uint PERFLIBREQUEST(
+        internal delegate uint PERFLIBREQUEST(
             uint RequestCode,
             void* Buffer,
             uint BufferSize
@@ -56,7 +56,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32)]
-        internal static partial uint PerfStartProvider(
+        internal static unsafe partial uint PerfStartProvider(
             ref Guid ProviderGuid,
             PERFLIBREQUEST ControlCallback,
             out SafePerfProviderHandle phProvider

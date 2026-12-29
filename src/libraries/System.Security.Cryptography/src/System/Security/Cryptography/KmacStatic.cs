@@ -157,7 +157,7 @@ namespace System.Security.Cryptography
                 cancellationToken);
         }
 
-        private static unsafe bool VerifyCore<TSource>(
+        private static bool VerifyCore<TSource>(
             ReadOnlySpan<byte> key,
             TSource source,
             ReadOnlySpan<byte> hash,
@@ -176,6 +176,7 @@ namespace System.Security.Cryptography
                 hashBuffer = hashBuffer.Slice(0, hash.Length);
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pHashBuffer = hashBuffer)

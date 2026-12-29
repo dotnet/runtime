@@ -76,16 +76,20 @@ namespace System.Net.Sockets
             IntPtr ptr;
             SocketError errorCode;
 
-            errorCode = Interop.Winsock.WSAIoctl(
-               socketHandle,
-               Interop.Winsock.IoctlSocketConstants.SIOGETEXTENSIONFUNCTIONPOINTER,
-               ref guid,
-               sizeof(Guid),
-               out ptr,
-               sizeof(IntPtr),
-               out _,
-               IntPtr.Zero,
-               IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.WSAIoctl(
+                   socketHandle,
+                   Interop.Winsock.IoctlSocketConstants.SIOGETEXTENSIONFUNCTIONPOINTER,
+                   ref guid,
+                   sizeof(Guid),
+                   out ptr,
+                   sizeof(IntPtr),
+                   out _,
+                   IntPtr.Zero,
+                   IntPtr.Zero);
+            }
 
             if (errorCode != SocketError.Success)
             {
@@ -96,23 +100,58 @@ namespace System.Net.Sockets
             return cache;
         }
 
-        internal unsafe AcceptExDelegate GetAcceptExDelegate(SafeSocketHandle socketHandle)
-            => _acceptEx ?? CreateDelegate(ptr => new SocketDelegateHelper(ptr).AcceptEx, ref _acceptEx, socketHandle, "b5367df1cbac11cf95ca00805f48a192");
+        internal AcceptExDelegate GetAcceptExDelegate(SafeSocketHandle socketHandle)
+            => _acceptEx ?? CreateDelegate(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SocketDelegateHelper(ptr).AcceptEx;
+                }
+            }, ref _acceptEx, socketHandle, "b5367df1cbac11cf95ca00805f48a192");
 
         internal GetAcceptExSockaddrsDelegate GetGetAcceptExSockaddrsDelegate(SafeSocketHandle socketHandle)
             => _getAcceptExSockaddrs ?? CreateDelegate<GetAcceptExSockaddrsDelegate>(ptr => new SocketDelegateHelper(ptr).GetAcceptExSockaddrs, ref _getAcceptExSockaddrs, socketHandle, "b5367df2cbac11cf95ca00805f48a192");
 
-        internal unsafe ConnectExDelegate GetConnectExDelegate(SafeSocketHandle socketHandle)
-            => _connectEx ?? CreateDelegate(ptr => new SocketDelegateHelper(ptr).ConnectEx, ref _connectEx, socketHandle, "25a207b9ddf346608ee976e58c74063e");
+        internal ConnectExDelegate GetConnectExDelegate(SafeSocketHandle socketHandle)
+            => _connectEx ?? CreateDelegate(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SocketDelegateHelper(ptr).ConnectEx;
+                }
+            }, ref _connectEx, socketHandle, "25a207b9ddf346608ee976e58c74063e");
 
-        internal unsafe DisconnectExDelegate GetDisconnectExDelegate(SafeSocketHandle socketHandle)
-            => _disconnectEx ?? CreateDelegate(ptr => new SocketDelegateHelper(ptr).DisconnectEx, ref _disconnectEx, socketHandle, "7fda2e118630436fa031f536a6eec157");
+        internal DisconnectExDelegate GetDisconnectExDelegate(SafeSocketHandle socketHandle)
+            => _disconnectEx ?? CreateDelegate(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SocketDelegateHelper(ptr).DisconnectEx;
+                }
+            }, ref _disconnectEx, socketHandle, "7fda2e118630436fa031f536a6eec157");
 
-        internal unsafe WSARecvMsgDelegate GetWSARecvMsgDelegate(SafeSocketHandle socketHandle)
-            => _recvMsg ?? CreateDelegate(ptr => new SocketDelegateHelper(ptr).WSARecvMsg, ref _recvMsg, socketHandle, "f689d7c86f1f436b8a53e54fe351c322");
+        internal WSARecvMsgDelegate GetWSARecvMsgDelegate(SafeSocketHandle socketHandle)
+            => _recvMsg ?? CreateDelegate(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SocketDelegateHelper(ptr).WSARecvMsg;
+                }
+            }, ref _recvMsg, socketHandle, "f689d7c86f1f436b8a53e54fe351c322");
 
-        internal unsafe TransmitPacketsDelegate GetTransmitPacketsDelegate(SafeSocketHandle socketHandle)
-            => _transmitPackets ?? CreateDelegate(ptr => new SocketDelegateHelper(ptr).TransmitPackets, ref _transmitPackets, socketHandle, "d9689da01f9011d3997100c04f68c876");
+        internal TransmitPacketsDelegate GetTransmitPacketsDelegate(SafeSocketHandle socketHandle)
+            => _transmitPackets ?? CreateDelegate(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SocketDelegateHelper(ptr).TransmitPackets;
+                }
+            }, ref _transmitPackets, socketHandle, "d9689da01f9011d3997100c04f68c876");
 
         /// <summary>
         /// The SocketDelegateHelper implements manual marshalling wrappers for the various delegates used for the dynamic Winsock methods.
@@ -150,7 +189,11 @@ namespace System.Net.Sockets
                     __acceptSocketHandle_gen_native = acceptSocketHandle.DangerousGetHandle();
                     fixed (int* __bytesReceived_gen_native = &bytesReceived)
                     {
-                        __retVal_gen_native = ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, int, int, int*, NativeOverlapped*, int>)_target)(__listenSocketHandle_gen_native, __acceptSocketHandle_gen_native, buffer, len, localAddressLength, remoteAddressLength, __bytesReceived_gen_native, overlapped);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            __retVal_gen_native = ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, int, int, int, int*, NativeOverlapped*, int>)_target)(__listenSocketHandle_gen_native, __acceptSocketHandle_gen_native, buffer, len, localAddressLength, remoteAddressLength, __bytesReceived_gen_native, overlapped);
+                        }
                     }
                     Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
                     //
@@ -171,7 +214,7 @@ namespace System.Net.Sockets
 
                 return __retVal;
             }
-            internal unsafe void GetAcceptExSockaddrs(IntPtr buffer, int receiveDataLength, int localAddressLength, int remoteAddressLength, out IntPtr localSocketAddress, out int localSocketAddressLength, out IntPtr remoteSocketAddress, out int remoteSocketAddressLength)
+            internal void GetAcceptExSockaddrs(IntPtr buffer, int receiveDataLength, int localAddressLength, int remoteAddressLength, out IntPtr localSocketAddress, out int localSocketAddressLength, out IntPtr remoteSocketAddress, out int remoteSocketAddressLength)
             {
                 localSocketAddress = default;
                 localSocketAddressLength = default;
@@ -182,7 +225,11 @@ namespace System.Net.Sockets
                 fixed (IntPtr* __remoteSocketAddress_gen_native = &remoteSocketAddress)
                 fixed (int* __remoteSocketAddressLength_gen_native = &remoteSocketAddressLength)
                 {
-                    ((delegate* unmanaged<IntPtr, int, int, int, IntPtr*, int*, IntPtr*, int*, void>)_target)(buffer, receiveDataLength, localAddressLength, remoteAddressLength, __localSocketAddress_gen_native, __localSocketAddressLength_gen_native, __remoteSocketAddress_gen_native, __remoteSocketAddressLength_gen_native);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate* unmanaged<IntPtr, int, int, int, IntPtr*, int*, IntPtr*, int*, void>)_target)(buffer, receiveDataLength, localAddressLength, remoteAddressLength, __localSocketAddress_gen_native, __localSocketAddressLength_gen_native, __remoteSocketAddress_gen_native, __remoteSocketAddressLength_gen_native);
+                    }
                 }
                 Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
 
@@ -204,10 +251,14 @@ namespace System.Net.Sockets
                     //
                     socketHandle.DangerousAddRef(ref socketHandle__addRefd);
                     __socketHandle_gen_native = socketHandle.DangerousGetHandle();
-                    fixed (int* __bytesSent_gen_native = &bytesSent)
-                    fixed (void* socketAddressPtr = &MemoryMarshal.GetReference(socketAddress))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        __retVal_gen_native = ((delegate* unmanaged<IntPtr, void*, int, IntPtr, int, int*, NativeOverlapped*, int>)_target)(__socketHandle_gen_native, socketAddressPtr, socketAddress.Length, buffer, dataLength, __bytesSent_gen_native, overlapped);
+                        fixed (int* __bytesSent_gen_native = &bytesSent)
+                        fixed (void* socketAddressPtr = &MemoryMarshal.GetReference(socketAddress))
+                        {
+                            __retVal_gen_native = ((delegate* unmanaged<IntPtr, void*, int, IntPtr, int, int*, NativeOverlapped*, int>)_target)(__socketHandle_gen_native, socketAddressPtr, socketAddress.Length, buffer, dataLength, __bytesSent_gen_native, overlapped);
+                        }
                     }
                     Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
                     //
@@ -242,7 +293,11 @@ namespace System.Net.Sockets
                     //
                     socketHandle.DangerousAddRef(ref socketHandle__addRefd);
                     __socketHandle_gen_native = socketHandle.DangerousGetHandle();
-                    __retVal_gen_native = ((delegate* unmanaged<IntPtr, NativeOverlapped*, int, int, int>)_target)(__socketHandle_gen_native, overlapped, flags, reserved);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        __retVal_gen_native = ((delegate* unmanaged<IntPtr, NativeOverlapped*, int, int, int>)_target)(__socketHandle_gen_native, overlapped, flags, reserved);
+                    }
                     Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
                     //
                     // Unmarshal
@@ -278,7 +333,11 @@ namespace System.Net.Sockets
                     __socketHandle_gen_native = socketHandle.DangerousGetHandle();
                     fixed (int* __bytesTransferred_gen_native = &bytesTransferred)
                     {
-                        __retVal = ((delegate* unmanaged<IntPtr, IntPtr, int*, NativeOverlapped*, IntPtr, SocketError>)_target)(__socketHandle_gen_native, msg, __bytesTransferred_gen_native, overlapped, completionRoutine);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            __retVal = ((delegate* unmanaged<IntPtr, IntPtr, int*, NativeOverlapped*, IntPtr, SocketError>)_target)(__socketHandle_gen_native, msg, __bytesTransferred_gen_native, overlapped, completionRoutine);
+                        }
                     }
                     Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
                 }
@@ -309,7 +368,11 @@ namespace System.Net.Sockets
                     //
                     socketHandle.DangerousAddRef(ref socketHandle__addRefd);
                     __socketHandle_gen_native = socketHandle.DangerousGetHandle();
-                    __retVal_gen_native = ((delegate* unmanaged<IntPtr, IntPtr, int, int, NativeOverlapped*, TransmitFileOptions, int>)_target)(__socketHandle_gen_native, packetArray, elementCount, sendSize, overlapped, flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        __retVal_gen_native = ((delegate* unmanaged<IntPtr, IntPtr, int, int, NativeOverlapped*, TransmitFileOptions, int>)_target)(__socketHandle_gen_native, packetArray, elementCount, sendSize, overlapped, flags);
+                    }
                     Marshal.SetLastPInvokeError(Marshal.GetLastSystemError());
                     //
                     // Unmarshal
@@ -330,7 +393,7 @@ namespace System.Net.Sockets
         }
     }
 
-    internal unsafe delegate bool AcceptExDelegate(
+    internal delegate bool AcceptExDelegate(
                 SafeSocketHandle listenSocketHandle,
                 SafeSocketHandle acceptSocketHandle,
                 IntPtr buffer,
@@ -350,7 +413,7 @@ namespace System.Net.Sockets
                 out IntPtr remoteSocketAddress,
                 out int remoteSocketAddressLength);
 
-    internal unsafe delegate bool ConnectExDelegate(
+    internal delegate bool ConnectExDelegate(
                 SafeSocketHandle socketHandle,
                 ReadOnlySpan<byte> socketAddress,
                 IntPtr buffer,
@@ -358,20 +421,20 @@ namespace System.Net.Sockets
                 out int bytesSent,
                 NativeOverlapped* overlapped);
 
-    internal unsafe delegate bool DisconnectExDelegate(
+    internal delegate bool DisconnectExDelegate(
                 SafeSocketHandle socketHandle,
                 NativeOverlapped* overlapped,
                 int flags,
                 int reserved);
 
-    internal unsafe delegate SocketError WSARecvMsgDelegate(
+    internal delegate SocketError WSARecvMsgDelegate(
                 SafeSocketHandle socketHandle,
                 IntPtr msg,
                 out int bytesTransferred,
                 NativeOverlapped* overlapped,
                 IntPtr completionRoutine);
 
-    internal unsafe delegate bool TransmitPacketsDelegate(
+    internal delegate bool TransmitPacketsDelegate(
                 SafeSocketHandle socketHandle,
                 IntPtr packetArray,
                 int elementCount,

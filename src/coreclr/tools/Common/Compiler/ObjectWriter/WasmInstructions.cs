@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.Wasm;
+using Internal.JitInterface;
 
 // This namespace implements encodings for certain Wasm expressions (instructions)
 // which are used in the object writer.
@@ -150,11 +151,13 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         I64Sub = 0x7D,
         I64ExtendI32_s = 0xAC,
         I64ExtendI32_u = 0xAD,
+        I32WrapI64 = 0xA7,
         I32Load = 0x28,
         I64Load = 0x29,
         F32Load = 0x2A,
         F64Load = 0x2B,
         I32Load16_u = 0x2F,
+        I64Load16_u = 0x33,
         I32Store = 0x36,
         I64Store = 0x37,
         F32Store = 0x38,
@@ -911,6 +914,7 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         }
         public static WasmExpr Eqz => new WasmUnaryExpr(WasmExprKind.I32Eqz);
         public static WasmExpr Ge_s => new WasmBinaryExpr(WasmExprKind.I32Ge_s);
+        public static WasmExpr WrapI64 => new WasmUnaryExpr(WasmExprKind.I32WrapI64);
         public static WasmExpr Load(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Load, 4, new WasmEncodableULong(offset));
         public static WasmExpr Load16_u(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I32Load16_u, 2, new WasmEncodableULong(offset));
         public static WasmExpr LoadWithRVAOffset(ISymbolNode symbolNode) => new WasmMemoryArgInstruction<WasmEncodableSymbol>(WasmExprKind.I32Load, 4, new WasmEncodableSymbol(symbolNode, RelocType.WASM_MEMORY_ADDR_REL_LEB));
@@ -929,7 +933,89 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         public static WasmExpr Eq => new WasmBinaryExpr(WasmExprKind.I64Eq);
         public static WasmExpr Eqz => new WasmUnaryExpr(WasmExprKind.I64Eqz);
         public static WasmExpr Load(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I64Load, 8, new WasmEncodableULong(offset));
+        public static WasmExpr Load16_u(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I64Load16_u, 2, new WasmEncodableULong(offset));
+        public static WasmExpr LoadWithRVAOffset(ISymbolNode symbolNode) => new WasmMemoryArgInstruction<WasmEncodableSymbol>(WasmExprKind.I64Load, 8, new WasmEncodableSymbol(symbolNode, RelocType.WASM_MEMORY_ADDR_REL_LEB));
         public static WasmExpr Store(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I64Store, 8, new WasmEncodableULong(offset));
+
+        // Adds a constant to the i64 on top of the stack, with the same choices as I32.AddConst.
+        public static void AddConst(List<WasmExpr> expressions, long value)
+        {
+            if (value == 0)
+            {
+                return;
+            }
+
+            if ((value > 0) && (DwarfHelper.SizeOfSLEB128(-value) < DwarfHelper.SizeOfSLEB128(value)))
+            {
+                expressions.Add(Const(-value));
+                expressions.Add(Sub);
+            }
+            else
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Add);
+            }
+        }
+
+        // Subtracts a constant from the i64 on top of the stack, with the same choices as AddConst.
+        public static void SubConst(List<WasmExpr> expressions, long value)
+        {
+            if (value == long.MinValue)
+            {
+                expressions.Add(Const(value));
+                expressions.Add(Sub);
+                return;
+            }
+
+            AddConst(expressions, -value);
+        }
+    }
+
+    /// <summary>
+    /// Pointer-width instructions for the target: i32 on Wasm32 and i64 on Wasm64.
+    /// </summary>
+    internal readonly struct WasmTargetPtr
+    {
+        public WasmTargetPtr(int pointerSize)
+        {
+            Debug.Assert(pointerSize is 4 or 8);
+            Is64Bit = pointerSize == 8;
+        }
+
+        public bool Is64Bit { get; }
+        public int Size => Is64Bit ? 8 : 4;
+        public WasmValueType Type => Is64Bit ? WasmValueType.I64 : WasmValueType.I32;
+        public CorInfoWasmType CorInfoType => Is64Bit ? CorInfoWasmType.CORINFO_WASM_TYPE_I64 : CorInfoWasmType.CORINFO_WASM_TYPE_I32;
+        public WasmExprKind ConstKind => Is64Bit ? WasmExprKind.I64Const : WasmExprKind.I32Const;
+
+        public WasmExpr Const(long value) => Is64Bit ? I64.Const(value) : I32.Const(value);
+        public WasmExpr Add => Is64Bit ? I64.Add : I32.Add;
+        public WasmExpr Sub => Is64Bit ? I64.Sub : I32.Sub;
+
+        /// <summary>Adds a constant to the pointer on top of the stack; see I32.AddConst.</summary>
+        public void AddConst(List<WasmExpr> expressions, int value)
+        {
+            if (Is64Bit)
+                I64.AddConst(expressions, value);
+            else
+                I32.AddConst(expressions, value);
+        }
+
+        /// <summary>Subtracts a constant from the pointer on top of the stack; see I32.SubConst.</summary>
+        public void SubConst(List<WasmExpr> expressions, int value)
+        {
+            if (Is64Bit)
+                I64.SubConst(expressions, value);
+            else
+                I32.SubConst(expressions, value);
+        }
+        public WasmExpr Eqz => Is64Bit ? I64.Eqz : I32.Eqz;
+        public WasmExpr Load(ulong offset) => Is64Bit ? I64.Load(offset) : I32.Load(offset);
+        public WasmExpr LoadWithRVAOffset(ISymbolNode symbolNode) => Is64Bit ? I64.LoadWithRVAOffset(symbolNode) : I32.LoadWithRVAOffset(symbolNode);
+        public WasmExpr Store(ulong offset) => Is64Bit ? I64.Store(offset) : I32.Store(offset);
+
+        /// <summary>Loads a 16-bit unsigned value, zero-extended to pointer width.</summary>
+        public WasmExpr Load16_u(ulong offset) => Is64Bit ? I64.Load16_u(offset) : I32.Load16_u(offset);
     }
 
     internal static class F32

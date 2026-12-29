@@ -47,7 +47,7 @@ namespace System.Text.Json
                 }
 
                 _topOfStack -= StackRow.Size;
-                // SAFETY: To be audited
+                // SAFETY: StackRow is a blittable struct of two ints with no references or padding; MemoryMarshal.Write bounds-checks the span.
                 unsafe
                 {
                     MemoryMarshal.Write(_rentedBuffer.AsSpan(_topOfStack), ref row);
@@ -60,7 +60,7 @@ namespace System.Text.Json
                 Debug.Assert(_topOfStack <= _rentedBuffer!.Length - StackRow.Size);
 
                 StackRow row;
-                // SAFETY: To be audited
+                // SAFETY: StackRow is a blittable struct of two ints with no references or padding; MemoryMarshal.Read bounds-checks the span.
                 unsafe
                 {
                     row = MemoryMarshal.Read<StackRow>(_rentedBuffer.AsSpan(_topOfStack));
