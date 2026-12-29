@@ -11,7 +11,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, EntryPoint = "SetNamedSecurityInfoW",
             SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint SetSecurityInfoByName(
+        internal static unsafe partial uint SetSecurityInfoByName(
             string name,
             /*DWORD*/ uint objectType,
             /*DWORD*/ uint securityInformation,

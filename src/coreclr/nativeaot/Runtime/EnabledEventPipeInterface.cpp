@@ -4,6 +4,7 @@
 #include <eventpipe/ep.h>
 #include <eventpipe/ep-rt-aot.h>
 #include <eventpipe/ds-server.h>
+#include <eventpipe/eventpipe-interface.h>
 
 void EventPipe_Initialize() { ep_init(); }
 

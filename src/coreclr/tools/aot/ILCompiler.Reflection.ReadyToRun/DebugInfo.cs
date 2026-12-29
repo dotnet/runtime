@@ -136,8 +136,8 @@ namespace ILCompiler.Reflection.ReadyToRun
 
             uint boundsByteCountOrIndicator = reader.ReadUInt();
 
-            uint boundsByteCount = 0;
-            uint variablesByteCount = 0;
+            uint boundsByteCount;
+            uint variablesByteCount;
 
             const int DebugInfoFat = 0;
             if (_runtimeFunction.ReadyToRunReader.ReadyToRunHeader.MajorVersion >= 17 && boundsByteCountOrIndicator == DebugInfoFat)
@@ -210,7 +210,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         bitTemp >>= (int)bitsPerEntry;
                         bitsCollected -= bitsPerEntry;
 
-                        var entry = new DebugInfoBoundsEntry();
+                        var entry = default(DebugInfoBoundsEntry);
                         if ((mappingDataEncoded & 0x1) != 0)
                             entry.SourceTypes |= SourceTypes.CallInstruction;
                         if ((mappingDataEncoded & 0x2) != 0)
@@ -240,7 +240,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 uint previousNativeOffset = 0;
                 for (int i = 0; i < boundsEntryCount; ++i)
                 {
-                    var entry = new DebugInfoBoundsEntry();
+                    var entry = default(DebugInfoBoundsEntry);
                     previousNativeOffset += reader.ReadUInt();
                     entry.NativeOffset = previousNativeOffset;
                     entry.ILOffset = reader.ReadUInt() + (uint)DebugInfoBoundsType.MaxMappingValue;
@@ -270,7 +270,7 @@ namespace ILCompiler.Reflection.ReadyToRun
 
             for (int i = 0; i < nativeVarCount; ++i)
             {
-                var entry = new NativeVarInfo();
+                var entry = default(NativeVarInfo);
 
                 if (version >= 22)
                 {
@@ -307,7 +307,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     entry.Variable.Index = (int)entry.VariableNumber - this._runtimeFunction.Method.Signature.ParameterTypes.Length;
                 }
 
-                var varLoc = new VarLoc();
+                var varLoc = default(VarLoc);
                 varLoc.VarLocType = (VarLocType)reader.ReadUInt();
                 switch (varLoc.VarLocType)
                 {

@@ -7,7 +7,7 @@ namespace System.Security.Cryptography
 {
     internal static partial class Pbkdf2Implementation
     {
-        public static unsafe void Fill(
+        public static void Fill(
             ReadOnlySpan<byte> password,
             ReadOnlySpan<byte> salt,
             int iterations,

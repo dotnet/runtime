@@ -15,7 +15,6 @@ using static System.Runtime.InteropServices.ObjectiveC.ObjectiveCMarshal;
 namespace System.Runtime.InteropServices.Tests
 {
     [PlatformSpecific(TestPlatforms.OSX)]
-    [SkipOnMono("Not currently implemented on Mono")]
     public unsafe class PendingExceptionTests
     {
         private sealed class PendingException : Exception

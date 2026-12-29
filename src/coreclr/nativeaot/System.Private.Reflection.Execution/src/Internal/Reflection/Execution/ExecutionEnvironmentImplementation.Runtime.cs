@@ -26,6 +26,12 @@ namespace Internal.Reflection.Execution
         public sealed override void GetInterfaceMap(Type instanceType, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods)
         {
             MethodInfo[] ifaceMethods = interfaceType.GetMethods();
+            if (ifaceMethods.Length != 0 && instanceType.ContainsGenericParameters)
+            {
+                // Resolving the implementations requires a MethodTable for the type
+                throw new NotSupportedException(SR.Format(SR.Arg_InterfaceMapOfOpenType, interfaceType, instanceType));
+            }
+
             var tMethods = new MethodInfo[ifaceMethods.Length];
             for (int i = 0; i < ifaceMethods.Length; i++)
             {
@@ -62,9 +68,9 @@ namespace Internal.Reflection.Execution
         //==============================================================================================
         // Miscellaneous
         //==============================================================================================
-        public sealed override FieldAccessor CreateLiteralFieldAccessor(object value, RuntimeTypeHandle fieldTypeHandle)
+        public sealed override FieldAccessor CreateLiteralFieldAccessor(object value)
         {
-            return new LiteralFieldAccessor(value, fieldTypeHandle);
+            return new LiteralFieldAccessor(value);
         }
 
         public override IntPtr GetDynamicInvokeThunk(MethodBaseInvoker invoker)

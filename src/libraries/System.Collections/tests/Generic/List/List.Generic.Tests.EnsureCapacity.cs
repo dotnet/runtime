@@ -48,7 +48,6 @@ namespace System.Collections.Tests
 
         [Theory]
         [MemberData(nameof(EnsureCapacity_LargeCapacity_Throws_MemberData))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/51411", TestRuntimes.Mono)]
         public void EnsureCapacity_LargeCapacity_Throws(int count, int requestCapacity)
         {
             List<T> list = GenericListFactory(count);

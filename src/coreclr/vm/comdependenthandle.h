@@ -39,16 +39,16 @@
 // Almost all the interesting for DependentHandle is in code:Ref_ScanDependentHandles
 extern "C"
 {
-    FCDECL2(OBJECTHANDLE, DependentHandle_InternalAlloc, Object *target, Object *dependent);
-    FCDECL1(Object *, DependentHandle_InternalGetTargetWithDebugValidation, OBJECTHANDLE handle);
-    FCDECL1(Object *, DependentHandle_InternalGetDependent, OBJECTHANDLE handle);
-    FCDECL2(Object *, DependentHandle_InternalGetTargetAndDependent, OBJECTHANDLE handle, Object **outDependent);
-    FCDECL1(VOID, DependentHandle_InternalSetTargetToNull, OBJECTHANDLE handle);
-    FCDECL2(VOID, DependentHandle_InternalSetDependent, OBJECTHANDLE handle, Object *dependent);
-    FCDECL1(FC_BOOL_RET, DependentHandle_InternalFree, OBJECTHANDLE handle);
+    FCDECL2(OBJECTHANDLE, DependentHandle_TryAlloc, Object *target, Object *dependent);
+    FCDECL1(Object *, DependentHandle_GetTargetWithDebugValidation, OBJECTHANDLE handle);
+    FCDECL1(Object *, DependentHandle_GetDependent, OBJECTHANDLE handle);
+    FCDECL2(Object *, DependentHandle_GetTargetAndDependent, OBJECTHANDLE handle, Object **outDependent);
+    FCDECL1(VOID, DependentHandle_SetTargetToNull, OBJECTHANDLE handle);
+    FCDECL2(VOID, DependentHandle_SetDependent, OBJECTHANDLE handle, Object *dependent);
+    FCDECL1(FC_BOOL_RET, DependentHandle_TryFree, OBJECTHANDLE handle);
 }
 
-extern "C" OBJECTHANDLE QCALLTYPE DependentHandle_InternalAllocWithGCTransition(QCall::ObjectHandleOnStack target, QCall::ObjectHandleOnStack dependent, QCallExceptionStatus* qcallError);
-extern "C" void QCALLTYPE DependentHandle_InternalFreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError);
+extern "C" OBJECTHANDLE QCALLTYPE DependentHandle_AllocWithGCTransition(QCall::ObjectHandleOnStack target, QCall::ObjectHandleOnStack dependent, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE DependentHandle_FreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError);
 
 #endif

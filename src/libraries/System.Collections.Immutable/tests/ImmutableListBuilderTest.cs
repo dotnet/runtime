@@ -490,11 +490,15 @@ namespace System.Collections.Immutable.Tests
             builder.AddRange(list);
 
             ref readonly int safeRef = ref builder.ItemRef(1);
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(2, builder.ItemRef(1));
+                Assert.Equal(2, builder.ItemRef(1));
 
-            unsafeRef = 4;
+                unsafeRef = 4;
+            }
 
             Assert.Equal(4, builder.ItemRef(1));
         }

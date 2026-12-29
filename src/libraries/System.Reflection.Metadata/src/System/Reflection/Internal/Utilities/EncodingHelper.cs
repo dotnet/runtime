@@ -12,15 +12,19 @@ namespace System.Reflection.Internal
     /// Provides helpers to decode strings from unmanaged memory to System.String while avoiding
     /// intermediate allocation.
     /// </summary>
-    internal static unsafe class EncodingHelper
+    internal static class EncodingHelper
     {
-        public static string DecodeUtf8(byte* bytes, int byteCount, byte[]? prefix, MetadataStringDecoder utf8Decoder)
+        public static unsafe string DecodeUtf8(byte* bytes, int byteCount, byte[]? prefix, MetadataStringDecoder utf8Decoder)
         {
             Debug.Assert(utf8Decoder != null);
 
             if (prefix != null)
             {
-                return DecodeUtf8Prefixed(bytes, byteCount, prefix, utf8Decoder);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return DecodeUtf8Prefixed(bytes, byteCount, prefix, utf8Decoder);
+                }
             }
 
             if (byteCount == 0)
@@ -28,10 +32,14 @@ namespace System.Reflection.Internal
                 return string.Empty;
             }
 
-            return utf8Decoder.GetString(bytes, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return utf8Decoder.GetString(bytes, byteCount);
+            }
         }
 
-        private static string DecodeUtf8Prefixed(byte* bytes, int byteCount, byte[] prefix, MetadataStringDecoder utf8Decoder)
+        private static unsafe string DecodeUtf8Prefixed(byte* bytes, int byteCount, byte[] prefix, MetadataStringDecoder utf8Decoder)
         {
             Debug.Assert(utf8Decoder != null);
 
@@ -45,12 +53,20 @@ namespace System.Reflection.Internal
             byte[] buffer = ArrayPool<byte>.Shared.Rent(prefixedByteCount);
 
             prefix.CopyTo(buffer, 0);
-            Marshal.Copy((IntPtr)bytes, buffer, prefix.Length, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy((IntPtr)bytes, buffer, prefix.Length, byteCount);
+            }
 
             string result;
             fixed (byte* prefixedBytes = &buffer[0])
             {
-                result = utf8Decoder.GetString(prefixedBytes, prefixedByteCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = utf8Decoder.GetString(prefixedBytes, prefixedByteCount);
+                }
             }
 
             ArrayPool<byte>.Shared.Return(buffer);

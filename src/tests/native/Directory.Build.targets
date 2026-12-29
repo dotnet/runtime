@@ -3,7 +3,7 @@
 
   <Target Name="WriteNativeTestExecutableList"
           BeforeTargets="Build;CopyAllNativeProjectReferenceBinaries"
-          Condition="'$(TargetOS)' != 'windows' and '@(CMakeProjectReference)' != ''">
+          Condition="'$(TargetOS)' != 'windows' and '@(_NativeTestProjectReference)' != ''">
     <PropertyGroup>
       <_NativeTestDestDir>$(TargetDir)</_NativeTestDestDir>
       <_NativeTestDestDir Condition="'$(_NativeTestDestDir)' == ''">$(OutputPath)</_NativeTestDestDir>

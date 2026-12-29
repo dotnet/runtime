@@ -36,9 +36,14 @@ namespace System.Formats.Tar
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
             }
 
-            if (!Interop.Kernel32.GetFileInformationByHandle(handle, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
+                if (!Interop.Kernel32.GetFileInformationByHandle(handle, out fileInfo))
+                {
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), fullPath);
+                }
             }
 
             FileAttributes attributes = (FileAttributes)fileInfo.dwFileAttributes;

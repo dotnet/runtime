@@ -44,6 +44,263 @@ namespace System.Text.Json.Serialization.Tests
             await Assert.ThrowsAsync<FormatException>(() => JsonSerializer.SerializeAsync(pipe.Writer, 1));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CompletedReaderDisposesNestedAsyncEnumerators(bool topLevelValues)
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync();
+            int outerDisposals = 0;
+            int innerDisposals = 0;
+            int innerItems = 0;
+
+            await JsonSerializer.SerializeAsyncEnumerable(pipe.Writer, Outer(), topLevelValues);
+
+            Assert.Equal(1, outerDisposals);
+            Assert.Equal(1, innerDisposals);
+            Assert.InRange(innerItems, 1, 2);
+            await pipe.Writer.CompleteAsync();
+
+            async IAsyncEnumerable<IAsyncEnumerable<string>> Outer()
+            {
+                try
+                {
+                    yield return Inner();
+                    await Task.CompletedTask;
+                    yield return Inner();
+                }
+                finally
+                {
+                    outerDisposals++;
+                }
+            }
+
+            async IAsyncEnumerable<string> Inner()
+            {
+                try
+                {
+                    for (int i = 0; i < 10; i++)
+                    {
+                        innerItems++;
+                        yield return new string('x', PipeOptions.Default.MinimumSegmentSize * 8);
+                        await Task.CompletedTask;
+                    }
+                }
+                finally
+                {
+                    innerDisposals++;
+                }
+            }
+        }
+
+        [Fact]
+        public async Task CompletedReaderWaitsForMoveNextAndDisposal()
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync();
+            TaskCompletionSource<bool> moveNext = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> disposeStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> dispose = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            int disposeCount = 0;
+
+            try
+            {
+                Task serialization = JsonSerializer.SerializeAsync(pipe.Writer, Items());
+                Assert.False(serialization.IsCompleted);
+                Assert.Equal(0, disposeCount);
+
+                moveNext.SetResult(true);
+                Assert.Same(disposeStarted.Task, await Task.WhenAny(disposeStarted.Task, Task.Delay(TimeSpan.FromSeconds(30))));
+                Assert.False(serialization.IsCompleted);
+                dispose.SetResult(true);
+                await serialization;
+                Assert.Equal(1, disposeCount);
+            }
+            finally
+            {
+                moveNext.TrySetResult(true);
+                dispose.TrySetResult(true);
+                await pipe.Writer.CompleteAsync();
+            }
+
+            async IAsyncEnumerable<string> Items()
+            {
+                try
+                {
+                    yield return new string('x', PipeOptions.Default.MinimumSegmentSize * 8);
+                    await moveNext.Task;
+                    yield return "next";
+                }
+                finally
+                {
+                    disposeCount++;
+                    disposeStarted.SetResult(true);
+                    await dispose.Task;
+                }
+            }
+        }
+
+        [Fact]
+        public async Task CompletedReaderPropagatesPendingMoveNextExceptionAndDisposes()
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync();
+            TaskCompletionSource<bool> moveNext = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            int disposeCount = 0;
+
+            try
+            {
+                Task serialization = JsonSerializer.SerializeAsync(pipe.Writer, Items());
+                Assert.False(serialization.IsCompleted);
+                moveNext.SetException(new FormatException());
+                await Assert.ThrowsAsync<FormatException>(() => serialization);
+                Assert.Equal(1, disposeCount);
+            }
+            finally
+            {
+                moveNext.TrySetResult(true);
+                await pipe.Writer.CompleteAsync();
+            }
+
+            async IAsyncEnumerable<string> Items()
+            {
+                try
+                {
+                    yield return new string('x', PipeOptions.Default.MinimumSegmentSize * 8);
+                    await moveNext.Task;
+                    yield return "next";
+                }
+                finally
+                {
+                    disposeCount++;
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task CompletedReaderDisposesDeeplyNestedEnumeratorsInOrder(bool fail, bool polymorphic)
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync(fail ? new FormatException() : null);
+            List<string> disposals = new();
+            var inner = new TrackingSequence<string>(new string('x', PipeOptions.Default.MinimumSegmentSize * 8), "inner", disposals);
+            var middle = new TrackingSequence<IAsyncEnumerable<string>>(inner, "middle", disposals);
+            var outer = new TrackingSequence<IAsyncEnumerable<IAsyncEnumerable<string>>>(middle, "outer", disposals);
+
+            if (fail)
+            {
+                await Assert.ThrowsAsync<FormatException>(() =>
+                    polymorphic
+                        ? JsonSerializer.SerializeAsync(pipe.Writer, (object)outer)
+                        : JsonSerializer.SerializeAsync(pipe.Writer, (IAsyncEnumerable<IAsyncEnumerable<IAsyncEnumerable<string>>>)outer));
+            }
+            else
+            {
+                if (polymorphic)
+                {
+                    await JsonSerializer.SerializeAsync(pipe.Writer, (object)outer);
+                }
+                else
+                {
+                    await JsonSerializer.SerializeAsync(pipe.Writer, (IAsyncEnumerable<IAsyncEnumerable<IAsyncEnumerable<string>>>)outer);
+                }
+            }
+
+            Assert.Equal(new[] { "inner", "middle", "outer" }, disposals);
+            await pipe.Writer.CompleteAsync();
+        }
+
+        private sealed class TrackingSequence<T> : IAsyncEnumerable<T>, IAsyncEnumerator<T>
+        {
+            private readonly string _name;
+            private readonly List<string> _disposals;
+
+            public TrackingSequence(T value, string name, List<string> disposals)
+            {
+                Current = value;
+                _name = name;
+                _disposals = disposals;
+            }
+
+            public T Current { get; }
+            public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default) => this;
+            public ValueTask<bool> MoveNextAsync() => new ValueTask<bool>(true);
+
+            public ValueTask DisposeAsync()
+            {
+                _disposals.Add(_name);
+                return default;
+            }
+        }
+
+        [Fact]
+        public async Task CompletedReaderPropagatesDisposalExceptionWithoutDisposingTwice()
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync();
+            var sequence = new ThrowingDisposeSequence();
+
+            await Assert.ThrowsAsync<FormatException>(() => JsonSerializer.SerializeAsync(pipe.Writer, (IAsyncEnumerable<string>)sequence));
+            Assert.Equal(1, sequence.DisposeCount);
+            await pipe.Writer.CompleteAsync();
+        }
+
+        [Fact]
+        public async Task CompletedReaderPropagatesPendingDisposalException()
+        {
+            Pipe pipe = new Pipe();
+            await pipe.Reader.CompleteAsync();
+            TaskCompletionSource<bool> dispose = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            int disposeCount = 0;
+
+            try
+            {
+                Task serialization = JsonSerializer.SerializeAsync(pipe.Writer, Items());
+                Assert.False(serialization.IsCompleted);
+                Assert.Equal(1, disposeCount);
+                dispose.SetException(new FormatException());
+                await Assert.ThrowsAsync<FormatException>(() => serialization);
+                Assert.Equal(1, disposeCount);
+            }
+            finally
+            {
+                dispose.TrySetResult(true);
+                await pipe.Writer.CompleteAsync();
+            }
+
+            async IAsyncEnumerable<string> Items()
+            {
+                try
+                {
+                    yield return "item";
+                }
+                finally
+                {
+                    disposeCount++;
+                    await dispose.Task;
+                }
+            }
+        }
+
+        private sealed class ThrowingDisposeSequence : IAsyncEnumerable<string>, IAsyncEnumerator<string>
+        {
+            public int DisposeCount { get; private set; }
+            public string Current => new string('x', PipeOptions.Default.MinimumSegmentSize * 8);
+            public IAsyncEnumerator<string> GetAsyncEnumerator(CancellationToken cancellationToken = default) => this;
+            public ValueTask<bool> MoveNextAsync() => new ValueTask<bool>(true);
+
+            public ValueTask DisposeAsync()
+            {
+                DisposeCount++;
+                throw new FormatException();
+            }
+        }
+
         [Fact]
         public async Task FlushesPeriodicallyWhenWritingLargeJson()
         {

@@ -346,11 +346,6 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
         ThrowHR(E_INVALIDARG);
     }
 
-    if (!CheckContextSizeForBuffer(contextSize, context))
-    {
-        ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
-    }
-
     IDacDbiInterface * pDAC = GetProcess()->GetDAC();
 
     ULONG32 cbCtx = GetProcess()->GetTargetContextSize();
@@ -358,11 +353,16 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
     memcpy(tmpCtx, m_pContextBuffer, cbCtx);
     ContextBuffer temporaryContext = { tmpCtx, cbCtx };
     ContextBuffer sourceContext = { context, contextSize };
-    IfFailThrow(pDAC->CopyContext(
+    HRESULT hr = pDAC->CopyContext(
         temporaryContext,
         sourceContext,
         IDacDbiInterface::kCopyContextMergeSourceFlags,
-        0));
+        0);
+    if (hr == E_INVALIDARG)
+    {
+        ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
+    }
+    IfFailThrow(hr);
     IfFailThrow(pDAC->CheckContext(m_pCordbThread->m_vmThreadToken, temporaryContext));
 
     memcpy(m_pContextBuffer, tmpCtx, cbCtx);
@@ -605,10 +605,10 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
 
         // Create the native frame.
         CordbNativeFrame* pNativeFrame = new CordbNativeFrame(m_pCordbThread,
-                                                              FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(frameData.fp)),
+                                                              frameData.fp,
                                                               pNativeCode,
                                                               (SIZE_T)pJITFuncData->nativeOffset,
-                                                              (TADDR)frameData.v.taAmbientESP,
+                                                              frameData.v.taAmbientESP,
                                                               pCurrentAppDomain,
                                                               &miscFrame,
                                                               contextBuffer);
@@ -738,7 +738,7 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
         ContextBuffer contextBuffer = { frameCtx, GetProcess()->GetTargetContextSize() };
 
         CordbRuntimeUnwindableFrame * pRuntimeFrame = new CordbRuntimeUnwindableFrame(m_pCordbThread,
-                                                                                      FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(frameData.fp)),
+                                                                                      frameData.fp,
                                                                                       pCurrentAppDomain,
                                                                                       contextBuffer);
 

@@ -1,0 +1,33 @@
+<Project>
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.GenerateWasmTimezoneDataBlob"
+             AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(WasmAppBuilderTasksAssemblyPath)' != ''" />
+
+  <Target Name="_WasmValidateCustomTimezoneData"
+          BeforeTargets="_CoreCLRSetWasmBuildNativeDefaults"
+          Condition="'$(WasmCustomTimezoneDataDirectory)' != '' and '$(IsBrowserWasmProject)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+    <Error Condition="'$(InvariantTimezone)' == 'true'"
+           Text="WasmCustomTimezoneDataDirectory cannot be used with InvariantTimezone=true." />
+  </Target>
+
+  <Target Name="_WasmGenerateCustomTimezoneData"
+          BeforeTargets="_WasmWriteLinkRsp"
+          DependsOnTargets="_CoreCLRResolveCrossgen2ForNativeObjects"
+          Condition="'$(IsBrowserWasmProject)' == 'true' and '$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
+    <PropertyGroup>
+      <_WasmTimezoneObject>$(_WasmIntermediateOutputPath)timezone/timezone-data.o</_WasmTimezoneObject>
+      <_WasmTimezoneBlob>$(_WasmIntermediateOutputPath)timezone/timezone-data.bin</_WasmTimezoneBlob>
+    </PropertyGroup>
+
+    <GenerateWasmTimezoneDataBlob TimezoneDataDirectory="$(WasmCustomTimezoneDataDirectory)"
+                                  ProjectDirectory="$(MSBuildProjectDirectory)"
+                                  OutputFile="$(_WasmTimezoneBlob)" />
+    <Exec Command="&quot;$(Crossgen2Path)&quot; --targetos:browser --targetarch:$(_CoreCLRBrowserArchitecture) --generate-wasm-data-object:g_wasmTimeZoneData --out:&quot;$(_WasmTimezoneObject)&quot; &quot;$(_WasmTimezoneBlob)&quot;" />
+
+    <ItemGroup>
+      <_WasmRuntimeLibrary Include="$(_WasmTimezoneObject)" />
+      <FileWrites Include="$(_WasmTimezoneBlob);$(_WasmTimezoneObject)" />
+    </ItemGroup>
+  </Target>
+</Project>

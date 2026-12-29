@@ -34,10 +34,14 @@ namespace System.Net.WebSockets
 
         public virtual async ValueTask<ValueWebSocketReceiveResult> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
-            if (MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> arraySegment))
+            // SAFETY: To be audited
+            unsafe
             {
-                WebSocketReceiveResult r = await ReceiveAsync(arraySegment, cancellationToken).ConfigureAwait(false);
-                return new ValueWebSocketReceiveResult(r.Count, r.MessageType, r.EndOfMessage);
+                if (MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> arraySegment))
+                {
+                    WebSocketReceiveResult r = await ReceiveAsync(arraySegment, cancellationToken).ConfigureAwait(false);
+                    return new ValueWebSocketReceiveResult(r.Count, r.MessageType, r.EndOfMessage);
+                }
             }
 
             byte[] array = ArrayPool<byte>.Shared.Rent(buffer.Length);
@@ -53,10 +57,16 @@ namespace System.Net.WebSockets
             }
         }
 
-        public virtual ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) =>
-            MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> arraySegment) ?
-                new ValueTask(SendAsync(arraySegment, messageType, endOfMessage, cancellationToken)) :
-                SendWithArrayPoolAsync(buffer, messageType, endOfMessage, cancellationToken);
+        public virtual ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> arraySegment) ?
+                    new ValueTask(SendAsync(arraySegment, messageType, endOfMessage, cancellationToken)) :
+                    SendWithArrayPoolAsync(buffer, messageType, endOfMessage, cancellationToken);
+            }
+        }
 
         public virtual ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, WebSocketMessageFlags messageFlags, CancellationToken cancellationToken = default)
         {

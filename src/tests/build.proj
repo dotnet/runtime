@@ -3,8 +3,8 @@
   <Import Project="$(RepoRoot)/eng/testing/Android/AndroidNdkCompiler.props" Condition="'$(TargetOS)' == 'android' and '$(TestBuildMode)' == 'nativeaot'" />
   <Import Project="Directory.Build.targets" />
 
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.props" />
-  <Import Project="$(MonoProjectRoot)\msbuild\apple\build\AppleBuild.InTree.targets" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.props" />
+  <Import Project="$(RepositoryEngineeringDir)testing\Apple\AppleBuild.InTree.targets" />
   <Import Project="restore.projects.props" />
 
   <PropertyGroup>
@@ -25,7 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <TestBuildSteps Include="RestorePackages" />
+    <TestBuildSteps Include="NativeBuild" />
+    <TestBuildSteps Include="RestorePackages"
+                    Condition="'$(__SkipManaged)' != '1' or '$(__SkipGenerateLayout)' != '1'" />
     <TestBuildSteps Include="ManagedBuild" />
     <TestBuildSteps Include="GenerateLayout" />
     <TestBuildSteps Include="CrossgenFramework" />
@@ -99,8 +101,21 @@
       DependsOnTargets="BatchRestorePackages"
       Condition="'$(__SkipRestorePackages)' != '1'" />
 
+  <Target Name="NativeBuild"
+      Condition="'$(__GenerateLayoutOnly)' != '1' and '$(__SkipNative)' != '1'">
+    <!-- Restore native dependencies separately so native-only builds do not need managed packages.
+         Use separate restore properties so the build reevaluates the generated package imports. -->
+    <MSBuild Projects="build-native.proj"
+             Targets="Restore"
+             Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid());SetTFMForRestore=true"
+             Condition="'$(__SkipRestorePackages)' != '1'" />
+    <Message Importance="High" Text="$(MsgPrefix)Building native test components" />
+    <MSBuild Projects="build-native.proj"
+             Targets="BuildNativeTests" />
+  </Target>
+
   <Target Name="ManagedBuild"
-      DependsOnTargets="BuildManagedTestGroups"
+      DependsOnTargets="NativeBuild;BuildManagedTestGroups"
       Condition="'$(__GenerateLayoutOnly)' != '1' and '$(__SkipManaged)' != '1'" />
 
   <Target Name="BuildManagedTestGroups" DependsOnTargets="RestorePackages;ResolveDisabledProjects;BuildNativeAotFrameworkObjects">
@@ -125,13 +140,9 @@
       Condition="'$(__SkipManaged)' != '1'" >
 
     <PropertyGroup>
-      <TargetToBuild>Build</TargetToBuild>
-      <!-- In split pipeline mode (in the lab) we're using the native component copying step to generate the test execution scripts -->
-      <TargetToBuild Condition="'$(__CopyNativeTestBinaries)' == '1'">CopyAllNativeTestProjectBinaries</TargetToBuild>
-
       <GroupBuildCmd>$(DotNetCli) msbuild</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) $(MSBuildThisFileFullPath)</GroupBuildCmd>
-      <GroupBuildCmd>$(GroupBuildCmd) /t:$(TargetToBuild)</GroupBuildCmd>
+      <GroupBuildCmd>$(GroupBuildCmd) /t:Build</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:TargetArchitecture=$(TargetArchitecture)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:Configuration=$(Configuration)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:LibrariesConfiguration=$(LibrariesConfiguration)"</GroupBuildCmd>
@@ -139,11 +150,8 @@
       <GroupBuildCmd>$(GroupBuildCmd) "/p:TargetOS=$(TargetOS)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:ToolsOS=$(ToolsOS)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:PackageOS=$(PackageOS)"</GroupBuildCmd>
-      <GroupBuildCmd>$(GroupBuildCmd) "/p:RuntimeFlavor=$(RuntimeFlavor)"</GroupBuildCmd>
-      <GroupBuildCmd>$(GroupBuildCmd) "/p:RuntimeVariant=$(RuntimeVariant)"</GroupBuildCmd>
       <GroupBuildCmd Condition="'$(UseBootstrap)' == 'true'">$(GroupBuildCmd) "/p:UseBootstrap=true"</GroupBuildCmd>
       <GroupBuildCmd Condition="'$(ServerGarbageCollection)' != ''">$(GroupBuildCmd) "/p:ServerGarbageCollection=$(ServerGarbageCollection)"</GroupBuildCmd>
-      <GroupBuildCmd>$(GroupBuildCmd) "/p:CLRTestBuildAllTargets=$(CLRTestBuildAllTargets)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:UseCodeFlowEnforcement=$(UseCodeFlowEnforcement)"</GroupBuildCmd>
       <GroupBuildCmd Condition="'$(ControlFlowGuard)' != ''">$(GroupBuildCmd) "/p:ControlFlowGuard=$(ControlFlowGuard)"</GroupBuildCmd>
       <GroupBuildCmd>$(GroupBuildCmd) "/p:__TestGroupToBuild=$(__TestGroupToBuild)"</GroupBuildCmd>
@@ -177,7 +185,7 @@
   <Target Name="GenerateLayout"
       DependsOnTargets="CreateTestOverlay"
       AfterTargets="ManagedBuild;RestorePackages"
-      Condition="'$(__CopyNativeTestBinaries)' != '1' and '$(__SkipGenerateLayout)' != '1'">
+      Condition="'$(__SkipGenerateLayout)' != '1'">
 
     <MSBuild
       Projects="Common\XUnitLogChecker\XUnitLogChecker.csproj"
@@ -188,7 +196,7 @@
 
   <Target Name="CrossgenFramework"
       DependsOnTargets="GenerateLayout"
-      Condition="'$(__CopyNativeTestBinaries)' != '1' and '$(__TestBuildMode)' == 'crossgen2' and '$(TargetArchitecture)' != 'wasm'" >
+      Condition="'$(__TestBuildMode)' == 'crossgen2' and '$(TargetsWasmArch)' != 'true'" >
 
     <PropertyGroup>
       <CrossgenOutputDir>$(__TestIntermediatesDir)\crossgen.out</CrossgenOutputDir>

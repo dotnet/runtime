@@ -1294,7 +1294,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure these types are blittable directly into GPU buffer memory layouts
         [Fact]
-        public unsafe void Vector3SizeofTest()
+        public void Vector3SizeofTest()
         {
             Assert.Equal(12, sizeof(Vector3));
             Assert.Equal(24, sizeof(Vector3_2x));
@@ -1869,7 +1869,6 @@ namespace System.Numerics.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's Vector3.Dot intrinsic can include an extra zero lane, changing negative zero to positive zero.")]
         public void SumAndDotNegativeZeroTest()
         {
             SumAndDotTest(-0.0f, -0.0f, -0.0f, -0.0f);
@@ -1990,10 +1989,15 @@ namespace System.Numerics.Tests
         [Fact]
         public void CreateScalarUnsafeTest()
         {
-            var vector = Vector3.CreateScalarUnsafe(float.Pi);
-            Assert.Equal(float.Pi, vector.X);
+            Vector3 vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector3.CreateScalarUnsafe(float.Pi);
+                Assert.Equal(float.Pi, vector.X);
 
-            vector = Vector3.CreateScalarUnsafe(float.E);
+                vector = Vector3.CreateScalarUnsafe(float.E);
+            }
             Assert.Equal(float.E, vector.X);
         }
 

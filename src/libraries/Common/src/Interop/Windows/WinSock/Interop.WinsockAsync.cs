@@ -69,15 +69,15 @@ internal static partial class Interop
         internal struct TransmitPacketsElement
         {
             [System.Runtime.InteropServices.FieldOffset(0)]
-            internal TransmitPacketsElementFlags flags;
+            internal unsafe TransmitPacketsElementFlags flags;
             [System.Runtime.InteropServices.FieldOffset(4)]
-            internal uint length;
+            internal unsafe uint length;
             [System.Runtime.InteropServices.FieldOffset(8)]
-            internal long fileOffset;
+            internal unsafe long fileOffset;
             [System.Runtime.InteropServices.FieldOffset(8)]
-            internal IntPtr buffer;
+            internal unsafe IntPtr buffer;
             [System.Runtime.InteropServices.FieldOffset(16)]
-            internal IntPtr fileHandle;
+            internal unsafe IntPtr fileHandle;
         }
 
         [StructLayout(LayoutKind.Sequential)]

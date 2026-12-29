@@ -183,7 +183,7 @@ namespace Tracing.Tests.NonLossyBlockEnv
             psi.FileName = Environment.ProcessPath
                 ?? throw new InvalidOperationException("Environment.ProcessPath is null");
 
-            // NativeAOT runs the test as a native executable (Assembly.Location is empty); CoreCLR/Mono run it
+            // NativeAOT runs the test as a native executable (Assembly.Location is empty); CoreCLR runs it
             // through the host (e.g. corerun) with the managed assembly path as the first argument.
             string assemblyLocation = Assembly.GetExecutingAssembly().Location;
             if (!string.IsNullOrEmpty(assemblyLocation))

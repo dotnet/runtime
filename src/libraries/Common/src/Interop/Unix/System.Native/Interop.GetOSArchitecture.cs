@@ -7,8 +7,9 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
+        // SAFETY: Reads OS information.
         [SuppressGCTransition]
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetOSArchitecture")]
-        internal static partial int GetOSArchitecture();
+        internal static safe partial int GetOSArchitecture();
     }
 }

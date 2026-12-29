@@ -10,7 +10,7 @@ namespace Microsoft.Win32.SafeHandles
     {
         public SafeNativeMemoryHandle() : base(true) { }
 
-        internal static unsafe SafeNativeMemoryHandle Alloc(nuint cb)
+        internal static SafeNativeMemoryHandle Alloc(nuint cb)
         {
             var h = new SafeNativeMemoryHandle();
             h.SetHandle((IntPtr)NativeMemory.Alloc(cb));
@@ -18,7 +18,7 @@ namespace Microsoft.Win32.SafeHandles
             return h;
         }
 
-        protected override unsafe bool ReleaseHandle()
+        protected override bool ReleaseHandle()
         {
             NativeMemory.Free((void*)handle);
             return true;

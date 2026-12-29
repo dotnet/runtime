@@ -11,7 +11,6 @@ using Xunit.Sdk;
 namespace System.ComponentModel.Composition.Registration.Tests
 {
     [SkipOnCoreClr("Test failures on stress tests", ~RuntimeConfiguration.Release)]
-    [SkipOnMono("Test failures on stress tests")]
     public class RegistrationBuilderAttributedOverrideUnitTests
     {
         public interface IContractA { }

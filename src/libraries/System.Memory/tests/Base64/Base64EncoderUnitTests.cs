@@ -195,7 +195,7 @@ namespace System.Buffers.Text.Tests
             Assert.True(Base64TestHelper.VerifyEncodingCorrectness(expectedConsumed, encodedBytes.Length, source, encodedBytes));
         }
 
-        [Theory]
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBrowserOnCI))]
         [InlineData(true)]
         [InlineData(false)]
         [OuterLoop]
@@ -221,6 +221,7 @@ namespace System.Buffers.Text.Tests
                 allocatedSecond = AllocationHelper.TryAllocNative((IntPtr)encodedCount, out memBlockSecond);
                 if (allocatedFirst && allocatedSecond)
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         var source = new Span<byte>(memBlockFirst.ToPointer(), sourceCount);

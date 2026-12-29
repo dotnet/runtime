@@ -405,10 +405,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     continue;
                 }
 
-                if (fixupCells == null)
-                {
-                    fixupCells = new List<FixupCell>();
-                }
+                fixupCells ??= new List<FixupCell>();
 
                 fixupCells.Add(new FixupCell(fixupCell.Table.IndexFromBeginningOfArray, fixupCell.OffsetFromBeginningOfArray));
             }

@@ -77,6 +77,8 @@ namespace System.Net.Mime
                 throw new FormatException(SR.InvalidHeaderName);
             }
 
+            ValidateHeaderValue(name, value);
+
             // normalize the case of well known headers
             name = MailHeaderInfo.NormalizeCase(name);
 
@@ -94,6 +96,7 @@ namespace System.Net.Mime
             ArgumentException.ThrowIfNullOrEmpty(value);
 
             MailBnfHelper.ValidateHeaderName(name);
+            ValidateHeaderValue(name, value);
 
             // normalize the case of well known headers
             name = MailHeaderInfo.NormalizeCase(name);
@@ -101,6 +104,22 @@ namespace System.Net.Mime
             value = value.Normalize(NormalizationForm.FormC);
 
             InternalAdd(name, value);
+        }
+
+        /// <summary>Validates header values on a best-effort basis.</summary>
+        private static void ValidateHeaderValue(string name, string value)
+        {
+            // User-settable headers are encoded before sending, so they're excluded from this check.
+            // Most other well-known headers (e.g. Subject, From, To) are overwritten or removed before sending,
+            // and may legitimately contain folded values (e.g. when copying headers from a sent message).
+            // The headers below can be written verbatim, so they must not contain new lines.
+            if (MailBnfHelper.HasCROrLF(value) &&
+                MailHeaderInfo.GetID(name) is
+                    MailHeaderID.ContentID or MailHeaderID.ContentLocation or MailHeaderID.ContentTransferEncoding or
+                    MailHeaderID.Priority or MailHeaderID.Importance or MailHeaderID.XPriority)
+            {
+                throw new ArgumentException(SR.MailHeaderInvalid, nameof(value));
+            }
         }
     }
 }

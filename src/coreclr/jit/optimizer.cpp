@@ -2144,11 +2144,6 @@ bool Compiler::optTryInvertWhileLoop(FlowGraphNaturalLoop* loop)
     // block will be the new preheader.
     BasicBlock* const newPreheader = fgSplitBlockAtEnd(preheader);
 
-    // 'preheader' stays the entry of any EH region it begins, so the new block does not
-    // need the BBF_DONT_REMOVE it inherited; keeping it would leave an unremovable block
-    // behind if the loop later becomes unreachable.
-    newPreheader->RemoveFlags(BBF_DONT_REMOVE);
-
     // Make sure exit stays canonical
     BasicBlock* nonEnterBlock = fgSplitBlockAtBeginning(exit);
 
@@ -3328,6 +3323,25 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 goto COMMON_BINOP;
 
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                if (varTypeIsSmall(dstt))
+                {
+                    noway_assert(doit == false);
+                    return false;
+                }
+
+                if (doit)
+                {
+                    tree->ChangeOper(GT_MUL);
+                    tree->ClearUnsigned();
+                    tree->gtType = genActualType(dstt);
+                    tree->SetVNs(vnpNarrow);
+                }
+
+                return true;
+#endif
+
             case GT_ADD:
             case GT_MUL:
 
@@ -3353,11 +3367,6 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 if (doit)
                 {
-                    if (tree->OperIs(GT_MUL) && (tree->gtFlags & GTF_MUL_64RSLT))
-                    {
-                        tree->gtFlags &= ~GTF_MUL_64RSLT;
-                    }
-
                     tree->gtType = genActualType(dstt);
                     tree->SetVNs(vnpNarrow);
                 }
@@ -4816,7 +4825,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                         if (!treeIsHoistable)
                         {
                             // Does this helper call throw?
-                            if (!s_helperCallProperties.NoThrow(helpFunc, m_compiler->IsNativeAot()))
+                            if (!s_helperCallProperties.NoThrow(helpFunc))
                             {
                                 m_canHoistSideEffects = false;
                             }
@@ -4960,6 +4969,36 @@ bool Compiler::optHoistCandidate(
     return true;
 }
 
+//------------------------------------------------------------------------
+// optVNLoopMayContainBlock: Conservatively check whether a loop computed for value
+//    numbering contains a block.
+//
+// Arguments:
+//   loop  - a loop from the value numbering loop structure
+//   block - the block to check
+//
+// Return Value:
+//   false only if the block is known not to be in the loop.
+//
+// Remarks:
+//   Uses the block to loop map built during value numbering, which is keyed by bbID and
+//   so remains valid if a later DFS (e.g. for incremental SSA during CSE) renumbers the
+//   blocks. Blocks created after value numbering are assumed to be in the loop.
+//
+bool Compiler::optVNLoopMayContainBlock(FlowGraphNaturalLoop* loop, BasicBlock* block)
+{
+    assert(m_blockToLoop != nullptr);
+    assert(m_blockToLoop->GetLoops() == vnStore->GetLoops());
+
+    if (!m_blockToLoop->IsKnownBlock(block))
+    {
+        assert(!"Block was created after value numbering");
+        return true;
+    }
+
+    return m_blockToLoop->IsInLoop(loop, block);
+}
+
 bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNSet* loopVnInvariantCache)
 {
     // If it is not a VN, is not loop-invariant.
@@ -4985,6 +5024,14 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
     VNFuncApp      funcApp;
     VNPhiDef       phiDef;
     VNMemoryPhiDef memoryPhiDef;
+
+    // Loop indices in memory and opaque VNs refer to the loops computed for value numbering.
+    // Use those rather than m_loops, which is cleared once RBO runs. Anything that can't be
+    // located in that loop structure is conservatively treated as loop variant.
+    FlowGraphNaturalLoops* const vnLoops = vnStore->GetLoops();
+    assert(vnLoops != nullptr);
+    assert(loop->GetDfsTree() == vnLoops->GetDfsTree());
+
     if (vnStore->GetVNFunc(vn, &funcApp))
     {
         if (funcApp.FuncIs(VNF_MemOpaque))
@@ -5002,11 +5049,16 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
             {
                 res = true;
             }
+            else if (loopIndex >= vnLoops->NumLoops())
+            {
+                assert(!"MemOpaque loop index does not refer to a value numbering loop");
+                res = false;
+            }
             else
             {
-                FlowGraphNaturalLoop* otherLoop = m_loops->GetLoopByIndex(loopIndex);
+                FlowGraphNaturalLoop* otherLoop = vnLoops->GetLoopByIndex(loopIndex);
                 assert(otherLoop != nullptr);
-                res = !loop->ContainsLoop(otherLoop);
+                res = !optVNLoopMayContainBlock(loop, otherLoop->GetHeader());
             }
         }
         else if (funcApp.FuncIs(VNF_ByrefExposedStore))
@@ -5027,15 +5079,19 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
                     if (i == 3)
                     {
                         const unsigned loopIndex = funcApp.GetArg(3);
-                        assert((loopIndex == ValueNumStore::NoLoop) || (loopIndex < m_loops->NumLoops()));
+                        assert((loopIndex == ValueNumStore::NoLoop) || (loopIndex < vnLoops->NumLoops()));
                         if (loopIndex == ValueNumStore::NoLoop)
                         {
                             res = true;
                         }
+                        else if (loopIndex >= vnLoops->NumLoops())
+                        {
+                            res = false;
+                        }
                         else
                         {
-                            FlowGraphNaturalLoop* otherLoop = m_loops->GetLoopByIndex(loopIndex);
-                            res                             = !loop->ContainsLoop(otherLoop);
+                            FlowGraphNaturalLoop* otherLoop = vnLoops->GetLoopByIndex(loopIndex);
+                            res                             = !optVNLoopMayContainBlock(loop, otherLoop->GetHeader());
                         }
                         break;
                     }
@@ -5055,12 +5111,12 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
     else if (vnStore->GetPhiDef(vn, &phiDef))
     {
         // Is the definition within the loop?  If so, is not loop-invariant.
-        LclSsaVarDsc* ssaDef = lvaTable[phiDef.LclNum].GetPerSsaData(phiDef.SsaDef);
-        res                  = !loop->ContainsBlock(ssaDef->GetBlock());
+        BasicBlock* const defBlock = lvaTable[phiDef.LclNum].GetPerSsaData(phiDef.SsaDef)->GetBlock();
+        res                        = !optVNLoopMayContainBlock(loop, defBlock);
     }
     else if (vnStore->GetMemoryPhiDef(vn, &memoryPhiDef))
     {
-        res = !loop->ContainsBlock(memoryPhiDef.Block);
+        res = !optVNLoopMayContainBlock(loop, memoryPhiDef.Block);
     }
 
     loopVnInvariantCache->Set(vn, res);
@@ -5265,6 +5321,18 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
             // that the compiler creates.
             switch (oper)
             {
+                case GT_STORE_LCL_VARS:
+                    tree->VisitLogicalLocalDefs(this, [&](const auto& def) {
+                        if (lvaVarAddrExposed(def.GetLclNum()))
+                        {
+                            memoryHavoc |= memoryKindSet(ByrefExposed);
+                            return GenTree::VisitResult::Abort;
+                        }
+                        return GenTree::VisitResult::Continue;
+                    });
+                    // A source VN cannot be propagated without selecting the individual slice.
+                    break;
+
                 case GT_STORE_LCL_VAR:
                 case GT_STORE_LCL_FLD:
                 {

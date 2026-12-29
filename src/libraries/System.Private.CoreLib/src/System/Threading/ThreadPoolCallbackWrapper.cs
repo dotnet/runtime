@@ -3,9 +3,9 @@
 
 namespace System.Threading
 {
-    internal struct ThreadPoolCallbackWrapper
+    internal readonly struct ThreadPoolCallbackWrapper
     {
-        private Thread _currentThread;
+        public Thread CurrentThread { get; private init; }
 
         public static ThreadPoolCallbackWrapper Enter()
         {
@@ -20,7 +20,7 @@ namespace System.Threading
             }
             return new ThreadPoolCallbackWrapper
             {
-                _currentThread = currentThread,
+                CurrentThread = currentThread,
             };
         }
 
@@ -28,7 +28,7 @@ namespace System.Threading
         {
             if (resetThread)
             {
-                _currentThread.ResetThreadPoolThread();
+                CurrentThread.ResetThreadPoolThread();
             }
         }
     }

@@ -310,6 +310,12 @@ namespace System.Threading
 
                         using (m_lock.EnterScope())
                         {
+                            // Re-check the token while holding the lock: cancellation may have been requested after the check
+                            // at the top of the loop but before entering the lock, in which case the callback's pulse was missed.
+                            // Continue so the throw happens at the top of the loop, outside the lock, as throwing here could
+                            // deadlock if the caller's exception filter waits for a lock held by the thread calling Cancel(). See #138999.
+                            if (cancellationToken.IsCancellationRequested) continue;
+
                             // There is a race condition that Set will fail to see that there are waiters as Set does not take the lock,
                             // so after updating waiters, we must check IsSet again.
                             // Also, we must ensure there cannot be any reordering of the assignment to Waiters and the

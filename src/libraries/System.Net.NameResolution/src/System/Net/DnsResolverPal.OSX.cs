@@ -121,7 +121,12 @@ namespace System.Net
         private static async Task<DnsSdQueryResult> QueryRecord(string name, ushort queryType, bool async, CancellationToken cancellationToken)
         {
             DnsSdQueryState state = new(queryType);
-            GCHandle<DnsSdQueryState> stateHandle = new(state);
+            GCHandle<DnsSdQueryState> stateHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                stateHandle = new(state);
+            }
             SafeDnsServiceHandle? dnsService = null;
 
             try
@@ -132,7 +137,12 @@ namespace System.Net
                     return DnsSdQueryResult.FromStatus(status);
                 }
 
-                int fileDescriptor = Interop.Dnssd.DNSServiceRefSockFD(dnsService);
+                int fileDescriptor;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fileDescriptor = Interop.Dnssd.DNSServiceRefSockFD(dnsService);
+                }
                 if (fileDescriptor < 0)
                 {
                     return DnsSdQueryResult.FromStatus(Interop.Dnssd.kDNSServiceErr_DefunctConnection);
@@ -149,7 +159,12 @@ namespace System.Net
                     {
                         await readinessSocket!.ReceiveAsync(readinessBuffer, peek: true, cancellationToken).ConfigureAwait(false);
                     }
-                    int processStatus = Interop.Dnssd.DNSServiceProcessResult(dnsService);
+                    int processStatus;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        processStatus = Interop.Dnssd.DNSServiceProcessResult(dnsService);
+                    }
                     if (processStatus != Interop.Dnssd.kDNSServiceErr_NoError)
                     {
                         state.SetError(processStatus);
@@ -165,16 +180,22 @@ namespace System.Net
             }
         }
 
-        private static unsafe int StartQuery(string name, ushort queryType, GCHandle<DnsSdQueryState> stateHandle, out SafeDnsServiceHandle serviceRef) =>
-            Interop.Dnssd.DNSServiceQueryRecord(
-                out serviceRef,
-                flags: Interop.Dnssd.kDNSServiceFlagsReturnIntermediates | Interop.Dnssd.kDNSServiceFlagsTimeout,
-                interfaceIndex: 0,
-                fullname: name,
-                rrtype: queryType,
-                rrclass: Interop.Dnssd.kDNSServiceClass_IN,
-                callBack: &QueryRecordCallback,
-                context: GCHandle<DnsSdQueryState>.ToIntPtr(stateHandle));
+        private static int StartQuery(string name, ushort queryType, GCHandle<DnsSdQueryState> stateHandle, out SafeDnsServiceHandle serviceRef)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Dnssd.DNSServiceQueryRecord(
+                    out serviceRef,
+                    flags: Interop.Dnssd.kDNSServiceFlagsReturnIntermediates | Interop.Dnssd.kDNSServiceFlagsTimeout,
+                    interfaceIndex: 0,
+                    fullname: name,
+                    rrtype: queryType,
+                    rrclass: Interop.Dnssd.kDNSServiceClass_IN,
+                    callBack: &QueryRecordCallback,
+                    context: GCHandle<DnsSdQueryState>.ToIntPtr(stateHandle));
+            }
+        }
 
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -195,8 +216,12 @@ namespace System.Net
             DnsSdQueryState? state = null;
             try
             {
-                state = GCHandle<DnsSdQueryState>.FromIntPtr(context).Target;
-                state.OnRecord(flags, interfaceIndex, errorCode, rrtype, rrclass, rdlen, rdata, ttl);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state = GCHandle<DnsSdQueryState>.FromIntPtr(context).Target;
+                    state.OnRecord(flags, interfaceIndex, errorCode, rrtype, rrclass, rdlen, rdata, ttl);
+                }
             }
             catch (Exception ex)
             {
@@ -219,7 +244,7 @@ namespace System.Net
                 new(MapDnsServiceErrorToResponseCode(status), Array.Empty<DnsSdRecord>());
         }
 
-        private sealed unsafe class DnsSdQueryState
+        private sealed class DnsSdQueryState
         {
             private readonly ushort _requestedType;
             private readonly List<DnsSdRecord> _records = new();
@@ -245,7 +270,7 @@ namespace System.Net
                 IsComplete = true;
             }
 
-            public void OnRecord(uint flags, uint interfaceIndex, int errorCode, ushort rrtype, ushort rrclass, ushort rdlen, void* rdata, uint ttl)
+            public unsafe void OnRecord(uint flags, uint interfaceIndex, int errorCode, ushort rrtype, ushort rrclass, ushort rdlen, void* rdata, uint ttl)
             {
                 if (errorCode != Interop.Dnssd.kDNSServiceErr_NoError)
                 {
@@ -261,7 +286,11 @@ namespace System.Net
                 if ((flags & Interop.Dnssd.kDNSServiceFlagsAdd) != 0 && rdata != null)
                 {
                     // Best-effort TTL: DNS-SD may return the original TTL for cached answers.
-                    _records.Add(new DnsSdRecord(rrtype, new ReadOnlySpan<byte>(rdata, rdlen).ToArray(), ttl, interfaceIndex));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _records.Add(new DnsSdRecord(rrtype, new ReadOnlySpan<byte>(rdata, rdlen).ToArray(), ttl, interfaceIndex));
+                    }
                 }
 
                 if ((flags & Interop.Dnssd.kDNSServiceFlagsMoreComing) == 0)

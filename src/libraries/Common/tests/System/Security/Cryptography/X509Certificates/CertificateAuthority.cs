@@ -99,6 +99,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         internal string CdpUri { get; }
         internal string OcspUri { get; }
 
+        internal bool CorruptSignatureAlgorithmId { get; set; }
         internal bool CorruptRevocationSignature { get; set; }
         internal DateTimeOffset? RevocationExpiration { get; set; }
         internal bool CorruptRevocationIssuerName { get; set; }
@@ -134,6 +135,15 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         internal X509Certificate2 CloneIssuerCert()
         {
             return X509CertificateLoader.LoadCertificate(_cert.RawData);
+        }
+
+        internal X509Certificate2 CloneIssuerCertWithPrivateKey()
+        {
+            using (X509Certificate2 temp = CloneIssuerCert())
+            using (KeyHolder key = new KeyHolder(_cert))
+            {
+                return key.OntoCertificate(temp);
+            }
         }
 
         internal void Revoke(X509Certificate2 certificate, DateTimeOffset revocationTime)
@@ -691,7 +701,18 @@ SingleResponse ::= SEQUENCE {
 
                 using (KeyHolder key = new KeyHolder(responder))
                 {
-                    writer.WriteEncodedValue(key.GetSignatureAlgorithmIdentifier());
+                    if (CorruptSignatureAlgorithmId)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            // X.500 DN "Common Name" attribute is not a valid signature algorithm.
+                            writer.WriteObjectIdentifier("2.5.4.3");
+                        }
+                    }
+                    else
+                    {
+                        writer.WriteEncodedValue(key.GetSignatureAlgorithmIdentifier());
+                    }
 
                     byte[] signature = key.Sign(tbsResponseData);
 
@@ -961,10 +982,14 @@ SingleResponse ::= SEQUENCE {
                     // The use of AsBytes means that the hash value will differ between Big and Little Endian
                     // platforms, but that's OK: a failing test in a given configuration will continue to fail
                     // in that configuration.
-                    hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<PkiOptions>(ref pkiOptions)));
-                    hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(ref intermediateAuthorityCount)));
-                    hasher.AppendData(MemoryMarshal.AsBytes(testName.AsSpan()));
-                    hasher.AppendData(MemoryMarshal.AsBytes(keyFactoryHashSubjectName.AsSpan()));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<PkiOptions>(ref pkiOptions)));
+                        hasher.AppendData(MemoryMarshal.AsBytes(new ReadOnlySpan<int>(ref intermediateAuthorityCount)));
+                        hasher.AppendData(MemoryMarshal.AsBytes(testName.AsSpan()));
+                        hasher.AppendData(MemoryMarshal.AsBytes(keyFactoryHashSubjectName.AsSpan()));
+                    }
 
                     Span<byte> hash = stackalloc byte[256 / 8];
                     int written = hasher.GetCurrentHash(hash);

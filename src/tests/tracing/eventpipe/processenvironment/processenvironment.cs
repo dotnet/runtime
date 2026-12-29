@@ -30,11 +30,7 @@ namespace Tracing.Tests.ProcessEnvironmentValidation
                 return 0;
             }
 
-            // Mono keeps a separate managed copy of the environment.
-            if (!TestLibrary.Utilities.IsMonoRuntime)
-            {
-                ValidateEnvironmentSync();
-            }
+            ValidateEnvironmentSync();
 
             var testEnvPairs = new Dictionary<string, string>
             {

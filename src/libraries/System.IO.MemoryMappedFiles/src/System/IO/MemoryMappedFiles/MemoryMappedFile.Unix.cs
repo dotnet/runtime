@@ -70,7 +70,11 @@ namespace System.IO.MemoryMappedFiles
                     // at least as big as the requested capacity of the map for Write* access.
                     try
                     {
-                        Interop.CheckIo(Interop.Sys.FTruncate(fileHandle, capacity));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.CheckIo(Interop.Sys.FTruncate(fileHandle, capacity));
+                        }
                     }
                     catch (ArgumentException exc)
                     {
@@ -186,7 +190,11 @@ namespace System.IO.MemoryMappedFiles
             do
             {
                 mapName = GenerateMapName();
-                fd = Interop.Sys.ShmOpen(mapName, flags, (int)perms); // Create the shared memory object.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fd = Interop.Sys.ShmOpen(mapName, flags, (int)perms); // Create the shared memory object.
+                }
 
                 if (fd.IsInvalid)
                 {
@@ -218,19 +226,27 @@ namespace System.IO.MemoryMappedFiles
                 // Unlink the shared memory object immediately so that it'll go away once all handles
                 // to it are closed (as with opened then unlinked files, it'll remain usable via
                 // the open handles even though it's unlinked and can't be opened anew via its name).
-                Interop.CheckIo(Interop.Sys.ShmUnlink(mapName));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.CheckIo(Interop.Sys.ShmUnlink(mapName));
 
-                // Give it the right capacity.  We do this directly with ftruncate rather
-                // than via FileStream.SetLength after the FileStream is created because, on some systems,
-                // lseek fails on shared memory objects, causing the FileStream to think it's unseekable,
-                // causing it to preemptively throw from SetLength.
-                Interop.CheckIo(Interop.Sys.FTruncate(fd, capacity));
+                    // Give it the right capacity.  We do this directly with ftruncate rather
+                    // than via FileStream.SetLength after the FileStream is created because, on some systems,
+                    // lseek fails on shared memory objects, causing the FileStream to think it's unseekable,
+                    // causing it to preemptively throw from SetLength.
+                    Interop.CheckIo(Interop.Sys.FTruncate(fd, capacity));
+                }
 
                 // shm_open sets CLOEXEC implicitly.  If the inheritability requested is Inheritable, remove CLOEXEC.
-                if (inheritability == HandleInheritability.Inheritable &&
-                    Interop.Sys.Fcntl.SetFD(fd, 0) == -1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    if (inheritability == HandleInheritability.Inheritable &&
+                        Interop.Sys.Fcntl.SetFD(fd, 0) == -1)
+                    {
+                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    }
                 }
 
                 return fd;
@@ -242,7 +258,7 @@ namespace System.IO.MemoryMappedFiles
             }
         }
 
-        private static unsafe string GenerateMapName()
+        private static string GenerateMapName()
         {
             // macOS shm_open documentation says that the sys-call can fail with ENAMETOOLONG if the name exceeds SHM_NAME_MAX characters.
             // The problem is that SHM_NAME_MAX is not defined anywhere and is not consistent amongst macOS versions (arm64 vs x64 for example).
@@ -270,7 +286,12 @@ namespace System.IO.MemoryMappedFiles
             int isReadonly = ((protections & Interop.Sys.MemoryMappedProtections.PROT_READ) != 0 &&
                     (protections & Interop.Sys.MemoryMappedProtections.PROT_WRITE) == 0) ? 1 : 0;
 
-            SafeFileHandle fd = Interop.Sys.MemfdCreate(GenerateMapName(), isReadonly);
+            SafeFileHandle fd;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fd = Interop.Sys.MemfdCreate(GenerateMapName(), isReadonly);
+            }
             if (fd.IsInvalid)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -285,13 +306,21 @@ namespace System.IO.MemoryMappedFiles
                 // than via FileStream.SetLength after the FileStream is created because, on some systems,
                 // lseek fails on shared memory objects, causing the FileStream to think it's unseekable,
                 // causing it to preemptively throw from SetLength.
-                Interop.CheckIo(Interop.Sys.FTruncate(fd, capacity));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.CheckIo(Interop.Sys.FTruncate(fd, capacity));
+                }
 
                 // SystemNative_MemfdCreate sets CLOEXEC implicitly.  If the inheritability requested is Inheritable, remove CLOEXEC.
-                if (inheritability == HandleInheritability.Inheritable &&
-                    Interop.Sys.Fcntl.SetFD(fd, 0) == -1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    if (inheritability == HandleInheritability.Inheritable &&
+                        Interop.Sys.Fcntl.SetFD(fd, 0) == -1)
+                    {
+                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    }
                 }
 
                 return fd;
@@ -318,8 +347,12 @@ namespace System.IO.MemoryMappedFiles
             SafeFileHandle fileHandle = File.OpenHandle(path, FileMode.CreateNew, TranslateProtectionsToFileAccess(protections), share);
             try
             {
-                Interop.CheckIo(Interop.Sys.Unlink(path));
-                Interop.CheckIo(Interop.Sys.FTruncate(fileHandle, capacity), path);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.CheckIo(Interop.Sys.Unlink(path));
+                    Interop.CheckIo(Interop.Sys.FTruncate(fileHandle, capacity), path);
+                }
             }
             catch
             {

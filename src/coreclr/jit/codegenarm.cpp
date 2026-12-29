@@ -890,7 +890,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         const LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
         var_types        type   = varDsc->GetRegisterType(tree);
@@ -1050,6 +1050,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* tree)
             }
 
             genUpdateLifeStore(tree, targetReg, varDsc);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 }

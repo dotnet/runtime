@@ -200,6 +200,7 @@ namespace System.IO.MemoryMappedFiles.Tests
                     // correctness is based entirely on the address selected by the OS to start
                     // the view and the distance from there to the user-supplied offset.
                     PopulateWithRandomData(mmf);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         byte* ptr = null;

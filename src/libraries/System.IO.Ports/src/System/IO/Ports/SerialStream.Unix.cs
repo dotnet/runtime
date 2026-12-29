@@ -131,7 +131,11 @@ namespace System.IO.Ports
         {
             get
             {
-                return Interop.Termios.TermiosGetSpeed(_handle!);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Termios.TermiosGetSpeed(_handle!);
+                }
             }
             set
             {
@@ -139,9 +143,13 @@ namespace System.IO.Ports
                 {
                     CheckBaudRate(value);
 
-                    if (Interop.Termios.TermiosSetSpeed(_handle!, value) < 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw GetLastIOError();
+                        if (Interop.Termios.TermiosSetSpeed(_handle!, value) < 0)
+                        {
+                            throw GetLastIOError();
+                        }
                     }
 
                     _baudRate = value;
@@ -158,7 +166,11 @@ namespace System.IO.Ports
                 {
                     // Unlike Windows, there is no infinite break and positive value is platform dependent.
                     // As best guess, send break with default duration.
-                    Interop.Termios.TermiosSendBreak(_handle!, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Termios.TermiosSendBreak(_handle!, 0);
+                    }
                 }
                 _inBreak = value;
             }
@@ -166,19 +178,38 @@ namespace System.IO.Ports
 
         internal int BytesToWrite
         {
-            get { return Interop.Termios.TermiosGetAvailableBytes(_handle!, false); }
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Termios.TermiosGetAvailableBytes(_handle!, false);
+                }
+            }
         }
 
         internal int BytesToRead
         {
-            get { return Interop.Termios.TermiosGetAvailableBytes(_handle!, true); }
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Termios.TermiosGetAvailableBytes(_handle!, true);
+                }
+            }
         }
 
         internal bool CDHolding
         {
             get
             {
-                int status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDcd);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDcd);
+                }
                 if (status < 0)
                 {
                     throw GetLastIOError();
@@ -192,7 +223,12 @@ namespace System.IO.Ports
         {
             get
             {
-                int status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalCts);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalCts);
+                }
                 if (status < 0)
                 {
                     throw GetLastIOError();
@@ -206,7 +242,12 @@ namespace System.IO.Ports
         {
             get
             {
-                int status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDsr);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDsr);
+                }
                 if (status < 0)
                 {
                     throw GetLastIOError();
@@ -220,7 +261,12 @@ namespace System.IO.Ports
         {
             get
             {
-                int status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDtr);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDtr);
+                }
                 if (status < 0)
                 {
                     throw GetLastIOError();
@@ -231,16 +277,25 @@ namespace System.IO.Ports
 
             set
             {
-                if (Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDtr, value ? 1 : 0) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw GetLastIOError();
+                    if (Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalDtr, value ? 1 : 0) != 0)
+                    {
+                        throw GetLastIOError();
+                    }
                 }
             }
         }
 
         private bool RtsEnabledNative()
         {
-            int status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalRts);
+            int status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalRts);
+            }
             if (status < 0)
             {
                 throw GetLastIOError();
@@ -264,9 +319,13 @@ namespace System.IO.Ports
                 if ((_handshake == Handshake.RequestToSend || _handshake == Handshake.RequestToSendXOnXOff))
                     throw new InvalidOperationException(SR.CantSetRtsWithHandshaking);
 
-                if (Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalRts, value ? 1 : 0) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw GetLastIOError();
+                    if (Interop.Termios.TermiosGetSignal(_handle!, Interop.Termios.Signals.SignalRts, value ? 1 : 0) != 0)
+                    {
+                        throw GetLastIOError();
+                    }
                 }
             }
         }
@@ -280,9 +339,13 @@ namespace System.IO.Ports
 
                 if (value != _handshake)
                 {
-                    if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, _parity, value) != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException();
+                        if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, _parity, value) != 0)
+                        {
+                            throw new ArgumentException();
+                        }
                     }
 
                     _handshake = value;
@@ -297,9 +360,13 @@ namespace System.IO.Ports
                 Debug.Assert(!(value < MinDataBits || value > MaxDataBits), "An invalid value was passed to DataBits");
                 if (value != _dataBits)
                 {
-                    if (Interop.Termios.TermiosReset(_handle!, _baudRate, value, _stopBits, _parity, _handshake) != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException();
+                        if (Interop.Termios.TermiosReset(_handle!, _baudRate, value, _stopBits, _parity, _handshake) != 0)
+                        {
+                            throw new ArgumentException();
+                        }
                     }
 
                     _dataBits = value;
@@ -315,9 +382,13 @@ namespace System.IO.Ports
 
                 if (value != _parity)
                 {
-                    if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, value, _handshake) != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException();
+                        if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, value, _handshake) != 0)
+                        {
+                            throw new ArgumentException();
+                        }
                     }
 
                     _parity = value;
@@ -332,9 +403,13 @@ namespace System.IO.Ports
                 Debug.Assert(!(value < StopBits.One || value > StopBits.OnePointFive), "An invalid value was passed to StopBits");
                 if (value != _stopBits)
                 {
-                    if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, value, _parity, _handshake) != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException();
+                        if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, value, _parity, _handshake) != 0)
+                        {
+                            throw new ArgumentException();
+                        }
                     }
 
                     _stopBits = value;
@@ -370,14 +445,22 @@ namespace System.IO.Ports
         {
             if (_handle == null) InternalResources.FileNotOpen();
             // This may or may not work depending on hardware.
-            Interop.Termios.TermiosDiscard(_handle!, Interop.Termios.Queue.ReceiveQueue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Termios.TermiosDiscard(_handle!, Interop.Termios.Queue.ReceiveQueue);
+            }
         }
 
         internal void DiscardOutBuffer()
         {
             if (_handle == null) InternalResources.FileNotOpen();
             // This may or may not work depending on hardware.
-            Interop.Termios.TermiosDiscard(_handle!, Interop.Termios.Queue.SendQueue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Termios.TermiosDiscard(_handle!, Interop.Termios.Queue.SendQueue);
+            }
         }
 
 #pragma warning disable IDE0060
@@ -407,7 +490,11 @@ namespace System.IO.Ports
                 sw.SpinOnce();
             }
 
-            Interop.Termios.TermiosDrain(_handle!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Termios.TermiosDrain(_handle!);
+            }
         }
 
         internal int ReadByte(int timeout)
@@ -620,9 +707,13 @@ namespace System.IO.Ports
                 _stopBits = stopBits;
                 _dataBits = dataBits;
 
-                if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, _parity, _handshake) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new ArgumentException();
+                    if (Interop.Termios.TermiosReset(_handle!, _baudRate, _dataBits, _stopBits, _parity, _handshake) != 0)
+                    {
+                        throw new ArgumentException();
+                    }
                 }
 
                 try
@@ -776,14 +867,19 @@ namespace System.IO.Ports
         private readonly RequestProcessor _processReadDelegate;
         private readonly RequestProcessor _processWriteDelegate;
 
-        private unsafe int ProcessRead(SerialStreamIORequest r)
+        private int ProcessRead(SerialStreamIORequest r)
         {
             SerialStreamReadRequest readRequest = (SerialStreamReadRequest)r;
             Span<byte> buff = readRequest.Buffer.Span;
             fixed (byte* bufPtr = buff)
             {
                 // assumes dequeue-ing happens on a single thread
-                int numBytes = Interop.Serial.Read(_handle!, bufPtr, buff.Length);
+                int numBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = Interop.Serial.Read(_handle!, bufPtr, buff.Length);
+                }
 
                 if (numBytes < 0)
                 {
@@ -809,14 +905,19 @@ namespace System.IO.Ports
             return 0;
         }
 
-        private unsafe int ProcessWrite(SerialStreamIORequest r)
+        private int ProcessWrite(SerialStreamIORequest r)
         {
             SerialStreamWriteRequest writeRequest = (SerialStreamWriteRequest)r;
             ReadOnlySpan<byte> buff = writeRequest.Buffer.Span;
             fixed (byte* bufPtr = buff)
             {
                 // assumes dequeue-ing happens on a single thread
-                int numBytes = Interop.Serial.Write(_handle!, bufPtr, buff.Length);
+                int numBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = Interop.Serial.Write(_handle!, bufPtr, buff.Length);
+                }
 
                 if (numBytes <= 0)
                 {
@@ -893,7 +994,12 @@ namespace System.IO.Ports
             bool lastIsIdle = false;
             int ticksWhenIdleStarted = 0;
 
-            Signals lastSignals = _pinChanged != null ? Interop.Termios.TermiosGetAllSignals(_handle!) : Signals.Error;
+            Signals lastSignals;
+            // SAFETY: To be audited
+            unsafe
+            {
+                lastSignals = _pinChanged != null ? Interop.Termios.TermiosGetAllSignals(_handle!) : Signals.Error;
+            }
 
             bool IsNoEventRegistered() => _dataReceived == null && _pinChanged == null;
 
@@ -995,7 +1101,12 @@ namespace System.IO.Ports
                     // This would require spinning new thread and also would potentially trigger events when
                     // user didn't have time to respond.
                     // Diffing seems like a better solution.
-                    Signals current = Interop.Termios.TermiosGetAllSignals(_handle!);
+                    Signals current;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        current = Interop.Termios.TermiosGetAllSignals(_handle!);
+                    }
 
                     // There is no really good action we can take when this errors so just ignore
                     // a sinle event.

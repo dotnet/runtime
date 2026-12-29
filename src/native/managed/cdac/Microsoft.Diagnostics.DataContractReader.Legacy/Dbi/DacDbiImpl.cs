@@ -606,16 +606,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             pData->vmPEAssembly = loader.GetPEAssembly(handle).Value;
             bool isDynamic = loader.IsDynamic(handle);
             pData->fIsDynamic = isDynamic ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            string path = string.Empty;
             try
             {
-                path = loader.GetPath(handle);
+                string path = loader.GetPath(handle);
+                pData->fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             }
             catch (VirtualReadException)
             {
-
+                // In triage dumps, heap-allocated module path buffers for on-disk modules are omitted
+                // to avoid PII, while empty paths point to CoreCLR's static empty buffer and succeed.
+                pData->fInMemory = Interop.BOOL.FALSE;
             }
-            pData->fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             if (!isDynamic && loader.TryGetLoadedImageContents(handle, out TargetPointer baseAddress, out uint size, out uint _))
             {
                 pData->pPEBaseAddress = baseAddress.Value;
@@ -6824,13 +6825,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int WriteRegistersToContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, nuint* values)
+    public int WriteRegistersToContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, ulong* values)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
-        IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
+        IPlatformAgnosticContext? ctx = null;
         try
         {
+            ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
             if (contextBuffer.pContextBytes is null)
                 throw new ArgumentNullException(nameof(contextBuffer));
             if (nRegs > 0 && (regs is null || values is null))
@@ -6857,7 +6859,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && contextBuffer.pContextBytes is not null && contextBuffer.contextSize >= ctx.Size)
+        if (_legacy is not null && ctx is not null && contextBuffer.pContextBytes is not null && contextBuffer.contextSize >= ctx.Size)
         {
             byte[] scratch = new byte[ctx.Size];
             new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)ctx.Size).CopyTo(scratch);

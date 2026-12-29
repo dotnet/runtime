@@ -15,10 +15,11 @@ internal static partial class Interop
         // maximum length of the NETBIOS name (not including NULL)
         private const int MAX_COMPUTERNAME_LENGTH = 15;
 
-        internal static unsafe string? GetComputerName()
+        internal static string? GetComputerName()
         {
             Span<char> buffer = stackalloc char[MAX_COMPUTERNAME_LENGTH + 1];
             uint length = (uint)buffer.Length;
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* lpBuffer = &MemoryMarshal.GetReference(buffer))

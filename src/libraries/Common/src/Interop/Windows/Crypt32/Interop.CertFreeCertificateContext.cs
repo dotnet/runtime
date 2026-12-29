@@ -12,6 +12,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Crypt32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CertFreeCertificateContext(IntPtr pCertContext);
+        internal static unsafe partial bool CertFreeCertificateContext(IntPtr pCertContext);
     }
 }

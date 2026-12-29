@@ -4,6 +4,8 @@
 #include "pal_keychain_macos.h"
 #include "pal_utilities.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t AppleCryptoNative_SecKeychainItemCopyKeychain(SecKeychainItemRef item, SecKeychainRef* pKeychainOut)
 {
     if (pKeychainOut != NULL)

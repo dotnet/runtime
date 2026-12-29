@@ -5,7 +5,7 @@ using Debug = System.Diagnostics.Debug;
 
 namespace Internal.TypeSystem.Ecma
 {
-    partial class MutableModule
+    public partial class MutableModule
     {
         // There is only ever a single MutableModule in a build, so any comparison is against itself.
         public int CompareTo(MutableModule other)

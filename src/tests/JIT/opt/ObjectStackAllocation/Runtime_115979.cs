@@ -43,7 +43,6 @@ public struct S3
 
 public class Runtime_115979
 {
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static int Test()
     {

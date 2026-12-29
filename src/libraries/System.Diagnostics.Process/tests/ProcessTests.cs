@@ -250,17 +250,7 @@ namespace System.Diagnostics.Tests
                 AssertRemoteProcessStandardOutputLine(remoteHandle, PosixSignalHandlerStartedMessage, WaitInMS);
                 AssertRemoteProcessStandardOutputLine(remoteHandle, PosixSignalHandlerDisposedMessage, WaitInMS);
 
-                // https://github.com/dotnet/runtime/issues/125733
-                // Mono prints running threads stack trace listings and does not quit on receiving SIGQUIT
-                if (PlatformDetection.IsMonoRuntime && signal == PosixSignal.SIGQUIT && !PlatformDetection.IsWindows)
-                {
-                    // Terminate process using SIGTERM instead.
-                    SendSignal(PosixSignal.SIGTERM, remoteHandle.Process);
-                }
-                else
-                {
-                    SendSignal(signal, remoteHandle.Process);
-                }
+                SendSignal(signal, remoteHandle.Process);
 
                 Assert.True(remoteHandle.Process.WaitForExit(WaitInMS));
                 Assert.True(remoteHandle.Process.StandardOutput.EndOfStream);
@@ -603,7 +593,6 @@ namespace System.Diagnostics.Tests
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasWindowsShell))]
         [OuterLoop("Launches File Explorer")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_OnWindows_OpenMissingFile_Throws()
         {
             string fileToOpen = Path.Combine(Environment.CurrentDirectory, "_no_such_file.TXT");
@@ -616,7 +605,6 @@ namespace System.Diagnostics.Tests
         [InlineData(true)]
         [InlineData(false)]
         [OuterLoop("Launches File Explorer")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_OnWindows_DoesNotThrow(bool isFolder)
         {
             string fileToOpen;
@@ -658,7 +646,6 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsServerCore),
             nameof(PlatformDetection.IsNotWindowsNanoServer), nameof(PlatformDetection.IsNotWindowsIoTCore),
             nameof(PlatformDetection.IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [InlineData(true), InlineData(false)]
         [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Not supported on iOS, tvOS and MacCatalyst.")]
         [SkipOnPlatform(TestPlatforms.Android, "Android doesn't allow executing custom shell scripts")]
@@ -687,7 +674,6 @@ namespace System.Diagnostics.Tests
         private static bool IsNotAppSandbox => PlatformDetection.IsNotAppSandbox;
 
         [ConditionalFact(typeof(ProcessTests), nameof(UseShellExecuteExecuteOrderIsRunnablePlatform), nameof(IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void ProcessStart_UseShellExecute_ExecuteOrder()
         {
             // Create a directory that we will use as PATH
@@ -732,7 +718,6 @@ namespace System.Diagnostics.Tests
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsServerCore),
             nameof(PlatformDetection.IsNotWindowsNanoServer), nameof(PlatformDetection.IsNotWindowsIoTCore),
             nameof(PlatformDetection.IsNotAppSandbox))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34685", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Not supported on iOS, tvOS and MacCatalyst.")]
         [SkipOnPlatform(TestPlatforms.Android, "Android doesn't allow executing custom shell scripts")]
         public void ProcessStart_UseShellExecute_WorkingDirectory()
@@ -864,7 +849,11 @@ namespace System.Diagnostics.Tests
 
             if (OperatingSystem.IsWindows())
             {
-                Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                }
             }
             else
             {
@@ -996,7 +985,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)max;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MaxWorkingSet);
@@ -1044,7 +1037,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)min;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MinWorkingSet);
@@ -1544,9 +1541,17 @@ namespace System.Diagnostics.Tests
 
             uint sessionId;
 #if TargetsWindows
-                Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                }
 #else
-                sessionId = (uint)Interop.getsid(_process.Id);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sessionId = (uint)Interop.getsid(_process.Id);
+                }
 #endif
 
             Assert.Equal(sessionId, (uint)_process.SessionId);
@@ -1907,6 +1912,51 @@ namespace System.Diagnostics.Tests
             GC.Collect();
             GC.WaitForPendingFinalizers();
             Assert.True(FinalizingProcess.WasFinalized);
+        }
+
+        private static bool IsPreciseGcAndRemoteExecutorSupported =>
+            PlatformDetection.IsPreciseGcSupported && RemoteExecutor.IsSupported;
+
+        [ConditionalFact(typeof(ProcessTests), nameof(IsPreciseGcAndRemoteExecutorSupported))]
+        public void RedirectedOutputHandlesAreFinalizedAfterAsyncReads()
+        {
+            (WeakReference<SafeFileHandle> output, WeakReference<SafeFileHandle> error) = ReadOutputAndError();
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(output.TryGetTarget(out _));
+            Assert.False(error.TryGetTarget(out _));
+        }
+
+        // The helper is synchronous on purpose: the continuation of an async helper references the process
+        // until the thread that completed it is done with it, which races with the GC in the test.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (WeakReference<SafeFileHandle>, WeakReference<SafeFileHandle>) ReadOutputAndError()
+        {
+            RemoteInvokeOptions options = new()
+            {
+                StartInfo = new ProcessStartInfo { RedirectStandardOutput = true, RedirectStandardError = true }
+            };
+
+            using RemoteInvokeHandle handle = RemoteExecutor.Invoke(static () =>
+            {
+                Console.Write("out");
+                Console.Error.Write("err");
+            }, options);
+
+            Process process = handle.Process;
+            WeakReference<SafeFileHandle> outputHandle = new(((FileStream)process.StandardOutput.BaseStream).SafeFileHandle, trackResurrection: true);
+            WeakReference<SafeFileHandle> errorHandle = new(((FileStream)process.StandardError.BaseStream).SafeFileHandle, trackResurrection: true);
+
+            Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+            Task<string> errorTask = process.StandardError.ReadToEndAsync();
+            Assert.Equal("out", outputTask.Result);
+            Assert.Equal("err", errorTask.Result);
+            process.WaitForExit();
+
+            return (outputHandle, errorHandle);
         }
 
         [Theory]

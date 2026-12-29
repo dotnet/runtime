@@ -21,8 +21,32 @@ namespace System.Runtime.InteropServices.JavaScript
         internal JSMarshalerArgumentImpl slot;
 
         // keep in sync with JSMarshalerArgumentOffsets in marshal.ts
-        [StructLayout(LayoutKind.Explicit, Pack = 32, Size = 32)]
+        // The layout uses pointer-sized fields rather than fixed offsets, so the same assembly matches
+        // both wasm (size 32) and wasm64 (size 56).
+        [StructLayout(LayoutKind.Sequential)]
         internal struct JSMarshalerArgumentImpl
+        {
+            internal JSMarshalerArgumentValue Value;
+
+            internal int Length;
+
+            /// <summary>
+            /// Discriminators
+            /// </summary>
+            internal MarshalerKind Kind;
+            internal MarshalerKind ElementKind;
+
+            internal IntPtr ContextHandle;
+
+            internal bool ReceiverShouldFree; // note this is 1 byte
+
+            internal IntPtr CallerNativeTID;
+
+            internal IntPtr SyncDoneSemaphorePtr;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        internal struct JSMarshalerArgumentValue
         {
             [FieldOffset(0)]
             internal bool BooleanValue;  // note this is 1 byte
@@ -43,33 +67,19 @@ namespace System.Runtime.InteropServices.JavaScript
             [FieldOffset(0)]
             internal IntPtr IntPtrValue;
 
-            [FieldOffset(4)]
-            internal IntPtr JSHandle;
-            [FieldOffset(4)]
-            internal IntPtr GCHandle;
+            // The JS or GC handle follows the first pointer-sized slot, so its offset depends on the pointer size.
+            // Both names map to the same storage.
+            [FieldOffset(0)]
+            internal JSMarshalerArgumentHandle JSHandle;
+            [FieldOffset(0)]
+            internal JSMarshalerArgumentHandle GCHandle;
+        }
 
-            [FieldOffset(8)]
-            internal int Length;
-
-            /// <summary>
-            /// Discriminators
-            /// </summary>
-            [FieldOffset(12)]
-            internal MarshalerType Type;
-            [FieldOffset(13)]
-            internal MarshalerType ElementType;
-
-            [FieldOffset(16)]
-            internal IntPtr ContextHandle;
-
-            [FieldOffset(20)]
-            internal bool ReceiverShouldFree; // note this is 1 byte
-
-            [FieldOffset(24)]
-            internal IntPtr CallerNativeTID;
-
-            [FieldOffset(28)]
-            internal IntPtr SyncDoneSemaphorePtr;
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct JSMarshalerArgumentHandle
+        {
+            private IntPtr _intPtrValue;
+            internal IntPtr Value;
         }
 
         /// <summary>
@@ -80,7 +90,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void Initialize()
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
 #if FEATURE_WASM_MANAGED_THREADS
             // we know that this is at the start of some JSImport call, but we don't know yet what would be the target thread
             // also this is called multiple times
@@ -96,7 +106,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal unsafe void InitializeWithContext(JSProxyContext knownProxyContext)
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
             slot.ContextHandle = knownProxyContext.ContextHandle;
             slot.ReceiverShouldFree = false;
         }

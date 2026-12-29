@@ -76,7 +76,12 @@ namespace Microsoft.Win32.SafeHandles
 
         private static bool TryOpenCore(int processId, [NotNullWhen(true)] out SafeProcessHandle? processHandle, out int lastError)
         {
-            int result = Interop.Sys.Kill(processId, 0);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.Kill(processId, 0);
+            }
 
             if (result != 0)
             {
@@ -111,13 +116,18 @@ namespace Microsoft.Win32.SafeHandles
                 throw new PlatformNotSupportedException();
             }
 
-            int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
-            if (signalNumber == 0)
-            {
-                throw new PlatformNotSupportedException();
-            }
 
-            int killResult = Interop.Sys.Kill(ProcessId, signalNumber);
+            int killResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
+                if (signalNumber == 0)
+                {
+                    throw new PlatformNotSupportedException();
+                }
+                killResult = Interop.Sys.Kill(ProcessId, signalNumber);
+            }
             if (killResult != 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -243,7 +253,7 @@ namespace Microsoft.Win32.SafeHandles
                 out waitStateHolder);
         }
 
-        internal static unsafe SafeProcessHandle StartWithCallback(ProcessStartInfo startInfo, SafeFileHandle? stdinFd, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle,
+        internal static SafeProcessHandle StartWithCallback(ProcessStartInfo startInfo, SafeFileHandle? stdinFd, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle,
             Func<UnixProcessStartArguments, int> callback, out ProcessWaitState.Holder? waitStateHolder)
         {
             waitStateHolder = null;
@@ -260,8 +270,12 @@ namespace Microsoft.Win32.SafeHandles
 
             try
             {
-                Interop.Sys.AllocArgvArray(argv, ref argvPtr);
-                Interop.Sys.AllocEnvpArray(startInfo.Environment, ref envpPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.AllocArgvArray(argv, ref argvPtr);
+                    Interop.Sys.AllocEnvpArray(startInfo.Environment, ref envpPtr);
+                }
 
                 resolvedPathMarshaller.FromManaged(resolvedFileName, resolvedPathBuffer);
 
@@ -285,39 +299,43 @@ namespace Microsoft.Win32.SafeHandles
                     stderrRawFd = stderrHandle.DangerousGetHandle();
                 }
 
-                UnixProcessStartArguments args = new(
-                    resolvedPathMarshaller.ToUnmanaged(),
-                    argvPtr,
-                    envpPtr,
-                    stdinRawFd,
-                    stdoutRawFd,
-                    stderrRawFd,
-                    startInfo);
-
-                // Lock to avoid races with OnSigChild
-                // By using a ReaderWriterLock we allow multiple processes to start concurrently.
-                ProcessUtils.s_processStartLock.EnterReadLock();
-
-                try
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (usesTerminal)
-                    {
-                        ProcessUtils.ConfigureTerminalForChildProcesses(1);
-                        configuredTerminal = true;
-                    }
+                    UnixProcessStartArguments args = new(
+                        resolvedPathMarshaller.ToUnmanaged(),
+                        argvPtr,
+                        envpPtr,
+                        stdinRawFd,
+                        stdoutRawFd,
+                        stderrRawFd,
+                        startInfo);
 
-                    int processId = callback(args);
-                    if (processId <= 0)
-                    {
-                        throw new ArgumentException(SR.Argument_InvalidProcessId, nameof(callback));
-                    }
+                    // Lock to avoid races with OnSigChild
+                    // By using a ReaderWriterLock we allow multiple processes to start concurrently.
+                    ProcessUtils.s_processStartLock.EnterReadLock();
 
-                    waitStateHolder = new ProcessWaitState.Holder(processId, isNewChild: true, usesTerminal);
-                    return new SafeProcessHandle(waitStateHolder!);
-                }
-                finally
-                {
-                    ProcessUtils.s_processStartLock.ExitReadLock();
+                    try
+                    {
+                        if (usesTerminal)
+                        {
+                            ProcessUtils.ConfigureTerminalForChildProcesses(1);
+                            configuredTerminal = true;
+                        }
+
+                        int processId = callback(args);
+                        if (processId <= 0)
+                        {
+                            throw new ArgumentException(SR.Argument_InvalidProcessId, nameof(callback));
+                        }
+
+                        waitStateHolder = new ProcessWaitState.Holder(processId, isNewChild: true, usesTerminal);
+                        return new SafeProcessHandle(waitStateHolder!);
+                    }
+                    finally
+                    {
+                        ProcessUtils.s_processStartLock.ExitReadLock();
+                    }
                 }
             }
             catch

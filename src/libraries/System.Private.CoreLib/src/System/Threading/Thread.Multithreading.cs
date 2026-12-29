@@ -12,7 +12,6 @@ namespace System.Threading
 {
     public sealed partial class Thread
     {
-#if !MONO
         // Max iterations to be done in SpinWait without switching GC modes.
         private const int SpinWaitCoopThreshold = 1024;
 
@@ -45,8 +44,9 @@ namespace System.Threading
             }
         }
 
+        // SAFETY: Yields the current thread.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_Yield")]
-        private static partial Interop.BOOL YieldInternal();
+        private static safe partial Interop.BOOL YieldInternal();
 
         public static bool Yield() => YieldInternal() != Interop.BOOL.FALSE;
 
@@ -54,16 +54,14 @@ namespace System.Threading
         /// Max value to be passed into <see cref="SpinWait(int)"/> for optimal delaying. This value is normalized to be
         /// appropriate for the processor.
         /// </summary>
+        // SAFETY: Reads a cached measurement.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_GetOptimalMaxSpinWaitsPerSpinIteration")]
         [SuppressGCTransition]
-        internal static partial int GetOptimalMaxSpinWaitsPerSpinIteration();
-#endif
+        internal static safe partial int GetOptimalMaxSpinWaitsPerSpinIteration();
 
+        // SAFETY: Compares the current thread with the finalizer thread.
         [MethodImpl(MethodImplOptions.InternalCall)]
-#if NATIVEAOT
-        [RuntimeImport(RuntimeImports.RuntimeLibrary, "RhpCurrentThreadIsFinalizerThread")]
-#endif
-        internal static extern bool CurrentThreadIsFinalizerThread();
+        internal static extern safe bool CurrentThreadIsFinalizerThread();
 
         // State associated with starting new thread
         private sealed class StartHelper

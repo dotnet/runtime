@@ -49,7 +49,6 @@ jobs:
       parameters:
         jobTemplate: /eng/pipelines/common/global-build-job.yml
         buildConfig: release
-        runtimeFlavor: coreclr
         platforms:
         - android_arm64
         jobParameters:

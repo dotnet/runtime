@@ -355,9 +355,6 @@ namespace System.Data.Tests
             //
 
             Assert.ThrowsAny<InvalidExpressionException>(() => c.Expression = "iff (age = 24, 'hurrey', 'boo')");
-            //The following two cases fail on mono. MS.net evaluates the expression
-            //immediately upon assignment. We don't do this yet hence we don't throw
-            //an exception at this point.
             // Cannot find column [nimi].
             Assert.Throws<EvaluateException>(() => c.Expression = "iif (nimi = 24, 'hurrey', 'boo')");
 

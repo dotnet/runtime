@@ -11,6 +11,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, EntryPoint = "StartServiceCtrlDispatcherW", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool StartServiceCtrlDispatcher(IntPtr entry);
+        public static unsafe partial bool StartServiceCtrlDispatcher(IntPtr entry);
     }
 }

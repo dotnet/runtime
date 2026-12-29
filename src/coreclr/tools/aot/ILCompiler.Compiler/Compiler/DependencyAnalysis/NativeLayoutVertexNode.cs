@@ -625,10 +625,9 @@ namespace ILCompiler.DependencyAnalysis
             if (method.IsVirtual)
                 return true;
 
-            // MethodImpls for static virtual methods need to store this too
-            // Unfortunately we can't test for "is this a MethodImpl?" here (the method could be a MethodImpl
-            // in a derived class but not in the current class).
-            if (method.Signature.IsStatic && !method.OwningType.IsInterface)
+            // Static methods can implement interface slots, including defaults declared on interfaces.
+            // We cannot tell here whether a method is used as a MethodImpl.
+            if (method.Signature.IsStatic)
                 return true;
 
             return false;
@@ -856,6 +855,9 @@ namespace ILCompiler.DependencyAnalysis
             _type = GetActualTemplateTypeForType(factory, type);
         }
 
+        // The type loader computes interfaces of arrays from the interface map shared by all arrays.
+        private DefType[] TemplateInterfaces => _type.IsArray ? Array.Empty<DefType>() : _type.RuntimeInterfaces;
+
         private static TypeDesc GetActualTemplateTypeForType(NodeFactory factory, TypeDesc type)
         {
             DefType defType = type as DefType;
@@ -905,7 +907,7 @@ namespace ILCompiler.DependencyAnalysis
 
             sink.Add(context.GenericDictionaryLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific).GetClosestDefType()), "Dictionary layout");
 
-            foreach (TypeDesc iface in _type.RuntimeInterfaces)
+            foreach (TypeDesc iface in TemplateInterfaces)
             {
                 sink.Add(context.NativeLayout.TypeSignatureVertex(iface), "template interface list");
 
@@ -942,7 +944,7 @@ namespace ILCompiler.DependencyAnalysis
 
             if (_type.BaseType != null && !_type.BaseType.IsRuntimeDeterminedSubtype)
             {
-                TypeDesc baseType = _type.BaseType;
+                DefType baseType = _type.BaseType;
                 do
                 {
                     sink.Add(context.MaximallyConstructableType(baseType), "base types of canonical types must have their full vtables");
@@ -974,11 +976,12 @@ namespace ILCompiler.DependencyAnalysis
             ICollection<NativeLayoutVertexNode> templateLayout = associatedLayout.GetTemplateEntries(factory);
 
             // Interfaces
-            if (_type.RuntimeInterfaces.Length > 0)
+            DefType[] templateInterfaces = TemplateInterfaces;
+            if (templateInterfaces.Length > 0)
             {
                 List<NativeLayoutVertexNode> implementedInterfacesList = new List<NativeLayoutVertexNode>();
 
-                foreach (TypeDesc iface in _type.RuntimeInterfaces)
+                foreach (TypeDesc iface in templateInterfaces)
                 {
                     implementedInterfacesList.Add(factory.NativeLayout.TypeSignatureVertex(iface));
                 }

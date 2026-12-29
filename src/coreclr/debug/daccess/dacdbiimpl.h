@@ -157,7 +157,7 @@ public:
     HRESULT STDMETHODCALLTYPE FillReadWriteMetadata(VMPTR_Module vmModule, BYTE * pBuffer, ULONG32 cbBuffer);
     HRESULT STDMETHODCALLTYPE GetTargetContextSize(ULONG32 contextFlags, OUT ULONG32 * pSize);
 
-    HRESULT STDMETHODCALLTYPE WriteRegistersToContext(IN ContextBuffer contextBuffer, IN const CorDebugRegister * regs, IN ULONG32 nRegs, IN const TADDR * values);
+    HRESULT STDMETHODCALLTYPE WriteRegistersToContext(IN ContextBuffer contextBuffer, IN const CorDebugRegister * regs, IN ULONG32 nRegs, IN const CORDB_REGISTER * values);
     HRESULT STDMETHODCALLTYPE ReadRegistersFromContext(IN ContextBuffer contextBuffer, IN const CorDebugRegister * regs, IN ULONG32 nRegs, OUT CORDB_REGISTER * pValues);
     HRESULT STDMETHODCALLTYPE GetAvailableRegistersMask(IN BOOL fActive, IN BOOL fQuickUnwind, IN ULONG32 regCount, OUT BYTE pAvailable[]);
     HRESULT STDMETHODCALLTYPE ConvertJitRegNumToCorDebugRegister(IN ULONG32 jitRegNum, OUT CorDebugRegister * pReg, OUT BOOL * pIsAmbientSP);
@@ -189,30 +189,6 @@ private:
     SIZE_T GetArgCount(MethodDesc * pMD);
 
 public:
-//----------------------------------------------------------------------------------
-    // class MapSortILMap:  A template class that will sort an array of DebuggerILToNativeMap.
-    // This class is intended to be instantiated on the stack / in temporary storage, and used
-    // to reorder the sequence map.
-    //----------------------------------------------------------------------------------
-    class MapSortILMap : public CQuickSort<DebuggerILToNativeMap>
-    {
-      public:
-        //Constructor
-        MapSortILMap(DebuggerILToNativeMap * map,
-                  int count)
-          : CQuickSort<DebuggerILToNativeMap>(map, count) {}
-
-        // secondary key comparison--if two IL offsets are the same,
-        // we determine order based on native offset
-        int CompareInternal(DebuggerILToNativeMap * first,
-                            DebuggerILToNativeMap * second);
-
-        //Comparison operator
-        int Compare(DebuggerILToNativeMap * first,
-                    DebuggerILToNativeMap * second);
-    };
-
-
     // GetILCodeAndSig returns the function's ILCode and SigToken given
     // a module and a token. The info will come from a MethodDesc, if
     // one exists or from metadata.

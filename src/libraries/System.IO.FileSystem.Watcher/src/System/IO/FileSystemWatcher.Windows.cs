@@ -48,6 +48,7 @@ namespace System.IO
                 directoryHandle);
             try
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     uint bufferSize = _internalBufferSize;
@@ -60,6 +61,7 @@ namespace System.IO
                 // Store all state, including a preallocated overlapped, into the state object that'll be
                 // passed from iteration to iteration during the lifetime of the operation.  The buffer will be pinned
                 // from now until the end of the operation.
+                // SAFETY: To be audited
                 unsafe
                 {
                     state.PreAllocatedOverlapped = new PreAllocatedOverlapped((errorCode, numBytes, overlappedPointer) =>
@@ -159,10 +161,14 @@ namespace System.IO
         /// If the directory handle has been closed due to an error or due to event monitoring
         /// being disabled, this cleans up state associated with the operation.
         /// </summary>
-        private unsafe void Monitor(AsyncReadState state)
+        private void Monitor(AsyncReadState state)
         {
             Debug.Assert(state.PreAllocatedOverlapped != null);
-            Debug.Assert(state.ThreadPoolBinding is not null && state.Buffer is not null, "Members should have been set at construction");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(state.ThreadPoolBinding is not null && state.Buffer is not null, "Members should have been set at construction");
+            }
 
             // This method should only ever access the directory handle via the state object passed in, and not access it
             // via _directoryHandle.  While this function is executing asynchronously, another thread could set
@@ -181,16 +187,20 @@ namespace System.IO
                     return;
 
                 // Get the overlapped pointer to use for this iteration.
-                overlappedPointer = state.ThreadPoolBinding.AllocateNativeOverlapped(state.PreAllocatedOverlapped);
-                continueExecuting = Interop.Kernel32.ReadDirectoryChangesW(
-                    state.DirectoryHandle,
-                    state.Buffer,
-                    (uint)state.BufferByteLength,
-                    _includeSubdirectories,
-                    (uint)_notifyFilters,
-                    null,
-                    overlappedPointer,
-                    null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlappedPointer = state.ThreadPoolBinding.AllocateNativeOverlapped(state.PreAllocatedOverlapped);
+                    continueExecuting = Interop.Kernel32.ReadDirectoryChangesW(
+                        state.DirectoryHandle,
+                        state.Buffer,
+                        (uint)state.BufferByteLength,
+                        _includeSubdirectories,
+                        (uint)_notifyFilters,
+                        null,
+                        overlappedPointer,
+                        null);
+                }
                 if (!continueExecuting)
                 {
                     win32Error = Marshal.GetLastWin32Error();
@@ -211,7 +221,11 @@ namespace System.IO
                     // Clean up the overlapped pointer created for this iteration
                     if (overlappedPointer != null)
                     {
-                        state.ThreadPoolBinding.FreeNativeOverlapped(overlappedPointer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            state.ThreadPoolBinding.FreeNativeOverlapped(overlappedPointer);
+                        }
                     }
 
                     // Check whether the directory handle is still valid _before_ we dispose of the state,
@@ -268,6 +282,7 @@ namespace System.IO
                 }
                 else
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         ParseEventBufferAndNotifyForEach(new ReadOnlySpan<byte>(state.Buffer, (int)numBytes));
@@ -281,7 +296,7 @@ namespace System.IO
             }
         }
 
-        private unsafe void ParseEventBufferAndNotifyForEach(ReadOnlySpan<byte> buffer)
+        private void ParseEventBufferAndNotifyForEach(ReadOnlySpan<byte> buffer)
         {
             ReadOnlySpan<char> oldName = ReadOnlySpan<char>.Empty;
 
@@ -296,98 +311,102 @@ namespace System.IO
                     Debug.Assert(false);
                     break;
                 }
-                ref readonly FILE_NOTIFY_INFORMATION info = ref MemoryMarshal.AsRef<FILE_NOTIFY_INFORMATION>(buffer);
-
-                // Validate the data we received isn't truncated.
-                if (info.FileNameLength > (uint)buffer.Length - sizeof(FILE_NOTIFY_INFORMATION))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // This is defensive check. We do not expect to receive truncated data under normal circumstances.
-                    Debug.Assert(false);
-                    break;
-                }
-                ReadOnlySpan<char> fileName = MemoryMarshal.Cast<byte, char>(
-                    buffer.Slice(sizeof(FILE_NOTIFY_INFORMATION), (int)info.FileNameLength));
+                    ref readonly FILE_NOTIFY_INFORMATION info = ref MemoryMarshal.AsRef<FILE_NOTIFY_INFORMATION>(buffer);
 
-                // A slightly convoluted piece of code follows.  Here's what's happening:
-                //
-                // We wish to collapse the poorly done rename notifications from the
-                // ReadDirectoryChangesW API into a nice rename event. So to do that,
-                // it's assumed that a FILE_ACTION_RENAMED_OLD_NAME will be followed
-                // immediately by a FILE_ACTION_RENAMED_NEW_NAME in the buffer, which is
-                // all that the following code is doing.
-                //
-                // On a FILE_ACTION_RENAMED_OLD_NAME, it asserts that no previous one existed
-                // and saves its name.  If there are no more events in the buffer, it'll
-                // assert and fire a RenameEventArgs with the Name field null.
-                //
-                // If a NEW_NAME action comes in with no previous OLD_NAME, we assert and fire
-                // a rename event with the OldName field null.
-                //
-                // If the OLD_NAME and NEW_NAME actions are indeed there one after the other,
-                // we'll fire the RenamedEventArgs normally and clear oldName.
-                //
-                // If the OLD_NAME is followed by another action, we assert and then fire the
-                // rename event with the Name field null and then fire the next action.
-                //
-                // In case it's not a OLD_NAME or NEW_NAME action, we just fire the event normally.
-                //
-                // (Phew!)
+                    // Validate the data we received isn't truncated.
+                    if (info.FileNameLength > (uint)buffer.Length - sizeof(FILE_NOTIFY_INFORMATION))
+                    {
+                        // This is defensive check. We do not expect to receive truncated data under normal circumstances.
+                        Debug.Assert(false);
+                        break;
+                    }
+                    ReadOnlySpan<char> fileName = MemoryMarshal.Cast<byte, char>(
+                        buffer.Slice(sizeof(FILE_NOTIFY_INFORMATION), (int)info.FileNameLength));
 
-                switch (info.Action)
-                {
-                    case Interop.Kernel32.FileAction.FILE_ACTION_RENAMED_OLD_NAME:
-                        // Action is renamed from, save the name of the file
-                        oldName = fileName;
-                        break;
-                    case Interop.Kernel32.FileAction.FILE_ACTION_RENAMED_NEW_NAME:
-                        // oldName may be empty if we didn't receive FILE_ACTION_RENAMED_OLD_NAME first
-                        NotifyRenameEventArgs(
-                            WatcherChangeTypes.Renamed,
-                            fileName,
-                            oldName);
-                        oldName = ReadOnlySpan<char>.Empty;
-                        break;
-                    default:
-                        if (!oldName.IsEmpty)
-                        {
-                            // Previous FILE_ACTION_RENAMED_OLD_NAME with no new name
-                            NotifyRenameEventArgs(WatcherChangeTypes.Renamed, ReadOnlySpan<char>.Empty, oldName);
+                    // A slightly convoluted piece of code follows.  Here's what's happening:
+                    //
+                    // We wish to collapse the poorly done rename notifications from the
+                    // ReadDirectoryChangesW API into a nice rename event. So to do that,
+                    // it's assumed that a FILE_ACTION_RENAMED_OLD_NAME will be followed
+                    // immediately by a FILE_ACTION_RENAMED_NEW_NAME in the buffer, which is
+                    // all that the following code is doing.
+                    //
+                    // On a FILE_ACTION_RENAMED_OLD_NAME, it asserts that no previous one existed
+                    // and saves its name.  If there are no more events in the buffer, it'll
+                    // assert and fire a RenameEventArgs with the Name field null.
+                    //
+                    // If a NEW_NAME action comes in with no previous OLD_NAME, we assert and fire
+                    // a rename event with the OldName field null.
+                    //
+                    // If the OLD_NAME and NEW_NAME actions are indeed there one after the other,
+                    // we'll fire the RenamedEventArgs normally and clear oldName.
+                    //
+                    // If the OLD_NAME is followed by another action, we assert and then fire the
+                    // rename event with the Name field null and then fire the next action.
+                    //
+                    // In case it's not a OLD_NAME or NEW_NAME action, we just fire the event normally.
+                    //
+                    // (Phew!)
+
+                    switch (info.Action)
+                    {
+                        case Interop.Kernel32.FileAction.FILE_ACTION_RENAMED_OLD_NAME:
+                            // Action is renamed from, save the name of the file
+                            oldName = fileName;
+                            break;
+                        case Interop.Kernel32.FileAction.FILE_ACTION_RENAMED_NEW_NAME:
+                            // oldName may be empty if we didn't receive FILE_ACTION_RENAMED_OLD_NAME first
+                            NotifyRenameEventArgs(
+                                WatcherChangeTypes.Renamed,
+                                fileName,
+                                oldName);
                             oldName = ReadOnlySpan<char>.Empty;
-                        }
+                            break;
+                        default:
+                            if (!oldName.IsEmpty)
+                            {
+                                // Previous FILE_ACTION_RENAMED_OLD_NAME with no new name
+                                NotifyRenameEventArgs(WatcherChangeTypes.Renamed, ReadOnlySpan<char>.Empty, oldName);
+                                oldName = ReadOnlySpan<char>.Empty;
+                            }
 
-                        switch (info.Action)
-                        {
-                            case Interop.Kernel32.FileAction.FILE_ACTION_ADDED:
-                                NotifyFileSystemEventArgs(WatcherChangeTypes.Created, fileName);
-                                break;
-                            case Interop.Kernel32.FileAction.FILE_ACTION_REMOVED:
-                                NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, fileName);
-                                break;
-                            case Interop.Kernel32.FileAction.FILE_ACTION_MODIFIED:
-                                NotifyFileSystemEventArgs(WatcherChangeTypes.Changed, fileName);
-                                break;
-                            default:
-                                Debug.Fail($"Unknown FileSystemEvent action type!  Value: {info.Action}");
-                                break;
-                        }
+                            switch (info.Action)
+                            {
+                                case Interop.Kernel32.FileAction.FILE_ACTION_ADDED:
+                                    NotifyFileSystemEventArgs(WatcherChangeTypes.Created, fileName);
+                                    break;
+                                case Interop.Kernel32.FileAction.FILE_ACTION_REMOVED:
+                                    NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, fileName);
+                                    break;
+                                case Interop.Kernel32.FileAction.FILE_ACTION_MODIFIED:
+                                    NotifyFileSystemEventArgs(WatcherChangeTypes.Changed, fileName);
+                                    break;
+                                default:
+                                    Debug.Fail($"Unknown FileSystemEvent action type!  Value: {info.Action}");
+                                    break;
+                            }
 
+                            break;
+                    }
+
+                    if (info.NextEntryOffset == 0)
+                    {
                         break;
-                }
+                    }
 
-                if (info.NextEntryOffset == 0)
-                {
-                    break;
-                }
+                    // Validate the data we received isn't truncated.
+                    if (info.NextEntryOffset > (uint)buffer.Length)
+                    {
+                        // This is defensive check. We do not expect to receive truncated data under normal circumstances.
+                        Debug.Assert(false);
+                        break;
+                    }
 
-                // Validate the data we received isn't truncated.
-                if (info.NextEntryOffset > (uint)buffer.Length)
-                {
-                    // This is defensive check. We do not expect to receive truncated data under normal circumstances.
-                    Debug.Assert(false);
-                    break;
+                    buffer = buffer.Slice((int)info.NextEntryOffset);
                 }
-
-                buffer = buffer.Slice((int)info.NextEntryOffset);
             }
 
             if (!oldName.IsEmpty)
@@ -423,6 +442,7 @@ namespace System.IO
 
             public void Dispose()
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     NativeMemory.Free(Buffer);

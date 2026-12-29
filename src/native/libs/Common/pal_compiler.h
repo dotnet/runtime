@@ -82,3 +82,11 @@ do_abort_unless (bool condition, const char* fmt, ...)
 #define TYPEOF __typeof
 #endif // __cplusplus
 #endif // TYPEOF
+
+#if defined(__APPLE__)
+// Records a framework or library dependency in the object file (as an LC_LINKER_OPTION load command).
+// When statically linking, the linker only adds the dependency if the object file is linked into the app,
+// which means apps that don't use the code that needs the dependency won't link with it.
+#define PAL_AUTOLINK_FRAMEWORK(name) __asm__(".linker_option \"-framework\", \"" name "\"")
+#define PAL_AUTOLINK_LIBRARY(name) __asm__(".linker_option \"-l" name "\"")
+#endif

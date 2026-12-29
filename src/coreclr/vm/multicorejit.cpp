@@ -402,13 +402,6 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
         }
 
         MethodDesc * pMethod = m_JitInfoArray[i].GetMethodDescAndClean();
-        if (pMethod->IsAsyncVariantMethod())
-        {
-            // TODO: (async) Multicore JIT https://github.com/dotnet/runtime/issues/115097
-            skipped++;
-            continue;
-        }
-
         if (m_JitInfoArray[i].IsGenericMethodInfo())
         {
             SigBuilder sigBuilder;
@@ -452,6 +445,11 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             _ASSERTE(m_JitInfoArray[i].IsNonGenericMethodInfo());
 
             unsigned token = pMethod->GetMemberDef();
+            if (IsNilToken(token))
+            {
+                skipped++;
+                continue;
+            }
             m_JitInfoArray[i].PackTokenForNonGenericMethod(token);
         }
     }
@@ -547,6 +545,12 @@ HRESULT MulticoreJitRecorder::WriteOutput(FILE * fp)
             // Method record
             DWORD data1 = m_JitInfoArray[i].GetRawMethodData1();
             unsigned data2 = m_JitInfoArray[i].GetRawMethodData2NonGeneric();
+
+            if (data2 == 0)
+            {
+                // Skipped method
+                continue;
+            }
 
             hr = WriteData(fp, &data1, sizeof(data1));
             if (SUCCEEDED(hr))
@@ -862,7 +866,7 @@ void MulticoreJitRecorder::PreRecordFirstMethod()
             ULARGE_INTEGER msDelay;
 
             // SetThreadpoolTimer needs delay to be given in 100 ns unit, negative
-            msDelay.QuadPart = (ULONGLONG) -(profileWriteTimeout * 10 * 1000 * 1000);
+            msDelay.QuadPart = (ULONGLONG) -((LONGLONG)profileWriteTimeout * 10 * 1000 * 1000);
             FILETIME ftDueTime;
             ftDueTime.dwLowDateTime = msDelay.u.LowPart;
             ftDueTime.dwHighDateTime = msDelay.u.HighPart;
@@ -1538,7 +1542,7 @@ DWORD MulticoreJitManager::EncodeModuleHelper(void * pModuleContext, Module * pR
 //    wszProfile  - profile name
 //    ptrNativeAssemblyBinder - the binding context
 //
-extern "C" void QCALLTYPE MultiCoreJIT_InternalStartProfile(_In_z_ LPCWSTR wszProfile, INT_PTR ptrNativeAssemblyBinder, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MultiCoreJIT_StartProfile(_In_z_ LPCWSTR wszProfile, INT_PTR ptrNativeAssemblyBinder, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -1557,7 +1561,7 @@ extern "C" void QCALLTYPE MultiCoreJIT_InternalStartProfile(_In_z_ LPCWSTR wszPr
 }
 
 
-extern "C" void QCALLTYPE MultiCoreJIT_InternalSetProfileRoot(_In_z_ LPCWSTR wszProfilePath, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE MultiCoreJIT_SetProfileRoot(_In_z_ LPCWSTR wszProfilePath, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 

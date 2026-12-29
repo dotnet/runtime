@@ -203,8 +203,12 @@ namespace System.SpanTests
             Span<StructWithOddFieldSize> span1 = new StructWithOddFieldSize[length];
             Span<StructWithOddFieldSize> span2 = new StructWithOddFieldSize[length];
 
-            MemoryMarshal.AsBytes(span1).Fill(0);
-            MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsBytes(span1).Fill(0);
+                MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            }
 
             for (int i = 0; i < length; i++)
             {
@@ -234,8 +238,12 @@ namespace System.SpanTests
             Span<StructWithOddFieldSizeAndIEquatable> span1 = new StructWithOddFieldSizeAndIEquatable[length];
             Span<StructWithOddFieldSizeAndIEquatable> span2 = new StructWithOddFieldSizeAndIEquatable[length];
 
-            MemoryMarshal.AsBytes(span1).Fill(0);
-            MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsBytes(span1).Fill(0);
+                MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            }
 
             for (int i = 0; i < length; i++)
             {
@@ -279,8 +287,12 @@ namespace System.SpanTests
             Span<StructWithExplicitFieldSizeAndNoFields> span1 = new StructWithExplicitFieldSizeAndNoFields[length];
             Span<StructWithExplicitFieldSizeAndNoFields> span2 = new StructWithExplicitFieldSizeAndNoFields[length];
 
-            MemoryMarshal.AsBytes(span1).Fill(0);
-            MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsBytes(span1).Fill(0);
+                MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            }
 
             Assert.True(span1.SequenceEqual(span2));
             Assert.True(span2.SequenceEqual(span1));
@@ -298,18 +310,22 @@ namespace System.SpanTests
             Span<StructWithExplicitFieldSizeAndFields> span1 = new StructWithExplicitFieldSizeAndFields[length];
             Span<StructWithExplicitFieldSizeAndFields> span2 = new StructWithExplicitFieldSizeAndFields[length];
 
-            MemoryMarshal.AsBytes(span1).Fill(0);
-            MemoryMarshal.AsBytes(span2).Fill(0xFF);
-
-            for (int i = 0; i < length; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                span1[i].Value = span2[i].Value = i;
+                MemoryMarshal.AsBytes(span1).Fill(0);
+                MemoryMarshal.AsBytes(span2).Fill(0xFF);
+
+                for (int i = 0; i < length; i++)
+                {
+                    span1[i].Value = span2[i].Value = i;
+                }
+
+                Assert.True(span1.SequenceEqual(span2));
+                Assert.True(span2.SequenceEqual(span1));
+
+                span1[length / 2].Value++;
             }
-
-            Assert.True(span1.SequenceEqual(span2));
-            Assert.True(span2.SequenceEqual(span1));
-
-            span1[length / 2].Value++;
 
             Assert.False(span1.SequenceEqual(span2));
             Assert.False(span2.SequenceEqual(span1));
@@ -318,7 +334,7 @@ namespace System.SpanTests
         [StructLayout(LayoutKind.Sequential, Size = 64)]
         private struct StructWithExplicitFieldSizeAndFields
         {
-            public int Value;
+            public unsafe int Value;
         }
 
         [Theory]
@@ -328,8 +344,12 @@ namespace System.SpanTests
             Span<StructWithDoubleField> span1 = new StructWithDoubleField[length];
             Span<StructWithDoubleField> span2 = new StructWithDoubleField[length];
 
-            MemoryMarshal.AsBytes(span1).Fill(0);
-            MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.AsBytes(span1).Fill(0);
+                MemoryMarshal.AsBytes(span2).Fill(0xFF);
+            }
 
             for (int i = 0; i < length; i++)
             {

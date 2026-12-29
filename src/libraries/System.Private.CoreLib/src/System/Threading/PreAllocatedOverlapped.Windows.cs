@@ -1,17 +1,17 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
-
 namespace System.Threading
 {
     /// <summary>
     /// Represents pre-allocated state for native overlapped I/O operations.
     /// </summary>
     /// <seealso cref="ThreadPoolBoundHandle.AllocateNativeOverlapped(PreAllocatedOverlapped)"/>
-    public sealed partial class PreAllocatedOverlapped : IDisposable, IDeferredDisposable
+    public sealed class PreAllocatedOverlapped : IDisposable, IDeferredDisposable
     {
         private DeferredDisposableLifetime<PreAllocatedOverlapped> _lifetime;
+
+        internal readonly ThreadPoolBoundHandleOverlapped _overlapped;
 
         /// <summary>
         ///     Initializes a new instance of the <see cref="PreAllocatedOverlapped"/> class, specifying
@@ -92,22 +92,11 @@ namespace System.Threading
         public static PreAllocatedOverlapped UnsafeCreate(IOCompletionCallback callback, object? state, object? pinData) =>
             new(callback, state, pinData, flowExecutionContext: false);
 
-        private unsafe PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
         {
-            if (ThreadPool.UseWindowsThreadPool)
-            {
-                ArgumentNullException.ThrowIfNull(callback);
+            ArgumentNullException.ThrowIfNull(callback);
 
-                _overlappedWindowsThreadPool = Win32ThreadPoolNativeOverlapped.Allocate(callback, state, pinData, this, flowExecutionContext);
-            }
-            else
-            {
-                // This construction is duplicated in PreAllocatedOverlapped.Unix.cs
-                // It has to either be duplicated or remove the 'readonly' part of _overlappedPortableCore
-                ArgumentNullException.ThrowIfNull(callback);
-
-                _overlappedPortableCore = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, this, flowExecutionContext);
-            }
+            _overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, this, flowExecutionContext);
         }
 
         internal bool AddRef() => _lifetime.AddRef();
@@ -128,15 +117,20 @@ namespace System.Threading
             Dispose();
         }
 
-        void IDeferredDisposable.OnFinalRelease(bool disposed)
+        unsafe void IDeferredDisposable.OnFinalRelease(bool disposed)
         {
-            if (ThreadPool.UseWindowsThreadPool)
+            if (_overlapped != null) // protect against ctor throwing exception and leaving field uninitialized
             {
-                IDeferredDisposableOnFinalReleaseWindowsThreadPool(disposed);
-            }
-            else
-            {
-                IDeferredDisposableOnFinalReleasePortableCore(disposed);
+                if (disposed)
+                {
+                    Overlapped.Free(_overlapped._nativeOverlapped);
+                }
+                else
+                {
+                    _overlapped._boundHandle = null;
+                    _overlapped._completed = false;
+                    *_overlapped._nativeOverlapped = default;
+                }
             }
         }
     }

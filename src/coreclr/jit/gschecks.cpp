@@ -508,9 +508,8 @@ bool Compiler::gsCreateShadowingLocals()
             // We don't need unsafe value cls check here since we are copying the params and this flag
             // would have been set on the original param before reaching here.
             lvaSetStruct(shadowVarNum, varDsc->GetLayout(), false);
-            shadowVarDsc->lvIsMultiRegArg  = varDsc->lvIsMultiRegArg;
-            shadowVarDsc->lvIsMultiRegRet  = varDsc->lvIsMultiRegRet;
-            shadowVarDsc->lvIsMultiRegDest = varDsc->lvIsMultiRegDest;
+            shadowVarDsc->lvIsMultiRegArg = varDsc->lvIsMultiRegArg;
+            shadowVarDsc->lvIsMultiRegRet = varDsc->lvIsMultiRegRet;
         }
         shadowVarDsc->lvIsUnsafeBuffer = varDsc->lvIsUnsafeBuffer;
         shadowVarDsc->lvIsPtr          = varDsc->lvIsPtr;

@@ -206,18 +206,18 @@ static void FixupTimeZoneGenericDisplayName(const char* locale, const UChar* tim
     for (int i = 0; i < count; i++)
     {
         // Get a time zone id from the enumeration to test with.
-        int32_t testIdLength;
-        const char* testId = uenum_next(pEnum, &testIdLength, err);
-        if (U_FAILURE(*err))
+        const char* testId = uenum_next(pEnum, NULL, err);
+        if (U_FAILURE(*err) || testId == NULL)
         {
-            // There shouldn't be a failure in enumeration, but if there was then exit.
-            uenum_close(pEnum);
-            ucal_close(calendar);
-            return;
+            break;
         }
 
-        // Make a UChar[] version of the test time zone id for use in the API calls.
-        u_uastrncpy(testTimeZoneId, testId, TZID_LENGTH);
+        // IANA time zone IDs use only ICU invariant characters.
+        u_charsToUChars_safe(testId, testTimeZoneId, TZID_LENGTH, err);
+        if (U_FAILURE(*err))
+        {
+            break;
+        }
 
         // Get the standard name from the test time zone.
         GetTimeZoneDisplayName_FromCalendar(locale, testTimeZoneId, timestamp, UCAL_STANDARD, testDisplayName, DISPLAY_NAME_LENGTH, err);

@@ -212,7 +212,7 @@ namespace System.Diagnostics
                         // Initialization is explicit: raw allocation must not initialize additional base types
                         // or substitute Nullable<T>'s underlying type.
                         result = resultType.IsAbstract ? null :
-                            RuntimeTypeHandle.InternalAllocNoChecks(resultType.GetNativeTypeHandle().AsMethodTable());
+                            RuntimeTypeHandle.AllocNoChecks(resultType.GetNativeTypeHandle().AsMethodTable());
                         GC.KeepAlive(resultType);
                         break;
 

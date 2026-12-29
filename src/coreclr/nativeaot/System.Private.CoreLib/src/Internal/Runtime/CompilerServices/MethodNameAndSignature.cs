@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Internal.Metadata.NativeFormat;
 
 using CorElementType = System.Reflection.CorElementType;
+using SigParser = System.Reflection.SigParser;
 
 namespace Internal.Runtime.CompilerServices
 {

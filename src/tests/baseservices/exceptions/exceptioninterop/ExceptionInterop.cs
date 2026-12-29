@@ -4,6 +4,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 using static ExceptionInteropNative;
 
@@ -226,6 +227,7 @@ public unsafe static class ExceptionInterop
     }
     
     [DllImport(nameof(ExceptionInteropNative))]
+    [SupportedOSPlatform("windows")]
     public static extern void InvokeCallbackOnNewThread(delegate*unmanaged<void> callBack);
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsExceptionInteropSupported))]
