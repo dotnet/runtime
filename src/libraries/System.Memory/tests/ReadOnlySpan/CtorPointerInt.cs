@@ -12,6 +12,7 @@ namespace System.SpanTests
         [Fact]
         public static void CtorPointerInt()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 int[] a = { 90, 91, 92 };
@@ -27,6 +28,7 @@ namespace System.SpanTests
         [Fact]
         public static void CtorPointerNull()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ReadOnlySpan<int> span = new ReadOnlySpan<int>((void*)null, 0);
@@ -38,6 +40,7 @@ namespace System.SpanTests
         [Fact]
         public static void CtorPointerRangeChecks()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Assert.Throws<ArgumentOutOfRangeException>(
@@ -52,6 +55,7 @@ namespace System.SpanTests
         [Fact]
         public static void CtorPointerNoContainsReferenceEnforcement()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 new ReadOnlySpan<int>((void*)null, 0);
