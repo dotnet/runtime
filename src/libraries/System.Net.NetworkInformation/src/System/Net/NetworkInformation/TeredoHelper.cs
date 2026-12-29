@@ -46,15 +46,21 @@ namespace System.Net.NetworkInformation
 
         // Returns true if the address table is already stable.  Otherwise, calls callback when it becomes stable.
         // 'Unsafe' because it does not flow ExecutionContext to the callback.
-        public static unsafe bool UnsafeNotifyStableUnicastIpAddressTable(Action<object> callback, object state)
+        public static bool UnsafeNotifyStableUnicastIpAddressTable(Action<object> callback, object state)
         {
             Debug.Assert(callback != null);
 
             TeredoHelper? helper = new TeredoHelper(callback, state);
             try
             {
-                uint err = Interop.IpHlpApi.NotifyStableUnicastIpAddressTable(AddressFamily.Unspecified,
-                    out SafeFreeMibTable table, &OnStabilized, GCHandle.ToIntPtr(helper._gcHandle), out helper._cancelHandle);
+                SafeFreeMibTable table;
+                uint err;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.IpHlpApi.NotifyStableUnicastIpAddressTable(AddressFamily.Unspecified,
+                        out table, &OnStabilized, GCHandle.ToIntPtr(helper._gcHandle), out helper._cancelHandle);
+                }
 
                 table.Dispose();
 
@@ -85,7 +91,13 @@ namespace System.Net.NetworkInformation
             _cancelHandle?.Dispose();
 
             if (_gcHandle.IsAllocated)
-                _gcHandle.Free();
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _gcHandle.Free();
+                }
+            }
         }
 
         // This callback gets run on a native worker thread, which we don't want to allow arbitrary user code to
@@ -94,9 +106,14 @@ namespace System.Net.NetworkInformation
         [UnmanagedCallersOnly]
         private static void OnStabilized(IntPtr context, IntPtr table)
         {
-            Interop.IpHlpApi.FreeMibTable(table);
 
-            TeredoHelper helper = (TeredoHelper)GCHandle.FromIntPtr(context).Target!;
+            TeredoHelper helper;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.IpHlpApi.FreeMibTable(table);
+                helper = (TeredoHelper)GCHandle.FromIntPtr(context).Target!;
+            }
 
             // Lock the TeredoHelper instance to ensure that only the first call to OnStabilized will get to call
             // RunCallback.  This is the only place that TeredoHelpers get locked, as individual instances are not
