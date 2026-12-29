@@ -11,11 +11,15 @@ namespace System.Text
 {
     internal abstract partial class BaseCodePageEncoding : EncodingNLS, ISerializable
     {
-        private static void ReadCodePageIndex(Stream stream, Span<byte> codePageIndex)
+        private static void ReadCodePageIndex(Stream stream, int index, Span<byte> codePageIndex)
         {
             Debug.Assert(stream is UnmanagedMemoryStream, "UnmanagedMemoryStream will read a full buffer on one call to Read.");
-            int bytesRead = stream.Read(codePageIndex);
-            Debug.Assert(bytesRead == codePageIndex.Length);
+            lock (s_streamLock)
+            {
+                stream.Seek(CODEPAGE_DATA_FILE_HEADER_SIZE + index * sizeof(CodePageIndex), SeekOrigin.Begin);
+                int bytesRead = stream.Read(codePageIndex);
+                Debug.Assert(bytesRead == codePageIndex.Length);
+            }
 
             if (!BitConverter.IsLittleEndian)
             {
@@ -25,7 +29,7 @@ namespace System.Text
                     // SAFETY: To be audited
                     unsafe
                     {
-                        char *pCodePageName = &p->CodePageName;
+                        char* pCodePageName = &p->CodePageName;
                         for (int i = 0; i < 16; i++)
                         {
                             pCodePageName[i] = (char)BinaryPrimitives.ReverseEndianness((ushort)pCodePageName[i]);
@@ -38,57 +42,54 @@ namespace System.Text
             }
         }
 
-        internal static EncodingInfo [] GetEncodings(CodePagesEncodingProvider provider)
+        internal static EncodingInfo[] GetEncodings(CodePagesEncodingProvider provider)
         {
-            lock (s_streamLock)
+            // Do not hold s_streamLock for the entire method, because GetLocalizedEncodingNameResource might load satellite
+            // assemblies and run arbitrary code, which can lead to deadlocks.
+            int codePagesCount;
+            fixed (byte* pBytes = &s_codePagesDataHeader[0])
             {
-                s_codePagesEncodingDataStream.Seek(CODEPAGE_DATA_FILE_HEADER_SIZE, SeekOrigin.Begin);
-
-                int codePagesCount;
-                fixed (byte* pBytes = &s_codePagesDataHeader[0])
-                {
-                    CodePageDataFileHeader* pDataHeader = (CodePageDataFileHeader*)pBytes;
-                    // SAFETY: To be audited
-                    unsafe
-                    {
-                        codePagesCount = pDataHeader->CodePageCount;
-                    }
-                }
-
-                EncodingInfo [] encodingInfoList = new EncodingInfo[codePagesCount];
-
-                CodePageIndex codePageIndex = default;
+                CodePageDataFileHeader* pDataHeader = (CodePageDataFileHeader*)pBytes;
                 // SAFETY: To be audited
                 unsafe
                 {
-                    Span<byte> pCodePageIndex = new Span<byte>(&codePageIndex, sizeof(CodePageIndex));
-
-                    for (int i = 0; i < codePagesCount; i++)
-                    {
-                        ReadCodePageIndex(s_codePagesEncodingDataStream, pCodePageIndex);
-
-                        string codePageName;
-                        switch (codePageIndex.CodePage)
-                        {
-                            // Fixup some encoding names.
-                            case 950:   codePageName = "big5"; break;
-                            case 10002: codePageName = "x-mac-chinesetrad"; break;
-                            case 20833: codePageName = "x-ebcdic-koreanextended"; break;
-                            default:    codePageName = new string(&codePageIndex.CodePageName); break;
-                        }
-
-                        string? displayName = null;
-                        if (!SR.UsingResourceKeys())
-                        {
-                            displayName = EncodingNLS.GetLocalizedEncodingNameResource(codePageIndex.CodePage);
-                        }
-
-                        encodingInfoList[i] = new EncodingInfo(provider, codePageIndex.CodePage, codePageName, displayName ?? codePageName);
-                    }
+                    codePagesCount = pDataHeader->CodePageCount;
                 }
-
-                return encodingInfoList;
             }
+
+            EncodingInfo[] encodingInfoList = new EncodingInfo[codePagesCount];
+
+            CodePageIndex codePageIndex = default;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> pCodePageIndex = new Span<byte>(&codePageIndex, sizeof(CodePageIndex));
+
+                for (int i = 0; i < codePagesCount; i++)
+                {
+                    ReadCodePageIndex(s_codePagesEncodingDataStream, i, pCodePageIndex);
+
+                    string codePageName;
+                    switch (codePageIndex.CodePage)
+                    {
+                        // Fixup some encoding names.
+                        case 950: codePageName = "big5"; break;
+                        case 10002: codePageName = "x-mac-chinesetrad"; break;
+                        case 20833: codePageName = "x-ebcdic-koreanextended"; break;
+                        default: codePageName = new string(&codePageIndex.CodePageName); break;
+                    }
+
+                    string? displayName = null;
+                    if (!SR.UsingResourceKeys())
+                    {
+                        displayName = EncodingNLS.GetLocalizedEncodingNameResource(codePageIndex.CodePage);
+                    }
+
+                    encodingInfoList[i] = new EncodingInfo(provider, codePageIndex.CodePage, codePageName, displayName ?? codePageName);
+                }
+            }
+
+            return encodingInfoList;
         }
     }
 }
