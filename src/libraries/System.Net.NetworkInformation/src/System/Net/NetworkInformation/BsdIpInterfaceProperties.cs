@@ -69,14 +69,18 @@ namespace System.Net.NetworkInformation
             internal HashSet<IPAddress> _addressSet;
         }
 
-        private static unsafe GatewayIPAddressInformationCollection GetGatewayAddresses(int interfaceIndex)
+        private static GatewayIPAddressInformationCollection GetGatewayAddresses(int interfaceIndex)
         {
             Context context;
             context._interfaceIndex = interfaceIndex;
             context._addressSet = new HashSet<IPAddress>();
-            if (Interop.Sys.EnumerateGatewayAddressesForInterface(&context, (uint)interfaceIndex, &OnGatewayFound) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.EnumerateGatewayAddressesForInterface(&context, (uint)interfaceIndex, &OnGatewayFound) == -1)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             GatewayIPAddressInformationCollection collection = new GatewayIPAddressInformationCollection();
@@ -93,13 +97,17 @@ namespace System.Net.NetworkInformation
         {
             Context* context = (Context*)pContext;
 
-            IPAddress ipAddress = new IPAddress(((ReadOnlySpan<byte>)gatewayAddressInfo->AddressBytes)[..gatewayAddressInfo->NumAddressBytes]);
-            if (ipAddress.IsIPv6LinkLocal)
+            // SAFETY: To be audited
+            unsafe
             {
-                // For Link-Local addresses add ScopeId as that is not part of the route entry.
-                ipAddress.ScopeId = context->_interfaceIndex;
+                IPAddress ipAddress = new IPAddress(((ReadOnlySpan<byte>)gatewayAddressInfo->AddressBytes)[..gatewayAddressInfo->NumAddressBytes]);
+                if (ipAddress.IsIPv6LinkLocal)
+                {
+                    // For Link-Local addresses add ScopeId as that is not part of the route entry.
+                    ipAddress.ScopeId = context->_interfaceIndex;
+                }
+                context->_addressSet.Add(ipAddress);
             }
-            context->_addressSet.Add(ipAddress);
         }
     }
 }

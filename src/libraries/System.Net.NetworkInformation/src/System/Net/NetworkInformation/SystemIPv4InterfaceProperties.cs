@@ -74,31 +74,48 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private unsafe void GetPerAdapterInfo(uint index)
+        private void GetPerAdapterInfo(uint index)
         {
             if (index != 0)
             {
                 uint size = 0;
 
-                uint result = Interop.IpHlpApi.GetPerAdapterInfo(index, IntPtr.Zero, &size);
+                uint result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetPerAdapterInfo(index, IntPtr.Zero, &size);
+                }
                 while (result == Interop.IpHlpApi.ERROR_BUFFER_OVERFLOW)
                 {
                     // Now we allocate the buffer and read the network parameters.
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetPerAdapterInfo(index, buffer, &size);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetPerAdapterInfo(index, buffer, &size);
+                        }
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             Interop.IpHlpApi.IpPerAdapterInfo* ipPerAdapterInfo = (Interop.IpHlpApi.IpPerAdapterInfo*)buffer;
 
-                            _autoConfigEnabled = ipPerAdapterInfo->autoconfigEnabled != 0;
-                            _autoConfigActive = ipPerAdapterInfo->autoconfigActive != 0;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                _autoConfigEnabled = ipPerAdapterInfo->autoconfigEnabled != 0;
+                                _autoConfigActive = ipPerAdapterInfo->autoconfigActive != 0;
+                            }
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
 
