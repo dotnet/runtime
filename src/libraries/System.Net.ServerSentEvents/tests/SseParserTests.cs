@@ -343,6 +343,70 @@ namespace System.Net.ServerSentEvents.Tests
 
         [Theory]
         [MemberData(nameof(NewlineTrickleAsyncData))]
+        public async Task LastEventId_IncompleteEvent_IsNotUpdated(string newline, bool trickle, bool useAsync)
+        {
+            string[] incompleteEvents =
+            [
+                "id: 2",
+                $"id: 2{newline}",
+                $"id: 2{newline}data: second",
+                $"id: 2{newline}data: second{newline}",
+                $"data: second{newline}id: 2{newline}",
+            ];
+
+            foreach (string incompleteEvent in incompleteEvents)
+            {
+                using Stream stream = GetStream($"id: 1{newline}data: first{newline}{newline}{incompleteEvent}", trickle);
+
+                SseParser<string> parser = SseParser.Create(stream);
+                List<SseItem<string>> items = [];
+                if (useAsync)
+                {
+                    await foreach (SseItem<string> item in parser.EnumerateAsync())
+                    {
+                        items.Add(item);
+                    }
+                }
+                else
+                {
+                    items.AddRange(parser.Enumerate());
+                }
+
+                Assert.Equal(1, items.Count);
+                AssertSseItemEqual(new SseItem<string>("first", "message") { EventId = "1" }, items[0]);
+                Assert.Equal("1", parser.LastEventId);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(NewlineTrickleAsyncData))]
+        public async Task LastEventId_EventWithoutData_IsUpdated(string newline, bool trickle, bool useAsync)
+        {
+            using Stream stream = GetStream($"id: 1{newline}data: first{newline}{newline}id: 2{newline}{newline}", trickle);
+
+            SseParser<string> parser = SseParser.Create(stream);
+            int count = 0;
+            if (useAsync)
+            {
+                await foreach (SseItem<string> _ in parser.EnumerateAsync())
+                {
+                    count++;
+                }
+            }
+            else
+            {
+                foreach (SseItem<string> _ in parser.Enumerate())
+                {
+                    count++;
+                }
+            }
+
+            Assert.Equal(1, count);
+            Assert.Equal("2", parser.LastEventId);
+        }
+
+        [Theory]
+        [MemberData(nameof(NewlineTrickleAsyncData))]
         public async Task Parse_HtmlSpec_Example5(string newline, bool trickle, bool useAsync)
         {
             using Stream stream = GetStream(
