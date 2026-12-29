@@ -18,7 +18,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
     }
 
-    class R2RSignatureTypeProvider : IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
+    class R2RSignatureTypeProvider : IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>
     {
         public R2RSignatureTypeProvider(TraceTypeSystemContext tsc)
         {
@@ -41,12 +41,12 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             return elementType.MakeByRefType();
         }
 
-        TypeDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetCanonType()
+        TypeDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetCanonType()
         {
             return _tsc.CanonType;
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetConstrainedMethod(MethodDesc method, TypeDesc constraint)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetConstrainedMethod(MethodDesc method, TypeDesc constraint)
         {
             // Cannot exist in entrypoint definition
             throw new System.NotImplementedException();
@@ -83,7 +83,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             throw new System.NotImplementedException();
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetInstantiatedMethod(MethodDesc uninstantiatedMethod, ImmutableArray<TypeDesc> instantiation)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetInstantiatedMethod(MethodDesc uninstantiatedMethod, ImmutableArray<TypeDesc> instantiation)
         {
             if (uninstantiatedMethod == null)
                 return null;
@@ -96,7 +96,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             return uninstantiatedMethod.MakeInstantiatedMethod(instantiation.ToArray());
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetMethodFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TypeDesc owningTypeOverride)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetMethodFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TypeDesc owningTypeOverride)
         {
             var ecmaModule = (EcmaModule)_tsc.GetModuleForSimpleName(reader.GetString(reader.GetAssemblyDefinition().Name));
             var method = (MethodDesc)ecmaModule.GetObject(handle, NotFoundBehavior.ReturnNull);
@@ -129,14 +129,26 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             return method;
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetMethodFromMethodDef(MetadataReader reader, MethodDefinitionHandle handle, TypeDesc owningTypeOverride)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetMethodFromMethodDef(MetadataReader reader, MethodDefinitionHandle handle, TypeDesc owningTypeOverride)
         {
             return GetMethodFromMethodDef(reader, handle, owningTypeOverride);
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetMethodWithFlags(ReadyToRunMethodSigFlags flags, MethodDesc method)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetMethodWithFlags(ReadyToRunMethodSigFlags flags, MethodDesc method)
         {
             return method;
+        }
+
+        FieldDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetFieldFromFieldDef(MetadataReader reader, FieldDefinitionHandle handle, TypeDesc owningTypeOverride)
+        {
+            // Cannot exist in entrypoint definition
+            throw new System.NotImplementedException();
+        }
+
+        FieldDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetFieldFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TypeDesc owningTypeOverride)
+        {
+            // Cannot exist in entrypoint definition
+            throw new System.NotImplementedException();
         }
 
         TypeDesc ISignatureTypeProvider<TypeDesc, R2RSigProviderContext>.GetModifiedType(TypeDesc modifier, TypeDesc unmodifiedType, bool isRequired)
@@ -248,13 +260,13 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         }
     }
 
-    class R2RSignatureTypeProviderForGlobalTables : R2RSignatureTypeProvider, IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
+    class R2RSignatureTypeProviderForGlobalTables : R2RSignatureTypeProvider, IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>
     {
         public R2RSignatureTypeProviderForGlobalTables(TraceTypeSystemContext tsc) : base(tsc)
         {
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetMethodFromMethodDef(MetadataReader reader, MethodDefinitionHandle handle, TypeDesc owningTypeOverride)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetMethodFromMethodDef(MetadataReader reader, MethodDefinitionHandle handle, TypeDesc owningTypeOverride)
         {
             if (owningTypeOverride != null)
             {
@@ -264,7 +276,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             return GetMethodFromMethodDef(reader, handle, owningTypeOverride);
         }
 
-        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>.GetMethodFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TypeDesc owningTypeOverride)
+        MethodDesc IR2RSignatureTypeProvider<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>.GetMethodFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TypeDesc owningTypeOverride)
         {
             // Global signature cannot have MemberRef entries in them as such things aren't uniquely identifiable
             throw new NotSupportedException();
