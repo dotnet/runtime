@@ -166,7 +166,20 @@ extends:
     # ----------------------------------------------------------------------
     - stage: SOSTests
       dependsOn: []
+      variables:
+      # The standalone monitor does not inherit the submitter jobs' variable groups.
+      - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
+        - group: DotNet-HelixApi-Access
       jobs:
+      # Publishes test results for the SOS Helix jobs. The SOS legs submit monitored and still
+      # wait for their Helix jobs.
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          # Covers the SOS build -> SOS test job chain in this stage.
+          timeoutInMinutes: 540
+          allowNoHelixJobs: true
+
       # An empty suffix preserves the standard build and artifact names.
       - ${{ each suffix in split(',_EnumMemory', ',') }}:
         - template: /eng/pipelines/common/platform-matrix.yml
@@ -256,7 +269,23 @@ extends:
     # ----------------------------------------------------------------------
     - stage: CdacTests
       dependsOn: []
+      variables:
+      # The standalone monitor does not inherit the submitter jobs' variable groups.
+      - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
+        - group: DotNet-HelixApi-Access
       jobs:
+      # Publishes test results for the Helix jobs sent from this stage. Legs that need Helix
+      # results in-build (dump downloads, failure-only artifacts) submit monitored and still wait
+      # for their Helix jobs.
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          # Covers the build -> dump gen -> x-plat dump test job chain in this stage.
+          timeoutInMinutes: 540
+          allowNoHelixJobs: true
+          # The cDAC legs use shouldContinueOnError, so test failures should not fail the run.
+          continueOnError: true
+
       # Shared per-platform build. Downstream jobs in this stage depend on
       # the per-platform build_<plat>_release_Build via job-level
       # dependsOnGlobalBuilds: - nameSuffix: Build.
@@ -286,6 +315,8 @@ extends:
         - template: /eng/pipelines/cdac/cdac-helix-test-leg.yml
           parameters:
             nameSuffix: CdacDumpTest
+            # Waits for Helix completion to download dumps.
+            waitForHelixJobs: true
             platforms: ${{ parameters.cdacDumpPlatforms }}
             prepareParameters:
               cdacTestConfig: Debug
@@ -316,10 +347,9 @@ extends:
             - template: /eng/pipelines/common/templates/runtimes/send-to-helix-inner-step.yml
               parameters:
                 displayName: 'Send cDAC Stress Tests to Helix'
-                sendParams: $(Build.SourcesDirectory)/src/native/managed/cdac/tests/StressTests/cdac-stress-helix.proj /t:Test /p:TargetOS=$(osGroup) /p:TargetArchitecture=$(archType) /p:HelixTargetQueues="$(CdacStressHelixQueue)" /p:TestHostPayload=$(StressTestHostRootDir) /p:StressTestsPayload=$(Build.SourcesDirectory)/artifacts/helixPayload/cdac-stress /bl:$(Build.SourcesDirectory)/artifacts/log/SendStressToHelix.binlog
+                sendParams: $(Build.SourcesDirectory)/src/native/managed/cdac/tests/StressTests/cdac-stress-helix.proj /t:Test /p:EnableHelixJobMonitor=true /p:WaitForWorkItemCompletion=true /p:TargetOS=$(osGroup) /p:TargetArchitecture=$(archType) /p:HelixTargetQueues="$(CdacStressHelixQueue)" /p:TestHostPayload=$(StressTestHostRootDir) /p:StressTestsPayload=$(Build.SourcesDirectory)/artifacts/helixPayload/cdac-stress /bl:$(Build.SourcesDirectory)/artifacts/log/SendStressToHelix.binlog
                 environment:
                   _Creator: dotnet-bot
-                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                   NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages
             - pwsh: |
                 if ("$(Agent.JobStatus)" -ne "Succeeded") {
@@ -346,11 +376,13 @@ extends:
         - template: /eng/pipelines/cdac/cdac-helix-test-leg.yml
           parameters:
             nameSuffix: CdacXPlatDumpGen
+            # Waits for Helix completion to download dumps.
+            waitForHelixJobs: true
             platforms: ${{ parameters.cdacXPlatDumpPlatforms }}
             prepareParameters:
               cdacTestConfig: Debug
             sendDisplayName: 'Send cDAC Dump Gen to Helix'
-            sendParams: $(Build.SourcesDirectory)/src/native/managed/cdac/tests/DumpTests/cdac-dump-helix.proj /t:Test /p:DumpOnly=true /p:EnableHelixJobMonitor=false /p:TargetOS=$(osGroup) /p:TargetArchitecture=$(archType) /p:HelixTargetQueues="$(CdacHelixQueue)" /p:TestHostPayload=$(TestHostPayloadDir) /p:DumpTestsPayload=$(Build.SourcesDirectory)/artifacts/helixPayload/cdac /bl:$(Build.SourcesDirectory)/artifacts/log/SendDumpGenToHelix.binlog
+            sendParams: $(Build.SourcesDirectory)/src/native/managed/cdac/tests/DumpTests/cdac-dump-helix.proj /t:Test /p:DumpOnly=true /p:TargetOS=$(osGroup) /p:TargetArchitecture=$(archType) /p:HelixTargetQueues="$(CdacHelixQueue)" /p:TestHostPayload=$(TestHostPayloadDir) /p:DumpTestsPayload=$(Build.SourcesDirectory)/artifacts/helixPayload/cdac /bl:$(Build.SourcesDirectory)/artifacts/log/SendDumpGenToHelix.binlog
             failDisplayName: 'Fail on dump generation errors'
             failErrorMessage: 'One or more cDAC dump generation failures were detected. Failing the job.'
             publishDumpsArtifactName: CdacDumps_$(osGroup)_$(archType)
@@ -366,6 +398,7 @@ extends:
         - template: /eng/pipelines/cdac/cdac-helix-test-leg.yml
           parameters:
             nameSuffix: CdacXPlatDumpTest
+            useHelixMonitor: true
             platforms: ${{ parameters.cdacXPlatDumpPlatforms }}
             extraDependsOn:
               - ${{ each src in parameters.cdacXPlatDumpPlatforms }}:

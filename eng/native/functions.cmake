@@ -151,10 +151,6 @@ function(find_unwind_libs UnwindLibs)
       find_library(UNWIND_ARCH NAMES unwind-arm)
     endif()
 
-    if(CLR_CMAKE_HOST_ARCH_ARMV6)
-      find_library(UNWIND_ARCH NAMES unwind-arm)
-    endif()
-
     if(CLR_CMAKE_HOST_ARCH_ARM64)
       find_library(UNWIND_ARCH NAMES unwind-aarch64)
     endif()
