@@ -7,6 +7,10 @@ namespace System.Text.Json.Serialization
     /// When placed on a type, determines the <see cref="JsonUnmappedMemberHandling"/> configuration
     /// for the specific type, overriding the global <see cref="JsonSerializerOptions.UnmappedMemberHandling"/> setting.
     /// </summary>
+    /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonTypeInfo.UnmappedMemberHandling"/>.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct,
         AllowMultiple = false, Inherited = false)]
     public class JsonUnmappedMemberHandlingAttribute : JsonAttribute

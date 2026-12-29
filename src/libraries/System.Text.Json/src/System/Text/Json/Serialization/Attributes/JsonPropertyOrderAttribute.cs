@@ -7,7 +7,11 @@ namespace System.Text.Json.Serialization
     /// Specifies the property order that is present in the JSON when serializing. Lower values are serialized first.
     /// If the attribute is not specified, the default value is 0.
     /// </summary>
-    /// <remarks>If multiple properties have the same value, the ordering is undefined between them.</remarks>
+    /// <remarks>
+    /// If multiple properties have the same value, the ordering is undefined between them.
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonPropertyInfo.Order"/>.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public sealed class JsonPropertyOrderAttribute : JsonAttribute
     {

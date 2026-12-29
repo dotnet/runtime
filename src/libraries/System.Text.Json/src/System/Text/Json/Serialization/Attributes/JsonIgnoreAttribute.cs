@@ -14,7 +14,11 @@ namespace System.Text.Json.Serialization
         /// <summary>
         /// Specifies the condition that must be met before a property or field will be ignored.
         /// </summary>
-        /// <remarks>The default value is <see cref="JsonIgnoreCondition.Always"/>.</remarks>
+        /// <remarks>
+        /// The default value is <see cref="JsonIgnoreCondition.Always"/>.
+        /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/>,
+        /// the condition on a property or field is mapped to <see cref="Metadata.JsonPropertyInfo.ShouldSerialize"/>.
+        /// </remarks>
         public JsonIgnoreCondition Condition { get; set; } = JsonIgnoreCondition.Always;
 
         /// <summary>

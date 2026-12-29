@@ -7,6 +7,11 @@ namespace System.Text.Json.Serialization
     /// When placed on a type, property, or field, indicates what <see cref="JsonNumberHandling"/>
     /// settings should be used when serializing or deserializing numbers.
     /// </summary>
+    /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonTypeInfo.NumberHandling"/> when placed on a type,
+    /// or <see cref="Metadata.JsonPropertyInfo.NumberHandling"/> when placed on a property or field.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public sealed class JsonNumberHandlingAttribute : JsonAttribute
     {

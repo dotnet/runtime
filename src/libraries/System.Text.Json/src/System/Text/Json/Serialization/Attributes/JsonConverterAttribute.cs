@@ -9,6 +9,9 @@ namespace System.Text.Json.Serialization
     /// When placed on a property, field, or type, specifies the converter type to use.
     /// </summary>
     /// <remarks>
+    /// For property and field contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonPropertyInfo.CustomConverter"/>.
+    ///
     /// The specified converter type must derive from <see cref="JsonConverter"/>.
     /// When placed on a property or field, the specified converter will always be used.
     /// When placed on a type, the specified converter will be used unless a compatible converter is added to

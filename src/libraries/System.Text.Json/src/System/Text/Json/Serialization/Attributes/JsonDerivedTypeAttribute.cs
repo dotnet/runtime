@@ -6,6 +6,10 @@ namespace System.Text.Json.Serialization
     /// <summary>
     /// When placed on a type declaration, indicates that the specified subtype should be opted into polymorphic serialization.
     /// </summary>
+    /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute adds an entry to <see cref="Metadata.JsonPolymorphismOptions.DerivedTypes"/>.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface, AllowMultiple = true, Inherited = false)]
     public class JsonDerivedTypeAttribute : JsonAttribute
     {

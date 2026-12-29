@@ -7,6 +7,10 @@ namespace System.Text.Json.Serialization
     /// Specifies the property name that is present in the JSON when serializing and deserializing.
     /// This overrides any naming policy specified by <see cref="JsonNamingPolicy"/>.
     /// </summary>
+    /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonPropertyInfo.Name"/>.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public sealed class JsonPropertyNameAttribute : JsonAttribute
     {

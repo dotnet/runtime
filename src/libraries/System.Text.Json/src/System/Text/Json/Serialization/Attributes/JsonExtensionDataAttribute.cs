@@ -10,6 +10,9 @@ namespace System.Text.Json.Serialization
     /// matching property or field are added during deserialization and written during serialization.
     /// </summary>
     /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/> or <see cref="JsonSerializerContext"/>,
+    /// this attribute is mapped to <see cref="Metadata.JsonPropertyInfo.IsExtensionData"/>.
+    ///
     /// When using <see cref="System.Collections.Generic.IDictionary{TKey, TValue}"/> or
     /// <see cref="System.Collections.Generic.IReadOnlyDictionary{TKey, TValue}"/>, the TKey value must be <see cref="string"/>
     /// and TValue must be <see cref="JsonElement"/> or <see cref="object"/>.
