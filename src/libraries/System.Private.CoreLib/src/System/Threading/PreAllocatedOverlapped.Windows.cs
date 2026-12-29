@@ -90,7 +90,7 @@ namespace System.Threading
         /// </exception>
         [CLSCompliant(false)]
         public static PreAllocatedOverlapped UnsafeCreate(IOCompletionCallback callback, object? state, object? pinData) =>
-            new(callback, state, pinData);
+            new((object)callback, state, pinData);
 
         private PreAllocatedOverlapped(object callback, object? state, object? pinData)
         {
