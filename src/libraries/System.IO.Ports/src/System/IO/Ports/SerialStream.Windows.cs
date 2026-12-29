@@ -1251,7 +1251,7 @@ namespace System.IO.Ports
                 }
             }
 
-            if (numBytes == 0)
+            if (numBytes < count)
                 throw new TimeoutException(SR.Write_timed_out);
         }
 
