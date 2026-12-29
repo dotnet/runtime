@@ -36,9 +36,9 @@ namespace System.IO.Ports.Tests
 
                 VerifyDiscard(com1);
 
-                // Wait for write method to fail with IOException
+                // Wait for write method to fail because of the discard
                 Assert.Throws<AggregateException>(() => task.Wait(2000));
-                Assert.IsType<IOException>(task.Exception.InnerException);
+                VerifyWriteAborted(task);
             }
         }
 
@@ -61,9 +61,9 @@ namespace System.IO.Ports.Tests
                 VerifyDiscard(com1);
                 VerifyDiscard(com1);
 
-                // Wait for write method to fail with IOException
+                // Wait for write method to fail because of the discard
                 Assert.Throws<AggregateException>(() => task.Wait(2000));
-                Assert.IsType<IOException>(task.Exception.InnerException);
+                VerifyWriteAborted(task);
             }
         }
 
@@ -85,9 +85,9 @@ namespace System.IO.Ports.Tests
 
                 VerifyDiscard(com1);
 
-                // Wait for write method to fail with IOException
+                // Wait for write method to fail because of the discard
                 Assert.Throws<AggregateException>(() => task.Wait(2000));
-                Assert.IsType<IOException>(task.Exception.InnerException);
+                VerifyWriteAborted(task);
 
                 Task task2 = Task.Run(() => WriteRndByteArray(com1, s_DEFAULT_BUFFER_LENGTH));
 
@@ -95,9 +95,9 @@ namespace System.IO.Ports.Tests
 
                 VerifyDiscard(com1);
 
-                // Wait for write method to fail with IOException
+                // Wait for write method to fail because of the discard
                 Assert.Throws<AggregateException>(() => task2.Wait(2000));
-                Assert.IsType<IOException>(task2.Exception.InnerException);
+                VerifyWriteAborted(task2);
             }
         }
 
@@ -128,9 +128,9 @@ namespace System.IO.Ports.Tests
 
                 Assert.Equal(origBytesToRead, com1.BytesToRead);
 
-                // Wait for write method to fail with IOException
+                // Wait for write method to fail because of the discard
                 Assert.Throws<AggregateException>(() => task.Wait(2000));
-                Assert.IsType<IOException>(task.Exception.InnerException);
+                VerifyWriteAborted(task);
             }
         }
 
@@ -144,13 +144,20 @@ namespace System.IO.Ports.Tests
                 buffer[i] = (byte)rndGen.Next(0, 256);
             }
 
-            // This will abort with an IOException when the test calls DiscardOutBuffer
+            // This will abort with an exception when the test calls DiscardOutBuffer
             // we will catch that exception on the Task.Wait()
             com.Write(buffer, 0, buffer.Length);
         }
         #endregion
 
         #region Verification for Test Cases
+        private void VerifyWriteAborted(Task task)
+        {
+            // .NET Framework throws IOException, .NET throws OperationCanceledException
+            Exception exception = task.Exception.InnerException;
+            Assert.True(exception is OperationCanceledException || exception is IOException, $"Unexpected exception: {exception}");
+        }
+
         private void VerifyDiscard(SerialPort com)
         {
             com.DiscardOutBuffer();
