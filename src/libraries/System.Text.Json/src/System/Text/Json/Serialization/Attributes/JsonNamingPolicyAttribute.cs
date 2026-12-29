@@ -8,6 +8,9 @@ namespace System.Text.Json.Serialization
     /// should be used to convert property names.
     /// </summary>
     /// <remarks>
+    /// For contracts originating from <see cref="Metadata.DefaultJsonTypeInfoResolver"/>,
+    /// this attribute is used to determine <see cref="Metadata.JsonPropertyInfo.Name"/>.
+    ///
     /// When placed on a property or field, the naming policy specified by this attribute
     /// takes precedence over the type-level attribute and the <see cref="JsonSerializerOptions.PropertyNamingPolicy"/>.
     /// When placed on a type, the naming policy specified by this attribute takes precedence
