@@ -28,7 +28,6 @@ public class Program
     }
 
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Collectible assemblies", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {
@@ -61,8 +60,7 @@ public class Program
         return 100;
     }
 
-    [ConditionalTheory(typeof(Utilities), nameof(Utilities.IsNotMonoRuntime),
-        nameof(Utilities.IsNotNativeAot), nameof(Utilities.HasAssemblyFiles))]
+    [ConditionalTheory(typeof(Utilities),         nameof(Utilities.IsNotNativeAot), nameof(Utilities.HasAssemblyFiles))]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

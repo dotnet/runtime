@@ -3,12 +3,12 @@
 
 namespace System.Reflection.TypeLoading.Ecma
 {
-    internal unsafe struct InternalManifestResourceInfo
+    internal struct InternalManifestResourceInfo
     {
         public bool Found;
         public string FileName;
         public Assembly ReferencedAssembly;
-        public byte* PointerToResource;
+        public unsafe byte* PointerToResource;
         public uint SizeOfResource;
         public ResourceLocation ResourceLocation;
     }

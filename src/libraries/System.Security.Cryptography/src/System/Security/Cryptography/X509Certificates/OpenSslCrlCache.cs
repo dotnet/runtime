@@ -151,16 +151,20 @@ namespace System.Security.Cryptography.X509Certificates
 
             // X509_STORE_add_crl will increase the refcount on the CRL object,
             // so we don't need to worry about our copy getting cleaned up as a weak reference.
-            if (!Interop.Crypto.X509StoreAddCrl(store, crl))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Ignore error "cert already in store", throw on anything else. In any case the error queue will be cleared.
-                if (X509_R_CERT_ALREADY_IN_HASH_TABLE == Interop.Crypto.ErrPeekLastError())
+                if (!Interop.Crypto.X509StoreAddCrl(store, crl))
                 {
-                    Interop.Crypto.ErrClearError();
-                }
-                else
-                {
-                    throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    // Ignore error "cert already in store", throw on anything else. In any case the error queue will be cleared.
+                    if (X509_R_CERT_ALREADY_IN_HASH_TABLE == Interop.Crypto.ErrPeekLastError())
+                    {
+                        Interop.Crypto.ErrClearError();
+                    }
+                    else
+                    {
+                        throw Interop.Crypto.CreateOpenSslCryptographicException();
+                    }
                 }
             }
         }
@@ -189,89 +193,93 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static CachedCrlEntry? CheckDiskCacheCore(string crlFile, DateTime verificationTime)
         {
-            using (SafeBioHandle bio = Interop.Crypto.BioNewFile(crlFile, "rb"))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (bio.IsInvalid)
+                using (SafeBioHandle bio = Interop.Crypto.BioNewFile(crlFile, "rb"))
                 {
-                    if (OpenSslX509ChainEventSource.Log.IsEnabled())
-                    {
-                        OpenSslX509ChainEventSource.Log.CrlCacheOpenError();
-                    }
-
-                    Interop.Crypto.ErrClearError();
-                    return null;
-                }
-
-                SafeX509CrlHandle crl = Interop.Crypto.PemReadBioX509Crl(bio);
-
-                {
-                    if (crl.IsInvalid)
+                    if (bio.IsInvalid)
                     {
                         if (OpenSslX509ChainEventSource.Log.IsEnabled())
                         {
-                            OpenSslX509ChainEventSource.Log.CrlCacheDecodeError();
+                            OpenSslX509ChainEventSource.Log.CrlCacheOpenError();
                         }
 
-                        crl.Dispose();
                         Interop.Crypto.ErrClearError();
                         return null;
                     }
 
-                    // If crl.LastUpdate is in the past, downloading a new version isn't really going
-                    // to help, since we can't rewind the Internet. So this is just going to fail, but
-                    // at least it can fail without using the network.
-                    //
-                    // If crl.NextUpdate is in the past, try downloading a newer version.
-                    IntPtr nextUpdatePtr = Interop.Crypto.GetX509CrlNextUpdate(crl);
-                    DateTime nextUpdate;
+                    SafeX509CrlHandle crl = Interop.Crypto.PemReadBioX509Crl(bio);
 
-                    // If there is no crl.NextUpdate, this indicates that the CA is not providing
-                    // any more updates to the CRL, or they made a mistake not providing a NextUpdate.
-                    // We'll cache it for a few days to cover the case it was a mistake.
-                    if (nextUpdatePtr == IntPtr.Zero)
                     {
-                        if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                        if (crl.IsInvalid)
                         {
-                            OpenSslX509ChainEventSource.Log.CrlCacheFileBasedExpiry();
+                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            {
+                                OpenSslX509ChainEventSource.Log.CrlCacheDecodeError();
+                            }
+
+                            crl.Dispose();
+                            Interop.Crypto.ErrClearError();
+                            return null;
                         }
 
-                        try
+                        // If crl.LastUpdate is in the past, downloading a new version isn't really going
+                        // to help, since we can't rewind the Internet. So this is just going to fail, but
+                        // at least it can fail without using the network.
+                        //
+                        // If crl.NextUpdate is in the past, try downloading a newer version.
+                        IntPtr nextUpdatePtr = Interop.Crypto.GetX509CrlNextUpdate(crl);
+                        DateTime nextUpdate;
+
+                        // If there is no crl.NextUpdate, this indicates that the CA is not providing
+                        // any more updates to the CRL, or they made a mistake not providing a NextUpdate.
+                        // We'll cache it for a few days to cover the case it was a mistake.
+                        if (nextUpdatePtr == IntPtr.Zero)
                         {
-                            nextUpdate = ExpirationTimeFromCacheFileTime(File.GetLastWriteTime(crlFile));
+                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            {
+                                OpenSslX509ChainEventSource.Log.CrlCacheFileBasedExpiry();
+                            }
+
+                            try
+                            {
+                                nextUpdate = ExpirationTimeFromCacheFileTime(File.GetLastWriteTime(crlFile));
+                            }
+                            catch
+                            {
+                                // We couldn't determine when the CRL was last written to,
+                                // so consider it expired.
+                                Debug.Fail("Failed to get the last write time of the CRL file");
+                                crl.Dispose();
+                                return null;
+                            }
                         }
-                        catch
+                        else
                         {
-                            // We couldn't determine when the CRL was last written to,
-                            // so consider it expired.
-                            Debug.Fail("Failed to get the last write time of the CRL file");
+                            nextUpdate = OpenSslX509CertificateReader.ExtractValidityDateTime(nextUpdatePtr);
+                        }
+
+                        // In the event that we're to-the-second accurate on the match, OpenSSL will consider this
+                        // to be already expired.
+                        if (nextUpdate <= verificationTime)
+                        {
+                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            {
+                                OpenSslX509ChainEventSource.Log.CrlCacheExpired(verificationTime, nextUpdate);
+                            }
+
                             crl.Dispose();
                             return null;
                         }
-                    }
-                    else
-                    {
-                        nextUpdate = OpenSslX509CertificateReader.ExtractValidityDateTime(nextUpdatePtr);
-                    }
 
-                    // In the event that we're to-the-second accurate on the match, OpenSSL will consider this
-                    // to be already expired.
-                    if (nextUpdate <= verificationTime)
-                    {
                         if (OpenSslX509ChainEventSource.Log.IsEnabled())
                         {
-                            OpenSslX509ChainEventSource.Log.CrlCacheExpired(verificationTime, nextUpdate);
+                            OpenSslX509ChainEventSource.Log.CrlCacheAcceptedFile(nextUpdate);
                         }
 
-                        crl.Dispose();
-                        return null;
+                        return new CachedCrlEntry(crl, nextUpdate);
                     }
-
-                    if (OpenSslX509ChainEventSource.Log.IsEnabled())
-                    {
-                        OpenSslX509ChainEventSource.Log.CrlCacheAcceptedFile(nextUpdate);
-                    }
-
-                    return new CachedCrlEntry(crl, nextUpdate);
                 }
             }
         }
@@ -305,7 +313,12 @@ namespace System.Security.Cryptography.X509Certificates
                 return null;
             }
 
-            IntPtr nextUpdatePtr = Interop.Crypto.GetX509CrlNextUpdate(crl);
+            IntPtr nextUpdatePtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nextUpdatePtr = Interop.Crypto.GetX509CrlNextUpdate(crl);
+            }
             DateTime expiryTime;
 
             // If there is no crl.NextUpdate, this indicates that the CA is not providing
@@ -327,18 +340,22 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 string crlFile = GetCachedCrlPath(crlFileName, mkDir: true);
 
-                using (SafeBioHandle bio = Interop.Crypto.BioNewFile(crlFile, "wb"))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (bio.IsInvalid || Interop.Crypto.PemWriteBioX509Crl(bio, crl) == 0)
+                    using (SafeBioHandle bio = Interop.Crypto.BioNewFile(crlFile, "wb"))
                     {
-                        // No bio, or write failed
-
-                        if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                        if (bio.IsInvalid || Interop.Crypto.PemWriteBioX509Crl(bio, crl) == 0)
                         {
-                            OpenSslX509ChainEventSource.Log.CrlCacheWriteFailed(crlFile);
-                        }
+                            // No bio, or write failed
 
-                        Interop.Crypto.ErrClearError();
+                            if (OpenSslX509ChainEventSource.Log.IsEnabled())
+                            {
+                                OpenSslX509ChainEventSource.Log.CrlCacheWriteFailed(crlFile);
+                            }
+
+                            Interop.Crypto.ErrClearError();
+                        }
                     }
                 }
             }
@@ -365,11 +382,16 @@ namespace System.Security.Cryptography.X509Certificates
             return s_ocspDir;
         }
 
-        private static unsafe string GetCrlFileName(SafeX509Handle cert, string crlUrl)
+        private static string GetCrlFileName(SafeX509Handle cert, string crlUrl)
         {
             // X509_issuer_name_hash returns "unsigned long", which is marshalled as ulong.
             // But it only sets 32 bits worth of data, so force it down to uint just... in case.
-            ulong persistentHashLong = Interop.Crypto.X509IssuerNameHash(cert);
+            ulong persistentHashLong;
+            // SAFETY: To be audited
+            unsafe
+            {
+                persistentHashLong = Interop.Crypto.X509IssuerNameHash(cert);
+            }
             if (persistentHashLong == 0)
             {
                 Interop.Crypto.ErrClearError();
@@ -380,12 +402,16 @@ namespace System.Security.Cryptography.X509Certificates
 
             // Endianness isn't important, it just needs to be consistent.
             // (Even if the same storage was used for two different endianness systems it'd stabilize at two files).
-            ReadOnlySpan<byte> utf16Url = MemoryMarshal.AsBytes(crlUrl.AsSpan());
-
-            if (SHA256.HashData(utf16Url, hash) != hash.Length)
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Fail("HashData failed or produced an incorrect length output");
-                throw new CryptographicException();
+                ReadOnlySpan<byte> utf16Url = MemoryMarshal.AsBytes(crlUrl.AsSpan());
+
+                if (SHA256.HashData(utf16Url, hash) != hash.Length)
+                {
+                    Debug.Fail("HashData failed or produced an incorrect length output");
+                    throw new CryptographicException();
+                }
             }
 
             uint urlHash = BitConverter.ToUInt32(hash);

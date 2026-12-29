@@ -541,6 +541,7 @@ public:
         va_list Args;
         va_start(Args, format);
         LogMsg (facility, cArgs, format, Args);
+        va_end(Args);
     }
 
     void LogMsg ( uint32_t facility, int cArgs, const char* format, va_list Args);

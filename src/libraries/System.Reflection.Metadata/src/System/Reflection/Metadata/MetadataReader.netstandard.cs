@@ -64,7 +64,7 @@ namespace System.Reflection.Metadata
         /// <exception cref="ArgumentException">If <paramref name="assemblyFile"/> is invalid.</exception>
         /// <exception cref="FileNotFoundException">If <paramref name="assemblyFile"/> is not found.</exception>
         /// <exception cref="BadImageFormatException">If <paramref name="assemblyFile"/> is not a valid assembly.</exception>
-        public static unsafe AssemblyName GetAssemblyName(string assemblyFile)
+        public static AssemblyName GetAssemblyName(string assemblyFile)
         {
             if (assemblyFile is null)
             {
@@ -92,7 +92,11 @@ namespace System.Reflection.Metadata
                     accessor = mappedFile.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
 
                     SafeMemoryMappedViewHandle? safeBuffer = accessor.SafeMemoryMappedViewHandle;
-                    peReader = new PEReader((byte*)safeBuffer.DangerousGetHandle(), (int)safeBuffer.ByteLength);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        peReader = new PEReader((byte*)safeBuffer.DangerousGetHandle(), (int)safeBuffer.ByteLength);
+                    }
                     MetadataReader mdReader = peReader.GetMetadataReader(MetadataReaderOptions.None);
                     AssemblyName assemblyName = mdReader.GetAssemblyDefinition().GetAssemblyName();
                     return assemblyName;

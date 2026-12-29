@@ -21,7 +21,7 @@ namespace Microsoft.Win32.SafeHandles
             handle = Marshal.StringToHGlobalUni(s);
         }
 
-        public unsafe SafeUnicodeStringHandle(ReadOnlySpan<char> s)
+        public SafeUnicodeStringHandle(ReadOnlySpan<char> s)
             : base(IntPtr.Zero, ownsHandle: true)
         {
             // If s contains a null ref then the span represents the null string,
@@ -29,15 +29,19 @@ namespace Microsoft.Win32.SafeHandles
             //
             // Since that was already done in the base ctor call, we only need to do
             // work when s does not contain a null ref.
-            if (!Unsafe.IsNullRef(ref MemoryMarshal.GetReference(s)))
+            // SAFETY: To be audited
+            unsafe
             {
-                int cch = checked(s.Length + 1);
-                int cb = checked(cch * sizeof(char));
-                handle = Marshal.AllocHGlobal(cb);
+                if (!Unsafe.IsNullRef(ref MemoryMarshal.GetReference(s)))
+                {
+                    int cch = checked(s.Length + 1);
+                    int cb = checked(cch * sizeof(char));
+                    handle = Marshal.AllocHGlobal(cb);
 
-                Span<char> dest = new Span<char>(handle.ToPointer(), cch);
-                s.CopyTo(dest);
-                dest[s.Length] = (char)0;
+                    Span<char> dest = new Span<char>(handle.ToPointer(), cch);
+                    s.CopyTo(dest);
+                    dest[s.Length] = (char)0;
+                }
             }
         }
 
@@ -51,7 +55,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            Marshal.FreeHGlobal(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(handle);
+            }
             return true;
         }
     }

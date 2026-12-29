@@ -28,11 +28,19 @@ internal static partial class Interop
             AllMountPointsContext* callbackContext = (AllMountPointsContext*)context;
             try
             {
-                callbackContext->_results.Add(Utf8StringMarshaller.ConvertToManaged(name)!);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callbackContext->_results.Add(Utf8StringMarshaller.ConvertToManaged(name)!);
+                }
             }
             catch (Exception e)
             {
-                callbackContext->_exception = ExceptionDispatchInfo.Capture(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callbackContext->_exception = ExceptionDispatchInfo.Capture(e);
+                }
             }
         }
 
@@ -63,6 +71,7 @@ internal static partial class Interop
             AllMountPointsContext context = default;
             context._results = new List<string>();
 
+            // SAFETY: To be audited
             unsafe
             {
                 GetAllMountPoints(&AddMountPoint, &context);

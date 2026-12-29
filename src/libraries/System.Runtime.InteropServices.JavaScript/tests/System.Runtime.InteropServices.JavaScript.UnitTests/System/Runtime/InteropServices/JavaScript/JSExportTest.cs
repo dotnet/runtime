@@ -498,6 +498,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsExportCallback_NullFunction()
+        {
+            // a [JSExport] that returns a null delegate must give JS null, not a function that fails when it is called
+            Assert.Equal("null", JavaScriptTestHelper.describeExportResult(nameof(JavaScriptTestHelper.ReturnNullFuncOfInt)));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public async Task JsExportFunctionDateTimeDateTime()
         {
             DateTime input = DateTime.Now;
@@ -528,6 +535,19 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             string result = await JavaScriptTestHelper.InvokeReturnCompletedTask();
             Assert.Equal("resolved", result);
+        }
+
+        // C# never reads the result of a Task without a result, so whatever the promise resolves to must not be marshaled
+        [Theory]
+        [InlineData("undefined")]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task JsExportTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            await JavaScriptTestHelper.InvokeExportWithPromiseResolvedWith(nameof(JavaScriptTestHelper.AwaitVoidPromiseParameter), kind);
         }
 
         // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error

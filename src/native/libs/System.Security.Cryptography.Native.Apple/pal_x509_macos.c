@@ -7,6 +7,8 @@
 #include <dlfcn.h>
 #include <pthread.h>
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 static const int32_t kErrOutItemsNull = -3;
 static const int32_t kErrOutItemsEmpty = -2;
 

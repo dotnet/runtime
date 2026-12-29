@@ -12,31 +12,43 @@ internal static partial class Interop
     internal static partial class AndroidCrypto
     {
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaCreate")]
-        internal static partial SafeRsaHandle RsaCreate();
+        internal static unsafe partial SafeRsaHandle RsaCreate();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaUpRef")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool RsaUpRef(IntPtr rsa);
+        internal static unsafe partial bool RsaUpRef(IntPtr rsa);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaDestroy")]
-        internal static partial void RsaDestroy(IntPtr rsa);
+        internal static unsafe partial void RsaDestroy(IntPtr rsa);
 
-        internal static SafeRsaHandle DecodeRsaSubjectPublicKeyInfo(ReadOnlySpan<byte> buf) =>
-            DecodeRsaSubjectPublicKeyInfo(ref MemoryMarshal.GetReference(buf), buf.Length);
+        internal static SafeRsaHandle DecodeRsaSubjectPublicKeyInfo(ReadOnlySpan<byte> buf)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DecodeRsaSubjectPublicKeyInfo(ref MemoryMarshal.GetReference(buf), buf.Length);
+            }
+        }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_DecodeRsaSubjectPublicKeyInfo")]
-        private static partial SafeRsaHandle DecodeRsaSubjectPublicKeyInfo(ref byte buf, int len);
+        private static unsafe partial SafeRsaHandle DecodeRsaSubjectPublicKeyInfo(ref byte buf, int len);
 
         internal static int RsaPublicEncrypt(
             int flen,
             ReadOnlySpan<byte> from,
             Span<byte> to,
             SafeRsaHandle rsa,
-            RsaPadding padding) =>
-            RsaPublicEncrypt(flen, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa, padding);
+            RsaPadding padding)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RsaPublicEncrypt(flen, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa, padding);
+            }
+        }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaPublicEncrypt")]
-        private static partial int RsaPublicEncrypt(
+        private static unsafe partial int RsaPublicEncrypt(
             int flen,
             ref byte from,
             ref byte to,
@@ -48,11 +60,17 @@ internal static partial class Interop
             ReadOnlySpan<byte> from,
             Span<byte> to,
             SafeRsaHandle rsa,
-            RsaPadding padding) =>
-            RsaPrivateDecrypt(flen, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa, padding);
+            RsaPadding padding)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RsaPrivateDecrypt(flen, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa, padding);
+            }
+        }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaPrivateDecrypt")]
-        private static partial int RsaPrivateDecrypt(
+        private static unsafe partial int RsaPrivateDecrypt(
             int flen,
             ref byte from,
             ref byte to,
@@ -62,11 +80,17 @@ internal static partial class Interop
         internal static int RsaSignPrimitive(
             ReadOnlySpan<byte> from,
             Span<byte> to,
-            SafeRsaHandle rsa) =>
-            RsaSignPrimitive(from.Length, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa);
+            SafeRsaHandle rsa)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RsaSignPrimitive(from.Length, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa);
+            }
+        }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaSignPrimitive")]
-        private static partial int RsaSignPrimitive(
+        private static unsafe partial int RsaSignPrimitive(
             int flen,
             ref byte from,
             ref byte to,
@@ -75,21 +99,27 @@ internal static partial class Interop
         internal static int RsaVerificationPrimitive(
             ReadOnlySpan<byte> from,
             Span<byte> to,
-            SafeRsaHandle rsa) =>
-            RsaVerificationPrimitive(from.Length, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa);
+            SafeRsaHandle rsa)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RsaVerificationPrimitive(from.Length, ref MemoryMarshal.GetReference(from), ref MemoryMarshal.GetReference(to), rsa);
+            }
+        }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaVerificationPrimitive")]
-        private static partial int RsaVerificationPrimitive(
+        private static unsafe partial int RsaVerificationPrimitive(
             int flen,
             ref byte from,
             ref byte to,
             SafeRsaHandle rsa);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaSize")]
-        internal static partial int RsaSize(SafeRsaHandle rsa);
+        internal static unsafe partial int RsaSize(SafeRsaHandle rsa);
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_RsaGenerateKeyEx")]
-        internal static partial int RsaGenerateKeyEx(SafeRsaHandle rsa, int bits);
+        internal static unsafe partial int RsaGenerateKeyEx(SafeRsaHandle rsa, int bits);
 
         internal static RSAParameters ExportRsaParameters(SafeRsaHandle key, bool includePrivateParameters)
         {
@@ -103,25 +133,29 @@ internal static partial class Interop
             }
 
             SafeBignumHandle n, e, d, p, dmp1, q, dmq1, iqmp;
-            if (!GetRsaParameters(key,
-                out n,
-                out e,
-                out d,
-                out p,
-                out dmp1,
-                out q,
-                out dmq1,
-                out iqmp))
+            // SAFETY: To be audited
+            unsafe
             {
-                n.Dispose();
-                e.Dispose();
-                d.Dispose();
-                p.Dispose();
-                dmp1.Dispose();
-                q.Dispose();
-                dmq1.Dispose();
-                iqmp.Dispose();
-                throw new CryptographicException();
+                if (!GetRsaParameters(key,
+                    out n,
+                    out e,
+                    out d,
+                    out p,
+                    out dmp1,
+                    out q,
+                    out dmq1,
+                    out iqmp))
+                {
+                    n.Dispose();
+                    e.Dispose();
+                    d.Dispose();
+                    p.Dispose();
+                    dmp1.Dispose();
+                    q.Dispose();
+                    dmq1.Dispose();
+                    iqmp.Dispose();
+                    throw new CryptographicException();
+                }
             }
 
             using (n)
@@ -133,7 +167,12 @@ internal static partial class Interop
             using (dmq1)
             using (iqmp)
             {
-                int modulusSize = RsaSize(key);
+                int modulusSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    modulusSize = RsaSize(key);
+                }
 
                 // RSACryptoServiceProvider expects P, DP, Q, DQ, and InverseQ to all
                 // be padded up to half the modulus size.
@@ -161,7 +200,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_GetRsaParameters")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetRsaParameters(
+        private static unsafe partial bool GetRsaParameters(
             SafeRsaHandle key,
             out SafeBignumHandle n,
             out SafeBignumHandle e,
@@ -174,7 +213,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SetRsaParameters")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetRsaParameters(
+        internal static unsafe partial bool SetRsaParameters(
             SafeRsaHandle key,
             byte[]? n,
             int nLength,
@@ -219,7 +258,11 @@ namespace System.Security.Cryptography
 
         protected override bool ReleaseHandle()
         {
-            Interop.AndroidCrypto.RsaDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AndroidCrypto.RsaDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
@@ -234,10 +277,14 @@ namespace System.Security.Cryptography
             // that we don't lose a tracked reference in low-memory situations.
             SafeRsaHandle safeHandle = new SafeRsaHandle();
 
-            if (!Interop.AndroidCrypto.RsaUpRef(handle))
+            // SAFETY: To be audited
+            unsafe
             {
-                safeHandle.Dispose();
-                throw new CryptographicException();
+                if (!Interop.AndroidCrypto.RsaUpRef(handle))
+                {
+                    safeHandle.Dispose();
+                    throw new CryptographicException();
+                }
             }
 
             safeHandle.SetHandle(handle);

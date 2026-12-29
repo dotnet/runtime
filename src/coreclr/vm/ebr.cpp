@@ -189,7 +189,7 @@ EbrCollector::EnterCriticalRegion()
         // Full fence to ensure the epoch observation is visible before any
         // reads in the critical region. This pairs with the full fence
         // in TryAdvanceEpoch's scan.
-        MemoryBarrier();
+        minipal_memory_barrier();
     }
 }
 
@@ -321,7 +321,7 @@ EbrCollector::TryAdvanceEpoch()
     CrstHolder lock(&m_threadListLock);
 
     // Full fence to synchronize with EnterCriticalRegion / ExitCriticalRegion.
-    MemoryBarrier();
+    minipal_memory_barrier();
 
     if (!CanAdvanceEpoch())
         return false;

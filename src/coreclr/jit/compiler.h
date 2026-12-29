@@ -36,7 +36,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "instr.h"
 #include "regalloc.h"
 #include "sm.h"
-#include "cycletimer.h"
 #include "arraystack.h"
 #include "priorityqueue.h"
 #include "hashbv.h"
@@ -611,9 +610,8 @@ public:
     unsigned char lvIsStructField : 1; // Is this local var a field of a promoted struct local?
     unsigned char lvContainsHoles : 1; // Is this a promoted struct whose fields do not cover the struct local?
 
-    unsigned char lvIsMultiRegArg  : 1; // true if this is a multireg LclVar struct used in an argument context
-    unsigned char lvIsMultiRegRet  : 1; // true if this is a multireg LclVar struct assigned from a multireg call
-    unsigned char lvIsMultiRegDest : 1; // true if this is a multireg LclVar struct that is stored from a multireg node
+    unsigned char lvIsMultiRegArg : 1; // true if this is a multireg LclVar struct used in an argument context
+    unsigned char lvIsMultiRegRet : 1; // true if this is a multireg LclVar struct assigned from a multireg call
 
 #ifdef DEBUG
     unsigned char lvDefinedViaAddress : 1; // True when this local may have LCL_ADDRs representing definitions
@@ -721,13 +719,6 @@ public:
     bool lvIsMultiRegArgOrRet()
     {
         return lvIsMultiRegArg || lvIsMultiRegRet;
-    }
-
-    void SetIsMultiRegDest()
-    {
-        lvIsMultiRegDest = true;
-        // TODO-Quirk: Set the old lvIsMultiRegRet, which is used for heuristics
-        lvIsMultiRegRet = true;
     }
 
     bool IsStackAllocatedObject() const
@@ -1260,8 +1251,6 @@ public:
 #endif // TARGET_WASMARCH
         return IsLiveInOutOfHandler() || lvSpillAtSingleDef;
     }
-
-    bool CanBeReplacedWithItsField(Compiler* comp) const;
 
 #ifdef DEBUG
 public:
@@ -2141,7 +2130,7 @@ struct NaturalLoopIterInfo
     GenTree* LimitBase();
     int ConstLimit();
     unsigned VarLimit();
-    bool ArrLenLimit(Compiler* comp, ArrIndex* index);
+    void ArrLenLimit(ArrIndex* index);
 
 private:
     bool IsReversed();
@@ -2218,7 +2207,7 @@ class FlowGraphNaturalLoop
     template<typename TFunc>
     bool VisitDefs(TFunc func);
 
-    GenTreeLclVarCommon* FindDef(unsigned lclNum);
+    GenTree* FindDef(unsigned lclNum);
 
     bool MatchLimit(unsigned iterVar, GenTree* test, NaturalLoopIterInfo* info);
     bool FindConstInit(BasicBlock* preheader, NaturalLoopIterInfo* info);
@@ -2661,20 +2650,36 @@ public:
 };
 
 // Represents a reverse mapping from block back to its (most nested) containing loop.
+// Keyed by bbID, so it remains valid if blocks are later renumbered by a new DFS.
 class BlockToNaturalLoopMap
 {
     FlowGraphNaturalLoops* m_loops;
-    // Array from postorder num -> index of most-nested loop containing the
+    // Array from bbID -> index of most-nested loop containing the
     // block, or UINT_MAX if no loop contains it.
     unsigned* m_indices;
+    // Number of entries in m_indices; blocks with larger IDs were created after the map.
+    unsigned m_numIndices;
 
-    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices)
-        : m_loops(loops), m_indices(indices)
+    BlockToNaturalLoopMap(FlowGraphNaturalLoops* loops, unsigned* indices, unsigned numIndices)
+        : m_loops(loops), m_indices(indices), m_numIndices(numIndices)
     {
     }
 
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
+
+    bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
+    // Returns true if the block existed when the map was built.
+    bool IsKnownBlock(BasicBlock* block) const
+    {
+        return block->bbID < m_numIndices;
+    }
+
+    FlowGraphNaturalLoops* GetLoops() const
+    {
+        return m_loops;
+    }
 
     static BlockToNaturalLoopMap* Build(FlowGraphNaturalLoops* loops);
 
@@ -3446,6 +3451,13 @@ public:
     GenTree* gtNewConWithPattern(var_types type, uint8_t pattern);
 
     GenTreeLclVar* gtNewStoreLclVarNode(unsigned lclNum, GenTree* value);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree* source, unsigned count);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree*                          source,
+                                               GenTreeStoreLclVars::Destination* destinations,
+                                               unsigned                          count);
+
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
+    GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
         unsigned lclNum, var_types type, ClassLayout* layout, unsigned offset, GenTree* value);
@@ -4248,6 +4260,7 @@ public:
     void gtDispConst(GenTree* tree);
     void gtDispLeaf(GenTree* tree, IndentStack* indentStack);
     void gtDispLocal(GenTreeLclVarCommon* tree, IndentStack* indentStack);
+    void gtDispStoreLclVarsDestinations(GenTreeStoreLclVars* store, IndentStack* indentStack);
     void gtDispNodeName(GenTree* tree);
     unsigned gtDispMultiRegCount(GenTree* tree);
     void gtDispRegVal(GenTree* tree);
@@ -4458,6 +4471,7 @@ public:
     };
     jitstd::vector<WasmSpillSlot>* m_wasmSpillSlots = nullptr;
     BitVec* m_wasmGCRefCandidates = nullptr;
+    BitVec* m_wasmGCRefMultiDefs  = nullptr; // GC ref locals with more than one def (params are defined on entry)
     ArrayStack<BasicBlock*>* m_wasmLocalCopyBlocks = nullptr; // Blocks with local-to-local copies, set by lowering
     ArrayStack<BasicBlock*>* m_wasmRematBlocks     = nullptr; // Blocks with stores of invariant values, set by lowering
 #endif // defined(TARGET_WASMARCH)
@@ -6639,6 +6653,9 @@ public:
     // Value number a phi definition
     void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
 
+    // Give equivalent loop header phi definitions the same value number
+    void fgValueNumberEquivalentHeaderPhiDefs(BasicBlock* header);
+
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
     // assumed for the memoryKind at the start "entryBlk".
@@ -7159,6 +7176,7 @@ public:
     void fgDebugCheckBlockLinks();
     void fgDebugCheckInitBB();
     void fgDebugCheckLinks();
+    void fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode);
     void fgDebugCheckStmtsList(BasicBlock* block);
     void fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt);
     void fgDebugCheckLinkedLocals();
@@ -7168,6 +7186,7 @@ public:
 
     void fgDebugCheckType(GenTree* node);
     void fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block);
+    void fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars* store);
     void fgDebugCheckDispFlags(GenTree* tree, GenTreeFlags dispFlags);
     void fgDebugCheckFlagsHelper(GenTree* tree, GenTreeFlags actualFlags, GenTreeFlags expectedFlags);
     void fgDebugCheckTryFinallyExits();
@@ -7255,6 +7274,7 @@ protected:
     Instrumentor* fgCountInstrumentor = nullptr;
     Instrumentor* fgHistogramInstrumentor = nullptr;
     Instrumentor* fgValueInstrumentor = nullptr;
+    bool          fgR2RCastProfiling = false;
 
     PhaseStatus fgPrepareToInstrumentMethod();
     PhaseStatus fgInstrumentMethod();
@@ -7264,6 +7284,7 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+    bool compR2RPgoInstrumentation() const;
 #ifdef DEBUG
     bool fgShouldWriteSynthesizedCounts() const;
 #endif
@@ -7351,8 +7372,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
@@ -7827,6 +7847,9 @@ protected:
     //   VNPhi's connect VN's to the SSA definition, so we can know if the SSA def occurs in the loop.
     bool optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNSet* recordedVNs);
 
+    // Conservatively check whether a loop computed for value numbering contains a block.
+    bool optVNLoopMayContainBlock(FlowGraphNaturalLoop* loop, BasicBlock* block);
+
     // Records the set of "side effects" of all loops: fields (object instance and static)
     // written to, and SZ-array element type equivalence classes updated.
     void optComputeLoopSideEffects();
@@ -8172,19 +8195,24 @@ public:
 
     typedef ArrayStack<CopyPropSsaDef> CopyPropSsaDefStack;
     typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, CopyPropSsaDefStack*> LclNumToLiveDefsMap;
+    typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, unsigned>             VNToLiveDefCountMap;
 
     // Copy propagation functions.
     bool optCopyProp(BasicBlock*          block,
                      Statement*           stmt,
                      GenTreeLclVarCommon* tree,
                      unsigned             lclNum,
-                     LclNumToLiveDefsMap* curSsaName);
-    void optBlockCopyPropPopStacks(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
-    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName);
-    void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
+                     LclNumToLiveDefsMap* curSsaName,
+                     VNToLiveDefCountMap* liveDefVNCounts);
+    void optBlockCopyPropPopStacks(BasicBlock*          block,
+                                   LclNumToLiveDefsMap* curSsaName,
+                                   VNToLiveDefCountMap* liveDefVNCounts);
+    bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
+    void optCopyPropPushDef(GenTree*             lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
-                            LclNumToLiveDefsMap* curSsaName);
+                            LclNumToLiveDefsMap* curSsaName,
+                            VNToLiveDefCountMap* liveDefVNCounts);
     int optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDsc* copyVarDsc, bool preferOp2);
     PhaseStatus optVnCopyProp();
     INDEBUG(void optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName));
@@ -8364,6 +8392,7 @@ public:
                                              unsigned                likelihood,
                                              const CORINFO_LOOKUP*   instParamLookup,
                                              CORINFO_METHOD_HANDLE   originalMethodHandle,
+                                             CORINFO_METHOD_HANDLE   guardedBaseMethodHandle,
                                              CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                              CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
 
@@ -8498,7 +8527,7 @@ public:
     {
         CannotThread,
         CanThread,
-        NeedsPhiUseResolution,
+        NeedsPhiUseCheck,
     };
 
     PhaseStatus           optRedundantBranches();
@@ -8513,7 +8542,7 @@ public:
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
-    bool optCanRewritePhiUses(JumpThreadInfo& jti);
+    bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
 
     enum class ReachabilityResult
@@ -9489,6 +9518,7 @@ public:
                                           BasicBlock*      block);
     GenTree* optAssertionPropLocal_RelOp(ASSERT_VALARG_TP assertions, GenTree* tree, Statement* stmt);
     bool     optIsNeverNegativeCheckedBound(ValueNum vn, ASSERT_VALARG_TP assertions);
+    bool     optIsBoundInvariantInLoopsOf(ValueNum vn, ValueNum bndVN);
     ValueNum optGetPreferredBoundForRange(ValueNum vn, ASSERT_VALARG_TP assertions);
     GenTree* optAssertionProp_Update(GenTree* newTree, GenTree* tree, Statement* stmt);
     GenTree* optNonNullAssertionProp_Call(ASSERT_VALARG_TP assertions, GenTreeCall* call);
@@ -9556,10 +9586,8 @@ public:
 
     bool         optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lclNum);
     bool         optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
-    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
+    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result);
     bool         optExtractSpanIndex(GenTree* tree, SpanIndex* result);
-    bool         optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
-    bool         optReconstructArrIndex(GenTree* tree, ArrIndex* result);
     bool         optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     fgWalkResult optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info);
     bool         optObtainLoopCloningOpts(LoopCloneContext* context);
@@ -9573,7 +9601,7 @@ public:
     void optDebugLogLoopCloning(BasicBlock* block, Statement* insertBefore);
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
-    bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
+    void optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
                                               FlowGraphNaturalLoop* loop,
@@ -10143,8 +10171,7 @@ public:
 
     // LIVENESS
 
-    VARSET_TP compCurLife;     // current live variables
-    GenTree*  compCurLifeTree; // node after which compCurLife has been computed
+    VARSET_TP compCurLife; // current live variables
 
     // Compare the given "newLife" with last set of live variables and update
     // codeGen "gcInfo", siScopes, "regSet" with the new variable's homes/liveness.
@@ -10772,10 +10799,18 @@ private:
 #endif // FEATURE_SIMD
 
 public:
+    // Widest integer type usable for unrolled loads and stores. Some targets (e.g. Wasm)
+    // have native 64-bit integers even though pointers are 32 bits.
+#if !LOWER_DECOMPOSE_LONGS
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 8;
+#else
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 4;
+#endif
+
     // Similar to roundUpSIMDSize, but for General Purpose Registers (GPR)
     unsigned roundUpGPRSize(unsigned size)
     {
-        if (size > 4 && (REGSIZE_BYTES == 8))
+        if (size > 4 && (MAX_GPR_SIZE_BYTES == 8))
         {
             return 8;
         }
@@ -10815,7 +10850,7 @@ public:
         }
 #endif
         int nearestPow2 = 1 << BitOperations::Log2((unsigned)size);
-        switch (min(nearestPow2, REGSIZE_BYTES))
+        switch (min((unsigned)nearestPow2, MAX_GPR_SIZE_BYTES))
         {
             case 1:
                 return TYP_UBYTE;
@@ -10824,7 +10859,7 @@ public:
             case 4:
                 return TYP_INT;
             case 8:
-                assert(REGSIZE_BYTES == 8);
+                assert(MAX_GPR_SIZE_BYTES == 8);
                 return TYP_LONG;
             default:
                 unreached();

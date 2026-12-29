@@ -6,11 +6,9 @@ using Xunit;
 
 namespace System.Runtime.InteropServices.Tests
 {
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
     public class GetExceptionForHRTests
     {
         [Theory]
-        [ActiveIssue("https://github.com/mono/mono/issues/15093", TestRuntimes.Mono)]
         [InlineData(unchecked((int)0x80020006))]
         [InlineData(unchecked((int)0x80020101))]
         public void GetExceptionForHR_NoErrorInfo_ReturnsValidException(int errorCode)
@@ -36,7 +34,6 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/mono/mono/issues/15093", TestRuntimes.Mono)]
         [MemberData(nameof(GetExceptionForHR_ErrorInfo_TestData))]
         public void GetExceptionForHR_ErrorInfo_ReturnsValidException(int errorCode, IntPtr errorInfo)
         {
@@ -69,6 +66,19 @@ namespace System.Runtime.InteropServices.Tests
                 Assert.Equal(ErrorCode, e.HResult);
                 Assert.Equal(e.HResult, getHRException.HResult);
             }
+        }
+
+        [Theory]
+        [InlineData(unchecked((int)0x80131604), typeof(System.Reflection.TargetInvocationException))]
+        [InlineData(unchecked((int)0x80131602), typeof(System.Reflection.ReflectionTypeLoadException))]
+        [InlineData(unchecked((int)0x8013153E), typeof(System.Runtime.CompilerServices.RuntimeWrappedException))]
+        public void GetExceptionForHR_ExceptionWithoutPublicParameterlessConstructor_ReturnsMappedException(int errorCode, Type exceptionType)
+        {
+            ClearCurrentIErrorInfo();
+
+            Exception ex = Marshal.GetExceptionForHR(errorCode);
+            Assert.IsType(exceptionType, ex);
+            Assert.Equal(errorCode, ex.HResult);
         }
 
         [Theory]

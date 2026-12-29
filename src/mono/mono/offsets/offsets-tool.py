@@ -117,7 +117,7 @@ class OffsetsTool:
 		if "wasm" in args.abi:
 			if args.wasi_path != None:
 				require_sysroot (args)
-				self.sys_includes += [args.wasi_path + "/share/wasi-sysroot/include", args.mono_path + "/wasi/mono-include"]
+				self.sys_includes += [args.wasi_path + "/share/wasi-sysroot/include"]
 				self.target = Target ("TARGET_WASI", None, ["TARGET_WASM"] + WASI_DEFINES)
 				self.target_args += ["-target", args.abi]
 				self.target_args += ["--sysroot", args.sysroot]

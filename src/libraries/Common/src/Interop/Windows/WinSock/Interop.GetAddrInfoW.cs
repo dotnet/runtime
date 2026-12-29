@@ -22,16 +22,16 @@ internal static partial class Interop
         internal static unsafe partial void FreeAddrInfoW(AddressInfo* info);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-        internal unsafe struct AddressInfo
+        internal struct AddressInfo
         {
             internal AddressInfoHints ai_flags;
             internal AddressFamily ai_family;
             internal int ai_socktype;
             internal int ai_protocol;
             internal nuint ai_addrlen;
-            internal sbyte* ai_canonname;   // Ptr to the canonical name - check for NULL
-            internal byte* ai_addr;         // Ptr to the sockaddr structure
-            internal AddressInfo* ai_next;  // Ptr to the next AddressInfo structure
+            internal unsafe sbyte* ai_canonname;   // Ptr to the canonical name - check for NULL
+            internal unsafe byte* ai_addr;         // Ptr to the sockaddr structure
+            internal unsafe AddressInfo* ai_next;  // Ptr to the next AddressInfo structure
         }
     }
 }

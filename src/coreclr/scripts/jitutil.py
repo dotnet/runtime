@@ -472,6 +472,21 @@ def get_assembly_simple_name(filename):
     return os.path.splitext(os.path.basename(filename))[0].lower()
 
 
+def crossgen2_collection_args(inputs, references, composite_references, cross_target):
+    """ Construct the input and reference arguments shared by Crossgen2 collection and repro. """
+    args = list(inputs)
+    if composite_references is not None:
+        args += ["--composite", "-O"]
+        rooted = {get_assembly_simple_name(path) for path in inputs}
+        args += [f'-u:"{path}"' for path in composite_references if get_assembly_simple_name(path) not in rooted]
+    args += ["-r:" + os.path.join(references, pattern)
+             for pattern in ("System.*.dll", "Microsoft.*.dll", "mscorlib.dll", "netstandard.dll")]
+    if cross_target and composite_references is None:
+        # Staged target references must win over copies next to the input assembly.
+        args += ["-r:" + os.path.join(directory, "*.dll") for directory in (references, os.path.dirname(inputs[0]))]
+    return args
+
+
 def is_managed_assembly(filename):
     """ Determine if a file is a managed assembly by looking for a non-empty CLI header
         in its PE data directory. Used to keep native binaries out of the crossgen2

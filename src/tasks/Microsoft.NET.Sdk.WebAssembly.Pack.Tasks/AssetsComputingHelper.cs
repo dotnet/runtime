@@ -21,6 +21,7 @@ public class AssetsComputingHelper
     private static readonly string[] coreclrPackageIds = new[]
     {
         "Microsoft.NETCore.App.Runtime.browser-wasm",
+        "Microsoft.NETCore.App.Runtime.browser-wasm64",
         "Microsoft.NETCore.App.Runtime.multithread.browser-wasm",
     };
 
@@ -65,6 +66,7 @@ public class AssetsComputingHelper
         reason = extension switch
         {
             ".a" when fromRuntimePack => "extension is .a is not supported.",
+            ".o" when fromRuntimePack => "it is a native linker input",
             ".c" when fromRuntimePack => "extension is .c is not supported.",
             ".h" when fromRuntimePack => "extension is .h is not supported.",
             ".hpp" when fromRuntimePack => "extension is .hpp is not supported.",

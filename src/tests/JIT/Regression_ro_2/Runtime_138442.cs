@@ -154,8 +154,8 @@ public class Runtime_138442
         TestNotNull(new S<string> { Value = "d" });
     }
 
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
-    [SkipOnCoreClr("Requires optimized code", RuntimeTestModes.AnyJitStress)]
+    [Fact]
+    [SkipOnCoreClr("Requires optimized code; GC stress allocates on the current thread", RuntimeTestModes.AnyJitStress | RuntimeTestModes.AnyGCStress)]
     public static void TestNoAllocation()
     {
         int?[] values = new int?[100];

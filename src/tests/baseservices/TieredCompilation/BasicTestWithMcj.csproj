@@ -9,7 +9,6 @@
 
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Optimize>true</Optimize>
-    <Features>$(Features);runtime-async=on</Features>
     <!-- Generated shell script and corresponding assembly have different names -->
     <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'android'">true</CLRTestTargetUnsupported>
 
@@ -18,7 +17,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="BasicTestWithMcj.cs" />
-    <CLRTestEnvironmentVariable Include="DOTNET_RuntimeAsync" Value="1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(TestLibraryProjectPath)" />
@@ -31,7 +29,8 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
-  <PropertyGroup>
+  <!-- Browser and WASI do not use the desktop RunBasicTestWithMcj corerun launcher, and their crossgen2 lacks a host JIT for native DLL emission. -->
+  <PropertyGroup Condition="'$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi'">
     <CLRTestBatchPreCommands><![CDATA[
 $(CLRTestBatchPreCommands)
 mkdir r2r

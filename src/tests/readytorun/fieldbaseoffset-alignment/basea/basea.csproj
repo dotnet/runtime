@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FieldAlignmentBaseA</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="basea.cs" />
+  </ItemGroup>
+</Project>

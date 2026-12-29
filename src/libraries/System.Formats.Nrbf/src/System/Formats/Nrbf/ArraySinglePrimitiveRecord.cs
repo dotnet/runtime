@@ -133,7 +133,7 @@ internal sealed class ArraySinglePrimitiveRecord<T> : SZArrayRecord<T>
         {
             int sliceSize = Math.Min(valuesToRead.Length, MaxChunkLength);
 
-            Span<byte> resultAsBytes = MemoryMarshal.AsBytes<T>(valuesToRead.Slice(0, sliceSize));
+            Span<byte> resultAsBytes = /* SAFETY: To be audited */ unsafe(MemoryMarshal.AsBytes<T>(valuesToRead.Slice(0, sliceSize)));
 #if NET
             reader.BaseStream.ReadExactly(resultAsBytes);
 #else
@@ -161,18 +161,30 @@ internal sealed class ArraySinglePrimitiveRecord<T> : SZArrayRecord<T>
         {
             if (typeof(T) == typeof(short) || typeof(T) == typeof(ushort))
             {
-                Span<short> span = MemoryMarshal.Cast<T, short>(result.AsSpan());
-                BinaryPrimitives.ReverseEndianness(span, span);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<short> span = MemoryMarshal.Cast<T, short>(result.AsSpan());
+                    BinaryPrimitives.ReverseEndianness(span, span);
+                }
             }
             else if (typeof(T) == typeof(int) || typeof(T) == typeof(uint) || typeof(T) == typeof(float))
             {
-                Span<int> span = MemoryMarshal.Cast<T, int>(result.AsSpan());
-                BinaryPrimitives.ReverseEndianness(span, span);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<int> span = MemoryMarshal.Cast<T, int>(result.AsSpan());
+                    BinaryPrimitives.ReverseEndianness(span, span);
+                }
             }
             else if (typeof(T) == typeof(long) || typeof(T) == typeof(ulong) || typeof(T) == typeof(double))
             {
-                Span<long> span = MemoryMarshal.Cast<T, long>(result.AsSpan());
-                BinaryPrimitives.ReverseEndianness(span, span);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<long> span = MemoryMarshal.Cast<T, long>(result.AsSpan());
+                    BinaryPrimitives.ReverseEndianness(span, span);
+                }
             }
         }
 
@@ -180,13 +192,17 @@ internal sealed class ArraySinglePrimitiveRecord<T> : SZArrayRecord<T>
         {
             // See DontCastBytesToBooleans test to see what could go wrong.
             bool[] booleans = (bool[])(object)result;
-            Span<byte> resultAsBytes = MemoryMarshal.AsBytes<T>(result.AsSpan());
-            for (int i = 0; i < booleans.Length; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                // We don't use the bool array to get the value, as an optimizing compiler or JIT could elide this.
-                if (resultAsBytes[i] != 0) // it can be any byte different than 0
+                Span<byte> resultAsBytes = MemoryMarshal.AsBytes<T>(result.AsSpan());
+                for (int i = 0; i < booleans.Length; i++)
                 {
-                    booleans[i] = true; // set it to 1 in explicit way
+                    // We don't use the bool array to get the value, as an optimizing compiler or JIT could elide this.
+                    if (resultAsBytes[i] != 0) // it can be any byte different than 0
+                    {
+                        booleans[i] = true; // set it to 1 in explicit way
+                    }
                 }
             }
         }

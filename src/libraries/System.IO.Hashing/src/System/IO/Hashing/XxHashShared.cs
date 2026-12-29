@@ -19,7 +19,7 @@ namespace System.IO.Hashing
 #if NET
     [SkipLocalsInit]
 #endif
-    internal static unsafe class XxHashShared
+    internal static class XxHashShared
     {
         public const int StripeLengthBytes = 64;
         public const int SecretLengthBytes = 192;
@@ -114,45 +114,53 @@ namespace System.IO.Hashing
         {
             // Make sure DefaultSecret is the custom secret derived from a seed of 0.
             byte* secret = stackalloc byte[SecretLengthBytes];
-            DeriveSecretFromSeed(secret, 0);
-            Debug.Assert(new Span<byte>(secret, SecretLengthBytes).SequenceEqual(DefaultSecret));
+            // SAFETY: To be audited
+            unsafe
+            {
+                DeriveSecretFromSeed(secret, 0);
+                Debug.Assert(new Span<byte>(secret, SecretLengthBytes).SequenceEqual(DefaultSecret));
 
-            // Validate some relationships.
-            Debug.Assert(InternalBufferLengthBytes % StripeLengthBytes == 0);
+                // Validate some relationships.
+                Debug.Assert(InternalBufferLengthBytes % StripeLengthBytes == 0);
 
-            ReadOnlySpan<ulong> defaultSecretUInt64 = MemoryMarshal.Cast<byte, ulong>(DefaultSecret);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[0]) == DefaultSecretUInt64_0);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[1]) == DefaultSecretUInt64_1);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[2]) == DefaultSecretUInt64_2);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[3]) == DefaultSecretUInt64_3);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[4]) == DefaultSecretUInt64_4);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[5]) == DefaultSecretUInt64_5);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[6]) == DefaultSecretUInt64_6);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[7]) == DefaultSecretUInt64_7);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[8]) == DefaultSecretUInt64_8);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[9]) == DefaultSecretUInt64_9);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[10]) == DefaultSecretUInt64_10);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[11]) == DefaultSecretUInt64_11);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[12]) == DefaultSecretUInt64_12);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[13]) == DefaultSecretUInt64_13);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[14]) == DefaultSecretUInt64_14);
-            Debug.Assert(ReadLE64(defaultSecretUInt64[15]) == DefaultSecretUInt64_15);
+                ReadOnlySpan<ulong> defaultSecretUInt64 = MemoryMarshal.Cast<byte, ulong>(DefaultSecret);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[0]) == DefaultSecretUInt64_0);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[1]) == DefaultSecretUInt64_1);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[2]) == DefaultSecretUInt64_2);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[3]) == DefaultSecretUInt64_3);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[4]) == DefaultSecretUInt64_4);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[5]) == DefaultSecretUInt64_5);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[6]) == DefaultSecretUInt64_6);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[7]) == DefaultSecretUInt64_7);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[8]) == DefaultSecretUInt64_8);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[9]) == DefaultSecretUInt64_9);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[10]) == DefaultSecretUInt64_10);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[11]) == DefaultSecretUInt64_11);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[12]) == DefaultSecretUInt64_12);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[13]) == DefaultSecretUInt64_13);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[14]) == DefaultSecretUInt64_14);
+                Debug.Assert(ReadLE64(defaultSecretUInt64[15]) == DefaultSecretUInt64_15);
+            }
 
-            ReadOnlySpan<ulong> defaultSecret3UInt64 = MemoryMarshal.Cast<byte, ulong>(DefaultSecret.Slice(3));
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[0]) == DefaultSecret3UInt64_0);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[1]) == DefaultSecret3UInt64_1);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[2]) == DefaultSecret3UInt64_2);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[3]) == DefaultSecret3UInt64_3);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[4]) == DefaultSecret3UInt64_4);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[5]) == DefaultSecret3UInt64_5);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[6]) == DefaultSecret3UInt64_6);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[7]) == DefaultSecret3UInt64_7);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[8]) == DefaultSecret3UInt64_8);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[9]) == DefaultSecret3UInt64_9);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[10]) == DefaultSecret3UInt64_10);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[11]) == DefaultSecret3UInt64_11);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[12]) == DefaultSecret3UInt64_12);
-            Debug.Assert(ReadLE64(defaultSecret3UInt64[13]) == DefaultSecret3UInt64_13);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<ulong> defaultSecret3UInt64 = MemoryMarshal.Cast<byte, ulong>(DefaultSecret.Slice(3));
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[0]) == DefaultSecret3UInt64_0);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[1]) == DefaultSecret3UInt64_1);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[2]) == DefaultSecret3UInt64_2);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[3]) == DefaultSecret3UInt64_3);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[4]) == DefaultSecret3UInt64_4);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[5]) == DefaultSecret3UInt64_5);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[6]) == DefaultSecret3UInt64_6);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[7]) == DefaultSecret3UInt64_7);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[8]) == DefaultSecret3UInt64_8);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[9]) == DefaultSecret3UInt64_9);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[10]) == DefaultSecret3UInt64_10);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[11]) == DefaultSecret3UInt64_11);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[12]) == DefaultSecret3UInt64_12);
+                Debug.Assert(ReadLE64(defaultSecret3UInt64[13]) == DefaultSecret3UInt64_13);
+            }
 
             static ulong ReadLE64(ulong data) => BitConverter.IsLittleEndian ? data : BinaryPrimitives.ReverseEndianness(data);
         }
@@ -162,15 +170,19 @@ namespace System.IO.Hashing
         {
             state.Seed = seed;
 
-            fixed (byte* secret = &state.Secret[0])
+            // SAFETY: To be audited
+            unsafe
             {
-                if (seed == 0)
+                fixed (byte* secret = &state.Secret[0])
                 {
-                    DefaultSecret.CopyTo(new Span<byte>(secret, SecretLengthBytes));
-                }
-                else
-                {
-                    DeriveSecretFromSeed(secret, seed);
+                    if (seed == 0)
+                    {
+                        DefaultSecret.CopyTo(new Span<byte>(secret, SecretLengthBytes));
+                    }
+                    else
+                    {
+                        DeriveSecretFromSeed(secret, seed);
+                    }
                 }
             }
 
@@ -183,9 +195,13 @@ namespace System.IO.Hashing
             state.StripesProcessedInCurrentBlock = 0;
             state.TotalLength = 0;
 
-            fixed (ulong* accumulators = &state.Accumulators[0])
+            // SAFETY: To be audited
+            unsafe
             {
-                InitializeAccumulators(accumulators);
+                fixed (ulong* accumulators = &state.Accumulators[0])
+                {
+                    InitializeAccumulators(accumulators);
+                }
             }
         }
 
@@ -200,7 +216,7 @@ namespace System.IO.Hashing
             return XorShift(hash, 28);
         }
 
-        public static void HashInternalLoop(ulong* accumulators, byte* source, uint length, byte* secret)
+        public static unsafe void HashInternalLoop(ulong* accumulators, byte* source, uint length, byte* secret)
         {
             Debug.Assert(length > 240);
 
@@ -208,15 +224,23 @@ namespace System.IO.Hashing
             const int BlockLen = StripeLengthBytes * StripesPerBlock;
             int blocksNum = (int)((length - 1) / BlockLen);
 
-            Accumulate(accumulators, source, secret, StripesPerBlock, true, blocksNum);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Accumulate(accumulators, source, secret, StripesPerBlock, true, blocksNum);
+            }
             int offset = BlockLen * blocksNum;
 
             int stripesNumber = (int)((length - 1 - offset) / StripeLengthBytes);
-            Accumulate(accumulators, source + offset, secret, stripesNumber);
-            Accumulate512(accumulators, source + length - StripeLengthBytes, secret + (SecretLengthBytes - StripeLengthBytes - SecretLastAccStartBytes));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Accumulate(accumulators, source + offset, secret, stripesNumber);
+                Accumulate512(accumulators, source + length - StripeLengthBytes, secret + (SecretLengthBytes - StripeLengthBytes - SecretLastAccStartBytes));
+            }
         }
 
-        public static void ConsumeStripes(ulong* accumulators, ref ulong stripesSoFar, ulong stripesPerBlock, byte* source, ulong stripes, byte* secret)
+        public static unsafe void ConsumeStripes(ulong* accumulators, ref ulong stripesSoFar, ulong stripesPerBlock, byte* source, ulong stripes, byte* secret)
         {
             Debug.Assert(stripes <= stripesPerBlock); // can handle max 1 scramble per invocation
             Debug.Assert(stripesSoFar < stripesPerBlock);
@@ -226,14 +250,22 @@ namespace System.IO.Hashing
             {
                 // need a scrambling operation
                 ulong stripesAfterBlock = stripes - stripesToEndOfBlock;
-                Accumulate(accumulators, source, secret + ((int)stripesSoFar * SecretConsumeRateBytes), (int)stripesToEndOfBlock);
-                ScrambleAccumulators(accumulators, secret + (SecretLengthBytes - StripeLengthBytes));
-                Accumulate(accumulators, source + ((int)stripesToEndOfBlock * StripeLengthBytes), secret, (int)stripesAfterBlock);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Accumulate(accumulators, source, secret + ((int)stripesSoFar * SecretConsumeRateBytes), (int)stripesToEndOfBlock);
+                    ScrambleAccumulators(accumulators, secret + (SecretLengthBytes - StripeLengthBytes));
+                    Accumulate(accumulators, source + ((int)stripesToEndOfBlock * StripeLengthBytes), secret, (int)stripesAfterBlock);
+                }
                 stripesSoFar = stripesAfterBlock;
             }
             else
             {
-                Accumulate(accumulators, source, secret + ((int)stripesSoFar * SecretConsumeRateBytes), (int)stripes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Accumulate(accumulators, source, secret + ((int)stripesSoFar * SecretConsumeRateBytes), (int)stripes);
+                }
                 stripesSoFar += stripes;
             }
         }
@@ -244,121 +276,137 @@ namespace System.IO.Hashing
 
             state.TotalLength += (uint)source.Length;
 
-            fixed (byte* buffer = &state.Buffer[0])
+            // SAFETY: To be audited
+            unsafe
             {
-                // Small input: just copy the data to the buffer.
-                if (source.Length <= InternalBufferLengthBytes - state.BufferedCount)
+                fixed (byte* buffer = &state.Buffer[0])
                 {
-                    source.CopyTo(new Span<byte>(buffer + state.BufferedCount, source.Length));
-                    state.BufferedCount += (uint)source.Length;
-                    return;
-                }
-
-                fixed (byte* secret = &state.Secret[0])
-                fixed (ulong* accumulators = &state.Accumulators[0])
-                fixed (byte* sourcePtr = &MemoryMarshal.GetReference(source))
-                {
-                    // Internal buffer is partially filled (always, except at beginning). Complete it, then consume it.
-                    int sourceIndex = 0;
-                    if (state.BufferedCount != 0)
+                    // Small input: just copy the data to the buffer.
+                    if (source.Length <= InternalBufferLengthBytes - state.BufferedCount)
                     {
-                        int loadSize = InternalBufferLengthBytes - (int)state.BufferedCount;
-
-                        source.Slice(0, loadSize).CopyTo(new Span<byte>(buffer + state.BufferedCount, loadSize));
-                        sourceIndex = loadSize;
-
-                        ConsumeStripes(accumulators, ref state.StripesProcessedInCurrentBlock, NumStripesPerBlock, buffer, InternalBufferStripes, secret);
-                        state.BufferedCount = 0;
+                        source.CopyTo(new Span<byte>(buffer + state.BufferedCount, source.Length));
+                        state.BufferedCount += (uint)source.Length;
+                        return;
                     }
-                    Debug.Assert(sourceIndex < source.Length);
 
-                    // Large input to consume: ingest per full block.
-                    if (source.Length - sourceIndex > NumStripesPerBlock * StripeLengthBytes)
+                    fixed (byte* secret = &state.Secret[0])
+                    fixed (ulong* accumulators = &state.Accumulators[0])
+                    fixed (byte* sourcePtr = &MemoryMarshal.GetReference(source))
                     {
-                        ulong stripes = (ulong)(source.Length - sourceIndex - 1) / StripeLengthBytes;
-                        Debug.Assert(NumStripesPerBlock >= state.StripesProcessedInCurrentBlock);
-
-                        // Join to current block's end.
-                        ulong stripesToEnd = NumStripesPerBlock - state.StripesProcessedInCurrentBlock;
-                        Debug.Assert(stripesToEnd <= stripes);
-                        Accumulate(accumulators, sourcePtr + sourceIndex, secret + ((int)state.StripesProcessedInCurrentBlock * SecretConsumeRateBytes), (int)stripesToEnd);
-                        ScrambleAccumulators(accumulators, secret + (SecretLengthBytes - StripeLengthBytes));
-                        state.StripesProcessedInCurrentBlock = 0;
-                        sourceIndex += (int)stripesToEnd * StripeLengthBytes;
-                        stripes -= stripesToEnd;
-
-                        // Consume entire blocks.
-                        while (stripes >= NumStripesPerBlock)
+                        // Internal buffer is partially filled (always, except at beginning). Complete it, then consume it.
+                        int sourceIndex = 0;
+                        if (state.BufferedCount != 0)
                         {
-                            Accumulate(accumulators, sourcePtr + sourceIndex, secret, NumStripesPerBlock);
+                            int loadSize = InternalBufferLengthBytes - (int)state.BufferedCount;
+
+                            source.Slice(0, loadSize).CopyTo(new Span<byte>(buffer + state.BufferedCount, loadSize));
+                            sourceIndex = loadSize;
+
+                            ConsumeStripes(accumulators, ref state.StripesProcessedInCurrentBlock, NumStripesPerBlock, buffer, InternalBufferStripes, secret);
+                            state.BufferedCount = 0;
+                        }
+                        Debug.Assert(sourceIndex < source.Length);
+
+                        // Large input to consume: ingest per full block.
+                        if (source.Length - sourceIndex > NumStripesPerBlock * StripeLengthBytes)
+                        {
+                            ulong stripes = (ulong)(source.Length - sourceIndex - 1) / StripeLengthBytes;
+                            Debug.Assert(NumStripesPerBlock >= state.StripesProcessedInCurrentBlock);
+
+                            // Join to current block's end.
+                            ulong stripesToEnd = NumStripesPerBlock - state.StripesProcessedInCurrentBlock;
+                            Debug.Assert(stripesToEnd <= stripes);
+                            Accumulate(accumulators, sourcePtr + sourceIndex, secret + ((int)state.StripesProcessedInCurrentBlock * SecretConsumeRateBytes), (int)stripesToEnd);
                             ScrambleAccumulators(accumulators, secret + (SecretLengthBytes - StripeLengthBytes));
-                            sourceIndex += NumStripesPerBlock * StripeLengthBytes;
-                            stripes -= NumStripesPerBlock;
+                            state.StripesProcessedInCurrentBlock = 0;
+                            sourceIndex += (int)stripesToEnd * StripeLengthBytes;
+                            stripes -= stripesToEnd;
+
+                            // Consume entire blocks.
+                            while (stripes >= NumStripesPerBlock)
+                            {
+                                Accumulate(accumulators, sourcePtr + sourceIndex, secret, NumStripesPerBlock);
+                                ScrambleAccumulators(accumulators, secret + (SecretLengthBytes - StripeLengthBytes));
+                                sourceIndex += NumStripesPerBlock * StripeLengthBytes;
+                                stripes -= NumStripesPerBlock;
+                            }
+
+                            // Consume complete stripes in the last partial block.
+                            Accumulate(accumulators, sourcePtr + sourceIndex, secret, (int)stripes);
+                            sourceIndex += (int)stripes * StripeLengthBytes;
+                            Debug.Assert(sourceIndex < source.Length);  // at least some bytes left
+                            state.StripesProcessedInCurrentBlock = stripes;
+
+                            // Copy the last stripe into the end of the buffer so it is available to GetCurrentHashCore when processing the "stripe from the end".
+                            source.Slice(sourceIndex - StripeLengthBytes, StripeLengthBytes).CopyTo(new Span<byte>(buffer + InternalBufferLengthBytes - StripeLengthBytes, StripeLengthBytes));
                         }
-
-                        // Consume complete stripes in the last partial block.
-                        Accumulate(accumulators, sourcePtr + sourceIndex, secret, (int)stripes);
-                        sourceIndex += (int)stripes * StripeLengthBytes;
-                        Debug.Assert(sourceIndex < source.Length);  // at least some bytes left
-                        state.StripesProcessedInCurrentBlock = stripes;
-
-                        // Copy the last stripe into the end of the buffer so it is available to GetCurrentHashCore when processing the "stripe from the end".
-                        source.Slice(sourceIndex - StripeLengthBytes, StripeLengthBytes).CopyTo(new Span<byte>(buffer + InternalBufferLengthBytes - StripeLengthBytes, StripeLengthBytes));
-                    }
-                    else if (source.Length - sourceIndex > InternalBufferLengthBytes)
-                    {
-                        // Content to consume <= block size. Consume source by a multiple of internal buffer size.
-                        do
+                        else if (source.Length - sourceIndex > InternalBufferLengthBytes)
                         {
-                            ConsumeStripes(accumulators, ref state.StripesProcessedInCurrentBlock, NumStripesPerBlock, sourcePtr + sourceIndex, InternalBufferStripes, secret);
-                            sourceIndex += InternalBufferLengthBytes;
+                            // Content to consume <= block size. Consume source by a multiple of internal buffer size.
+                            do
+                            {
+                                ConsumeStripes(accumulators, ref state.StripesProcessedInCurrentBlock, NumStripesPerBlock, sourcePtr + sourceIndex, InternalBufferStripes, secret);
+                                sourceIndex += InternalBufferLengthBytes;
+                            }
+                            while (source.Length - sourceIndex > InternalBufferLengthBytes);
+
+                            // Copy the last stripe into the end of the buffer so it is available to GetCurrentHashCore when processing the "stripe from the end".
+                            source.Slice(sourceIndex - StripeLengthBytes, StripeLengthBytes).CopyTo(new Span<byte>(buffer + InternalBufferLengthBytes - StripeLengthBytes, StripeLengthBytes));
                         }
-                        while (source.Length - sourceIndex > InternalBufferLengthBytes);
 
-                        // Copy the last stripe into the end of the buffer so it is available to GetCurrentHashCore when processing the "stripe from the end".
-                        source.Slice(sourceIndex - StripeLengthBytes, StripeLengthBytes).CopyTo(new Span<byte>(buffer + InternalBufferLengthBytes - StripeLengthBytes, StripeLengthBytes));
+                        // Buffer the remaining input.
+                        Span<byte> remaining = new Span<byte>(buffer, source.Length - sourceIndex);
+                        Debug.Assert(sourceIndex < source.Length);
+                        Debug.Assert(remaining.Length <= InternalBufferLengthBytes);
+                        Debug.Assert(state.BufferedCount == 0);
+                        source.Slice(sourceIndex).CopyTo(remaining);
+                        state.BufferedCount = (uint)remaining.Length;
                     }
-
-                    // Buffer the remaining input.
-                    Span<byte> remaining = new Span<byte>(buffer, source.Length - sourceIndex);
-                    Debug.Assert(sourceIndex < source.Length);
-                    Debug.Assert(remaining.Length <= InternalBufferLengthBytes);
-                    Debug.Assert(state.BufferedCount == 0);
-                    source.Slice(sourceIndex).CopyTo(remaining);
-                    state.BufferedCount = (uint)remaining.Length;
                 }
             }
         }
 
-        public static void CopyAccumulators(ref State state, ulong* accumulators)
+        public static unsafe void CopyAccumulators(ref State state, ulong* accumulators)
         {
             fixed (ulong* stateAccumulators = &state.Accumulators[0])
             {
 #if NET
                 if (Vector256.IsHardwareAccelerated)
                 {
-                    Vector256.Store(Vector256.Load(stateAccumulators), accumulators);
-                    Vector256.Store(Vector256.Load(stateAccumulators + 4), accumulators + 4);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector256.Store(Vector256.Load(stateAccumulators), accumulators);
+                        Vector256.Store(Vector256.Load(stateAccumulators + 4), accumulators + 4);
+                    }
                 }
                 else if (Vector128.IsHardwareAccelerated)
                 {
-                    Vector128.Store(Vector128.Load(stateAccumulators), accumulators);
-                    Vector128.Store(Vector128.Load(stateAccumulators + 2), accumulators + 2);
-                    Vector128.Store(Vector128.Load(stateAccumulators + 4), accumulators + 4);
-                    Vector128.Store(Vector128.Load(stateAccumulators + 6), accumulators + 6);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector128.Store(Vector128.Load(stateAccumulators), accumulators);
+                        Vector128.Store(Vector128.Load(stateAccumulators + 2), accumulators + 2);
+                        Vector128.Store(Vector128.Load(stateAccumulators + 4), accumulators + 4);
+                        Vector128.Store(Vector128.Load(stateAccumulators + 6), accumulators + 6);
+                    }
                 }
                 else
 #endif
                 {
                     for (int i = 0; i < 8; i++)
                     {
-                        accumulators[i] = stateAccumulators[i];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            accumulators[i] = stateAccumulators[i];
+                        }
                     }
                 }
             }
         }
 
-        public static void DigestLong(ref State state, ulong* accumulators, byte* secret)
+        public static unsafe void DigestLong(ref State state, ulong* accumulators, byte* secret)
         {
             Debug.Assert(state.BufferedCount > 0);
 
@@ -370,7 +418,11 @@ namespace System.IO.Hashing
                     uint stripes = (state.BufferedCount - 1) / StripeLengthBytes;
                     ulong stripesSoFar = state.StripesProcessedInCurrentBlock;
 
-                    ConsumeStripes(accumulators, ref stripesSoFar, NumStripesPerBlock, buffer, stripes, secret);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ConsumeStripes(accumulators, ref stripesSoFar, NumStripesPerBlock, buffer, stripes, secret);
+                    }
 
                     accumulateData = buffer + state.BufferedCount - StripeLengthBytes;
                 }
@@ -379,62 +431,92 @@ namespace System.IO.Hashing
                     byte* lastStripe = stackalloc byte[StripeLengthBytes];
                     int catchupSize = StripeLengthBytes - (int)state.BufferedCount;
 
-                    new ReadOnlySpan<byte>(buffer + InternalBufferLengthBytes - catchupSize, catchupSize).CopyTo(new Span<byte>(lastStripe, StripeLengthBytes));
-                    new ReadOnlySpan<byte>(buffer, (int)state.BufferedCount).CopyTo(new Span<byte>(lastStripe + catchupSize, (int)state.BufferedCount));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        new ReadOnlySpan<byte>(buffer + InternalBufferLengthBytes - catchupSize, catchupSize).CopyTo(new Span<byte>(lastStripe, StripeLengthBytes));
+                        new ReadOnlySpan<byte>(buffer, (int)state.BufferedCount).CopyTo(new Span<byte>(lastStripe + catchupSize, (int)state.BufferedCount));
+                    }
                     accumulateData = lastStripe;
                 }
 
-                Accumulate512(accumulators, accumulateData, secret + (SecretLengthBytes - StripeLengthBytes - SecretLastAccStartBytes));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Accumulate512(accumulators, accumulateData, secret + (SecretLengthBytes - StripeLengthBytes - SecretLastAccStartBytes));
+                }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void InitializeAccumulators(ulong* accumulators)
+        public static unsafe void InitializeAccumulators(ulong* accumulators)
         {
 #if NET
             if (Vector256.IsHardwareAccelerated)
             {
-                Vector256.Store(Vector256.Create(Prime32_3, Prime64_1, Prime64_2, Prime64_3), accumulators);
-                Vector256.Store(Vector256.Create(Prime64_4, Prime32_2, Prime64_5, Prime32_1), accumulators + 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Store(Vector256.Create(Prime32_3, Prime64_1, Prime64_2, Prime64_3), accumulators);
+                    Vector256.Store(Vector256.Create(Prime64_4, Prime32_2, Prime64_5, Prime32_1), accumulators + 4);
+                }
             }
             else if (Vector128.IsHardwareAccelerated)
             {
-                Vector128.Store(Vector128.Create(Prime32_3, Prime64_1), accumulators);
-                Vector128.Store(Vector128.Create(Prime64_2, Prime64_3), accumulators + 2);
-                Vector128.Store(Vector128.Create(Prime64_4, Prime32_2), accumulators + 4);
-                Vector128.Store(Vector128.Create(Prime64_5, Prime32_1), accumulators + 6);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Store(Vector128.Create(Prime32_3, Prime64_1), accumulators);
+                    Vector128.Store(Vector128.Create(Prime64_2, Prime64_3), accumulators + 2);
+                    Vector128.Store(Vector128.Create(Prime64_4, Prime32_2), accumulators + 4);
+                    Vector128.Store(Vector128.Create(Prime64_5, Prime32_1), accumulators + 6);
+                }
             }
             else
 #endif
             {
-                accumulators[0] = Prime32_3;
-                accumulators[1] = Prime64_1;
-                accumulators[2] = Prime64_2;
-                accumulators[3] = Prime64_3;
-                accumulators[4] = Prime64_4;
-                accumulators[5] = Prime32_2;
-                accumulators[6] = Prime64_5;
-                accumulators[7] = Prime32_1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    accumulators[0] = Prime32_3;
+                    accumulators[1] = Prime64_1;
+                    accumulators[2] = Prime64_2;
+                    accumulators[3] = Prime64_3;
+                    accumulators[4] = Prime64_4;
+                    accumulators[5] = Prime32_2;
+                    accumulators[6] = Prime64_5;
+                    accumulators[7] = Prime32_1;
+                }
             }
         }
 
-        public static ulong MergeAccumulators(ulong* accumulators, byte* secret, ulong start)
+        public static unsafe ulong MergeAccumulators(ulong* accumulators, byte* secret, ulong start)
         {
             ulong result64 = start;
 
-            result64 += Multiply64To128ThenFold(accumulators[0] ^ ReadUInt64LE(secret), accumulators[1] ^ ReadUInt64LE(secret + 8));
-            result64 += Multiply64To128ThenFold(accumulators[2] ^ ReadUInt64LE(secret + 16), accumulators[3] ^ ReadUInt64LE(secret + 24));
-            result64 += Multiply64To128ThenFold(accumulators[4] ^ ReadUInt64LE(secret + 32), accumulators[5] ^ ReadUInt64LE(secret + 40));
-            result64 += Multiply64To128ThenFold(accumulators[6] ^ ReadUInt64LE(secret + 48), accumulators[7] ^ ReadUInt64LE(secret + 56));
+            // SAFETY: To be audited
+            unsafe
+            {
+                result64 += Multiply64To128ThenFold(accumulators[0] ^ ReadUInt64LE(secret), accumulators[1] ^ ReadUInt64LE(secret + 8));
+                result64 += Multiply64To128ThenFold(accumulators[2] ^ ReadUInt64LE(secret + 16), accumulators[3] ^ ReadUInt64LE(secret + 24));
+                result64 += Multiply64To128ThenFold(accumulators[4] ^ ReadUInt64LE(secret + 32), accumulators[5] ^ ReadUInt64LE(secret + 40));
+                result64 += Multiply64To128ThenFold(accumulators[6] ^ ReadUInt64LE(secret + 48), accumulators[7] ^ ReadUInt64LE(secret + 56));
+            }
 
             return Avalanche(result64);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ulong Mix16Bytes(byte* source, ulong secretLow, ulong secretHigh, ulong seed) =>
-            Multiply64To128ThenFold(
-                ReadUInt64LE(source) ^ (secretLow + seed),
-                ReadUInt64LE(source + sizeof(ulong)) ^ (secretHigh - seed));
+        public static unsafe ulong Mix16Bytes(byte* source, ulong secretLow, ulong secretHigh, ulong seed)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Multiply64To128ThenFold(
+                    ReadUInt64LE(source) ^ (secretLow + seed),
+                    ReadUInt64LE(source + sizeof(ulong)) ^ (secretHigh - seed));
+            }
+        }
 
         /// <summary>Calculates a 32-bit to 64-bit long multiply.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -458,34 +540,38 @@ namespace System.IO.Hashing
             return lower ^ upper;
         }
 
-        public static void DeriveSecretFromSeed(byte* destinationSecret, ulong seed)
+        public static unsafe void DeriveSecretFromSeed(byte* destinationSecret, ulong seed)
         {
-            fixed (byte* defaultSecret = &MemoryMarshal.GetReference(DefaultSecret))
+            // SAFETY: To be audited
+            unsafe
             {
+                fixed (byte* defaultSecret = &MemoryMarshal.GetReference(DefaultSecret))
+                {
 #if NET
-                if (Vector256.IsHardwareAccelerated && BitConverter.IsLittleEndian)
-                {
-                    Vector256<ulong> seedVec = Vector256.Create(seed, 0u - seed, seed, 0u - seed);
-                    for (int i = 0; i < SecretLengthBytes; i += Vector256<byte>.Count)
+                    if (Vector256.IsHardwareAccelerated && BitConverter.IsLittleEndian)
                     {
-                        Vector256.Store(Vector256.Load((ulong*)(defaultSecret + i)) + seedVec, (ulong*)(destinationSecret + i));
+                        Vector256<ulong> seedVec = Vector256.Create(seed, 0u - seed, seed, 0u - seed);
+                        for (int i = 0; i < SecretLengthBytes; i += Vector256<byte>.Count)
+                        {
+                            Vector256.Store(Vector256.Load((ulong*)(defaultSecret + i)) + seedVec, (ulong*)(destinationSecret + i));
+                        }
                     }
-                }
-                else if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
-                {
-                    Vector128<ulong> seedVec = Vector128.Create(seed, 0u - seed);
-                    for (int i = 0; i < SecretLengthBytes; i += Vector128<byte>.Count)
+                    else if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
                     {
-                        Vector128.Store(Vector128.Load((ulong*)(defaultSecret + i)) + seedVec, (ulong*)(destinationSecret + i));
+                        Vector128<ulong> seedVec = Vector128.Create(seed, 0u - seed);
+                        for (int i = 0; i < SecretLengthBytes; i += Vector128<byte>.Count)
+                        {
+                            Vector128.Store(Vector128.Load((ulong*)(defaultSecret + i)) + seedVec, (ulong*)(destinationSecret + i));
+                        }
                     }
-                }
-                else
+                    else
 #endif
-                {
-                    for (int i = 0; i < SecretLengthBytes; i += sizeof(ulong) * 2)
                     {
-                        WriteUInt64LE(destinationSecret + i, ReadUInt64LE(defaultSecret + i) + seed);
-                        WriteUInt64LE(destinationSecret + i + 8, ReadUInt64LE(defaultSecret + i + 8) - seed);
+                        for (int i = 0; i < SecretLengthBytes; i += sizeof(ulong) * 2)
+                        {
+                            WriteUInt64LE(destinationSecret + i, ReadUInt64LE(defaultSecret + i) + seed);
+                            WriteUInt64LE(destinationSecret + i + 8, ReadUInt64LE(defaultSecret + i + 8) - seed);
+                        }
                     }
                 }
             }
@@ -493,7 +579,7 @@ namespace System.IO.Hashing
 
         /// <summary>Optimized version of looping over <see cref="Accumulate512"/>.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void Accumulate(ulong* accumulators, byte* source, byte* secret, int stripesToProcess, bool scramble = false, int blockCount = 1)
+        private static unsafe void Accumulate(ulong* accumulators, byte* source, byte* secret, int stripesToProcess, bool scramble = false, int blockCount = 1)
         {
             byte* secretForAccumulate = secret;
             byte* secretForScramble = secret + (SecretLengthBytes - StripeLengthBytes);
@@ -501,79 +587,87 @@ namespace System.IO.Hashing
 #if NET
             if (Vector256.IsHardwareAccelerated && BitConverter.IsLittleEndian)
             {
-                Vector256<ulong> acc1 = Vector256.Load(accumulators);
-                Vector256<ulong> acc2 = Vector256.Load(accumulators + Vector256<ulong>.Count);
-
-                for (int j = 0; j < blockCount; j++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    secret = secretForAccumulate;
-                    for (int i = 0; i < stripesToProcess; i++)
+                    Vector256<ulong> acc1 = Vector256.Load(accumulators);
+                    Vector256<ulong> acc2 = Vector256.Load(accumulators + Vector256<ulong>.Count);
+
+                    for (int j = 0; j < blockCount; j++)
                     {
-                        Vector256<uint> secretVal = Vector256.Load((uint*)secret);
-                        acc1 = Accumulate256(acc1, source, secretVal);
-                        source += Vector256<byte>.Count;
+                        secret = secretForAccumulate;
+                        for (int i = 0; i < stripesToProcess; i++)
+                        {
+                            Vector256<uint> secretVal = Vector256.Load((uint*)secret);
+                            acc1 = Accumulate256(acc1, source, secretVal);
+                            source += Vector256<byte>.Count;
 
-                        secretVal = Vector256.Load((uint*)secret + Vector256<uint>.Count);
-                        acc2 = Accumulate256(acc2, source, secretVal);
-                        source += Vector256<byte>.Count;
+                            secretVal = Vector256.Load((uint*)secret + Vector256<uint>.Count);
+                            acc2 = Accumulate256(acc2, source, secretVal);
+                            source += Vector256<byte>.Count;
 
-                        secret += SecretConsumeRateBytes;
+                            secret += SecretConsumeRateBytes;
+                        }
+
+                        if (scramble)
+                        {
+                            acc1 = ScrambleAccumulator256(acc1, Vector256.Load((ulong*)secretForScramble));
+                            acc2 = ScrambleAccumulator256(acc2, Vector256.Load((ulong*)secretForScramble + Vector256<ulong>.Count));
+                        }
                     }
 
-                    if (scramble)
-                    {
-                        acc1 = ScrambleAccumulator256(acc1, Vector256.Load((ulong*)secretForScramble));
-                        acc2 = ScrambleAccumulator256(acc2, Vector256.Load((ulong*)secretForScramble + Vector256<ulong>.Count));
-                    }
+                    Vector256.Store(acc1, accumulators);
+                    Vector256.Store(acc2, accumulators + Vector256<ulong>.Count);
                 }
-
-                Vector256.Store(acc1, accumulators);
-                Vector256.Store(acc2, accumulators + Vector256<ulong>.Count);
             }
             else if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
             {
-                Vector128<ulong> acc1 = Vector128.Load(accumulators);
-                Vector128<ulong> acc2 = Vector128.Load(accumulators + Vector128<ulong>.Count);
-                Vector128<ulong> acc3 = Vector128.Load(accumulators + Vector128<ulong>.Count * 2);
-                Vector128<ulong> acc4 = Vector128.Load(accumulators + Vector128<ulong>.Count * 3);
-
-                for (int j = 0; j < blockCount; j++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    secret = secretForAccumulate;
-                    for (int i = 0; i < stripesToProcess; i++)
+                    Vector128<ulong> acc1 = Vector128.Load(accumulators);
+                    Vector128<ulong> acc2 = Vector128.Load(accumulators + Vector128<ulong>.Count);
+                    Vector128<ulong> acc3 = Vector128.Load(accumulators + Vector128<ulong>.Count * 2);
+                    Vector128<ulong> acc4 = Vector128.Load(accumulators + Vector128<ulong>.Count * 3);
+
+                    for (int j = 0; j < blockCount; j++)
                     {
-                        Vector128<uint> secretVal = Vector128.Load((uint*)secret);
-                        acc1 = Accumulate128(acc1, source, secretVal);
-                        source += Vector128<byte>.Count;
+                        secret = secretForAccumulate;
+                        for (int i = 0; i < stripesToProcess; i++)
+                        {
+                            Vector128<uint> secretVal = Vector128.Load((uint*)secret);
+                            acc1 = Accumulate128(acc1, source, secretVal);
+                            source += Vector128<byte>.Count;
 
-                        secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count);
-                        acc2 = Accumulate128(acc2, source, secretVal);
-                        source += Vector128<byte>.Count;
+                            secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count);
+                            acc2 = Accumulate128(acc2, source, secretVal);
+                            source += Vector128<byte>.Count;
 
-                        secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count * 2);
-                        acc3 = Accumulate128(acc3, source, secretVal);
-                        source += Vector128<byte>.Count;
+                            secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count * 2);
+                            acc3 = Accumulate128(acc3, source, secretVal);
+                            source += Vector128<byte>.Count;
 
-                        secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count * 3);
-                        acc4 = Accumulate128(acc4, source, secretVal);
-                        source += Vector128<byte>.Count;
+                            secretVal = Vector128.Load((uint*)secret + Vector128<uint>.Count * 3);
+                            acc4 = Accumulate128(acc4, source, secretVal);
+                            source += Vector128<byte>.Count;
 
-                        secret += SecretConsumeRateBytes;
+                            secret += SecretConsumeRateBytes;
+                        }
+
+                        if (scramble)
+                        {
+                            acc1 = ScrambleAccumulator128(acc1, Vector128.Load((ulong*)secretForScramble));
+                            acc2 = ScrambleAccumulator128(acc2, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count));
+                            acc3 = ScrambleAccumulator128(acc3, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count * 2));
+                            acc4 = ScrambleAccumulator128(acc4, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count * 3));
+                        }
                     }
 
-                    if (scramble)
-                    {
-                        acc1 = ScrambleAccumulator128(acc1, Vector128.Load((ulong*)secretForScramble));
-                        acc2 = ScrambleAccumulator128(acc2, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count));
-                        acc3 = ScrambleAccumulator128(acc3, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count * 2));
-                        acc4 = ScrambleAccumulator128(acc4, Vector128.Load((ulong*)secretForScramble + Vector128<ulong>.Count * 3));
-                    }
+                    Vector128.Store(acc1, accumulators);
+                    Vector128.Store(acc2, accumulators + Vector128<ulong>.Count);
+                    Vector128.Store(acc3, accumulators + Vector128<ulong>.Count * 2);
+                    Vector128.Store(acc4, accumulators + Vector128<ulong>.Count * 3);
                 }
-
-                Vector128.Store(acc1, accumulators);
-                Vector128.Store(acc2, accumulators + Vector128<ulong>.Count);
-                Vector128.Store(acc3, accumulators + Vector128<ulong>.Count * 2);
-                Vector128.Store(acc4, accumulators + Vector128<ulong>.Count * 3);
             }
             else
 #endif
@@ -582,34 +676,50 @@ namespace System.IO.Hashing
                 {
                     for (int i = 0; i < stripesToProcess; i++)
                     {
-                        Accumulate512Inlined(accumulators, source, secret + (i * SecretConsumeRateBytes));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Accumulate512Inlined(accumulators, source, secret + (i * SecretConsumeRateBytes));
+                        }
                         source += StripeLengthBytes;
                     }
 
                     if (scramble)
                     {
-                        ScrambleAccumulators(accumulators, secretForScramble);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ScrambleAccumulators(accumulators, secretForScramble);
+                        }
                     }
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void Accumulate512(ulong* accumulators, byte* source, byte* secret)
+        public static unsafe void Accumulate512(ulong* accumulators, byte* source, byte* secret)
         {
-            Accumulate512Inlined(accumulators, source, secret);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Accumulate512Inlined(accumulators, source, secret);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void Accumulate512Inlined(ulong* accumulators, byte* source, byte* secret)
+        private static unsafe void Accumulate512Inlined(ulong* accumulators, byte* source, byte* secret)
         {
 #if NET
             if (Vector256.IsHardwareAccelerated && BitConverter.IsLittleEndian)
             {
                 for (int i = 0; i < AccumulatorCount / Vector256<ulong>.Count; i++)
                 {
-                    Vector256<ulong> accVec = Accumulate256(Vector256.Load(accumulators), source, Vector256.Load((uint*)secret));
-                    Vector256.Store(accVec, accumulators);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector256<ulong> accVec = Accumulate256(Vector256.Load(accumulators), source, Vector256.Load((uint*)secret));
+                        Vector256.Store(accVec, accumulators);
+                    }
 
                     accumulators += Vector256<ulong>.Count;
                     secret += Vector256<byte>.Count;
@@ -620,8 +730,12 @@ namespace System.IO.Hashing
             {
                 for (int i = 0; i < AccumulatorCount / Vector128<ulong>.Count; i++)
                 {
-                    Vector128<ulong> accVec = Accumulate128(Vector128.Load(accumulators), source, Vector128.Load((uint*)secret));
-                    Vector128.Store(accVec, accumulators);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector128<ulong> accVec = Accumulate128(Vector128.Load(accumulators), source, Vector128.Load((uint*)secret));
+                        Vector128.Store(accVec, accumulators);
+                    }
 
                     accumulators += Vector128<ulong>.Count;
                     secret += Vector128<byte>.Count;
@@ -633,20 +747,29 @@ namespace System.IO.Hashing
             {
                 for (int i = 0; i < AccumulatorCount; i++)
                 {
-                    ulong sourceVal = ReadUInt64LE(source + (8 * i));
-                    ulong sourceKey = sourceVal ^ ReadUInt64LE(secret + (i * 8));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ulong sourceVal = ReadUInt64LE(source + (8 * i));
+                        ulong sourceKey = sourceVal ^ ReadUInt64LE(secret + (i * 8));
 
-                    accumulators[i ^ 1] += sourceVal; // swap adjacent lanes
-                    accumulators[i] += Multiply32To64((uint)sourceKey, (uint)(sourceKey >> 32));
+                        accumulators[i ^ 1] += sourceVal; // swap adjacent lanes
+                        accumulators[i] += Multiply32To64((uint)sourceKey, (uint)(sourceKey >> 32));
+                    }
                 }
             }
         }
 
 #if NET
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static Vector256<ulong> Accumulate256(Vector256<ulong> accVec, byte* source, Vector256<uint> secret)
+        private static unsafe Vector256<ulong> Accumulate256(Vector256<ulong> accVec, byte* source, Vector256<uint> secret)
         {
-            Vector256<uint> sourceVec = Vector256.Load((uint*)source);
+            Vector256<uint> sourceVec;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceVec = Vector256.Load((uint*)source);
+            }
             Vector256<uint> sourceKey = sourceVec ^ secret;
 
             // TODO: Figure out how to unwind this shuffle and just use Vector256.Multiply
@@ -662,9 +785,14 @@ namespace System.IO.Hashing
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static Vector128<ulong> Accumulate128(Vector128<ulong> accVec, byte* source, Vector128<uint> secret)
+        private static unsafe Vector128<ulong> Accumulate128(Vector128<ulong> accVec, byte* source, Vector128<uint> secret)
         {
-            Vector128<uint> sourceVec = Vector128.Load((uint*)source);
+            Vector128<uint> sourceVec;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceVec = Vector128.Load((uint*)source);
+            }
             Vector128<uint> sourceKey = sourceVec ^ secret;
 
             // TODO: Figure out how to unwind this shuffle and just use Vector128.Multiply
@@ -708,15 +836,19 @@ namespace System.IO.Hashing
         }
 #endif
 
-        private static void ScrambleAccumulators(ulong* accumulators, byte* secret)
+        private static unsafe void ScrambleAccumulators(ulong* accumulators, byte* secret)
         {
 #if NET
             if (Vector256.IsHardwareAccelerated && BitConverter.IsLittleEndian)
             {
                 for (int i = 0; i < AccumulatorCount / Vector256<ulong>.Count; i++)
                 {
-                    Vector256<ulong> accVec = ScrambleAccumulator256(Vector256.Load(accumulators), Vector256.Load((ulong*)secret));
-                    Vector256.Store(accVec, accumulators);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector256<ulong> accVec = ScrambleAccumulator256(Vector256.Load(accumulators), Vector256.Load((ulong*)secret));
+                        Vector256.Store(accVec, accumulators);
+                    }
 
                     accumulators += Vector256<ulong>.Count;
                     secret += Vector256<byte>.Count;
@@ -726,8 +858,12 @@ namespace System.IO.Hashing
             {
                 for (int i = 0; i < AccumulatorCount / Vector128<ulong>.Count; i++)
                 {
-                    Vector128<ulong> accVec = ScrambleAccumulator128(Vector128.Load(accumulators), Vector128.Load((ulong*)secret));
-                    Vector128.Store(accVec, accumulators);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector128<ulong> accVec = ScrambleAccumulator128(Vector128.Load(accumulators), Vector128.Load((ulong*)secret));
+                        Vector128.Store(accVec, accumulators);
+                    }
 
                     accumulators += Vector128<ulong>.Count;
                     secret += Vector128<byte>.Count;
@@ -738,9 +874,13 @@ namespace System.IO.Hashing
             {
                 for (int i = 0; i < AccumulatorCount; i++)
                 {
-                    ulong xorShift = XorShift(*accumulators, 47);
-                    ulong xorWithKey = xorShift ^ ReadUInt64LE(secret);
-                    *accumulators = xorWithKey * Prime32_1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ulong xorShift = XorShift(*accumulators, 47);
+                        ulong xorWithKey = xorShift ^ ReadUInt64LE(secret);
+                        *accumulators = xorWithKey * Prime32_1;
+                    }
 
                     accumulators++;
                     secret += sizeof(ulong);
@@ -776,25 +916,41 @@ namespace System.IO.Hashing
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static uint ReadUInt32LE(byte* data) =>
-            BitConverter.IsLittleEndian ?
-                Unsafe.ReadUnaligned<uint>(data) :
-                BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<uint>(data));
+        public static unsafe uint ReadUInt32LE(byte* data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return BitConverter.IsLittleEndian ?
+                    Unsafe.ReadUnaligned<uint>(data) :
+                    BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<uint>(data));
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ulong ReadUInt64LE(byte* data) =>
-            BitConverter.IsLittleEndian ?
-                Unsafe.ReadUnaligned<ulong>(data) :
-                BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ulong>(data));
+        public static unsafe ulong ReadUInt64LE(byte* data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return BitConverter.IsLittleEndian ?
+                    Unsafe.ReadUnaligned<ulong>(data) :
+                    BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ulong>(data));
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void WriteUInt64LE(byte* data, ulong value)
+        private static unsafe void WriteUInt64LE(byte* data, ulong value)
         {
             if (!BitConverter.IsLittleEndian)
             {
                 value = BinaryPrimitives.ReverseEndianness(value);
             }
-            Unsafe.WriteUnaligned(data, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.WriteUnaligned(data, value);
+            }
         }
 
         [StructLayout(LayoutKind.Auto)]

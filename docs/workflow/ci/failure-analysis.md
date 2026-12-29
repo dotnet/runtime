@@ -74,7 +74,7 @@ If you have considered all the diagnostic artifacts and determined the failure i
     ````
     Build Information
     Build: https://dev.azure.com/dnceng-public/cbb18261-c48f-4abb-8651-8cdcb5474649/_build/results?buildId=242380
-    Build error leg or test failing: Build / linux-arm64 Release AllSubsets_Mono_Minijit_RuntimeTests minijit / Build Tests
+    Build error leg or test failing: Build / linux-arm64 Release RuntimeTests / Build Tests
     Pull request: https://github.com/dotnet/runtime/pull/84716
     <!-- Error message template  -->
     ## Error Message

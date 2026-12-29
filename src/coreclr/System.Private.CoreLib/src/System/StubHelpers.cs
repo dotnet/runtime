@@ -533,8 +533,18 @@ namespace System.StubHelpers
 
     internal static partial class ObjectMarshaler
     {
+        // Automatic VARIANT marshalling requires built-in COM interop.
+        internal static void ThrowIfBuiltInComNotSupported()
+        {
+            if (!Marshal.IsBuiltInComSupported)
+            {
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
+            }
+        }
+
         internal static void ConvertToNative(object objSrc, IntPtr pDstVariant)
         {
+            ThrowIfBuiltInComNotSupported();
             ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
         }
 
@@ -549,6 +559,7 @@ namespace System.StubHelpers
             // has no narrower type assumption than ConvertToNative since a VT_VARIANT
             // array element can hold any VARIANT-compatible managed type.
             Debug.Assert(pDstVariant != IntPtr.Zero);
+            ThrowIfBuiltInComNotSupported();
             ConvertToNativeVariantArrayElement(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
         }
 
@@ -558,6 +569,7 @@ namespace System.StubHelpers
 
         internal static object ConvertToManaged(IntPtr pSrcVariant)
         {
+            ThrowIfBuiltInComNotSupported();
             object? retObject = null;
             ConvertToManaged(pSrcVariant, ObjectHandleOnStack.Create(ref retObject));
             return retObject!;
@@ -1289,7 +1301,11 @@ namespace System.StubHelpers
             }
         }
 
-        static unsafe byte* IArrayMarshaler<T, TSelf>.AllocateSpaceForUnmanaged(Array? managedArray)
+        static unsafe byte* IArrayMarshaler<T, TSelf>.AllocateSpaceForUnmanaged(Array? managedArray) => AllocateElementSpaceForUnmanaged(managedArray);
+
+        static unsafe Array? IArrayMarshaler<T, TSelf>.AllocateSpaceForManaged(byte* unmanaged, int length) => AllocateElementSpaceForManaged(unmanaged, length);
+
+        internal static unsafe byte* AllocateElementSpaceForUnmanaged(Array? managedArray)
         {
             if (managedArray is null)
             {
@@ -1309,7 +1325,7 @@ namespace System.StubHelpers
             }
         }
 
-        static unsafe Array? IArrayMarshaler<T, TSelf>.AllocateSpaceForManaged(byte* unmanaged, int length)
+        internal static unsafe Array? AllocateElementSpaceForManaged(byte* unmanaged, int length)
         {
             if (unmanaged is null)
             {
@@ -2165,6 +2181,19 @@ namespace System.StubHelpers
             ObjectMarshaler.ClearNative((IntPtr)unmanaged);
         }
 
+        // Check during array setup so null and empty arrays are rejected without built-in COM.
+        static unsafe byte* IArrayMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateSpaceForUnmanaged(Array? managedArray)
+        {
+            ObjectMarshaler.ThrowIfBuiltInComNotSupported();
+            return IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateElementSpaceForUnmanaged(managedArray);
+        }
+
+        static unsafe Array? IArrayMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateSpaceForManaged(byte* unmanaged, int length)
+        {
+            ObjectMarshaler.ThrowIfBuiltInComNotSupported();
+            return IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateElementSpaceForManaged(unmanaged, length);
+        }
+
         static unsafe nuint IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.UnmanagedSize => (nuint)sizeof(ComVariant);
     }
 #endif // FEATURE_COMINTEROP
@@ -2245,15 +2274,15 @@ namespace System.StubHelpers
 
     internal static partial class StubHelpers
     {
-        /// <safety>Runtime FCall that clears the thread's stored last-error slot; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void ClearLastError();
 
-        /// <safety>Runtime FCall that captures the OS last-error into the thread's stored slot; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void SetLastError();
 
-        /// <safety>QCall that throws an interop parameter exception selected by integer resource and parameter indices; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Throws an exception built from scalar arguments.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_ThrowInteropParamException")]
         internal static safe partial void ThrowInteropParamException(int resID, int paramIdx);

@@ -28,7 +28,7 @@ public class ReproGH93597 {
                         Console.WriteLine ("caught ICE, good");
                         return 100;
                 }
-                ie.GetEnumerator(); // mono crashes here
+                ie.GetEnumerator();
                 return 101;
         }
 

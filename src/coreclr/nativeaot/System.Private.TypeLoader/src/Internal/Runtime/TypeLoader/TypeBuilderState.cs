@@ -154,7 +154,9 @@ namespace Internal.Runtime.TypeLoader
 
         public IntPtr? ClassConstructorPointer;
         public IntPtr GcStaticDesc;
+#if FEATURE_MULTITHREADING
         public IntPtr ThreadStaticDesc;
         public uint ThreadStaticOffset;
+#endif
     }
 }

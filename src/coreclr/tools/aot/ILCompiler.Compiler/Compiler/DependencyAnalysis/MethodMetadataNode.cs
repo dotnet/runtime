@@ -42,7 +42,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
         {
-            var owningType = (MetadataType)_method.OwningType;
+            EcmaType owningType = _method.OwningType;
             sink.Add(factory.TypeMetadata(owningType), "Owning type metadata");
 
             if (!_isMinimal)

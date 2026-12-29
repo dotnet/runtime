@@ -1,4 +1,6 @@
 // Test localloc with tail call followed by jump
+.assembly extern Microsoft.DotNet.XUnitExtensions { .publickeytoken = (31 BF 38 56 AD 36 4E 35 ) }
+.assembly extern TestLibrary { .ver 0:0:0:0 }
 .assembly extern legacy library mscorlib {}
 .assembly extern localloc_common{}
 .assembly extern legacy library mscorlib {}
@@ -11,9 +13,10 @@
   .field private static int32 locallocSize
   .method public hidebysig static int32  Main() cil managed
   {
-    .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
-        01 00 00 00
-    )
+    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [mscorlib]System.Type, string[]) = {
+        type([TestLibrary]TestLibrary.PlatformDetection)
+        string[1] ('IsJmpInstructionSupported')
+    }
     .entrypoint
     .maxstack  11
     .locals (int32* intArray1,

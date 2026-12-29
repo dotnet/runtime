@@ -28,7 +28,7 @@ Apple runs retain the standard XHarness logs, but app-owned crash-report files a
 
 ## Layout
 
-The projects under this directory run on desktop Unix CoreCLR. Matching projects under `src/tests/FunctionalTests/Android/Device_Emulator/InProcCrashReport` package the same test sources for Android. The Android projects are excluded from Mono discovery because the reporter is a CoreCLR component.
+The projects under this directory run on desktop Unix CoreCLR. Matching projects under `src/tests/FunctionalTests/Android/Device_Emulator/InProcCrashReport` package the same test sources for Android.
 
 `Shared/Program.cs` runs the scenario and validates its outputs. `Shared/inproccrashreport_test_driver.cpp` initializes PAL, checks its process ID, and supplies deterministic callback data and register state. `Shared/InProcCrashReport.Unix.props` connects the non-mobile Unix projects to `CMakeLists.txt`; the Android projects use `InProcCrashReport.Common.props`. Both adapters link the driver to the built PAL archive and minipal. PAL symbols stay private to the test library, separate from the PAL inside the hosting CoreCLR.
 
@@ -46,7 +46,7 @@ Real fatal-signal and real-runtime callback coverage requires an external proces
 
 ## CI coverage
 
-Desktop tests use normal CoreCLR test discovery. Android tests are included in full-suite CoreCLR archive builds, not the default PR smoke selection, to keep APK packaging and device execution off that path. They run in the daily `runtime-extra-platforms` lanes and explicitly requested `/azp run runtime-android` or `/azp run runtime-androidemulator` PR builds. Selection uses `RunSmokeTestsOnly=false` and `ArchiveTests=true`, not an outerloop category; Mono and NativeAOT remain excluded.
+Desktop tests use normal CoreCLR test discovery. Android tests are included in full-suite CoreCLR archive builds, not the default PR smoke selection, to keep APK packaging and device execution off that path. They run in the daily `runtime-extra-platforms` lanes and explicitly requested `/azp run runtime-android` or `/azp run runtime-androidemulator` PR builds. Selection uses `RunSmokeTestsOnly=false` and `ArchiveTests=true`, not an outerloop category; NativeAOT remains excluded.
 
 Apple projects have the same full-suite/archive restriction and are limited to CoreCLR arm64 on `ios`, `iossimulator`, and `maccatalyst`. They are outside the existing CoreCLR smoke-project glob. The run-only Helix registration explicitly expects **100**, rather than the sample apps' default of 42. The current simulator and Catalyst extra-platforms CoreCLR lanes build apps on Helix; the archive contains the already-linked fixture dylib, managed inputs, and the standard Apple proxy project. PAL archives, native source paths, and native build intermediates are not required on the runner. Discovery and archive inspection alone do not establish hosted Helix coverage.
 
@@ -89,7 +89,7 @@ project="src/tests/FunctionalTests/AppleMobile/InProcCrashReport/$scenario/InPro
 
 Start with RichSigsegv to check both JSON and compact output, then run `Abort`, `StackOverflow`, `ConsoleOnly`, and `OnDemand` through their own projects. Repeat OnDemand by relaunching its app, not by calling its entry point again in the same process. The test runner returns zero only when XHarness observes the app's expected exit code 100.
 
-CoreCLR Apple builds use composite Mach-O ReadyToRun with interpreter fallback by default. `-p:PublishReadyToRun=false` selects interpreted managed code instead; neither mode uses Mono, NativeAOT, or assumes desktop JIT support. Simulator builds use unsigned bundles, MacCatalyst defaults to ad-hoc signing, and physical iOS execution requires a connected device and a valid development team/provisioning profile (`-p:DevTeamProvisioning=<team>`). The in-tree `DevTeamProvisioning=-` default permits unsigned device build inspection, not device execution.
+CoreCLR Apple builds use composite Mach-O ReadyToRun with interpreter fallback by default. `-p:PublishReadyToRun=false` selects interpreted managed code instead; neither mode uses NativeAOT or assumes desktop JIT support. Simulator builds use unsigned bundles, MacCatalyst defaults to ad-hoc signing, and physical iOS execution requires a connected device and a valid development team/provisioning profile (`-p:DevTeamProvisioning=<team>`). The in-tree `DevTeamProvisioning=-` default permits unsigned device build inspection, not device execution.
 
 Without a provisioned physical device, build with `-p:TargetOS=ios -p:DevTeamProvisioning=-` and **omit `-t:Test`**. This produces an unsigned `Release-iphoneos` bundle; it does not validate installation, device execution, or provisioning.
 

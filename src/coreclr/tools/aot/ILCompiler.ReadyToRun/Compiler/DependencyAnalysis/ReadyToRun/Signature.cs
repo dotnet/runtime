@@ -7,6 +7,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     public abstract class Signature : ObjectNode, ISymbolDefinitionNode, ISortableSymbolNode
     {
+        internal bool RequireCoreLibOnly { get; set; }
+
         public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.DataSection;
         public override bool IsShareable => true;
         public override bool StaticDependenciesAreComputed => true;

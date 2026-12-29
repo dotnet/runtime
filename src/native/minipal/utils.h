@@ -65,6 +65,17 @@
 #define FORCEINLINE __attribute__((always_inline)) inline
 #endif
 
+// Branch probability hints for hot paths. MSVC has no equivalent for expressions.
+#ifndef LIKELY
+#if defined(__GNUC__) || defined(__clang__)
+#define LIKELY(x) __builtin_expect(!!(x), 1)
+#define UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define LIKELY(x) (x)
+#define UNLIKELY(x) (x)
+#endif
+#endif
+
 #ifdef _MSC_VER
 #define DECLSPEC_ALIGN(x)   __declspec(align(x))
 #define EMPTY_BASES __declspec(empty_bases)

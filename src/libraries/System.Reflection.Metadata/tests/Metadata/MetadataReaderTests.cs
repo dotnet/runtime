@@ -67,21 +67,25 @@ namespace System.Reflection.Metadata.Tests
 
         private static readonly Dictionary<byte[], GCHandle> s_peImages = new Dictionary<byte[], GCHandle>();
 
-        internal static unsafe MetadataReader GetMetadataReader(byte[] peImage, bool isModule = false, MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder decoder = null)
+        internal static MetadataReader GetMetadataReader(byte[] peImage, bool isModule = false, MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder decoder = null)
         {
             int _;
             return GetMetadataReader(peImage, out _, isModule, options, decoder);
         }
 
-        internal static unsafe MetadataReader GetMetadataReader(byte[] peImage, out int metadataStartOffset, bool isModule = false, MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder decoder = null)
+        internal static MetadataReader GetMetadataReader(byte[] peImage, out int metadataStartOffset, bool isModule = false, MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder decoder = null)
         {
             GCHandle pinned = GetPinnedPEImage(peImage);
             var headers = new PEHeaders(new MemoryStream(peImage));
             metadataStartOffset = headers.MetadataStartOffset;
-            return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize, options, decoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize, options, decoder);
+            }
         }
 
-        internal static unsafe GCHandle GetPinnedPEImage(byte[] peImage)
+        internal static GCHandle GetPinnedPEImage(byte[] peImage)
         {
             lock (s_peImages)
             {
@@ -95,7 +99,7 @@ namespace System.Reflection.Metadata.Tests
             }
         }
 
-        internal static unsafe int IndexOf(byte[] peImage, byte[] toFind, int start)
+        internal static int IndexOf(byte[] peImage, byte[] toFind, int start)
         {
             for (int i = 0; i < peImage.Length - toFind.Length; i++)
             {
@@ -110,14 +114,21 @@ namespace System.Reflection.Metadata.Tests
         #endregion
 
         [Fact]
-        public unsafe void InvalidSignature()
+        public void InvalidSignature()
         {
             byte* ptr = stackalloc byte[4];
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader(ptr, 16));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader(ptr, 16);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void InvalidFindMscorlibAssemblyRefNoProjection()
+        public void InvalidFindMscorlibAssemblyRefNoProjection()
         {
             // start with a valid PE (cloned because we'll mutate it).
             byte[] peImage = (byte[])WinRT.Lib.Clone();
@@ -131,11 +142,18 @@ namespace System.Reflection.Metadata.Tests
             //mutate mscorlib
             peImage[mscorlibIndex + headers.MetadataStartOffset] = 0xFF;
 
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void InvalidStreamHeaderLengths()
+        public void InvalidStreamHeaderLengths()
         {
             // start with a valid PE (cloned because we'll mutate it).
             byte[] peImage = (byte[])WinRT.Lib.Clone();
@@ -154,16 +172,37 @@ namespace System.Reflection.Metadata.Tests
             peImage[clrIndex + headers.MetadataStartOffset] = 0xFF;
 
             //Not enough space for VersionString
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + 2, MetadataReaderOptions.Default));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + 2, MetadataReaderOptions.Default);
+                }
+            });
             //NotEnoughSpaceForStreamHeaderName for index of five + uint16 + COR20Constants.MinimumSizeofStreamHeader
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + clrIndex + COR20Constants.MinimumSizeofStreamHeader + 2, MetadataReaderOptions.Default));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + clrIndex + COR20Constants.MinimumSizeofStreamHeader + 2, MetadataReaderOptions.Default);
+                }
+            });
             //SR.StreamHeaderTooSmall
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + clrIndex + COR20Constants.MinimumSizeofStreamHeader , MetadataReaderOptions.Default));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + clrIndex + COR20Constants.MinimumSizeofStreamHeader , MetadataReaderOptions.Default);
+                }
+            });
 
         }
 
         [Fact]
-        public unsafe void InvalidSpaceForStreams()
+        public void InvalidSpaceForStreams()
         {
             // start with a valid PE (cloned because we'll mutate it).
             byte[] peImage = (byte[])NetModule.AppCS.Clone();
@@ -188,20 +227,34 @@ namespace System.Reflection.Metadata.Tests
             {
                 Array.Copy(Encoding.ASCII.GetBytes(name), 0, peImage, fiveIndex + 10 + headers.MetadataStartOffset, Encoding.ASCII.GetBytes(name).Length);
                 peImage[fiveIndex + 10 + headers.MetadataStartOffset + name.Length] = (byte)0;
-                Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + 15 + name.Length));
+                Assert.Throws<BadImageFormatException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, fiveIndex + 15 + name.Length);
+                    }
+                });
             }
 
 
             Array.Copy(Encoding.ASCII.GetBytes(COR20Constants.MinimalDeltaMetadataTableStreamName), 0, peImage, fiveIndex + 10 + headers.MetadataStartOffset, Encoding.ASCII.GetBytes(COR20Constants.MinimalDeltaMetadataTableStreamName).Length);
             peImage[fiveIndex + 10 + headers.MetadataStartOffset + COR20Constants.MinimalDeltaMetadataTableStreamName.Length] = (byte)0;
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
 
         }
 
         [Theory]
         [InlineData(0x8000)]
         [InlineData(0xFFFF)]
-        public unsafe void StreamCountLargerThanInt16MaxValue(int streamCount)
+        public void StreamCountLargerThanInt16MaxValue(int streamCount)
         {
             // Metadata root with an empty version string. The stream count is not followed by any stream headers.
             byte[] metadata = new byte[]
@@ -216,11 +269,18 @@ namespace System.Reflection.Metadata.Tests
             };
 
             GCHandle pinned = GetPinnedPEImage(metadata);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject(), metadata.Length));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject(), metadata.Length);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void InvalidExternalTableMask()
+        public void InvalidExternalTableMask()
         {
             byte[] peImage = (byte[])PortablePdbs.DocumentsPdb.Clone();
             GCHandle pinned = GetPinnedPEImage(peImage);
@@ -230,11 +290,18 @@ namespace System.Reflection.Metadata.Tests
             Assert.NotEqual(-1, externalTableMaskIndex);
 
             Array.Copy(new byte[] { 0x48, 0x14, 0, 0, 9, 0, 0, 0 }, 0, peImage, externalTableMaskIndex, 8);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject(), peImage.Length));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject(), peImage.Length);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void IsMinimalDelta()
+        public void IsMinimalDelta()
         {
             byte[] peImage = (byte[])PortablePdbs.DocumentsPdb.Clone();
             GCHandle pinned = GetPinnedPEImage(peImage);
@@ -253,13 +320,18 @@ namespace System.Reflection.Metadata.Tests
             Array.Copy(BitConverter.GetBytes(250), 0, peImage, remainingBytesIndex, BitConverter.GetBytes(250).Length);
             Array.Copy(Encoding.ASCII.GetBytes(COR20Constants.UncompressedMetadataTableStreamName), 0, peImage, compressedIndex, Encoding.ASCII.GetBytes(COR20Constants.UncompressedMetadataTableStreamName).Length);
 
-            MetadataReader minimalDeltaReader = new MetadataReader((byte*)pinned.AddrOfPinnedObject(), peImage.Length);
+            MetadataReader minimalDeltaReader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                minimalDeltaReader = new MetadataReader((byte*)pinned.AddrOfPinnedObject(), peImage.Length);
+            }
             Assert.True(minimalDeltaReader.IsMinimalDelta);
         }
 
 
         [Fact]
-        public unsafe void InvalidMetaDataTableHeaders()
+        public void InvalidMetaDataTableHeaders()
         {
             // start with a valid PE (cloned because we'll mutate it).
             byte[] peImage = (byte[])NetModule.AppCS.Clone();
@@ -276,32 +348,95 @@ namespace System.Reflection.Metadata.Tests
 
             //Set this.ModuleTable.NumberOfRows to 0
             Array.Copy(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 }, 0, peImage, presentTablesIndex + remainingBytesIndex + headers.MetadataStartOffset + 16, 8);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
             //set row counts greater than TokenTypeIds.RIDMask
             Array.Copy(new byte[] { 0, 0, 1, 0 }, 0, peImage, presentTablesIndex + remainingBytesIndex + headers.MetadataStartOffset + 16, 4);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
             //set remaining bytes smaller than required for row counts.
             Array.Copy(new byte[] { 25, 0, 0, 0 }, 0, peImage, remainingBytesIndex + headers.MetadataStartOffset, 4);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
             //0xcc90da21758 is a value to make (presentTables & ~validTables) != 0 but not (presentTables & (ulong)(TableMask.PtrTables | TableMask.EnCMap)) != 0
             Array.Copy(new byte[] { 0x58, 0x17, 0xa2, 0x0d, 0xc9, 0x0c, 0, 0 }, 0, peImage, presentTablesIndex + remainingBytesIndex + headers.MetadataStartOffset, 8);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
             //0xccb0da21757 makes (presentTables & ~validTables) != 0 fail
             Array.Copy(new byte[] { 0x57, 0x17, 0xa2, 0x0d, 0xcb, 0x0c, 0, 0 }, 0, peImage, presentTablesIndex + remainingBytesIndex + headers.MetadataStartOffset, 8);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
             //set remaining bytes smaller than MetadataStreamConstants.SizeOfMetadataTableHeader
             Array.Copy(new byte[] { 1, 0, 0, 0 }, 0, peImage, remainingBytesIndex + headers.MetadataStartOffset, 4);
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize));
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader((byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset, headers.MetadataSize);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void EmptyMetadata()
+        public void EmptyMetadata()
         {
             byte* ptr = stackalloc byte[1];
 
-            Assert.Throws<ArgumentNullException>(() => new MetadataReader(null, 10));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new MetadataReader(ptr, -10));
-            Assert.Throws<BadImageFormatException>(() => new MetadataReader(ptr, 0));
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader(null, 10);
+                }
+            });
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader(ptr, -10);
+                }
+            });
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MetadataReader(ptr, 0);
+                }
+            });
         }
 
         [Fact]
@@ -315,14 +450,19 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void PointerAndLength()
+        public void PointerAndLength()
         {
             GCHandle pinned = GetPinnedPEImage(NetModule.AppCS);
             var headers = new PEHeaders(new MemoryStream(NetModule.AppCS));
             byte* ptr = (byte*)pinned.AddrOfPinnedObject() + headers.MetadataStartOffset;
-            var reader = new MetadataReader(ptr, headers.MetadataSize);
+            MetadataReader reader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                reader = new MetadataReader(ptr, headers.MetadataSize);
 
-            Assert.True(ptr == reader.MetadataPointer);
+                Assert.True(ptr == reader.MetadataPointer);
+            }
             Assert.Equal(headers.MetadataSize, reader.MetadataLength);
         }
 
@@ -3288,25 +3428,29 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void ExtraDataObfuscation()
+        public void ExtraDataObfuscation()
         {
             byte[] obfuscated = ObfuscateWithExtraData(Misc.Members);
             fixed (byte* ptr = obfuscated)
             {
-                using (var peReader = new PEReader(ptr, obfuscated.Length))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    MetadataReader mdReader = peReader.GetMetadataReader();
-                    ModuleDefinition module = mdReader.GetModuleDefinition();
+                    using (var peReader = new PEReader(ptr, obfuscated.Length))
+                    {
+                        MetadataReader mdReader = peReader.GetMetadataReader();
+                        ModuleDefinition module = mdReader.GetModuleDefinition();
 
-                    Assert.Equal(0, module.Generation);
-                    Assert.Equal("Members.dll", mdReader.GetString(module.Name));
-                    Assert.Equal(mdReader.GetGuid(MetadataTokens.GuidHandle(1)), mdReader.GetGuid(module.Mvid));
+                        Assert.Equal(0, module.Generation);
+                        Assert.Equal("Members.dll", mdReader.GetString(module.Name));
+                        Assert.Equal(mdReader.GetGuid(MetadataTokens.GuidHandle(1)), mdReader.GetGuid(module.Mvid));
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void ExtraDataObfuscationWithoutCorrespondingFlag()
+        public void ExtraDataObfuscationWithoutCorrespondingFlag()
         {
             // if, unlike above, we leave the ExtraData heap size flag out but do the rest of the obfuscation,
             // we should fail as we did before we understood the flag.
@@ -3314,7 +3458,7 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = obfuscated)
             {
-                using (var peReader = new PEReader(ptr, obfuscated.Length))
+                using (var peReader = /* SAFETY: To be audited */ unsafe(new PEReader(ptr, obfuscated.Length)))
                 {
                     MetadataReader mdReader = peReader.GetMetadataReader();
                     ModuleDefinition module = mdReader.GetModuleDefinition();
@@ -3336,7 +3480,7 @@ namespace System.Reflection.Metadata.Tests
 
         // Mimic what at least one version of at least one obfuscator has done to use the undocumented/non-standard extra-data flag.
         // If setFlag is false, do everything but setting the flag.
-        private static unsafe byte[] ObfuscateWithExtraData(byte[] unobfuscated, bool setFlag = true)
+        private static byte[] ObfuscateWithExtraData(byte[] unobfuscated, bool setFlag = true)
         {
             int offsetToMetadata;
             int offsetToModuleTable;
@@ -3346,41 +3490,45 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = unobfuscated)
             {
-                using (var peReader = new PEReader(ptr, unobfuscated.Length))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    PEMemoryBlock metadata = peReader.GetMetadata();
-                    offsetToMetadata = peReader.PEHeaders.MetadataStartOffset;
-                    offsetToMetadataSize = peReader.PEHeaders.CorHeaderStartOffset + 12;
-                    offsetToModuleTable = offsetToMetadata + peReader.GetMetadataReader().GetTableMetadataOffset(TableIndex.Module);
-
-                    // skip root header
-                    BlobReader blobReader = metadata.GetReader();
-                    blobReader.ReadUInt32(); // signature
-                    blobReader.ReadUInt16(); // major version
-                    blobReader.ReadUInt16(); // minor version
-                    blobReader.ReadUInt32(); // reserved
-                    int versionStringSize = blobReader.ReadInt32();
-                    blobReader.Offset += versionStringSize;
-
-                    // read stream headers to collect offsets and sizes to adjust later
-                    blobReader.ReadUInt16(); // reserved
-                    int streamCount = blobReader.ReadUInt16();
-                    streamHeaders = new StreamHeaderInfo[streamCount];
-
-                    for (int i = 0; i < streamCount; i++)
+                    using (var peReader = new PEReader(ptr, unobfuscated.Length))
                     {
-                        streamHeaders[i].OffsetToOffset = offsetToMetadata + blobReader.Offset;
-                        streamHeaders[i].Offset = blobReader.ReadInt32();
-                        streamHeaders[i].OffsetToSize = offsetToMetadata + blobReader.Offset;
-                        streamHeaders[i].Size = blobReader.ReadInt32();
+                        PEMemoryBlock metadata = peReader.GetMetadata();
+                        offsetToMetadata = peReader.PEHeaders.MetadataStartOffset;
+                        offsetToMetadataSize = peReader.PEHeaders.CorHeaderStartOffset + 12;
+                        offsetToModuleTable = offsetToMetadata + peReader.GetMetadataReader().GetTableMetadataOffset(TableIndex.Module);
 
-                        string name = blobReader.ReadUtf8NullTerminated();
-                        if (name == "#~")
+                        // skip root header
+                        BlobReader blobReader = metadata.GetReader();
+                        blobReader.ReadUInt32(); // signature
+                        blobReader.ReadUInt16(); // major version
+                        blobReader.ReadUInt16(); // minor version
+                        blobReader.ReadUInt32(); // reserved
+                        int versionStringSize = blobReader.ReadInt32();
+                        blobReader.Offset += versionStringSize;
+
+                        // read stream headers to collect offsets and sizes to adjust later
+                        blobReader.ReadUInt16(); // reserved
+                        int streamCount = blobReader.ReadUInt16();
+                        streamHeaders = new StreamHeaderInfo[streamCount];
+
+                        for (int i = 0; i < streamCount; i++)
                         {
-                            tableStreamIndex = i;
-                        }
+                            streamHeaders[i].OffsetToOffset = offsetToMetadata + blobReader.Offset;
+                            streamHeaders[i].Offset = blobReader.ReadInt32();
+                            streamHeaders[i].OffsetToSize = offsetToMetadata + blobReader.Offset;
+                            streamHeaders[i].Size = blobReader.ReadInt32();
 
-                        blobReader.Align(4);
+                            string name = blobReader.ReadUtf8NullTerminated();
+                            if (name == "#~")
+                            {
+                                tableStreamIndex = i;
+                            }
+
+                            blobReader.Align(4);
+                        }
                     }
                 }
             }

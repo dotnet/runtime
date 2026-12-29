@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ws2_32, SetLastError = true)]
-        internal static partial SocketError listen(
+        internal static unsafe partial SocketError listen(
             SafeSocketHandle socketHandle,
             int backlog);
     }

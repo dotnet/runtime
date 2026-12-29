@@ -32,7 +32,7 @@ public partial class StringBuilderTests
         Assert.Equal(Helpers.Reverse(InitialString), builder.ToString());
     }
 
-    [Fact]
+    [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsDynamicEntrypointSupported))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/123529", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
     public static void ReversePInvoke()
     {

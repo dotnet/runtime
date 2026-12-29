@@ -11,13 +11,13 @@ internal static partial class Interop
     internal static partial class Serial
     {
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_SerialPortOpen", SetLastError = true)]
-        internal static partial SafeSerialDeviceHandle SerialPortOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        internal static unsafe partial SafeSerialDeviceHandle SerialPortOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_SerialPortClose", SetLastError = true)]
-        internal static partial int SerialPortClose(IntPtr handle);
+        internal static unsafe partial int SerialPortClose(IntPtr handle);
 
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_Shutdown")]
-        internal static partial Error Shutdown(IntPtr socket, SocketShutdown how);
+        internal static unsafe partial Error Shutdown(IntPtr socket, SocketShutdown how);
 
         /// <summary>
         /// Reads a number of bytes from an open file descriptor into a specified buffer.
@@ -63,7 +63,7 @@ internal static partial class Interop
         /// <param name="timeout">The amount of time to wait; -1 for infinite, 0 for immediate return, and a positive number is the number of milliseconds</param>
         /// <param name="triggered">The events that were returned by the poll call. May be PollEvents.POLLNONE in the case of a timeout.</param>
         /// <returns>An error or Error.SUCCESS.</returns>
-        internal static unsafe Error Poll(SafeHandle fd, PollEvents events, int timeout, out PollEvents triggered)
+        internal static Error Poll(SafeHandle fd, PollEvents events, int timeout, out PollEvents triggered)
         {
             bool gotRef = false;
             try
@@ -77,7 +77,12 @@ internal static partial class Interop
                 };
 
                 uint unused;
-                Error err = Poll(&pollEvent, 1, timeout, &unused);
+                Error err;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Poll(&pollEvent, 1, timeout, &unused);
+                }
                 triggered = pollEvent.TriggeredEvents;
                 return err;
             }

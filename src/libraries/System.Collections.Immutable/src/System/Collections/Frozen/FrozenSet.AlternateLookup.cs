@@ -66,7 +66,11 @@ namespace System.Collections.Frozen
         private protected IAlternateEqualityComparer<TAlternate, T> GetAlternateEqualityComparer<TAlternate>() where TAlternate : allows ref struct
         {
             Debug.Assert(Comparer is IAlternateEqualityComparer<TAlternate, T>, "Must have already been verified");
-            return Unsafe.As<IAlternateEqualityComparer<TAlternate, T>>(Comparer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.As<IAlternateEqualityComparer<TAlternate, T>>(Comparer);
+            }
         }
 
         /// <summary>

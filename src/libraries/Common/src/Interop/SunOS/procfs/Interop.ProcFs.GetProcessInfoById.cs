@@ -43,31 +43,39 @@ internal static partial class Interop
         /// <returns>
         /// true if the process status was read; otherwise, false.
         /// </returns>
-        internal static unsafe bool GetProcessInfoById(int pid, out ProcessInfo processInfo)
+        internal static bool GetProcessInfoById(int pid, out ProcessInfo processInfo)
         {
-            fixed (ProcessInfo* pProcessInfo = &processInfo)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (ReadProcessInfo(pid, pProcessInfo, null, 0) < 0)
+                fixed (ProcessInfo* pProcessInfo = &processInfo)
                 {
-                    return false;
+                    if (ReadProcessInfo(pid, pProcessInfo, null, 0) < 0)
+                    {
+                        return false;
+                    }
                 }
             }
             return true;
         }
 
         // Variant that also gets the arg string.
-        internal static unsafe bool GetProcessInfoById(int pid, out ProcessInfo processInfo, out string argString)
+        internal static bool GetProcessInfoById(int pid, out ProcessInfo processInfo, out string argString)
         {
             byte* argBuf = stackalloc byte[PRARGSZ];
-            fixed (ProcessInfo* pProcessInfo = &processInfo)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (ReadProcessInfo(pid, pProcessInfo, argBuf, PRARGSZ) < 0)
+                fixed (ProcessInfo* pProcessInfo = &processInfo)
                 {
-                    argString = "";
-                    return false;
+                    if (ReadProcessInfo(pid, pProcessInfo, argBuf, PRARGSZ) < 0)
+                    {
+                        argString = "";
+                        return false;
+                    }
                 }
+                argString = Marshal.PtrToStringUTF8((IntPtr)argBuf)!;
             }
-            argString = Marshal.PtrToStringUTF8((IntPtr)argBuf)!;
             return true;
         }
     }

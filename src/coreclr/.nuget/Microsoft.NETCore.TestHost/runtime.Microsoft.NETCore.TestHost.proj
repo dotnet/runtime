@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageTargetRuntime>$(TargetRid)</PackageTargetRuntime>
+    <PackageId>runtime.$(PackageTargetRuntime).Microsoft.NETCore.TestHost</PackageId>
+    <IsPackable>true</IsPackable>
+    <!-- This is not a product assembly, nor is it a shipping package. It's only meant for testing consumption in upstack repos. -->
+    <IsShipping>false</IsShipping>
+    <PackageDescription>CoreCLR application host for test applications.</PackageDescription>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <IncludeDesignerMarker>false</IncludeDesignerMarker>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>$(SymbolsSuffix)</AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddNativeSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Build the native runtime first. -->
+    <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
+                      Condition="'$(ClrRuntimeBuildSubsets)' != ''"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Targets="Build"
+                      AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <NativeBinary Include="$(RuntimeBinDir)corerun$(ExeSuffix)" />
+    <None Include="@(NativeBinary)"
+          Pack="true"
+          PackagePath="runtimes/$(PackageTargetRuntime)/native" />
+  </ItemGroup>
+
+  <Target Name="AddNativeSymbolsToPackage">
+    <ItemGroup>
+      <!-- On Windows, the symbol files are in the PDB subdirectory. Elsewhere, the symbol file suffix is appended to the binary name. -->
+      <_NativeSymbolFile Include="@(NativeBinary->'%(RootDir)%(Directory)PDB\%(Filename).pdb')" Condition="'$(TargetsWindows)' == 'true'" />
+      <_NativeSymbolFile Include="@(NativeBinary->'%(Identity)$(SymbolsSuffix)')" Condition="'$(TargetsWindows)' != 'true' and '$(SkipPackagingXplatSymbols)' != 'true'" />
+      <_ExistingNativeSymbolFile Include="@(_NativeSymbolFile)" Condition="Exists('%(Identity)')" />
+
+      <TfmSpecificDebugSymbolsFile Include="@(_ExistingNativeSymbolFile)"
+                                   TargetPath="/runtimes/$(PackageTargetRuntime)/native/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+      <!-- Add a placeholder pdb when only non-Windows symbol files are packaged. -->
+      <TfmSpecificDebugSymbolsFile Include="$(InstallerProjectRoot)pkg\_.pdb"
+                                   TargetPath="/runtimes/$(PackageTargetRuntime)/native/_.pdb"
+                                   TargetFramework="$(TargetFramework)"
+                                   Condition="'$(TargetsWindows)' != 'true' and '@(_ExistingNativeSymbolFile)' != ''" />
+    </ItemGroup>
+  </Target>
+
+</Project>

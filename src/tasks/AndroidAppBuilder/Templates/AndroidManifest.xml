@@ -19,6 +19,6 @@
   </application>
 
   <instrumentation
-      a:name="net.dot.MonoRunner"
+      a:name="net.dot.RuntimeRunner"
       a:targetPackage="%PackageName%" />
 </manifest>

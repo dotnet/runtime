@@ -26,20 +26,24 @@ namespace System.Security.Cryptography.X509Certificates
         {
             ICertificatePal? pal;
 
-            using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(path, "rb"))
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Crypto.CheckValidOpenSslHandle(fileBio);
-
-                int bioPosition = Interop.Crypto.BioTell(fileBio);
-                Debug.Assert(bioPosition >= 0);
-
-                if (!OpenSslX509CertificateReader.TryReadX509Der(fileBio, out pal))
+                using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(path, "rb"))
                 {
-                    OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
+                    Interop.Crypto.CheckValidOpenSslHandle(fileBio);
 
-                    if (!OpenSslX509CertificateReader.TryReadX509Pem(fileBio, out pal))
+                    int bioPosition = Interop.Crypto.BioTell(fileBio);
+                    Debug.Assert(bioPosition >= 0);
+
+                    if (!OpenSslX509CertificateReader.TryReadX509Der(fileBio, out pal))
                     {
-                        throw new CryptographicException(SR.Cryptography_Der_Invalid_Encoding);
+                        OpenSslX509CertificateReader.RewindBio(fileBio, bioPosition);
+
+                        if (!OpenSslX509CertificateReader.TryReadX509Pem(fileBio, out pal))
+                        {
+                            throw new CryptographicException(SR.Cryptography_Der_Invalid_Encoding);
+                        }
                     }
                 }
             }

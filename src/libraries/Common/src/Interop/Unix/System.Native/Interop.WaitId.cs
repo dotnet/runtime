@@ -16,7 +16,8 @@ internal static partial class Interop
         /// 2) if no children are terminated, 0 is returned
         /// 3) on error, -1 is returned
         /// </returns>
+        // SAFETY: Polls child process state without reaping it.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_WaitIdAnyExitedNoHangNoWait", SetLastError = true)]
-        internal static partial int WaitIdAnyExitedNoHangNoWait();
+        internal static safe partial int WaitIdAnyExitedNoHangNoWait();
     }
 }

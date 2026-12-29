@@ -149,9 +149,11 @@ inline void FATAL_GC_ERROR()
 //    https://github.com/dotnet/runtime/issues/104211
 // Apple non-macOS platforms (such as iOS, tvOS, and Mac Catalyst) disallow
 // the large virtual address space reservations that GC regions require.
-#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && !defined(__sun) && (!defined(HOST_APPLE) || defined(HOST_OSX))
+// WebAssembly has no reserve-only memory: a reservation grows linear memory,
+// which can never be returned, so wasm64 uses segments like wasm32.
+#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && !defined(__sun) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH)
 #define USE_REGIONS
-#endif //HOST_64BIT && !BUILD_AS_STANDALONE && !__sun && (!HOST_APPLE || HOST_OSX)
+#endif //HOST_64BIT && !BUILD_AS_STANDALONE && !__sun && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH
 
 //#define SPINLOCK_HISTORY
 //#define RECORD_LOH_STATE
@@ -872,11 +874,11 @@ public:
         // others are mapped to buckets 0, 1, 2 respectively
         size = (size >> first_bucket_bits) | 1;
 
-        DWORD highest_set_bit_index;
+        uint32_t highest_set_bit_index;
     #ifdef HOST_64BIT
-        BitScanReverse64(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse64(&highest_set_bit_index, size);
     #else
-        BitScanReverse(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse(&highest_set_bit_index, size);
     #endif
 
         return min ((unsigned int)highest_set_bit_index, (num_buckets - 1));
@@ -936,7 +938,7 @@ public:
 #if !defined(TARGET_AMD64) && !defined(TARGET_X86)
             // ensure that the write to the tail is seen by
             // the allocating thread *before* the write to the head
-            MemoryBarrier();
+            minipal_memory_barrier();
 #endif
             alloc_list_head_of(i) = al->alloc_list_head();
         }

@@ -129,6 +129,47 @@ namespace ILLink.CodeFix.UnsafeContext
             return node.ReplaceTokens(replacements.Keys, (original, _) => replacements[original]);
         }
 
+        /// <summary>
+        /// Removes <paramref name="removal"/> from the indentation of every line of <paramref name="node"/>, the inverse
+        /// of <see cref="Indent"/>. Directive lines and lines indented by less are unchanged.
+        /// </summary>
+        public static T Outdent<T>(T node, string removal) where T : SyntaxNode
+        {
+            var replacements = new Dictionary<SyntaxToken, SyntaxToken>();
+            bool atLineStart = true;
+            foreach (SyntaxToken token in node.DescendantTokens())
+            {
+                replacements[token] = token.WithLeadingTrivia(OutdentTrivia(token.LeadingTrivia, atLineStart, removal));
+                atLineStart = token.EndsLine;
+            }
+
+            return node.ReplaceTokens(replacements.Keys, (original, _) => replacements[original]);
+        }
+
+        private static SyntaxTriviaList OutdentTrivia(SyntaxTriviaList trivia, bool atLineStart, string removal)
+        {
+            List<SyntaxTrivia> result = new(trivia.Count);
+            for (int i = 0; i < trivia.Count; i++)
+            {
+                SyntaxTrivia current = trivia[i];
+                bool isDirectiveLine = i + 1 < trivia.Count && trivia[i + 1].IsDirective;
+                if (atLineStart && current.IsKind(SyntaxKind.WhitespaceTrivia) && !isDirectiveLine
+                    && current.ToFullString() is var whitespace && whitespace.StartsWith(removal, StringComparison.Ordinal))
+                {
+                    if (whitespace.Length > removal.Length)
+                        result.Add(SyntaxFactory.Whitespace(whitespace[removal.Length..]));
+                }
+                else
+                {
+                    result.Add(current);
+                }
+
+                atLineStart = current.EndsLine;
+            }
+
+            return [.. result];
+        }
+
         private static SyntaxTriviaList IndentTrivia(SyntaxTriviaList trivia, bool atLineStart, string addition, bool indentFollowingToken)
         {
             List<SyntaxTrivia> result = new(trivia.Count + 1);

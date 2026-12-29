@@ -26,6 +26,12 @@ namespace Internal.Reflection.Execution
         public sealed override void GetInterfaceMap(Type instanceType, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods)
         {
             MethodInfo[] ifaceMethods = interfaceType.GetMethods();
+            if (ifaceMethods.Length != 0 && instanceType.ContainsGenericParameters)
+            {
+                // Resolving the implementations requires a MethodTable for the type
+                throw new NotSupportedException(SR.Format(SR.Arg_InterfaceMapOfOpenType, interfaceType, instanceType));
+            }
+
             var tMethods = new MethodInfo[ifaceMethods.Length];
             for (int i = 0; i < ifaceMethods.Length; i++)
             {

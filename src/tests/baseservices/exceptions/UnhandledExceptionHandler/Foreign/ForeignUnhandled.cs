@@ -4,6 +4,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -83,6 +84,9 @@ public class ForeignUnhandled
 
     public static int Main()
     {
+        if (!RuntimeFeature.IsMultithreadingSupported)
+            return 100;
+
         RunTest();
 
         // should not reach here

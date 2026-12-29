@@ -84,6 +84,10 @@ public:
         {
             SequenceCall(node->AsCall());
         }
+        else if (node->OperIs(GT_STORE_LCL_VARS))
+        {
+            SequenceLocal(node);
+        }
 
         return fgWalkResult::WALK_CONTINUE;
     }
@@ -971,6 +975,18 @@ public:
 
         switch (node->OperGet())
         {
+            case GT_STORE_LCL_VARS:
+                node->VisitLogicalLocalDefs(m_compiler, [=](const auto& def) {
+                    UpdateEarlyRefCount(def.GetLclNum(), node, user);
+                    LclVarDsc* dsc = m_compiler->lvaGetDesc(def.GetLclNum());
+                    if (dsc->lvIsStructField)
+                    {
+                        UpdateEarlyRefCount(dsc->lvParentLcl, node, user);
+                    }
+                    return GenTree::VisitResult::Continue;
+                });
+                break;
+
             case GT_IND:
             case GT_BLK:
             case GT_STOREIND:
@@ -1045,6 +1061,19 @@ public:
 
         switch (node->OperGet())
         {
+            case GT_STORE_LCL_VARS:
+                EscapeValue(TopValue(0), node);
+                PopValue();
+                if (m_lclAddrAssertions != nullptr)
+                {
+                    node->VisitLogicalLocalDefs(m_compiler, [=](const auto& def) {
+                        m_lclAddrAssertions->Clear(def.GetLclNum());
+                        return GenTree::VisitResult::Continue;
+                    });
+                }
+                SequenceLocal(node);
+                break;
+
             case GT_STORE_LCL_FLD:
                 if (node->IsPartialLclFld(m_compiler))
                 {
@@ -1321,7 +1350,8 @@ public:
                     node->gtBashToNOP();
                     INDEBUG(TopValue(0).Consume());
                     PopValue();
-                    m_stmtModified = true;
+                    m_stmtModified            = true;
+                    m_stmtSideEffectsModified = true;
                 }
                 else
                 {
@@ -1677,7 +1707,8 @@ private:
         {
             case IndirTransform::Nop:
                 indir->gtBashToNOP();
-                m_stmtModified = true;
+                m_stmtModified            = true;
+                m_stmtSideEffectsModified = true;
                 return;
 
             case IndirTransform::BitCast:
@@ -2148,6 +2179,7 @@ private:
                 node->ChangeOper(GT_LCL_ADDR);
                 node->AsLclFld()->SetLclNum(fieldLclNum);
                 node->AsLclFld()->SetLclOffs(0);
+                node->gtFlags = GTF_EMPTY;
 
                 return fieldLclNum;
             }
@@ -2693,6 +2725,7 @@ bool Compiler::fgExposeUnpropagatedLocals(bool propagatedAny, LocalEqualsLocalAd
 
             GenTree* data = *store.DataUse;
             data->BashToConst(0, data->TypeGet());
+            gtUpdateStmtSideEffects(store.Statement);
             fgSequenceLocals(store.Statement);
 
             JITDUMP("\nResult:\n");

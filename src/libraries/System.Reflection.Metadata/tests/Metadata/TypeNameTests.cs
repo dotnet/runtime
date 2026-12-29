@@ -102,12 +102,9 @@ namespace System.Reflection.Metadata.Tests
         {
             Assert.True(TypeName.TryParse(input.AsSpan(), out _));
 
-            if (PlatformDetection.IsNotMonoRuntime) // https://github.com/dotnet/runtime/issues/45033
-            {
 #if NET
-                Assert.Throws<TypeLoadException>(() => Type.GetType(input));
+            Assert.Throws<TypeLoadException>(() => Type.GetType(input));
 #endif
-            }
         }
 
         [Theory]
@@ -980,8 +977,7 @@ namespace System.Reflection.Metadata.Tests
 
         public static IEnumerable<object[]> GetTypesThatRequireEscaping()
         {
-            if (PlatformDetection.IsReflectionEmitSupported
-                && !PlatformDetection.IsMonoRuntime) // Mono does not escape Type.Name
+            if (PlatformDetection.IsReflectionEmitSupported)
             {
                 AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("TypesThatRequireEscaping"), AssemblyBuilderAccess.Run);
                 ModuleBuilder module = assembly.DefineDynamicModule("TypesThatRequireEscapingModule");

@@ -18,7 +18,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         public uint Offset { get; set; }
         public byte LowHashcode { get; }
 
-        NativeReader _imageReader;
+        private NativeReader _imageReader;
 
         public NativeParser(NativeReader imageReader, uint offset, byte lowHashcode = 0)
         {
@@ -190,7 +190,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
 
                     if (_currentBucket >= _table._bucketMask)
-                        return new NativeParser();
+                        return default(NativeParser);
 
                     _currentBucket++;
                     _parser = _table.GetParserForBucket(_currentBucket, out _endOffset);

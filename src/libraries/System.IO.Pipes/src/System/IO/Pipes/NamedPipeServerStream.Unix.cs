@@ -100,18 +100,25 @@ namespace System.IO.Pipes
 
         private void HandleAcceptedSocket(Socket acceptedSocket)
         {
-            var serverHandle = new SafePipeHandle(acceptedSocket);
-
             try
             {
                 if (IsCurrentUserOnly)
                 {
-                    uint serverEUID = Interop.Sys.GetEUid();
+                    uint serverEUID;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        serverEUID = Interop.Sys.GetEUid();
+                    }
 
                     uint peerID;
-                    if (Interop.Sys.GetPeerID(serverHandle, out peerID) == -1)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw CreateExceptionForLastError(_instance?.PipeName);
+                        if (Interop.Sys.GetPeerID(acceptedSocket.SafeHandle, out peerID) == -1)
+                        {
+                            throw CreateExceptionForLastError(_instance?.PipeName);
+                        }
                     }
 
                     if (serverEUID != peerID)
@@ -120,14 +127,15 @@ namespace System.IO.Pipes
                     }
                 }
 
-                ConfigureSocket(acceptedSocket, serverHandle, _direction, _inBufferSize, _outBufferSize, _inheritability);
+                ConfigureSocket(acceptedSocket, _direction, _inBufferSize, _outBufferSize, _inheritability);
             }
             catch
             {
-                serverHandle.Dispose();
                 acceptedSocket.Dispose();
                 throw;
             }
+
+            var serverHandle = new SafePipeHandle(acceptedSocket);
 
             InitializeHandle(serverHandle, isExposed: false, isAsync: (_options & PipeOptions.Asynchronous) != 0);
             State = PipeState.Connected;
@@ -158,16 +166,20 @@ namespace System.IO.Pipes
         {
             CheckWriteOperations();
 
-            SafeHandle? handle = InternalHandle?.PipeSocketHandle;
+            SafeHandle? handle = InternalHandle;
             if (handle == null)
             {
                 throw new InvalidOperationException(SR.InvalidOperation_PipeHandleNotSet);
             }
 
             uint peerID;
-            if (Interop.Sys.GetPeerID(handle, out peerID) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateExceptionForLastError(_instance?.PipeName);
+                if (Interop.Sys.GetPeerID(handle, out peerID) == -1)
+                {
+                    throw CreateExceptionForLastError(_instance?.PipeName);
+                }
             }
 
             return Interop.Sys.GetUserNameFromPasswd(peerID);
@@ -179,7 +191,7 @@ namespace System.IO.Pipes
             {
                 CheckPipePropertyOperations();
                 if (!CanRead) throw new NotSupportedException(SR.NotSupported_UnreadableStream);
-                return InternalHandle?.PipeSocket.ReceiveBufferSize ?? _inBufferSize;
+                return InternalHandle?.GetSocketBufferSize(SocketOptionName.ReceiveBuffer) ?? _inBufferSize;
             }
         }
 
@@ -189,7 +201,7 @@ namespace System.IO.Pipes
             {
                 CheckPipePropertyOperations();
                 if (!CanWrite) throw new NotSupportedException(SR.NotSupported_UnwritableStream);
-                return InternalHandle?.PipeSocket.SendBufferSize ?? _outBufferSize;
+                return InternalHandle?.GetSocketBufferSize(SocketOptionName.SendBuffer) ?? _outBufferSize;
             }
         }
 
@@ -197,25 +209,34 @@ namespace System.IO.Pipes
         public void RunAsClient(PipeStreamImpersonationWorker impersonationWorker)
         {
             CheckWriteOperations();
-            SafeHandle? handle = InternalHandle?.PipeSocketHandle;
+            SafeHandle? handle = InternalHandle;
             if (handle == null)
             {
                 throw new InvalidOperationException(SR.InvalidOperation_PipeHandleNotSet);
             }
             // Get the current effective ID to fallback to after the impersonationWorker is run
-            uint currentEUID = Interop.Sys.GetEUid();
+            uint currentEUID;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentEUID = Interop.Sys.GetEUid();
+            }
 
             // Get the userid of the client process at the end of the pipe
             uint peerID;
-            if (Interop.Sys.GetPeerID(handle, out peerID) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateExceptionForLastError(_instance?.PipeName);
-            }
+                if (Interop.Sys.GetPeerID(handle, out peerID) == -1)
+                {
+                    throw CreateExceptionForLastError(_instance?.PipeName);
+                }
 
-            // set the effective userid of the current (server) process to the clientid
-            if (Interop.Sys.SetEUid(peerID) == -1)
-            {
-                throw CreateExceptionForLastError(_instance?.PipeName);
+                // set the effective userid of the current (server) process to the clientid
+                if (Interop.Sys.SetEUid(peerID) == -1)
+                {
+                    throw CreateExceptionForLastError(_instance?.PipeName);
+                }
             }
 
             try
@@ -225,7 +246,11 @@ namespace System.IO.Pipes
             finally
             {
                 // set the userid of the current (server) process back to its original value
-                Interop.Sys.SetEUid(currentEUID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.SetEUid(currentEUID);
+                }
             }
         }
 
@@ -306,7 +331,11 @@ namespace System.IO.Pipes
                         bool removed = s_servers.Remove(PipeName);
                         Debug.Assert(removed);
 
-                        Interop.Sys.Unlink(PipeName); // ignore any failures
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.Unlink(PipeName); // ignore any failures
+                        }
 
                         if (disposing)
                         {
@@ -327,7 +356,11 @@ namespace System.IO.Pipes
                     // Binding to an existing path fails, so we need to remove anything left over at this location.
                     // There's of course a race condition here, where it could be recreated by someone else between this
                     // deletion and the bind below, in which case we'll simply let the bind fail and throw.
-                    Interop.Sys.Unlink(path); // ignore any failures
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.Unlink(path); // ignore any failures
+                    }
                 }
 
                 bool isSocketBound = false;
@@ -355,7 +388,11 @@ namespace System.IO.Pipes
                 {
                     if (isSocketBound)
                     {
-                        Interop.Sys.Unlink(path); // ignore any failures
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.Unlink(path); // ignore any failures
+                        }
                     }
                     socket.Dispose();
                     throw;

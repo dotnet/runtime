@@ -899,7 +899,16 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             }
             else
             {
-                getModuleData->IsInMemory = contract.GetPath(moduleHandle).Length == 0 ? 1u : 0u;
+                try
+                {
+                    getModuleData->IsInMemory = contract.GetPath(moduleHandle).Length == 0 ? 1u : 0u;
+                }
+                catch (VirtualReadException)
+                {
+                    // In triage dumps, heap-allocated module path buffers for on-disk modules are omitted
+                    // to avoid PII, while empty paths point to CoreCLR's static empty buffer and succeed.
+                    getModuleData->IsInMemory = 0u;
+                }
             }
 
             contract.TryGetLoadedImageContents(moduleHandle, out TargetPointer baseAddress, out uint size, out uint flags);

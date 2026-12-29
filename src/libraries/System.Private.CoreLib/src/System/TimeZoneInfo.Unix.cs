@@ -1269,19 +1269,16 @@ namespace System
             // which uses SQL DATETIMEOFFSET field type which was originally designed to be
             // bit-for-bit compatible with DateTimeOffset.
 
-            TimeSpan utcOffset = GetUtcOffset(baseUtcOffset, adjustmentRule);
+            // Clamp the standard offset so that both it and the daylight offset are within range.
+            TimeSpan standardOffset = baseUtcOffset + adjustmentRule.BaseUtcOffsetDelta;
+            TimeSpan daylightDelta = adjustmentRule.HasDaylightSaving ? adjustmentRule.DaylightDelta : TimeSpan.Zero;
+            TimeSpan maxStandardOffset = daylightDelta > TimeSpan.Zero ? MaxOffset - daylightDelta : MaxOffset;
+            TimeSpan minStandardOffset = daylightDelta < TimeSpan.Zero ? MinOffset - daylightDelta : MinOffset;
 
-            // utc base offset delta increment
-            TimeSpan adjustment = TimeSpan.Zero;
-
-            if (utcOffset > MaxOffset)
-            {
-                adjustment = MaxOffset - utcOffset;
-            }
-            else if (utcOffset < MinOffset)
-            {
-                adjustment = MinOffset - utcOffset;
-            }
+            TimeSpan adjustment =
+                standardOffset > maxStandardOffset ? maxStandardOffset - standardOffset :
+                standardOffset < minStandardOffset ? minStandardOffset - standardOffset :
+                TimeSpan.Zero;
 
             if (adjustment != TimeSpan.Zero)
             {

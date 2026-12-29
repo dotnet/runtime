@@ -79,7 +79,11 @@ namespace System.Formats.Tar.Tests
             Interop.Sys.FileStatus status = default;
             status.Mode = default;
             status.Dev = default;
-            Interop.CheckIo(Interop.Sys.LStat(destination, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.LStat(destination, out status));
+            }
             int fileType = status.Mode & Interop.Sys.FileTypes.S_IFMT;
 
             if (entryType is TarEntryType.BlockDevice)
@@ -99,6 +103,7 @@ namespace System.Formats.Tar.Tests
             {
                 uint major;
                 uint minor;
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Sys.GetDeviceIdentifiers((ulong)status.RDev, &major, &minor);

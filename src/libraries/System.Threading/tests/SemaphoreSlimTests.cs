@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -56,6 +57,48 @@ namespace System.Threading.Tests
             Assert.True(await next);
             Assert.Equal(0, semaphore.CurrentCount);
             Assert.False(await semaphore.WaitAsync(0));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public static async Task AsyncCancellationDuringReleaseDoesNotStrandReleasedWaiters()
+        {
+            using SemaphoreSlim semaphore = new(0, 3);
+            using CancellationTokenSource cancellation = new();
+            Task<bool> first = semaphore.WaitAsync(Timeout.Infinite);
+            Task<bool> canceled = semaphore.WaitAsync(Timeout.Infinite, cancellation.Token);
+            Task<bool> last = semaphore.WaitAsync(Timeout.Infinite);
+
+            // Release takes all three waiters off the list before completing them, and completing the first one hands
+            // this continuation to its scheduler synchronously. Canceling there lets the second waiter, on a thread pool
+            // thread, try to remove itself while Release still has to complete it and the third one.
+            Task continuation = first.ContinueWith(
+                static _ => { },
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                new CallbackOnQueueTaskScheduler(() =>
+                {
+                    cancellation.Cancel();
+                    Thread.Sleep(100);
+                }));
+
+            Assert.Equal(0, semaphore.Release(3));
+            Assert.True(last.IsCompletedSuccessfully);
+            Assert.True(await canceled);
+            await continuation;
+            Assert.Equal(0, semaphore.CurrentCount);
+        }
+
+        private sealed class CallbackOnQueueTaskScheduler(Action onQueueTask) : TaskScheduler
+        {
+            protected override void QueueTask(Task task)
+            {
+                onQueueTask();
+                TryExecuteTask(task);
+            }
+
+            protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+            protected override IEnumerable<Task> GetScheduledTasks() => [];
         }
 
         [Theory]

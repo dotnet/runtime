@@ -11,13 +11,13 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPkeyCreate")]
-        internal static partial SafeEvpPKeyHandle EvpPkeyCreate();
+        internal static unsafe partial SafeEvpPKeyHandle EvpPkeyCreate();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPkeyDestroy")]
-        internal static partial void EvpPkeyDestroy(IntPtr pkey);
+        internal static unsafe partial void EvpPkeyDestroy(IntPtr pkey);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyBits")]
-        internal static partial int EvpPKeyBits(SafeEvpPKeyHandle pkey);
+        internal static unsafe partial int EvpPKeyBits(SafeEvpPKeyHandle pkey);
 
         internal static int GetEvpPKeySizeBytes(SafeEvpPKeyHandle pkey)
         {
@@ -25,7 +25,12 @@ internal static partial class Interop
             // For most of the OpenSSL 'default' provider keys it will return the same size as this method,
             // but other providers such as 'tpm2' it may return larger size.
             // Instead we will round up EVP_PKEY_bits result.
-            int keySizeBits = Interop.Crypto.EvpPKeyBits(pkey);
+            int keySizeBits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                keySizeBits = Interop.Crypto.EvpPKeyBits(pkey);
+            }
 
             if (keySizeBits <= 0)
             {
@@ -37,13 +42,13 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_UpRefEvpPkey")]
-        internal static partial int UpRefEvpPkey(SafeEvpPKeyHandle handle);
+        internal static unsafe partial int UpRefEvpPkey(SafeEvpPKeyHandle handle);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyType")]
-        internal static partial EvpAlgorithmId EvpPKeyType(SafeEvpPKeyHandle handle);
+        internal static unsafe partial EvpAlgorithmId EvpPKeyType(SafeEvpPKeyHandle handle);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyFamily")]
-        internal static partial EvpAlgorithmFamilyId EvpPKeyFamily(SafeEvpPKeyHandle handle);
+        internal static unsafe partial EvpAlgorithmFamilyId EvpPKeyFamily(SafeEvpPKeyHandle handle);
 
         [LibraryImport(Libraries.CryptoNative)]
         private static unsafe partial SafeEvpPKeyHandle CryptoNative_DecodeSubjectPublicKeyInfo(
@@ -57,7 +62,7 @@ internal static partial class Interop
             int len,
             int algId);
 
-        internal static unsafe SafeEvpPKeyHandle DecodeSubjectPublicKeyInfo(
+        internal static SafeEvpPKeyHandle DecodeSubjectPublicKeyInfo(
             ReadOnlySpan<byte> source,
             EvpAlgorithmId algorithmId)
         {
@@ -65,10 +70,14 @@ internal static partial class Interop
 
             fixed (byte* sourcePtr = source)
             {
-                handle = CryptoNative_DecodeSubjectPublicKeyInfo(
-                    sourcePtr,
-                    source.Length,
-                    (int)algorithmId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = CryptoNative_DecodeSubjectPublicKeyInfo(
+                        sourcePtr,
+                        source.Length,
+                        (int)algorithmId);
+                }
             }
 
             if (handle.IsInvalid)
@@ -80,7 +89,7 @@ internal static partial class Interop
             return handle;
         }
 
-        internal static unsafe SafeEvpPKeyHandle DecodePkcs8PrivateKey(
+        internal static SafeEvpPKeyHandle DecodePkcs8PrivateKey(
             ReadOnlySpan<byte> source,
             EvpAlgorithmId algorithmId)
         {
@@ -88,10 +97,14 @@ internal static partial class Interop
 
             fixed (byte* sourcePtr = source)
             {
-                handle = CryptoNative_DecodePkcs8PrivateKey(
-                    sourcePtr,
-                    source.Length,
-                    (int)algorithmId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = CryptoNative_DecodePkcs8PrivateKey(
+                        sourcePtr,
+                        source.Length,
+                        (int)algorithmId);
+                }
             }
 
             if (handle.IsInvalid)
@@ -104,7 +117,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_GetPkcs8PrivateKeySize(IntPtr pkey, out int p8size);
+        private static unsafe partial int CryptoNative_GetPkcs8PrivateKeySize(IntPtr pkey, out int p8size);
 
         private static int GetPkcs8PrivateKeySize(IntPtr pkey)
         {
@@ -112,7 +125,13 @@ internal static partial class Interop
             const int Error = -1;
             const int MissingPrivateKey = -2;
 
-            int ret = CryptoNative_GetPkcs8PrivateKeySize(pkey, out int p8size);
+            int p8size;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_GetPkcs8PrivateKeySize(pkey, out p8size);
+            }
 
             switch (ret)
             {
@@ -144,6 +163,7 @@ internal static partial class Interop
                 byte[] rented = CryptoPool.Rent(size);
                 int written;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (byte* buf = rented)
@@ -165,11 +185,16 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_GetSubjectPublicKeyInfoSize(IntPtr pkey);
+        private static unsafe partial int CryptoNative_GetSubjectPublicKeyInfoSize(IntPtr pkey);
 
         private static int GetSubjectPublicKeyInfoSize(IntPtr pkey)
         {
-            int ret = CryptoNative_GetSubjectPublicKeyInfoSize(pkey);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_GetSubjectPublicKeyInfoSize(pkey);
+            }
 
             if (ret < 0)
             {
@@ -195,6 +220,7 @@ internal static partial class Interop
                 byte[] rented = CryptoPool.Rent(size);
                 int written;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (byte* buf = rented)
@@ -216,7 +242,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_LoadPrivateKeyFromEngine(
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_LoadPrivateKeyFromEngine(
             string engineName,
             string keyName,
             [MarshalAs(UnmanagedType.Bool)] out bool haveEngine);
@@ -228,7 +254,13 @@ internal static partial class Interop
             Debug.Assert(engineName is not null);
             Debug.Assert(keyName is not null);
 
-            SafeEvpPKeyHandle pkey = CryptoNative_LoadPrivateKeyFromEngine(engineName, keyName, out bool haveEngine);
+            bool haveEngine;
+            SafeEvpPKeyHandle pkey;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pkey = CryptoNative_LoadPrivateKeyFromEngine(engineName, keyName, out haveEngine);
+            }
 
             if (!haveEngine)
             {
@@ -246,7 +278,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_LoadPublicKeyFromEngine(
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_LoadPublicKeyFromEngine(
             string engineName,
             string keyName,
             [MarshalAs(UnmanagedType.Bool)] out bool haveEngine);
@@ -258,7 +290,13 @@ internal static partial class Interop
             Debug.Assert(engineName is not null);
             Debug.Assert(keyName is not null);
 
-            SafeEvpPKeyHandle pkey = CryptoNative_LoadPublicKeyFromEngine(engineName, keyName, out bool haveEngine);
+            bool haveEngine;
+            SafeEvpPKeyHandle pkey;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pkey = CryptoNative_LoadPublicKeyFromEngine(engineName, keyName, out haveEngine);
+            }
 
             if (!haveEngine)
             {
@@ -276,7 +314,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial IntPtr CryptoNative_LoadKeyFromProvider(
+        private static unsafe partial IntPtr CryptoNative_LoadKeyFromProvider(
             [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPUTF8Str, SizeParamIndex = 1)]
             string[] providerNames,
             int providerNameCount,
@@ -295,13 +333,18 @@ internal static partial class Interop
 
             try
             {
-                evpPKeyHandle = CryptoNative_LoadKeyFromProvider(
-                    providerNames,
-                    providerNames.Length,
-                    keyUri,
-                    propertyQuery,
-                    ref extraHandle,
-                    out bool haveProvider);
+                bool haveProvider;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    evpPKeyHandle = CryptoNative_LoadKeyFromProvider(
+                        providerNames,
+                        providerNames.Length,
+                        keyUri,
+                        propertyQuery,
+                        ref extraHandle,
+                        out haveProvider);
+                }
 
                 if (!haveProvider)
                 {
@@ -322,7 +365,11 @@ internal static partial class Interop
             {
                 if (evpPKeyHandle != IntPtr.Zero)
                 {
-                    EvpPkeyDestroy(evpPKeyHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EvpPkeyDestroy(evpPKeyHandle);
+                    }
                 }
 
                 throw;

@@ -17,10 +17,14 @@ namespace System.Runtime.Serialization
         /// </summary>
         public static void ThrowIfDeserializationInProgress(string switchSuffix, ref int cachedValue)
         {
-            ThrowIfDeserializationInProgress(null, switchSuffix, ref cachedValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowIfDeserializationInProgress(null, switchSuffix, ref cachedValue);
+            }
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "ThrowIfDeserializationInProgress")]
-            static extern void ThrowIfDeserializationInProgress(SerializationInfo? thisPtr, string switchSuffix, ref int cachedValue);
+            static extern unsafe void ThrowIfDeserializationInProgress(SerializationInfo? thisPtr, string switchSuffix, ref int cachedValue);
         }
     }
 }

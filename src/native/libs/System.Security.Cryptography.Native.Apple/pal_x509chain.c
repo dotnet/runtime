@@ -3,6 +3,8 @@
 
 #include "pal_x509chain.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 SecPolicyRef AppleCryptoNative_X509ChainCreateDefaultPolicy(void)
 {
     return SecPolicyCreateBasicX509();

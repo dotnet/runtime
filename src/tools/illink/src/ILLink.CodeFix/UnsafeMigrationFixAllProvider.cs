@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #if UNSAFE_MIGRATION
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -36,6 +37,7 @@ namespace ILLink.CodeFix
             CancellationToken cancellationToken = fixAllContext.CancellationToken;
             Solution solution = fixAllContext.Solution;
             var accepted = new Dictionary<DocumentId, List<TextChange>>();
+            var originalTexts = new Dictionary<DocumentId, string>();
 
             foreach (Document document in GetDocuments(fixAllContext))
             {
@@ -43,7 +45,7 @@ namespace ILLink.CodeFix
                 foreach (Diagnostic diagnostic in diagnostics.OrderBy(static diagnostic => diagnostic.Location.SourceSpan.Start))
                 {
                     if (await GetChangedSolutionAsync(fixAllContext, document, diagnostic).ConfigureAwait(false) is { } changed)
-                        await AddChangesAsync(solution, changed, accepted, cancellationToken).ConfigureAwait(false);
+                        await AddChangesAsync(solution, changed, accepted, originalTexts, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -107,41 +109,69 @@ namespace ILLink.CodeFix
         /// Accepts one action's edits unless any of them conflicts with an edit already accepted. Identical edits, such
         /// as two diagnostics asking for the same modifier on one declaration, are applied once.
         /// </summary>
+        /// <remarks>
+        /// Each document's edit is taken as one minimal change (the text between the common prefix and suffix).
+        /// <c>GetTextChangesAsync</c> can split a single fix into scattered edits aligned to repeated text (seen on
+        /// consecutive <c>extern</c> overloads in CoreLib) that overlap a neighbouring diagnostic's edit undetected.
+        /// </remarks>
         private static async Task AddChangesAsync(
             Solution original,
             Solution changed,
             Dictionary<DocumentId, List<TextChange>> accepted,
+            Dictionary<DocumentId, string> originalTexts,
             CancellationToken cancellationToken)
         {
-            var pending = new List<(DocumentId Id, List<TextChange> Changes)>();
+            var pending = new List<(DocumentId Id, TextChange Change)>();
             foreach (ProjectChanges projectChanges in changed.GetChanges(original).GetProjectChanges())
             {
                 foreach (DocumentId id in projectChanges.GetChangedDocuments(onlyGetDocumentsWithTextChanges: true))
                 {
-                    Document newDocument = changed.GetDocument(id)!;
-                    Document oldDocument = original.GetDocument(id)!;
-                    List<TextChange> changes = [.. await newDocument.GetTextChangesAsync(oldDocument, cancellationToken).ConfigureAwait(false)];
-                    List<TextChange> existing = accepted.TryGetValue(id, out List<TextChange>? list) ? list : [];
+                    if (!originalTexts.TryGetValue(id, out string? oldText))
+                        originalTexts[id] = oldText = (await original.GetDocument(id)!.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
+                    string newText = (await changed.GetDocument(id)!.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
+                    if (GetMinimalChange(oldText, newText) is not { } change)
+                        continue;
 
-                    changes.RemoveAll(existing.Contains);
-                    if (changes.Any(change => existing.Any(other => Conflicts(change, other))))
+                    List<TextChange> existing = accepted.TryGetValue(id, out List<TextChange>? list) ? list : [];
+                    if (existing.Contains(change))
+                        continue;
+                    if (existing.Any(other => Conflicts(change, other)))
                         return;
 
-                    pending.Add((id, changes));
+                    pending.Add((id, change));
                 }
             }
 
-            foreach ((DocumentId id, List<TextChange> changes) in pending)
+            foreach ((DocumentId id, TextChange change) in pending)
             {
                 if (!accepted.TryGetValue(id, out List<TextChange>? list))
                     accepted[id] = list = [];
-                list.AddRange(changes);
+                list.Add(change);
             }
         }
 
+        private static TextChange? GetMinimalChange(string oldText, string newText)
+        {
+            int max = Math.Min(oldText.Length, newText.Length);
+            int prefix = 0;
+            while (prefix < max && oldText[prefix] == newText[prefix])
+                prefix++;
+            if (prefix == oldText.Length && prefix == newText.Length)
+                return null;
+
+            int suffix = 0;
+            while (suffix < max - prefix && oldText[oldText.Length - 1 - suffix] == newText[newText.Length - 1 - suffix])
+                suffix++;
+
+            return new TextChange(TextSpan.FromBounds(prefix, oldText.Length - suffix), newText.Substring(prefix, newText.Length - prefix - suffix));
+        }
+
+        // Overlapping edits, two at the same position where one is an insertion, or an insertion inside a replaced span.
         private static bool Conflicts(TextChange change, TextChange other) =>
             change.Span.OverlapsWith(other.Span)
-            || (change.Span.Start == other.Span.Start && (change.Span.IsEmpty || other.Span.IsEmpty));
+            || (change.Span.Start == other.Span.Start && (change.Span.IsEmpty || other.Span.IsEmpty))
+            || (change.Span.IsEmpty && other.Span.Contains(change.Span.Start))
+            || (other.Span.IsEmpty && change.Span.Contains(other.Span.Start));
     }
 }
 #endif

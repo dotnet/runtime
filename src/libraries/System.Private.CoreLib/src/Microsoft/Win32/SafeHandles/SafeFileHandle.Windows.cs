@@ -22,6 +22,8 @@ namespace Microsoft.Win32.SafeHandles
         {
         }
 
+        internal void DisposeAndCheckForError() => Dispose();
+
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
@@ -461,14 +463,16 @@ namespace Microsoft.Win32.SafeHandles
                     throw Win32Marshal.GetExceptionForWin32Error(lastError, Path);
                 }
 
-                Interop.Kernel32.STORAGE_READ_CAPACITY storageReadCapacity;
+                // Unlike IOCTL_STORAGE_READ_CAPACITY, which reports the whole disk, this gives the length
+                // of what was opened: a disk, a partition or a volume.
+                Interop.Kernel32.GET_LENGTH_INFORMATION lengthInformation;
                 bool success = Interop.Kernel32.DeviceIoControl(
                     this,
-                    dwIoControlCode: Interop.Kernel32.IOCTL_STORAGE_READ_CAPACITY,
+                    dwIoControlCode: Interop.Kernel32.IOCTL_DISK_GET_LENGTH_INFO,
                     lpInBuffer: null,
                     nInBufferSize: 0,
-                    lpOutBuffer: &storageReadCapacity,
-                    nOutBufferSize: (uint)sizeof(Interop.Kernel32.STORAGE_READ_CAPACITY),
+                    lpOutBuffer: &lengthInformation,
+                    nOutBufferSize: (uint)sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION),
                     out uint bytesReturned,
                     IntPtr.Zero);
 
@@ -476,12 +480,12 @@ namespace Microsoft.Win32.SafeHandles
                 {
                     throw Win32Marshal.GetExceptionForLastWin32Error(Path);
                 }
-                else if (bytesReturned != sizeof(Interop.Kernel32.STORAGE_READ_CAPACITY))
+                else if (bytesReturned != sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION))
                 {
                     throw Win32Marshal.GetExceptionForWin32Error(lastError, Path);
                 }
 
-                return storageReadCapacity.DiskLength;
+                return lengthInformation.Length;
             }
         }
     }
