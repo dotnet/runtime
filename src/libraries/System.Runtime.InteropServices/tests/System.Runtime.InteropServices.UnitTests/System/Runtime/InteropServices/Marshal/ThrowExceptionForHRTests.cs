@@ -61,7 +61,11 @@ namespace System.Runtime.InteropServices.Tests
             bool calledCatch = false;
             try
             {
-                Marshal.ThrowExceptionForHR(errorCode, errorInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ThrowExceptionForHR(errorCode, errorInfo);
+                }
             }
             catch (Exception ex)
             {
@@ -90,7 +94,11 @@ namespace System.Runtime.InteropServices.Tests
         public void ThrowExceptionForHR_InvalidHR_Nop(int errorCode)
         {
             Marshal.ThrowExceptionForHR(errorCode);
-            Marshal.ThrowExceptionForHR(errorCode, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ThrowExceptionForHR(errorCode, IntPtr.Zero);
+            }
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
@@ -109,7 +117,11 @@ namespace System.Runtime.InteropServices.Tests
                 _ = Marshal.GetHRForException(exception);
 
                 // The HResult from the IErrorInfo is used because the ISupportErrorInfo interface returned S_OK for the provided iid.
-                Assert.IsType<InvalidOperationException>(Marshal.GetExceptionForHR(new ArgumentException().HResult, iid, pUnk));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.IsType<InvalidOperationException>(Marshal.GetExceptionForHR(new ArgumentException().HResult, iid, pUnk));
+                }
 
                 // Set the error info for the current thread to the exception.
                 _ = Marshal.GetHRForException(exception);
@@ -117,11 +129,19 @@ namespace System.Runtime.InteropServices.Tests
                 var otherIid = new Guid("65af44f4-fd4f-4a35-a6f5-a0c66878fa75");
 
                 // The HResult from the IErrorInfo is ignored because the ISupportErrorInfo interface returned S_FALSE for the provided otherIid.
-                Assert.IsType<ArgumentException>(Marshal.GetExceptionForHR(new ArgumentException().HResult, otherIid, pUnk));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.IsType<ArgumentException>(Marshal.GetExceptionForHR(new ArgumentException().HResult, otherIid, pUnk));
+                }
             }
             finally
             {
-                Marshal.Release(pUnk);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(pUnk);
+                }
             }
         }
 

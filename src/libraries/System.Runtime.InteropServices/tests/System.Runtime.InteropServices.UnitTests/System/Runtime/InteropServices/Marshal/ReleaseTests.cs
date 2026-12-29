@@ -17,25 +17,40 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr iUnknown = cw.GetOrCreateComInterfaceForObject(new object(), CreateComInterfaceFlags.None);
             try
             {
-                Marshal.AddRef(iUnknown);
-                Marshal.AddRef(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.AddRef(iUnknown);
+                    Marshal.AddRef(iUnknown);
 
-                Assert.Equal(2, Marshal.Release(iUnknown));
-                Assert.Equal(1, Marshal.Release(iUnknown));
+                    Assert.Equal(2, Marshal.Release(iUnknown));
+                    Assert.Equal(1, Marshal.Release(iUnknown));
 
-                Marshal.AddRef(iUnknown);
-                Assert.Equal(1, Marshal.Release(iUnknown));
+                    Marshal.AddRef(iUnknown);
+                    Assert.Equal(1, Marshal.Release(iUnknown));
+                }
             }
             finally
             {
-                Assert.Equal(0, Marshal.Release(iUnknown));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Marshal.Release(iUnknown));
+                }
             }
         }
 
         [Fact]
         public void Release_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("pUnk", () => Marshal.Release(IntPtr.Zero));
+            AssertExtensions.Throws<ArgumentNullException>("pUnk", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.Release(IntPtr.Zero);
+                }
+            });
         }
     }
 }

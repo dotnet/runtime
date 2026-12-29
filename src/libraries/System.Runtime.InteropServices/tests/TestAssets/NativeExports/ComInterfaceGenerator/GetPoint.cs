@@ -15,10 +15,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    internal unsafe class GetPoint
+    internal class GetPoint
     {
         [UnmanagedCallersOnly(EntryPoint = "create_point_provider")]
-        public static void* CreatePointProvider()
+        public static unsafe void* CreatePointProvider()
         {
             MyComWrapper cw = new();
             var myObject = new ImplementingObject();
@@ -29,13 +29,17 @@ namespace NativeExports.ComInterfaceGenerator
 
         private sealed class MyComWrapper : ComWrappers
         {
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is ImplementingObject)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ImplementingObject), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = typeof(IPointProvider).GUID;
-                    comInterfaceEntry->Vtable = (nint)ImplementingObject.ABI.VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = typeof(IPointProvider).GUID;
+                        comInterfaceEntry->Vtable = (nint)ImplementingObject.ABI.VTable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -60,28 +64,36 @@ namespace NativeExports.ComInterfaceGenerator
 
             public static class ABI
             {
-                static void* s_vtable = null;
+                static unsafe void* s_vtable = null;
 
-                public static void* VTable
+                public static unsafe void* VTable
                 {
                     get
                     {
-                        if (s_vtable != null)
-                            return s_vtable;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (s_vtable != null)
+                                return s_vtable;
+                        }
                         void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ImplementingObject), sizeof(void*) * 5);
                         GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                        vtable[0] = (void*)fpQueryInterface;
-                        vtable[1] = (void*)fpAddReference;
-                        vtable[2] = (void*)fpRelease;
-                        vtable[3] = (delegate* unmanaged[MemberFunction]<ComInterfaceDispatch*, Point>)&ImplementingObject.ABI.GetPoint;
-                        vtable[4] = (delegate* unmanaged[MemberFunction]<ComInterfaceDispatch*, Point, int>)&ImplementingObject.ABI.SetPoint;
-                        s_vtable = vtable;
-                        return s_vtable;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vtable[0] = (void*)fpQueryInterface;
+                            vtable[1] = (void*)fpAddReference;
+                            vtable[2] = (void*)fpRelease;
+                            vtable[3] = (delegate* unmanaged[MemberFunction]<ComInterfaceDispatch*, Point>)&ImplementingObject.ABI.GetPoint;
+                            vtable[4] = (delegate* unmanaged[MemberFunction]<ComInterfaceDispatch*, Point, int>)&ImplementingObject.ABI.SetPoint;
+                            s_vtable = vtable;
+                            return s_vtable;
+                        }
                     }
                 }
 
                 [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
-                private static Point GetPoint(ComInterfaceDispatch* @this)
+                private static unsafe Point GetPoint(ComInterfaceDispatch* @this)
                 {
 
                     try
@@ -96,7 +108,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
-                private static int SetPoint(ComInterfaceDispatch* @this, Point point)
+                private static unsafe int SetPoint(ComInterfaceDispatch* @this, Point point)
                 {
 
                     try

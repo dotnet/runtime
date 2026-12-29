@@ -17,19 +17,32 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.StringToCoTaskMemUni(s);
             try
             {
-                string result = Marshal.PtrToStringUni(ptr, len);
+                string result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Marshal.PtrToStringUni(ptr, len);
+                }
                 Assert.Equal(s.Substring(0, len), result);
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
         [Fact]
         public void PtrToStringUni_ZeroPointer_ReturnsNull()
         {
-            Assert.Null(Marshal.PtrToStringUni(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUni(IntPtr.Zero));
+            }
         }
 
         [Fact]
@@ -38,19 +51,37 @@ namespace System.Runtime.InteropServices.Tests
         {
             // Windows Marshal has specific checks that does not do
             // anything if the ptr is less than 64K.
-            Assert.Null(Marshal.PtrToStringUni((IntPtr)1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUni((IntPtr)1));
+            }
         }
 
         [Fact]
         public void PtrToStringUni_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.PtrToStringUni(IntPtr.Zero, 123));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStringUni(IntPtr.Zero, 123);
+                }
+            });
         }
 
         [Fact]
         public void PtrToStringUni_NegativeLength_ThrowsArgumentOutOfRangeException()
         {
-            AssertExtensions.Throws<ArgumentOutOfRangeException, ArgumentException>("len", null, () => Marshal.PtrToStringUni(new IntPtr(123), -77));
+            AssertExtensions.Throws<ArgumentOutOfRangeException, ArgumentException>("len", null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStringUni(new IntPtr(123), -77);
+                }
+            });
         }
     }
 }

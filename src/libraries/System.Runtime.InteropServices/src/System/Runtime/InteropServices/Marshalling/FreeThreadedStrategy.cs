@@ -10,11 +10,11 @@ namespace System.Runtime.InteropServices.Marshalling
     // However, it is also valid for COM objects that are affinitized to an apartment but are currently on
     // a thread with the correct apartment type. In that case, the COM object is not actually free threaded,
     // but it is safe to call AddRef/Release/QueryInterface on it from the current thread.
-    internal sealed unsafe class FreeThreadedStrategy : IIUnknownStrategy
+    internal sealed class FreeThreadedStrategy : IIUnknownStrategy
     {
         public static readonly IIUnknownStrategy Instance = new FreeThreadedStrategy();
 
-        void* IIUnknownStrategy.CreateInstancePointer(void* unknown)
+        unsafe void* IIUnknownStrategy.CreateInstancePointer(void* unknown)
         {
             Marshal.AddRef((nint)unknown);
             return unknown;
