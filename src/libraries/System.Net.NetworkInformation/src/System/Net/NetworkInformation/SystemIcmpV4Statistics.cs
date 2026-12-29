@@ -8,11 +8,17 @@ namespace System.Net.NetworkInformation
     {
         private readonly Interop.IpHlpApi.MibIcmpInfo _stats;
 
-        internal unsafe SystemIcmpV4Statistics()
+        internal SystemIcmpV4Statistics()
         {
             uint result;
             fixed (Interop.IpHlpApi.MibIcmpInfo* pStats = &_stats)
-                result = Interop.IpHlpApi.GetIcmpStatistics(pStats);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetIcmpStatistics(pStats);
+                }
+            }
 
             if (result != Interop.IpHlpApi.ERROR_SUCCESS)
             {
