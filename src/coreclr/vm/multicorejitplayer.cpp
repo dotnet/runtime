@@ -804,7 +804,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
                 assemblyName.SetASCII(mod.m_pRecord->GetAssemblyName(), mod.m_pRecord->AssemblyNameLen());
 
                 // Load the assembly.
-                Assembly * pAssembly = LoadAssembly(assemblyName);
+                Assembly * pAssembly = LoadAssembly(assemblyName, mod.m_pRecord->IsInDefaultContext());
 
                 if (pAssembly)
                 {
@@ -843,7 +843,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
     return hr;
 }
 
-Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
+Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, bool isInDefaultContext)
 {
     STANDARD_VM_CONTRACT;
 
@@ -856,8 +856,8 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
         return NULL;
     }
 
-    // Set the binding context to the assembly load context.
-    if (m_pBinder != NULL)
+    // Set the binding context to the load context of the recorded module. Without a binder, that is the default load context.
+    if (m_pBinder != NULL && !isInDefaultContext)
     {
         spec.SetBinder(m_pBinder);
     }

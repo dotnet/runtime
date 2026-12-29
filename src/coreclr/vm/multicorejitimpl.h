@@ -318,7 +318,7 @@ private:
 
     HRESULT ReadCheckFile(const WCHAR * pFileName);
 
-    Assembly * LoadAssembly(SString & assemblyName);
+    Assembly * LoadAssembly(SString & assemblyName, bool isInDefaultContext);
 
 public:
 

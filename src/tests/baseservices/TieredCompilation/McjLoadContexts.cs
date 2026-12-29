@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -63,6 +64,9 @@ public static class McjLoadContexts
             passed &= File.Exists(profile);
             passed &= RunProcess("both-play-otherfirst", profile, lib);
             passed &= RunProcess("both-play-ownfirst", profile, lib);
+            // The player has to load the copy in the default load context, although the copy in the load context of the profile has the
+            // same name and is already loaded
+            passed &= RunProcess("both-play-ownonly", profile, lib);
 
             return passed ? Pass : 1;
         }
@@ -105,8 +109,11 @@ public static class McjLoadContexts
         AssemblyLoadContext own = scenario.StartsWith("default") ? AssemblyLoadContext.Default : new AssemblyLoadContext("own");
         AssemblyLoadContext other = both ? AssemblyLoadContext.Default : new AssemblyLoadContext("other");
         string otherMethod = both ? "RunOther" : "Run";
-        Assembly resolved = null;
-        own.Resolving += (context, name) => name.Name == LibName ? resolved = context.LoadFromAssemblyPath(path) : null;
+        if (!scenario.StartsWith("custom"))
+        {
+            // The player can load the copy that belongs to the default load context
+            AssemblyLoadContext.Default.Resolving += (context, name) => name.Name == LibName ? context.LoadFromAssemblyPath(path) : null;
+        }
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
@@ -118,6 +125,10 @@ public static class McjLoadContexts
             // The opposite order of the recording
             ownRun = LoadLib(own, path);
             otherRun = LoadLib(other, path, otherMethod);
+        }
+        else if (scenario.EndsWith("-ownonly"))
+        {
+            ownRun = LoadLib(own, path);
         }
         else if (scenario.EndsWith("-otherfirst"))
         {
@@ -131,9 +142,10 @@ public static class McjLoadContexts
         own.SetProfileOptimizationRoot(Environment.CurrentDirectory);
         own.StartProfileOptimization(profile);
 
-        if (play)
+        if (play && !WaitForPlayback())
         {
-            WaitForPlayback(() => ownRun != null || Volatile.Read(ref resolved) != null);
+            Console.WriteLine($"{scenario}: the multi-core JIT thread didn't get to the end of the profile");
+            return 1;
         }
 
         otherRun ??= LoadLib(other, path, otherMethod);
@@ -141,6 +153,10 @@ public static class McjLoadContexts
         long otherMethods = CountCompiledMethods(otherRun, out int otherResult);
         long ownMethods = CountCompiledMethods(ownRun, out int ownResult);
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
+        if (!play)
+        {
+            UseLastAssembly();
+        }
 
         // Stop, this also writes the recorded profile
         own.StartProfileOptimization(null);
@@ -224,17 +240,14 @@ public static class McjLoadContexts
         return JitInfo.GetCompiledMethodCount(currentThread: true) - before;
     }
 
-    // Waits until the other threads have not compiled anything for two seconds, and until the player has loaded the library if it has to
-    private static void WaitForPlayback(Func<bool> isReady)
-    {
-        long last = -1;
-        int unchanged = 0;
-        for (int i = 0; i < 120 && unchanged < 4; i++)
-        {
-            Thread.Sleep(500);
-            long current = JitInfo.GetCompiledMethodCount() - JitInfo.GetCompiledMethodCount(currentThread: true);
-            unchanged = current != 0 && current == last && isReady() ? unchanged + 1 : 0;
-            last = current;
-        }
-    }
+    // Nothing else in this test uses the assembly of NameValueCollection. The runtime loads it when it compiles this method.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type UseLastAssembly() => typeof(NameValueCollection);
+
+    // The multi-core JIT thread goes through the profile in the recorded order. UseLastAssembly is called at the end of the recording,
+    // so when the thread loads that assembly, it is done with all other methods.
+    private static bool WaitForPlayback()
+        => SpinWait.SpinUntil(
+            () => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized"),
+            TimeSpan.FromMinutes(1));
 }
