@@ -16,5 +16,9 @@
 
     <!-- Profile data is not used for unoptimized code -->
     <CLRTestEnvironmentVariable Include="DOTNET_JITMinOpts" Value="0" />
+    <CLRTestEnvironmentVariable Include="DOTNET_JitStress" Value="0" />
+
+    <!-- The counts have to come from the file -->
+    <CLRTestEnvironmentVariable Include="DOTNET_JitSynthesizeCounts" Value="0" />
   </ItemGroup>
 </Project>
