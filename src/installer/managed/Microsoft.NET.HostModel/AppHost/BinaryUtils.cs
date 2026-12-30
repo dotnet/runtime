@@ -176,11 +176,15 @@ namespace Microsoft.NET.HostModel.AppHost
 
         internal static void WriteToStream(MemoryMappedViewAccessor sourceViewAccessor, FileStream fileStream, long length)
         {
+            // Each write can be a separate round trip when the destination is on a network share,
+            // so small writes make creating large files there very slow.
+            const int MaxBufferSize = 1024 * 1024;
+
             long pos = 0;
-            int bufSize = 16384; //16K
+            length = Math.Min(length, sourceViewAccessor.Capacity);
+            int bufSize = (int)Math.Min(length, MaxBufferSize);
 
             byte[] buf = new byte[bufSize];
-            length = Math.Min(length, sourceViewAccessor.Capacity);
             do
             {
                 int bytesRequested = (int)Math.Min(length - pos, bufSize);
