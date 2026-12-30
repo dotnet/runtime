@@ -240,13 +240,21 @@ namespace System
             {
                 // TwoDigitsCharsTable[v] = (char)('0'+v/10) | ((char)('0'+v%10) << 16) — write both chars as one 4-byte store.
                 uint pair = GetTwoDigitsChars(value);
-                MemoryMarshal.Write(MemoryMarshal.AsBytes(Unsafe.BitCast<Span<TChar>, Span<char>>(destination)), in pair);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(MemoryMarshal.AsBytes(Unsafe.BitCast<Span<TChar>, Span<char>>(destination)), in pair);
+                }
             }
             else
             {
                 // Write both bytes as a single 2-byte store.
                 ushort pair = GetTwoDigitsBytes(value);
-                MemoryMarshal.Write(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination), in pair);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination), in pair);
+                }
             }
         }
 
@@ -1146,7 +1154,11 @@ namespace System
             static void AppendNonAsciiBytes(ref ValueListBuilder<TChar> vlb, char ch)
             {
                 Rune rune = Rune.TryCreate(ch, out Rune result) ? result : Rune.ReplacementChar;
-                rune.EncodeToUtf8(MemoryMarshal.AsBytes(vlb.AppendSpan(rune.Utf8SequenceLength)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rune.EncodeToUtf8(MemoryMarshal.AsBytes(vlb.AppendSpan(rune.Utf8SequenceLength)));
+                }
             }
         }
 
@@ -1164,7 +1176,11 @@ namespace System
             else
             {
                 Rune rune = new(highSurrogate, lowSurrogate);
-                rune.EncodeToUtf8(MemoryMarshal.AsBytes(vlb.AppendSpan(rune.Utf8SequenceLength)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rune.EncodeToUtf8(MemoryMarshal.AsBytes(vlb.AppendSpan(rune.Utf8SequenceLength)));
+                }
             }
         }
 

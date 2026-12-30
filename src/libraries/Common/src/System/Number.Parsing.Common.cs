@@ -442,9 +442,14 @@ namespace System
                     return -1;
                 }
 
-                ReadOnlySpan<byte> input = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(source.Slice(index));
-                ReadOnlySpan<byte> utf8Value = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value);
-                int matchedLength = MatchUtf8SpaceReplacingChars(input, utf8Value);
+                int matchedLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<byte> input = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(source.Slice(index));
+                    ReadOnlySpan<byte> utf8Value = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value);
+                    matchedLength = MatchUtf8SpaceReplacingChars(input, utf8Value);
+                }
 
                 return matchedLength >= 0 ? index + matchedLength : -1;
             }
@@ -458,9 +463,14 @@ namespace System
                 {
                     if (TChar.IsUtf8)
                     {
-                        ReadOnlySpan<byte> input = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(source.Slice(index));
-                        ReadOnlySpan<byte> utf8Value = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value);
-                        int matchedLength = MatchUtf8SpaceReplacingChars(input, utf8Value);
+                        int matchedLength;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ReadOnlySpan<byte> input = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(source.Slice(index));
+                            ReadOnlySpan<byte> utf8Value = Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value);
+                            matchedLength = MatchUtf8SpaceReplacingChars(input, utf8Value);
+                        }
 
                         return matchedLength >= 0 ? index + matchedLength : -1;
                     }

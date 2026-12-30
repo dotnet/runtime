@@ -22,7 +22,12 @@ namespace System.MemoryTests
         public static void Memory_ToArray_Roundtrips(string input)
         {
             ReadOnlyMemory<char> readonlyMemory = input.AsMemory();
-            Memory<char> m = MemoryMarshal.AsMemory(readonlyMemory);
+            Memory<char> m;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m = MemoryMarshal.AsMemory(readonlyMemory);
+            }
             Assert.Equal(input, new string(m.ToArray()));
         }
 
@@ -31,7 +36,12 @@ namespace System.MemoryTests
         public static void Memory_Span_Roundtrips(string input)
         {
             ReadOnlyMemory<char> readonlyMemory = input.AsMemory();
-            Memory<char> m = MemoryMarshal.AsMemory(readonlyMemory);
+            Memory<char> m;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m = MemoryMarshal.AsMemory(readonlyMemory);
+            }
             ReadOnlySpan<char> s = m.Span;
             Assert.Equal(input, new string(s.ToArray()));
         }
@@ -49,25 +59,39 @@ namespace System.MemoryTests
         public static void Memory_Slice_MatchesSubstring(string input, int offset, int count)
         {
             ReadOnlyMemory<char> readonlyMemory = input.AsMemory();
-            Memory<char> m = MemoryMarshal.AsMemory(readonlyMemory);
+            Memory<char> m;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m = MemoryMarshal.AsMemory(readonlyMemory);
+            }
             Assert.Equal(input.Substring(offset, count), new string(m.Slice(offset, count).ToArray()));
             Assert.Equal(input.Substring(offset, count), new string(m.Slice(offset, count).Span.ToArray()));
             Assert.Equal(input.Substring(offset), new string(m.Slice(offset).ToArray()));
         }
 
         [Fact]
-        public static unsafe void Memory_Pin_ExpectedPointerValue()
+        public static void Memory_Pin_ExpectedPointerValue()
         {
             string input = "0123456789";
             ReadOnlyMemory<char> readonlyMemory = input.AsMemory();
-            Memory<char> m = MemoryMarshal.AsMemory(readonlyMemory);
+            Memory<char> m;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m = MemoryMarshal.AsMemory(readonlyMemory);
+            }
 
             using (MemoryHandle h = m.Pin())
             {
                 GC.Collect();
                 fixed (char* ptr = input)
                 {
-                    Assert.Equal((IntPtr)ptr, (IntPtr)h.Pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((IntPtr)ptr, (IntPtr)h.Pointer);
+                    }
                 }
             }
         }
@@ -78,8 +102,14 @@ namespace System.MemoryTests
             ReadOnlyMemory<char> readonlyMemory1 = new string('a', 4).AsMemory();
             ReadOnlyMemory<char> readonlyMemory2 = new string('a', 4).AsMemory();
 
-            Memory<char> m1 = MemoryMarshal.AsMemory(readonlyMemory1);
-            Memory<char> m2 = MemoryMarshal.AsMemory(readonlyMemory2);
+            Memory<char> m1;
+            Memory<char> m2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m1 = MemoryMarshal.AsMemory(readonlyMemory1);
+                m2 = MemoryMarshal.AsMemory(readonlyMemory2);
+            }
 
             Assert.True(m1.Span.SequenceEqual(m2.Span));
             Assert.True(m1.Equals(m1));
