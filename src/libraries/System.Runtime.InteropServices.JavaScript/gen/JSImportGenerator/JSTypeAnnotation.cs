@@ -57,5 +57,8 @@ namespace Microsoft.Interop.JavaScript
     internal sealed record JSArrayAnnotation(JSTypeAnnotation Element) : JSTypeAnnotation(JSTypeFlags.Array, $"JSType.Array<{Element.DisplayString}>");
 
     // JSType.Function<T...>: the annotations of the arguments and, for a Func, of the result as the last one.
-    internal sealed record JSFunctionAnnotation(SequenceEqualImmutableArray<JSTypeAnnotation> Arguments) : JSTypeAnnotation(JSTypeFlags.Function, $"JSType.Function<{string.Join(", ", Arguments.Array.Select(static argument => argument.DisplayString))}>");
+    internal sealed record JSFunctionAnnotation(SequenceEqualImmutableArray<JSTypeAnnotation> Arguments)
+        : JSTypeAnnotation(JSTypeFlags.Function, Arguments.Array.IsEmpty
+            ? "JSType.Function"
+            : $"JSType.Function<{string.Join(", ", Arguments.Array.Select(static argument => argument.DisplayString))}>");
 }
