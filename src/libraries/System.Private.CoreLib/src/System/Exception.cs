@@ -251,9 +251,9 @@ namespace System
 
         internal void CopyRemoteStackTraceFrom(Exception source)
         {
-            if (CanSetRemoteStackTrace() && source._remoteStackTraceString is string existingTrace)
+            if (CanSetRemoteStackTrace())
             {
-                _remoteStackTraceString = existingTrace;
+                _remoteStackTraceString = source._remoteStackTraceString;
             }
         }
 
