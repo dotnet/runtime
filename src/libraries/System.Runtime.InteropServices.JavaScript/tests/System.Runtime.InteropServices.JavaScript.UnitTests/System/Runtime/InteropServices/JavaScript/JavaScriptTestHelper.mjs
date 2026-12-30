@@ -1,6 +1,9 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// Managed tests in a Worker do not share the test runner's global.
+globalThis.runtime0 ??= globalThis.getDotnetRuntime(0);
+
 class JSData {
     constructor(name) {
         this.name = name;
@@ -449,7 +452,7 @@ export function dropArg(arg1) {
 
 export async function tryGetAssemblyExports(assemblyName) {
     try {
-        await globalThis.getDotnetRuntime(0).getAssemblyExports(assemblyName);
+        await runtime0.getAssemblyExports(assemblyName);
         return "resolved";
     } catch (ex) {
         return "" + ex;
@@ -693,7 +696,7 @@ export function describeExportResult(name) {
 }
 
 export async function callJavaScriptLibrary(a, b) {
-    const exports = await globalThis.getDotnetRuntime(0).getAssemblyExports("JavaScriptLibrary.dll");
+    const exports = await runtime0.getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
 }
 
@@ -704,11 +707,11 @@ export function getInteropMeasureCount() {
 }
 
 export function isDevToolsInstrumentationEnabled() {
-    return globalThis.getDotnetRuntime(0).getConfig().devToolsInstrumentation === true;
+    return runtime0.getConfig().devToolsInstrumentation === true;
 }
 
 export function invokeJS(code) {
-    const { Module, INTERNAL } = globalThis.getDotnetRuntime(0);
+    const { Module, INTERNAL } = runtime0;
     const closedEval = function (Module, INTERNAL, code) {
         return eval(code);
     };
@@ -721,7 +724,7 @@ export function invokeJS(code) {
 export function createFunction(...parameters) {
     const body = parameters.pop();
     const parameterCount = parameters.length;
-    const { INTERNAL } = globalThis.getDotnetRuntime(0);
+    const { INTERNAL } = runtime0;
     const userFunction = new Function(...parameters, "INTERNAL", body);
     return (...args) => {
         args[parameterCount] = INTERNAL;
@@ -742,7 +745,7 @@ globalThis.rebound = {
 }
 
 export async function setup() {
-    dllExports = await globalThis.getDotnetRuntime(0).getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
+    dllExports = await runtime0.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
 }
 
 // console.log('JavaScriptTestHelper:' Object.keys(globalThis.JavaScriptTestHelper));

@@ -1,5 +1,4 @@
 export async function runSecondRuntimeAndTestStaticState(guid) {
-    const runtime1 = globalThis.getDotnetRuntime(0);
     const { dotnet: dotnet2 } = await import('./_framework/dotnet.js?instance=2-' + guid);
     const runtime2 = await dotnet2
         .withConfig({
@@ -10,7 +9,7 @@ export async function runSecondRuntimeAndTestStaticState(guid) {
         })
         .create();
 
-    const increment1 = await getIncrementStateFunction(runtime1);
+    const increment1 = await getIncrementStateFunction(runtime0);
     const increment2 = await getIncrementStateFunction(runtime2);
 
     increment1();

@@ -293,6 +293,7 @@ async function run() {
         configureRuntime(dotnet, runArgs);
 
         const runtime = await dotnet.create();
+        globalThis.runtime0 = runtime;
         if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && runtime.runtimeBuildInfo.wasmEnableThreads) {
             runtimeExit = exitThreadedBrowser;
         }
