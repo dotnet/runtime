@@ -51,7 +51,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => void;
-    _SystemInteropJS_CallCausalJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments, address: number, generation: number) => void;
+    _SystemInteropJS_InvokeCallScopedJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments, address: number, generation: number, waitMode: number) => void;
 
     FS: {
         createPath: (parent: string, path: string, canRead?: boolean, canWrite?: boolean) => string;

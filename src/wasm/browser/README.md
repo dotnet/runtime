@@ -86,6 +86,18 @@ the matching RID. The runtime pack
 `<RuntimeIdentifier>browser-threads-wasm</RuntimeIdentifier>`. The default remains
 `browser-wasm`.
 
+The threaded runtime has experimental support for synchronous `int` -> `int`
+exports from Window. Export discovery is asynchronous. Synchronous invocation
+requires an explicit `WasmJSThreadBlockingMode`: `ThrowWhenBlockingWait`,
+`WarnWhenBlockingWait`, or `DangerousAllowBlockingWait` controls how guarded
+managed waits behave. `PreventSynchronousJSExport` rejects synchronous calls
+and defers asynchronous entry. An unset mode does not enable synchronous calls.
+
+Window polls for a reply for up to 250 ms without pumping its event loop. It can
+service one synchronous call-scoped Window import and its callback to the
+originating managed pthread. The deadline bounds transport polling, not the
+execution of a Window import handler or managed work that has already started.
+Use asynchronous exports for work that may take longer.
 
 # Running tests
 

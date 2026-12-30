@@ -194,15 +194,16 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
 export interface MainInteropFrame {
     address: number;
     generation: number;
+    waitMode: number;
 }
 
 export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments, frame?: MainInteropFrame): void {
     assertJsInterop();
     try {
         if (WasmEnableThreads && frame) {
-            const invoke = dotnetInteropJSExports.SystemInteropJS_CallCausalJSExport;
-            dotnetAssert.check(invoke, "The .NET runtime has no causal JSExport entry point.");
-            invoke(methodHandle, args, frame.address, frame.generation);
+            const invoke = dotnetInteropJSExports.SystemInteropJS_InvokeCallScopedJSExport;
+            dotnetAssert.check(invoke, "The .NET runtime has no call-scoped JSExport entry point.");
+            invoke(methodHandle, args, frame.address, frame.generation, frame.waitMode);
         } else {
             dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
         }

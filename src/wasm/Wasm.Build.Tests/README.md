@@ -24,8 +24,8 @@ being generated.
   `GenerateHelixJobsList` target in `Wasm.Build.Tests.csproj`). Test categories
   control which classes and methods are included in each run.
 
-  `MainThreadExportTests` also exercises the experimental integer-only reverse
-  import with a callback to the originating managed pthread. A generated
+  `MainThreadExportTests` also exercises the experimental integer-only call-scoped
+  Window import with a callback to the originating managed pthread. A generated
   `JSImport` stub uses the frame installed by the export dispatcher. The fixture
   supplies only the typed callback and checks that a detached managed continuation
   cannot reacquire the frame after its export returns, and that retirement
@@ -34,6 +34,10 @@ being generated.
   later on a managed pthread, including rejection of a callback after expiry.
   It terminates the runtime owner Worker in a separate run and verifies that
   pending exports reject before their deadline and cannot be restarted.
+  The prebuilt lane checks synchronous Window results and callbacks under
+  the explicit Throw, Warn, and Dangerous blocking modes, and checks that
+  a slow synchronous export releases Window at the spin deadline. The trimmed
+  workload relink also exercises synchronous calls and callbacks in Throw mode.
   The managed entry point binds and calls a scalar import. The same binding
   works from an export on managed Main but rejects calls from a pthread without
   a loader API.

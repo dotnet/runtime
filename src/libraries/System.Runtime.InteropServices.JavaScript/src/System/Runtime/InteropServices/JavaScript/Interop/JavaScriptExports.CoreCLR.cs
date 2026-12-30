@@ -151,18 +151,24 @@ namespace System.Runtime.InteropServices.JavaScript
             InvokeJSExport(methodHandle, argumentsBuffer);
 
 #if FEATURE_BROWSER_MAIN_INTEROP
-        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_CallCausalJSExport")]
-        public static void CallCausalJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer, int address, int generation)
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InvokeCallScopedJSExport")]
+        public static void InvokeCallScopedJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer, int address, int generation,
+            JSHostImplementation.JSThreadBlockingMode waitMode)
         {
-            JSFunctionBinding.CausalExportScope? previous = JSFunctionBinding.CurrentCausalExport;
-            JSFunctionBinding.CurrentCausalExport = new JSFunctionBinding.CausalExportScope(address, generation);
+            JSFunctionBinding.CallScopedExportScope? previous = JSFunctionBinding.CurrentCallScopedExport;
+            JSFunctionBinding.CurrentCallScopedExport = new JSFunctionBinding.CallScopedExportScope(address, generation, waitMode);
             try
             {
+                using var blockingWait = new JSFunctionBinding.BlockingWaitScope(waitMode);
                 InvokeJSExport(methodHandle, argumentsBuffer);
+            }
+            catch (Exception ex)
+            {
+                argumentsBuffer[0].ToJS(ex);
             }
             finally
             {
-                JSFunctionBinding.CurrentCausalExport = previous;
+                JSFunctionBinding.CurrentCallScopedExport = previous;
             }
         }
 #endif

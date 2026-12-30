@@ -3,47 +3,57 @@
 
 export type MainInteropRequest =
     | { kind: "bind"; assembly: string }
-    | { kind: "invoke"; assembly: string; path: string[]; argument: number };
+    | { kind: "invoke"; assembly: string; path: string[]; argument: number; waitMode: MainInteropWaitMode };
+export interface MainInteropBinding { path: string[]; synchronous: boolean }
 export type MainInteropReply =
-    | { kind: "bound"; paths: string[][] }
+    | { kind: "bound"; bindings: MainInteropBinding[] }
     | { kind: "result"; value: number }
     | { kind: "error"; message: string };
 
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 7;
+const version = 8;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
 const wordBytes = Int32Array.BYTES_PER_ELEMENT;
 const headerBytes = headerWords * wordBytes;
-const causalWords = 3;
+const callScopedWords = 3;
 const longBytes = BigInt64Array.BYTES_PER_ELEMENT;
-const causalBytes = 2 * longBytes + (causalWords + 1) * wordBytes; // Includes padding to align the lease.
-const payloadBytes = slotSize - headerBytes - causalBytes;
+const callScopedBytes = 2 * longBytes + (callScopedWords + 1) * wordBytes; // Includes padding to align the lease.
+const payloadBytes = slotSize - headerBytes - callScopedBytes;
 
-export const causalImportModule = "dotnet:main-interop";
-export type CausalImport = (argument: number, callback: (argument: number) => Promise<number>) => number | Promise<number>;
+export const callScopedImportModule = "dotnet:main-interop";
+export type CallScopedImport = (argument: number, callback: (argument: number) => Promise<number>) => number | Promise<number>;
+export type SyncCallScopedImport = (argument: number, callback: (argument: number) => number) => number;
 
-export const enum CausalWord {
+// Keep in sync with JSHostImplementation.JSThreadBlockingMode. Zero denotes the async path.
+export const enum MainInteropWaitMode {
+    Async = 0,
+    Throw = 1,
+    Warn = 2,
+    Dangerous = 100,
+}
+
+export const enum CallScopedWord {
     State,
     Endpoint,
     Value,
 }
 
-export const enum CausalLease {
+export const enum CallScopedLease {
     Available,
     Active,
     Retiring,
     Retired,
 }
 
-export function causalLeaseToken(generation: number, lease: CausalLease): bigint {
+export function callScopedLeaseToken(generation: number, lease: CallScopedLease): bigint {
     return (BigInt(generation) << 32n) | BigInt(lease);
 }
 
-export const enum CausalState {
+export const enum CallScopedState {
     Idle,
     ImportReady,
     CallbackReady,
@@ -84,7 +94,7 @@ export function mainInteropNow(): number {
 export function initializeMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
     for (const header of mailboxHeaders(memory, offset)) {
         header.fill(0);
-        new Uint8Array(header.buffer, header.byteOffset + slotSize - causalBytes, causalBytes).fill(0);
+        new Uint8Array(header.buffer, header.byteOffset + slotSize - callScopedBytes, callScopedBytes).fill(0);
         Atomics.store(header, 0, version);
     }
 }
@@ -114,15 +124,15 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     }
 
     const offset = header.byteOffset;
-    const causalAddress = offset + headerBytes + payloadBytes;
-    const lease = new BigInt64Array(header.buffer, causalAddress, 1);
-    const deadlineWord = new BigInt64Array(header.buffer, causalAddress + longBytes, 1);
-    const causal = new Int32Array(header.buffer, causalAddress + 2 * longBytes, causalWords);
+    const callScopedAddress = offset + headerBytes + payloadBytes;
+    const lease = new BigInt64Array(header.buffer, callScopedAddress, 1);
+    const deadlineWord = new BigInt64Array(header.buffer, callScopedAddress + longBytes, 1);
+    const callScoped = new Int32Array(header.buffer, callScopedAddress + 2 * longBytes, callScopedWords);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);
 
-    return { state, sendRequest, claimRequest, readRequest, markEntered, sendReply, receiveReply, wait, close, causalAddress, causal, lease, deadline, generation, retireCausalLease };
+    return { state, sendRequest, claimRequest, readRequest, markEntered, sendReply, receiveReply, wait, close, callScopedAddress, callScoped, lease, deadline, generation, retireCallScopedLease };
 
     function state(): MailboxState {
         return Atomics.load(header, stateIndex);
@@ -134,11 +144,11 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
             writeFrame(request);
             const previous = generation();
             if (previous === 0x7fffffff) throw new Error("The .NET JSExport mailbox exhausted its generations.");
-            Atomics.store(lease, 0, causalLeaseToken(previous + 1, CausalLease.Available));
+            Atomics.store(lease, 0, callScopedLeaseToken(previous + 1, CallScopedLease.Available));
             Atomics.store(deadlineWord, 0, BigInt(requestDeadline));
-            const causalState = Atomics.load(causal, CausalWord.State);
-            if (causalState === CausalState.Closed || causalState === CausalState.TimedOut
-                || Atomics.compareExchange(causal, CausalWord.State, causalState, CausalState.Idle) !== causalState) return false;
+            const callScopedState = Atomics.load(callScoped, CallScopedWord.State);
+            if (callScopedState === CallScopedState.Closed || callScopedState === CallScopedState.TimedOut
+                || Atomics.compareExchange(callScoped, CallScopedWord.State, callScopedState, CallScopedState.Idle) !== callScopedState) return false;
         } catch (error) {
             transition(MailboxState.WritingRequest, MailboxState.Idle);
             throw error;
@@ -158,11 +168,11 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         return Number(Atomics.load(deadlineWord, 0));
     }
 
-    async function retireCausalLease(generation: number): Promise<void> {
-        const available = causalLeaseToken(generation, CausalLease.Available);
-        const active = causalLeaseToken(generation, CausalLease.Active);
-        const retiring = causalLeaseToken(generation, CausalLease.Retiring);
-        const retired = causalLeaseToken(generation, CausalLease.Retired);
+    async function retireCallScopedLease(generation: number): Promise<void> {
+        const available = callScopedLeaseToken(generation, CallScopedLease.Available);
+        const active = callScopedLeaseToken(generation, CallScopedLease.Active);
+        const retiring = callScopedLeaseToken(generation, CallScopedLease.Retiring);
+        const retired = callScopedLeaseToken(generation, CallScopedLease.Retired);
         while (state() === MailboxState.Entered) {
             const current = Atomics.load(lease, 0);
             if (current === retired) return;
@@ -218,13 +228,17 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
             case "invoke":
                 writeWord(FrameKind.Invoke);
                 writeWord(message.argument);
+                writeWord(message.waitMode);
                 writeString(message.assembly);
                 writePath(message.path);
                 break;
             case "bound":
                 writeWord(FrameKind.Bound);
-                writeWord(message.paths.length);
-                for (const path of message.paths) writePath(path);
+                writeWord(message.bindings.length);
+                for (const binding of message.bindings) {
+                    writeWord(binding.synchronous ? 1 : 0);
+                    writePath(binding.path);
+                }
                 break;
             case "result":
                 writeWord(FrameKind.Result);
@@ -273,15 +287,22 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
                 break;
             case FrameKind.Invoke: {
                 const argument = readWord();
-                message = { kind: "invoke", argument, assembly: readString(), path: readPath() };
+                const waitMode = readWord();
+                if (waitMode !== MainInteropWaitMode.Async && waitMode !== MainInteropWaitMode.Throw
+                    && waitMode !== MainInteropWaitMode.Warn && waitMode !== MainInteropWaitMode.Dangerous) throw invalidFrame();
+                message = { kind: "invoke", argument, waitMode, assembly: readString(), path: readPath() };
                 break;
             }
             case FrameKind.Bound: {
-                const count = readLength(wordBytes * 2);
+                const count = readLength(wordBytes * 3);
                 if (count === 0) throw invalidFrame();
-                const paths: string[][] = [];
-                for (let i = 0; i < count; i++) paths.push(readPath());
-                message = { kind: "bound", paths };
+                const bindings: MainInteropBinding[] = [];
+                for (let i = 0; i < count; i++) {
+                    const synchronous = readWord();
+                    if (synchronous !== 0 && synchronous !== 1) throw invalidFrame();
+                    bindings.push({ path: readPath(), synchronous: synchronous === 1 });
+                }
+                message = { kind: "bound", bindings };
                 break;
             }
             case FrameKind.Result:
@@ -331,7 +352,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function close(expired: boolean): void {
         if (Atomics.exchange(header, stateIndex, MailboxState.Closed) === MailboxState.Closed) return;
-        Atomics.store(causal, CausalWord.State, expired ? CausalState.TimedOut : CausalState.Closed);
+        Atomics.store(callScoped, CallScopedWord.State, expired ? CallScopedState.TimedOut : CallScopedState.Closed);
         Atomics.notify(header, stateIndex);
     }
 

@@ -148,7 +148,7 @@ namespace System.Runtime.InteropServices.JavaScript
         // PromiseHolderCount has no callers here, it is read by the leak tests through UnsafeAccessor
         [DynamicDependency("get_PromiseHolderCount", typeof(JSFunctionBinding))]
 #if FEATURE_BROWSER_MAIN_INTEROP
-        [DynamicDependency(nameof(InvokeWithCausalCallback), typeof(JSFunctionBinding))]
+        [DynamicDependency(nameof(InvokeWithCallScopedCallback), typeof(JSFunctionBinding))]
 #endif
         public static JSFunctionBinding BindJSFunction(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
@@ -271,9 +271,9 @@ namespace System.Runtime.InteropServices.JavaScript
         internal static unsafe void InvokeJSImportImpl(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
         {
 #if FEATURE_BROWSER_MAIN_INTEROP
-            if (signature._isCausalImport)
+            if (signature._isCallScopedImport)
             {
-                InvokeCausalImport(arguments);
+                InvokeCallScopedImport(arguments);
                 return;
             }
 
@@ -461,7 +461,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_BROWSER_MAIN_INTEROP
             if (moduleName == "dotnet:main-interop")
             {
-                return BindCausalImport(functionName, signatures);
+                return BindCallScopedImport(functionName, signatures);
             }
 #endif
 

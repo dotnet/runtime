@@ -314,7 +314,10 @@ namespace System.Threading
             // exceptional paths.
             try
             {
+#if !(CORECLR && TARGET_BROWSER && FEATURE_MULTITHREADING)
+                // CoreCLR uses Lock for Monitor and internal synchronization; contention is not an explicit application wait.
                 RuntimeFeature.ThrowIfBlockingIsNotSupported(timeoutMs);
+#endif
 
                 Interlocked.Increment(ref s_contentionCount);
 

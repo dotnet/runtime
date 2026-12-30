@@ -8,6 +8,8 @@ try {
     const deadlineTest = options.has("mainInteropDeadline");
     const workerLossTest = options.has("mainInteropWorkerLoss");
     const deferredTest = options.has("mainInteropDeferred");
+    const blockingMode = options.get("mainInteropBlockingMode");
+    if (blockingMode) dotnet.withConfig({ jsThreadBlockingMode: blockingMode });
     const expectedStarts = workerLossTest ? 1 : 2;
     let owner;
     const Worker = globalThis.Worker;
@@ -52,12 +54,15 @@ try {
         } else if (workerLossTest) {
             assert(owner, "The test did not capture the runtime owner Worker");
             await testWorkerLoss(runtime, owner, waitingForExit);
+        } else if (blockingMode) {
+            await testSyncExports(runtime, blockingMode);
         } else {
             await testExports(runtime, heap, waitingForExit);
         }
         document.body.dataset.mainThreadExports = deadlineTest
             ? "Reverse import inherited the parent deadline"
-            : workerLossTest ? "Worker loss closed pending interop" : "Concurrent managed Main exports passed";
+            : workerLossTest ? "Worker loss closed pending interop"
+                : blockingMode ? "Window sync exports passed" : "Concurrent managed Main exports passed";
     }
     // The Window facade does not load the native runtime's exit logger.
     console.log("WASM EXIT 0");
@@ -68,7 +73,10 @@ try {
 
 async function testDeferred(runtime, mainWaiting) {
     const assembly = runtime.getConfig().mainAssemblyName;
-    const { GetEntryAddress } = (await runtime.getAssemblyExports(assembly)).MainThreadExportTest;
+    const exports = await runtime.getAssemblyExports(assembly);
+    const { GetEntryAddress } = exports.MainThreadExportTest;
+    const { WaitSync } = exports.CallScopedInteropTest;
+    throws(() => WaitSync(0), /Synchronous calls to .NET/);
     const entryAddress = (await GetEntryAddress(0)) >>> 2;
     const main = runtime.runMain(undefined, ["MainThreadExportTest", "DeferredMainThreadExportTest"]);
     await Promise.race([mainWaiting, main.then(() => { throw new Error("Main exited before an export released it"); })]);
@@ -110,6 +118,52 @@ async function testDeferred(runtime, mainWaiting) {
     }
 }
 
+async function testSyncExports(runtime, mode) {
+    const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    const { OnMainSync, WaitSync, WaitInCallback, WaitAsyncDispatch, DelaySync } =
+        exports.CallScopedInteropTest;
+    assert(await WaitAsyncDispatch(13) === 13, "The mode must not affect async dispatch");
+    let staleCallback;
+    runtime.setModuleImports("dotnet:main-interop", {
+        invokeSync(value, callback) {
+            throws(() => OnMainSync(0), /active call-scoped callback/);
+            staleCallback = callback;
+            if (value === -1) throw new Error("Intentional synchronous import fault");
+            const result = callback(value + 2);
+            assert(typeof result === "number", "The callback must return before the Window import continues");
+            return result - 1;
+        },
+    });
+    assert(OnMainSync(7) === 26, "Expected a synchronous result from the initiating pthread");
+    throws(() => staleCallback(0), /Only one callback/);
+    throws(() => OnMainSync(-1), /Intentional synchronous import fault/);
+    assert(OnMainSync(3) === 14, "The slot must remain usable after the import throws");
+    if (mode === "ThrowWhenBlockingWait") {
+        const blockingWaitError = /Blocking wait is not supported|WasmThreads_BlockingWaitNotSupportedOnJSInterop/;
+        throws(() => WaitSync(17), blockingWaitError);
+        throws(() => WaitInCallback(17), blockingWaitError);
+    } else {
+        assert(WaitSync(17) === 17, "The guarded managed wait should be allowed");
+        assert(WaitInCallback(17) === 18, "The guarded wait should also be allowed on callback");
+    }
+    assert(await WaitAsyncDispatch(19) === 19, "The managed wait policy must not leak into a later async export");
+    if (mode === "DangerousAllowBlockingWait") {
+        const start = performance.now();
+        throws(() => DelaySync(2000), /timed out/);
+        assert(performance.now() - start < 1500, "A slow export must release Window before managed work finishes");
+    }
+}
+
+function throws(invoke, pattern) {
+    try {
+        invoke();
+    } catch (error) {
+        assert(pattern.test(String(error)), `Unexpected error: ${error}`);
+        return;
+    }
+    throw new Error(`Expected a synchronous error matching ${pattern}`);
+}
+
 async function testExports(runtime, heap, waitingForExit) {
     let staleCallback;
     let activeEntered;
@@ -130,8 +184,8 @@ async function testExports(runtime, heap, waitingForExit) {
     assert(await RealmLocalImport(-17) === 17, "The cached import must be callable only on managed Main");
     assert(await FinalizeProxy(18) === 18, "The finalizer must release its JS handle on managed Main");
     const { OnMain, OnPthread, Unscoped, CaptureDetached, ReleaseDetached, CaptureActive, FinishActive } =
-        exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
-    await rejects(Unscoped(7), /CausalImportNoFrame|requires an active call frame/);
+        exports.CallScopedInteropTest;
+    await rejects(Unscoped(7), /CallScopedImportNoFrame|requires an active call frame/);
     assert(await OnMain(7) === 26, "The callback must return to managed Main");
     const results = await Promise.all([OnPthread(11), OnMain(23), OnPthread(17)]);
     assert(results.join() === "38,74,56", "Concurrent chains must return to their own managed pthreads");
@@ -139,7 +193,7 @@ async function testExports(runtime, heap, waitingForExit) {
     await rejects(OnMain(-3), /Intentional reverse import fault/);
     assert(await OnMain(5) === 20, "A failed or stale chain must not poison the next call");
     assert(await CaptureDetached(13) === 13, "The parent must return before resuming the detached import");
-    await rejects(ReleaseDetached(0), /CausalImportFrameNotOwned|does not own this frame/);
+    await rejects(ReleaseDetached(0), /CallScopedImportFrameNotOwned|does not own this frame/);
     assert(await OnMain(3) === 14, "A detached continuation must not poison the reused slot");
 
     const activeExport = CaptureActive(-4);
@@ -147,7 +201,7 @@ async function testExports(runtime, heap, waitingForExit) {
         activeStarted,
         activeExport.then(() => { throw new Error("Export finished before the import started"); }),
     ]);
-    const retired = rejects(FinishActive(21), /CausalImportClosed|failed or closed/);
+    const retired = rejects(FinishActive(21), /CallScopedImportClosed|failed or closed/);
     assert(await activeExport === 21, "The parent must finish without waiting for the Window import");
     await retired;
     await rejects(pendingImport.callback(999), /no longer active/);
@@ -187,7 +241,7 @@ async function testDeadline(runtime, managedDeadline) {
         },
     });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    const { OnPthreadAfterDelay } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const { OnPthreadAfterDelay } = exports.CallScopedInteropTest;
     const requestStarted = performance.now();
     const expired = rejects(OnPthreadAfterDelay(15_000), /The \.NET JSExport request timed out\./);
     const pending = await Promise.race([
@@ -216,7 +270,7 @@ async function testWorkerLoss(runtime, owner, exportStarted) {
     const assembly = runtime.getConfig().mainAssemblyName;
     const exports = await runtime.getAssemblyExports(assembly);
     const { RoundTrip } = exports.MainThreadExportTest;
-    const { OnPthread } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const { OnPthread } = exports.CallScopedInteropTest;
     const workerLost = /The \.NET runtime Worker stopped responding\./;
     const exportsRejected = Promise.all([rejects(RoundTrip(61), workerLost), rejects(OnPthread(7), workerLost)]);
     const [, pending] = await Promise.race([

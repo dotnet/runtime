@@ -26,7 +26,7 @@ function libDotnetInteropFactory() {
         "SystemInteropJS_BindAssemblyExports",
         "SystemInteropJS_CallJSExport"
     ];
-    if (PTHREADS) commonDeps.push("SystemInteropJS_CallCausalJSExport");
+    if (PTHREADS) commonDeps.push("SystemInteropJS_InvokeCallScopedJSExport");
     const mergeDotnetInterop = {
         $DOTNET_INTEROP: {
             selfInitialize: () => {

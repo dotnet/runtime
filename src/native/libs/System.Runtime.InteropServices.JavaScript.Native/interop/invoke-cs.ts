@@ -18,7 +18,10 @@ import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
 import { enqueueManagedCall } from "./scheduling";
 
-type MainInteropExport = (argument: number, frame: MainInteropFrame) => unknown;
+interface MainInteropExport {
+    invoke: (argument: number, frame: MainInteropFrame) => unknown;
+    synchronous: boolean;
+}
 export const mainInteropExports = new WeakMap<Function, MainInteropExport>();
 
 export async function getAssemblyExports(assemblyName: string): Promise<any> {
@@ -86,7 +89,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
             boundFn = WasmEnableThreads ? (argument: unknown) => invoke(argument) : invoke;
             if (WasmEnableThreads && getTypeKind(getSignatureResType(signature, resSig)) === MarshalerKind.Int32
                 && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
-                invokeScoped = invoke;
+                invokeScoped = { invoke, synchronous: false };
             }
         } else if (argsCount == 2 && resConverter) {
             boundFn = bindFn_2RA(closure);
@@ -101,7 +104,12 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
         } else if (argsCount == 1 && !resConverter) {
             boundFn = bindFn_1V(closure);
         } else if (argsCount == 1 && resConverter) {
-            boundFn = bindFn_1R(closure);
+            const invoke = bindFn_1R(closure);
+            boundFn = WasmEnableThreads ? (argument: unknown) => invoke(argument) : invoke;
+            if (WasmEnableThreads && resMarshalerKind === MarshalerKind.Int32
+                && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
+                invokeScoped = { invoke, synchronous: true };
+            }
         } else if (argsCount == 2 && resConverter) {
             boundFn = bindFn_2R(closure);
         } else {
@@ -189,7 +197,7 @@ function bindFn_1R(closure: BindingClosureCS) {
     const marshaler1 = closure.argMarshalers[0]!;
     const resConverter = closure.resConverter!;
     const fqn = closure.fullyQualifiedName;
-    return function boundFn_1R(arg1: any) {
+    return function boundFn_1R(arg1: unknown, frame?: MainInteropFrame) {
         const mark = startMeasure();
         assertRuntimeRunning();
         const sp = Module.stackSave();
@@ -199,7 +207,7 @@ function bindFn_1R(closure: BindingClosureCS) {
             marshaler1(args, arg1);
 
             // call C# side
-            invokeJSExport(method, args);
+            invokeJSExport(method, args, frame);
 
             const jsResult = resConverter(args);
             return jsResult;

@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { MainInteropReply, MainInteropRequest } from "../../Common/JavaScript/main-interop-mailbox";
+import type { MainInteropBinding, MainInteropReply, MainInteropRequest } from "../../Common/JavaScript/main-interop-mailbox";
 import WasmEnableThreads from "consts:wasmEnableThreads";
-import { isInt32, MailboxState, mainInteropNow, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
+import { isInt32, MailboxState, MainInteropWaitMode, mainInteropNow, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
 import { dotnetLogger } from "./cross-module";
 import { getAssemblyExports, mainInteropExports } from "./invoke-cs";
 
@@ -32,25 +32,25 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
             let reply: MainInteropReply;
             try {
                 const request = slot.readRequest();
-                reply = await dispatch(request, slot.causalAddress, generation, slot.deadline(), slot.markEntered);
+                reply = await dispatch(request, slot.callScopedAddress, generation, slot.deadline(), slot.markEntered);
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
                 reply = { kind: "error", message };
             }
             slot.markEntered();
-            await slot.retireCausalLease(generation);
+            await slot.retireCallScopedLease(generation);
             slot.sendReply(reply);
         }
     }
 }
 
-async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number, deadline: number, markEntered: () => void): Promise<MainInteropReply> {
+async function dispatch(request: MainInteropRequest, callScopedAddress: number, generation: number, deadline: number, markEntered: () => void): Promise<MainInteropReply> {
     const exports: object = await getAssemblyExports(request.assembly);
     if (request.kind === "bind") {
-        const paths: string[][] = [];
-        collectExports(exports, [], paths);
-        if (paths.length === 0) throw new Error("No Task<int> JSExports with one int argument were found.");
-        return { kind: "bound", paths };
+        const bindings: MainInteropBinding[] = [];
+        collectExports(exports, [], bindings);
+        if (bindings.length === 0) throw new Error("No int or Task<int> JSExports with one int argument were found.");
+        return { kind: "bound", bindings };
     }
     let entry: unknown = exports;
     for (const part of request.path) {
@@ -59,23 +59,26 @@ async function dispatch(request: MainInteropRequest, causalAddress: number, gene
         }
         entry = (entry as Record<string, unknown>)[part];
     }
-    const invoke = typeof entry === "function" ? mainInteropExports.get(entry) : undefined;
-    if (!invoke) throw new Error("Unsupported .NET JSExport signature.");
+    const binding = typeof entry === "function" ? mainInteropExports.get(entry) : undefined;
+    if (!binding || binding.synchronous !== (request.waitMode !== MainInteropWaitMode.Async)) {
+        throw new Error("Unsupported .NET JSExport signature for this call.");
+    }
     if (mainInteropNow() >= deadline) throw new Error("The .NET JSExport request timed out.");
-    const result = invoke(request.argument, { address: causalAddress, generation });
+    const result = binding.invoke(request.argument, { address: callScopedAddress, generation, waitMode: request.waitMode });
     markEntered();
     const value: unknown = await result;
     if (!isInt32(value)) throw new Error("Expected an int result from the .NET JSExport.");
     return { kind: "result", value };
 }
 
-function collectExports(exports: object, prefix: string[], paths: string[][]): void {
+function collectExports(exports: object, prefix: string[], bindings: MainInteropBinding[]): void {
     for (const [name, entry] of Object.entries(exports)) {
         const path = [...prefix, name];
-        if (typeof entry === "function" && mainInteropExports.has(entry)) {
-            paths.push(path);
+        const binding = typeof entry === "function" ? mainInteropExports.get(entry) : undefined;
+        if (binding) {
+            bindings.push({ path, synchronous: binding.synchronous });
         } else if (typeof entry === "object" && entry !== null) {
-            collectExports(entry, path, paths);
+            collectExports(entry, path, bindings);
         }
     }
 }

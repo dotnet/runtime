@@ -23,6 +23,7 @@ public class MainThreadExportTests : WasmTemplateTestsBase
     private const string DeadlineSuccess = "Reverse import inherited the parent deadline";
     private const string WorkerLossSuccess = "Worker loss closed pending interop";
     private const string DeferredSuccess = "Deferred managed Main exports passed";
+    private const string SyncSuccess = "Window sync exports passed";
 
     public static bool RunThreadedTests => s_buildEnv.IsRunningOnCI ||
         File.Exists(GetThreadedPackPath(s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)));
@@ -92,20 +93,33 @@ public class MainThreadExportTests : WasmTemplateTestsBase
         }
 
         if (deferred)
+        {
             await Run(DeferredSuccess, new() { ["mainInteropDeferred"] = "1" });
+        }
         else
+        {
             await Run(Success);
+            await RunSync("ThrowWhenBlockingWait");
+        }
         if (!relink && !deferred)
         {
+            await RunSync("WarnWhenBlockingWait", expectBlockingWarning: true);
+            await RunSync("DangerousAllowBlockingWait");
             await Run(DeadlineSuccess, new() { ["mainInteropDeadline"] = "1" }, timeoutMs: 90_000);
             await Run(WorkerLossSuccess, new() { ["mainInteropWorkerLoss"] = "1" });
         }
 
-        async Task Run(string expected, NameValueCollection? query = null, float? timeoutMs = null)
+        Task RunSync(string mode, bool expectBlockingWarning = false) =>
+            Run(SyncSuccess, new() { ["mainInteropBlockingMode"] = mode }, expectBlockingWarning: expectBlockingWarning);
+
+        async Task Run(string expected, NameValueCollection? query = null, float? timeoutMs = null, bool? expectBlockingWarning = null)
         {
+            bool sawBlockingWarning = false;
             await RunForPublishWithWebServer(new BrowserRunOptions(Config, TestScenario: Scenario, ExtraArgs: "--web-server-use-cop")
             {
                 BrowserQueryString = query,
+                OnConsoleMessage = (_, message) =>
+                    sawBlockingWarning |= message.Contains("Blocking the thread with JS interop is dangerous", StringComparison.Ordinal),
                 ExecuteAfterLoaded = async (_, page) =>
                 {
                     if (deferred)
@@ -115,6 +129,8 @@ public class MainThreadExportTests : WasmTemplateTestsBase
                     Assert.Equal(expected, await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
                 }
             });
+            if (expectBlockingWarning.HasValue)
+                Assert.Equal(expectBlockingWarning.Value, sawBlockingWarning);
         }
     }
 

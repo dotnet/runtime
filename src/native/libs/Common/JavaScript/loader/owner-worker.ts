@@ -12,8 +12,8 @@ import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { createRuntime, initializeLoaderConfig, notifyRuntimeReady } from "./run";
 import { attachMainInterop } from "./main-interop";
-import type { CausalImport } from "../main-interop-mailbox";
-import { causalImportModule, initializeMainInteropMailbox, mainInteropMailboxSize } from "../main-interop-mailbox";
+import type { CallScopedImport, SyncCallScopedImport } from "../main-interop-mailbox";
+import { callScopedImportModule, initializeMainInteropMailbox, mainInteropMailboxSize, MainInteropWaitMode } from "../main-interop-mailbox";
 
 type ResourceArgs = Parameters<LoadBootResourceCallback>;
 type AppSettingsSnapshot = [string, Uint8Array][];
@@ -198,9 +198,14 @@ async function startOwner(): Promise<Session> {
 }
 
 function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: number): void {
-    let causalImport: CausalImport | undefined;
+    let callScopedImport: CallScopedImport | undefined;
+    let syncCallScopedImport: SyncCallScopedImport | undefined;
     const deferManagedCalls = loaderConfig.jsThreadBlockingMode === "PreventSynchronousJSExport";
-    const interop = attachMainInterop(memory, mailbox, () => causalImport, deferManagedCalls);
+    const waitMode = loaderConfig.jsThreadBlockingMode === "ThrowWhenBlockingWait" ? MainInteropWaitMode.Throw
+        : loaderConfig.jsThreadBlockingMode === "WarnWhenBlockingWait" ? MainInteropWaitMode.Warn
+            : loaderConfig.jsThreadBlockingMode === "DangerousAllowBlockingWait" ? MainInteropWaitMode.Dangerous
+                : MainInteropWaitMode.Async;
+    const interop = attachMainInterop(memory, mailbox, () => callScopedImport, () => syncCallScopedImport, deferManagedCalls, waitMode);
     session.onClose(interop.close);
     dotnetApi.INTERNAL.whenPendingManagedCallsStarted = interop.whenPendingManagedCallsStarted;
     const unsupported = () => { throw new Error("This API is not yet supported from outside the multithreaded .NET runtime Worker."); };
@@ -228,10 +233,15 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: nu
         runMainAndExit: (assembly, args) => run("runMainAndExit", assembly, args),
         exit: localExit,
         getAssemblyExports: interop.getAssemblyExports,
-        setModuleImports(moduleName, imports: { invoke?: CausalImport } | undefined) {
-            if (moduleName !== causalImportModule) unsupported();
-            if (typeof imports?.invoke !== "function") throw new TypeError("Expected a typed .NET causal import.");
-            causalImport = imports.invoke;
+        setModuleImports(moduleName, imports: { invoke?: CallScopedImport; invokeSync?: SyncCallScopedImport } | undefined) {
+            if (moduleName !== callScopedImportModule) unsupported();
+            if (!imports || (typeof imports.invoke !== "function" && typeof imports.invokeSync !== "function")
+                || (imports.invoke !== undefined && typeof imports.invoke !== "function")
+                || (imports.invokeSync !== undefined && typeof imports.invokeSync !== "function")) {
+                throw new TypeError("Expected a typed .NET call-scoped import.");
+            }
+            callScopedImport = imports.invoke;
+            syncCallScopedImport = imports.invokeSync;
         },
         localHeapViewI8: () => new Int8Array(memory.buffer),
         localHeapViewI16: () => new Int16Array(memory.buffer),

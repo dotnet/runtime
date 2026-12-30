@@ -123,22 +123,22 @@
   <data name="ArgumentCannotBeNullWithLength" xml:space="preserve">
     <value>Invalid argument: {0} can not be null and must have a length.</value>
   </data>
-  <data name="CausalImportClosed" xml:space="preserve">
+  <data name="CallScopedImportClosed" xml:space="preserve">
     <value>The experimental Browser reverse import failed or closed while it was active.</value>
   </data>
-  <data name="CausalImportFrameNotOwned" xml:space="preserve">
+  <data name="CallScopedImportFrameNotOwned" xml:space="preserve">
     <value>The experimental Browser reverse import does not own this frame.</value>
   </data>
-  <data name="CausalImportNoCallback" xml:space="preserve">
+  <data name="CallScopedImportNoCallback" xml:space="preserve">
     <value>The experimental Browser reverse import requires a typed callback on the initiating thread.</value>
   </data>
-  <data name="CausalImportNoFrame" xml:space="preserve">
+  <data name="CallScopedImportNoFrame" xml:space="preserve">
     <value>The experimental Browser reverse import requires an active call frame on the current thread.</value>
   </data>
-  <data name="CausalImportSignature" xml:space="preserve">
+  <data name="CallScopedImportSignature" xml:space="preserve">
     <value>The experimental Browser reverse import only supports 'int invoke(int)'.</value>
   </data>
-  <data name="CausalImportTimeout" xml:space="preserve">
+  <data name="CallScopedImportTimeout" xml:space="preserve">
     <value>The experimental Browser reverse import did not complete.</value>
   </data>
   <data name="JSImportUnavailableOnThread" xml:space="preserve">

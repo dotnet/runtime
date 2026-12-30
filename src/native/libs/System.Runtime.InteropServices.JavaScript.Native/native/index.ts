@@ -80,8 +80,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
-        SystemInteropJS_CallCausalJSExport: WasmEnableThreads
-            ? (methodHandle, args, address, generation) => _ems_._SystemInteropJS_CallCausalJSExport(methodHandle, args, address, generation)
+        SystemInteropJS_InvokeCallScopedJSExport: WasmEnableThreads
+            ? (methodHandle, args, address, generation, waitMode) => _ems_._SystemInteropJS_InvokeCallScopedJSExport(methodHandle, args, address, generation, waitMode)
             : undefined,
     });
     function interopJavaScriptExportsToTable(map: InteropJavaScriptExports): InteropJavaScriptExportsTable {
@@ -93,7 +93,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle,
             map.SystemInteropJS_BindAssemblyExports,
             map.SystemInteropJS_CallJSExport,
-            map.SystemInteropJS_CallCausalJSExport,
+            map.SystemInteropJS_InvokeCallScopedJSExport,
         ];
     }
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);

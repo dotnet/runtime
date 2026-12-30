@@ -1,19 +1,27 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { CausalImport, MainInteropReply, MainInteropRequest } from "../main-interop-mailbox";
-import { CausalLease, causalLeaseToken, CausalState, CausalWord, isInt32, MailboxState, mainInteropNow, openMainInteropMailbox } from "../main-interop-mailbox";
+import type { CallScopedImport, MainInteropReply, MainInteropRequest, SyncCallScopedImport } from "../main-interop-mailbox";
+import { CallScopedLease, callScopedLeaseToken, CallScopedState, CallScopedWord, isInt32, MailboxState, MainInteropWaitMode, mainInteropNow, openMainInteropMailbox } from "../main-interop-mailbox";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 
 interface ExportNamespace {
-    [name: string]: ExportNamespace | ((argument: number) => Promise<number>);
+    [name: string]: ExportNamespace | ((argument: number) => number | Promise<number>);
 }
 
 const requestTimeoutMs = 60_000;
+const syncRequestTimeoutMs = 250;
+const pauseSpin = (Atomics as typeof Atomics & { pause?: () => void }).pause;
 
-export function attachMainInterop(memory: WebAssembly.Memory, offset: number, getImport: () => CausalImport | undefined, deferManagedCalls: boolean) {
+export function attachMainInterop(
+    memory: WebAssembly.Memory, offset: number,
+    getImport: () => CallScopedImport | undefined, getSyncImport: () => SyncCallScopedImport | undefined,
+    deferManagedCalls: boolean, waitMode: MainInteropWaitMode,
+) {
     const mailbox = openMainInteropMailbox(memory, offset);
+    type Slot = (typeof mailbox.slots)[number];
     let failure: Error | undefined;
+    let spinning = false;
     let pendingEntry = Promise.resolve();
     const queuedCalls = new Set<(reason: Error) => void>();
 
@@ -23,16 +31,23 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         const reply = await send({ kind: "bind", assembly });
         if (reply.kind !== "bound") throw new Error("Unexpected .NET JSExport binding reply.");
         const exports: ExportNamespace = Object.create(null);
-        for (const path of reply.paths) {
+        for (const { path, synchronous } of reply.bindings) {
             let scope = exports;
             for (const part of path.slice(0, -1)) {
                 const next = scope[part] ??= Object.create(null);
                 if (typeof next === "function") throw new Error("Conflicting .NET JSExport paths.");
                 scope = next;
             }
-            scope[path[path.length - 1]] = async argument => {
+            const name = path[path.length - 1];
+            scope[name] = synchronous ? argument => {
                 if (!isInt32(argument)) throw new TypeError("Expected an int argument for the .NET JSExport.");
-                const reply = await send({ kind: "invoke", assembly, path, argument });
+                if (waitMode === MainInteropWaitMode.Async) {
+                    throw new Error("Synchronous calls to .NET from Window require an explicit blocking-wait mode.");
+                }
+                return sendSync({ kind: "invoke", assembly, path, argument, waitMode });
+            } : async argument => {
+                if (!isInt32(argument)) throw new TypeError("Expected an int argument for the .NET JSExport.");
+                const reply = await send({ kind: "invoke", assembly, path, argument, waitMode: MainInteropWaitMode.Async });
                 if (reply.kind !== "result") throw new Error("Unexpected .NET JSExport call reply.");
                 return reply.value;
             };
@@ -41,6 +56,7 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
     }
 
     async function send(request: MainInteropRequest): Promise<MainInteropReply> {
+        if (spinning) throw new Error("Only the active call-scoped callback may re-enter .NET while Window is waiting.");
         if (!deferManagedCalls) return sendRequest(request);
         throwIfClosed();
 
@@ -80,14 +96,56 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         }
     }
 
-    async function sendRequest(request: MainInteropRequest, entered?: () => void): Promise<MainInteropReply> {
+    function beginRequest(request: MainInteropRequest, deadline: number): Slot {
         throwIfClosed();
         const slot = mailbox.slots.find(slot => slot.state() === MailboxState.Idle);
         if (!slot) throw new Error("The .NET JSExport mailbox is full.");
-        const deadline = mainInteropNow() + requestTimeoutMs;
         if (!slot.sendRequest(request, deadline)) throw new Error("The .NET JSExport mailbox closed.");
+        return slot;
+    }
 
-        const causalImport = request.kind === "invoke" ? getImport() : undefined;
+    function sendSync(request: MainInteropRequest): number {
+        if (spinning) throw new Error("Only the active call-scoped callback may re-enter .NET while Window is waiting.");
+        const deadline = mainInteropNow() + syncRequestTimeoutMs;
+        const slot = beginRequest(request, deadline);
+        const invoke = getSyncImport();
+        let nestedError: unknown;
+        spinning = true;
+        try {
+            while (true) {
+                const state = slot.state();
+                if (state === MailboxState.ReplyReady) {
+                    const reply = receiveReply(slot);
+                    if (reply.kind === "error") throw nestedError ?? new Error(reply.message);
+                    if (reply.kind !== "result") throw new Error("Unexpected .NET JSExport call reply.");
+                    return reply.value;
+                }
+                checkPending(state, deadline, slot);
+                if (Atomics.load(slot.callScoped, CallScopedWord.State) === CallScopedState.ImportReady) {
+                    const scope = openImport(slot, deadline);
+                    try {
+                        if (!invoke) throw new Error("No synchronous call-scoped Window import is registered.");
+                        serviceSyncImport(scope, invoke);
+                    } catch (error) {
+                        // If managed code retired the lease, its reply carries the callback exception.
+                        if (scope.isActive()) {
+                            nestedError = error;
+                            scope.fail();
+                        }
+                    }
+                }
+                pauseSpin?.();
+            }
+        } finally {
+            spinning = false;
+        }
+    }
+
+    async function sendRequest(request: MainInteropRequest, entered?: () => void): Promise<MainInteropReply> {
+        const deadline = mainInteropNow() + requestTimeoutMs;
+        const slot = beginRequest(request, deadline);
+
+        const callScopedImport = request.kind === "invoke" ? getImport() : undefined;
         let nestedError: Error | undefined;
         let servicing = false;
         while (true) {
@@ -97,44 +155,73 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
                 entered = undefined;
             }
             if (state === MailboxState.ReplyReady) break;
-            if (state !== MailboxState.RequestReady && state !== MailboxState.Processing && state !== MailboxState.Entered) {
-                throw failure ?? new Error("The .NET JSExport mailbox closed.");
-            }
-            const remaining = deadline - mainInteropNow();
-            if (remaining <= 0) {
-                close(new Error("The .NET JSExport request timed out."), slot);
-                continue;
-            }
-            if (causalImport && !servicing && Atomics.load(slot.causal, CausalWord.State) === CausalState.ImportReady) {
+            const remaining = checkPending(state, deadline, slot);
+            if (callScopedImport && !servicing && Atomics.load(slot.callScoped, CallScopedWord.State) === CallScopedState.ImportReady) {
                 servicing = true;
-                void serviceImport(slot, causalImport, deadline).catch(error => {
+                void serviceImport(slot, callScopedImport, deadline).catch(error => {
                     nestedError = error instanceof Error ? error : new Error(String(error));
                 });
             }
             // The managed proof uses Interlocked, which does not notify JS waiters.
-            await slot.wait(state, causalImport ? Math.min(remaining, 10) : remaining);
+            await slot.wait(state, callScopedImport ? Math.min(remaining, 10) : remaining);
         }
-        let reply: MainInteropReply;
-        try {
-            reply = slot.receiveReply();
-        } catch (error) {
-            close(error instanceof Error ? error : new Error(String(error)));
-            throw error;
-        }
+        const reply = receiveReply(slot);
         if (reply.kind === "error") throw nestedError ?? new Error(reply.message);
         return reply;
     }
 
-    async function serviceImport(slot: (typeof mailbox.slots)[number], invoke: CausalImport, deadline: number): Promise<void> {
-        const { causal } = slot;
-        const activeLease = causalLeaseToken(slot.generation(), CausalLease.Active);
-        const endpoint = Atomics.load(causal, CausalWord.Endpoint);
+    function checkPending(state: MailboxState, deadline: number, slot: Slot): number {
+        if (state !== MailboxState.RequestReady && state !== MailboxState.Processing && state !== MailboxState.Entered) {
+            throw failure ?? new Error("The .NET JSExport mailbox closed.");
+        }
+        const remaining = deadline - mainInteropNow();
+        if (remaining <= 0) {
+            const error = new Error("The .NET JSExport request timed out.");
+            close(error, slot);
+            throw error;
+        }
+        return remaining;
+    }
+
+    function receiveReply(slot: Slot): MainInteropReply {
+        try {
+            return slot.receiveReply();
+        } catch (error) {
+            close(error instanceof Error ? error : new Error(String(error)));
+            throw error;
+        }
+    }
+
+    function serviceSyncImport(scope: ReturnType<typeof openImport>, invoke: SyncCallScopedImport): void {
+        const { words, value, isActive, publish, deadline } = scope;
+        let callbackStarted = false;
+        let acceptingCallback = true;
+        try {
+            const result = invoke(value(), argument => {
+                if (!acceptingCallback || callbackStarted) throw new Error("Only one callback is supported per .NET call chain.");
+                callbackStarted = true;
+                publish(CallScopedState.ImportReady, CallScopedState.CallbackReady, argument);
+                while (isActive()) {
+                    const state = Atomics.load(words, CallScopedWord.State);
+                    if (state === CallScopedState.CallbackDone) return Atomics.load(words, CallScopedWord.Value);
+                    if (state !== CallScopedState.CallbackReady || mainInteropNow() >= deadline) break;
+                    pauseSpin?.();
+                }
+                throw new Error("The .NET callback did not complete.");
+            });
+            if (!callbackStarted) throw new Error("The .NET call chain did not receive a callback.");
+            publish(CallScopedState.CallbackDone, CallScopedState.Completed, result);
+        } finally {
+            acceptingCallback = false;
+        }
+    }
+
+    async function serviceImport(slot: Slot, invoke: CallScopedImport, deadline: number): Promise<void> {
+        const { words, value, isActive, publish, fail } = openImport(slot, deadline);
         let callback: Promise<number> | undefined;
 
         try {
-            if (endpoint <= 0) throw new Error("Invalid .NET callback endpoint.");
-            if (!isActive()) throw new Error("The .NET callback endpoint is no longer active.");
-            const result = await invoke(Atomics.load(causal, CausalWord.Value), argument => {
+            const result = await invoke(value(), argument => {
                 if (callback) throw new Error("Only one callback is supported per .NET call chain.");
                 callback = callManaged(argument);
                 // The import can fail independently of its callback. The callback is awaited below on success.
@@ -143,25 +230,43 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
             });
             if (!callback) throw new Error("The .NET call chain did not receive a callback.");
             await callback;
-            publish(CausalState.CallbackDone, CausalState.Completed, result);
+            publish(CallScopedState.CallbackDone, CallScopedState.Completed, result);
         } catch (error) {
-            const state = Atomics.load(causal, CausalWord.State);
-            if (state !== CausalState.Closed && isActive()) {
-                Atomics.compareExchange(causal, CausalWord.State, state, CausalState.Failed);
-            }
+            fail();
             throw error;
         }
 
         async function callManaged(argument: number): Promise<number> {
-            publish(CausalState.ImportReady, CausalState.CallbackReady, argument);
+            publish(CallScopedState.ImportReady, CallScopedState.CallbackReady, argument);
             while (isActive()) {
-                const state = Atomics.load(causal, CausalWord.State);
-                if (state === CausalState.CallbackDone) return Atomics.load(causal, CausalWord.Value);
+                const state = Atomics.load(words, CallScopedWord.State);
+                if (state === CallScopedState.CallbackDone) return Atomics.load(words, CallScopedWord.Value);
                 const remaining = deadline - mainInteropNow();
-                if (state !== CausalState.CallbackReady || remaining <= 0) break;
-                await Atomics.waitAsync(causal, CausalWord.State, state, Math.min(remaining, 10)).value;
+                if (state !== CallScopedState.CallbackReady || remaining <= 0) break;
+                await Atomics.waitAsync(words, CallScopedWord.State, state, Math.min(remaining, 10)).value;
             }
             throw new Error("The .NET callback did not complete.");
+        }
+    }
+
+    function openImport(slot: Slot, deadline: number) {
+        const { callScoped } = slot;
+        const activeLease = callScopedLeaseToken(slot.generation(), CallScopedLease.Active);
+        const endpoint = Atomics.load(callScoped, CallScopedWord.Endpoint);
+
+        return { words: callScoped, deadline, isActive, publish, fail, value };
+
+        function value(): number {
+            if (endpoint <= 0) throw new Error("Invalid .NET callback endpoint.");
+            if (!isActive()) throw new Error("The .NET callback endpoint is no longer active.");
+            return Atomics.load(callScoped, CallScopedWord.Value);
+        }
+
+        function fail(): void {
+            const state = Atomics.load(callScoped, CallScopedWord.State);
+            if (state !== CallScopedState.Closed && isActive()) {
+                Atomics.compareExchange(callScoped, CallScopedWord.State, state, CallScopedState.Failed);
+            }
         }
 
         function isActive(): boolean {
@@ -169,16 +274,16 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
             return (state === MailboxState.Processing || state === MailboxState.Entered)
                 && mainInteropNow() < deadline
                 && Atomics.load(slot.lease, 0) === activeLease
-                && Atomics.load(causal, CausalWord.Endpoint) === endpoint;
+                && Atomics.load(callScoped, CallScopedWord.Endpoint) === endpoint;
         }
 
-        function publish(from: CausalState, to: CausalState, value: number): void {
+        function publish(from: CallScopedState, to: CallScopedState, value: number): void {
             if (!isInt32(value)) throw new TypeError("Expected an int for the .NET call chain.");
-            if (!isActive() || Atomics.load(causal, CausalWord.State) !== from) {
+            if (!isActive() || Atomics.load(callScoped, CallScopedWord.State) !== from) {
                 throw new Error("The .NET callback endpoint is no longer active.");
             }
-            Atomics.store(causal, CausalWord.Value, value);
-            if (Atomics.compareExchange(causal, CausalWord.State, from, to) !== from) {
+            Atomics.store(callScoped, CallScopedWord.Value, value);
+            if (Atomics.compareExchange(callScoped, CallScopedWord.State, from, to) !== from) {
                 throw new Error("The .NET callback endpoint is no longer active.");
             }
         }

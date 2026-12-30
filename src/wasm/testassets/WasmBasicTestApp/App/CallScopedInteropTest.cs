@@ -3,14 +3,14 @@
 
 #nullable enable
 
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace System.Runtime.InteropServices.JavaScript.CausalPrototype;
-
-public static partial class CausalInteropTest
+public static partial class CallScopedInteropTest
 {
     private static TaskCompletionSource? s_releaseDetached;
     private static Task<int>? s_detachedImport;
@@ -20,8 +20,47 @@ public static partial class CausalInteropTest
     [JSImport("invoke", "dotnet:main-interop")]
     private static partial int Invoke(int value);
 
-    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "InvokeWithCausalCallback")]
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "InvokeWithCallScopedCallback")]
     private static extern int InvokeWithCallback(JSFunctionBinding? binding, Func<int> invoke, Func<int, int> callback);
+
+    [JSExport]
+    public static int OnMainSync(int value)
+    {
+        MainThreadExportTest.AssertMain();
+        return Import(value);
+    }
+
+    [JSExport]
+    public static int WaitInCallback(int value) => InvokeWithCallback(null, () => Invoke(value), WaitSync);
+
+    [JSExport]
+    [UnconditionalSuppressMessage("Interoperability", "CA1416", Justification = "The test calls this export only with the opt-in threaded Browser runtime.")]
+    public static int WaitSync(int value)
+    {
+        using var signal = new ManualResetEventSlim();
+        using var deadline = new CancellationTokenSource(30);
+        try
+        {
+            signal.Wait(deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            return value;
+        }
+
+        throw new InvalidOperationException("The unsignaled gate completed unexpectedly.");
+    }
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static Task<int> WaitAsyncDispatch(int value) => Task.FromResult(WaitSync(value));
+
+    [JSExport]
+    public static int DelaySync(int milliseconds)
+    {
+        Thread.Sleep(milliseconds);
+        return milliseconds;
+    }
 
     [JSExport]
     [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
