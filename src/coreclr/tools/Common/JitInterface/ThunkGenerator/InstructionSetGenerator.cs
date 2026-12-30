@@ -3,11 +3,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Thunkerator
 {
@@ -295,9 +292,6 @@ namespace Thunkerator
 // FROM /src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
-using System;
-using System.Runtime.InteropServices;
-
 namespace Internal.ReadyToRunConstants
 {
     public enum ReadyToRunInstructionSet
@@ -324,7 +318,6 @@ namespace Internal.ReadyToRunConstants
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
 using System;
-using System.Runtime.InteropServices;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 
@@ -397,7 +390,6 @@ namespace Internal.ReadyToRunConstants
 // FROM /src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;

@@ -731,7 +731,7 @@ namespace System
 
                 // Mul1 is safe in place, so this also serves the result-aliases-lhs callers.
                 Span<nuint> resultBlocks = result._blocks;
-                nuint carry = BigIntegerCalculator.Mul1(resultBlocks[..lhsLength], lhs._blocks[..lhsLength], value);
+                nuint carry = BigIntegerCalculator.Mul1(resultBlocks[..lhsLength], value, lhs._blocks[..lhsLength]);
 
                 int resultLength = lhsLength;
 

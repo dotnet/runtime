@@ -47,6 +47,10 @@ public:
     void FinalizeOutgoingArgSpace();
     void SetFramePointerFromArgSpaceSize();
 
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    void LowerCarries();
+#endif
+
 private:
     // LowerRange handles new code that is introduced by or after Lowering.
     void LowerRange(LIR::ReadOnlyRange& range)
@@ -165,6 +169,22 @@ private:
 #endif
     GenTree* OptimizeConstCompare(GenTree* cmp);
     GenTree* LowerCompare(GenTree* cmp);
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    bool        IsSingleUseCarryTemp(unsigned lclNum, GenTree* read = nullptr) const;
+    GenTree*    GetCarryStore(GenTree* value) const;
+    static bool PreservesCarry(GenTree* node);
+    static bool IsCarryIndex(GenTree* node);
+    bool        TryLowerCarry(GenTreeOp* cmp);
+    void        TryFoldCarry(GenTree* low, GenTree* cc);
+    bool        TrySeedCarryLoop(GenTree* first, GenTree* second, GenTree* input, GenTree* output);
+    bool TryFoldCarryPair(GenTree* first, GenTree* second, GenTree* temp, GenTree* read, GenTree* input = nullptr);
+    void LowerMultiplyCarries();
+    bool TryLinkMultiplyCarries(GenTree* high, GenTree* low, GenTree* product);
+#ifdef TARGET_AMD64
+    bool TryContainCarryLoad(GenTree* user, GenTree*& operand);
+    void UseLeaForIndex(GenTree* index);
+#endif
+#endif
     GenTree* LowerJTrue(GenTreeOp* jtrue);
 #ifdef TARGET_RISCV64
     GenTree* LowerSavedIntegerCompare(GenTree* cmp);
@@ -667,8 +687,11 @@ private:
 
     void RequireOutgoingArgSpace(GenTree* node, unsigned numBytes);
 
-    RegAllocImpl*         m_regAlloc;
-    unsigned              vtableCallTemp;       // local variable we use as a temp for vtable calls
+    RegAllocImpl* m_regAlloc;
+    unsigned      vtableCallTemp; // local variable we use as a temp for vtable calls
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    bool m_hasCarries = false;
+#endif
     mutable SideEffectSet m_scratchSideEffects; // SideEffectSet used for IsSafeToContainMem and isRMWIndirCandidate
     BasicBlock*           m_block;
 

@@ -523,6 +523,7 @@ enum GenTreeFlags : unsigned
     GTF_ALLOCOBJ_EMPTY_STATIC = 0x80000000, // GT_ALLOCOBJ -- allocation site is part of an empty static pattern
 
 #ifdef FEATURE_HW_INTRINSICS
+    GTF_HW_MULX                   = 0x08000000, // GT_HWINTRINSIC -- unsigned BigMul in a carry chain
     GTF_HW_EM_OP                  = 0x10000000, // GT_HWINTRINSIC -- node is used as an operand to an embedded mask
     GTF_HW_USER_CALL              = 0x20000000, // GT_HWINTRINSIC -- node is implemented via a user call
 #endif // FEATURE_HW_INTRINSICS
@@ -1815,7 +1816,7 @@ public:
 
     bool OperConsumesFlags() const
     {
-#if !defined(TARGET_64BIT)
+#if !defined(TARGET_64BIT) || defined(TARGET_AMD64) || defined(TARGET_ARM64)
         if (OperIs(GT_ADD_HI, GT_SUB_HI))
         {
             return true;
@@ -1829,7 +1830,7 @@ public:
         return OperIs(GT_JCC, GT_SETCC, GT_SELECTCC);
 #elif defined(TARGET_AMD64)
         static_assert(AreContiguous(GT_JCC, GT_SETCC, GT_SELECTCC, GT_CCMP));
-        return (GT_JCC <= gtOper) && (gtOper <= GT_CCMP);
+        return ((GT_JCC <= gtOper) && (gtOper <= GT_CCMP)) || OperIs(GT_ADCX, GT_ADOX);
 #else
         return OperIs(GT_JCC, GT_SETCC, GT_SELECTCC);
 #endif

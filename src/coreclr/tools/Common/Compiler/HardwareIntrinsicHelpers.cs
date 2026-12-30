@@ -81,6 +81,7 @@ namespace ILCompiler
             public const int WaitPkg = (1 << 16);
             public const int X86Serialize = (1 << 17);
             public const int Avx512Bmm = (1 << 18); // NativeAOT does not currently consume this here.
+            public const int Adx = (1 << 19);
 
             public static void AddToBuilder(InstructionSetSupportBuilder builder, int flags)
             {
@@ -136,6 +137,8 @@ namespace ILCompiler
                     builder.AddSupportedInstructionSet("waitpkg");
                 if ((flags & X86Serialize) != 0)
                     builder.AddSupportedInstructionSet("x86serialize");
+                if (builder.Architecture == TargetArchitecture.X64 && (flags & Adx) != 0)
+                    builder.AddSupportedInstructionSet("adx");
             }
 
             public static int FromInstructionSet(InstructionSet instructionSet)
@@ -198,6 +201,8 @@ namespace ILCompiler
 
                     InstructionSet.X64_X86Serialize => X86Serialize,
                     InstructionSet.X64_X86Serialize_X64 => X86Serialize,
+
+                    InstructionSet.X64_ADX => Adx,
 
                     // Baseline ISAs - they're always available
                     InstructionSet.X64_X86Base => 0,

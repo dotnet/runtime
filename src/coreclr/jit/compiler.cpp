@@ -6240,6 +6240,13 @@ int Compiler::compCompileAfterInit(CORINFO_MODULE_HANDLE classPtr,
             instructionSetFlags.AddInstructionSet(InstructionSet_APX);
         }
 
+#ifdef TARGET_AMD64
+        if (JitConfig.EnableADX() != 0)
+        {
+            instructionSetFlags.AddInstructionSet(InstructionSet_ADX);
+        }
+#endif
+
         if (JitConfig.EnableAES() != 0)
         {
             instructionSetFlags.AddInstructionSet(InstructionSet_AES);

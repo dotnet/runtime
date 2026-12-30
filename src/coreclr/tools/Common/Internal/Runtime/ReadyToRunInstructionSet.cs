@@ -5,9 +5,6 @@
 // FROM /src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
-using System;
-using System.Runtime.InteropServices;
-
 namespace Internal.ReadyToRunConstants
 {
     public enum ReadyToRunInstructionSet
@@ -108,5 +105,6 @@ namespace Internal.ReadyToRunConstants
         Fp16 = 95,
         SvePmull128 = 96,
         RelaxedSimd = 97,
+        Adx = 98,
     }
 }

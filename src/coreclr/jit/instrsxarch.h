@@ -1232,6 +1232,10 @@ INST3(setg_apx,         "setzug",           IUM_WR, SSEDBLMAP(4, 0x4F),  BAD_COD
 // Scalar instructions in SSE4.2
 INST3(crc32,            "crc32",            IUM_RW, BAD_CODE,     BAD_CODE,     PSSE38(0xF2, 0xF0),                      3C,                1C,         INS_TT_NONE,    INS_FLAGS_None)
 
+// ADX
+INST3(adcx,             "adcx",             IUM_RW, BAD_CODE,     BAD_CODE,     PSSE38(0x66, 0xF6),                      1C,                2X,         INS_TT_NONE,    Reads_CF | Writes_CF)
+INST3(adox,             "adox",             IUM_RW, BAD_CODE,     BAD_CODE,     PSSE38(0xF3, 0xF6),                      1C,                2X,         INS_TT_NONE,    Reads_OF | Writes_OF)
+
 // BMI1
 INST3(tzcnt,            "tzcnt",            IUM_WR, BAD_CODE,     BAD_CODE,     SSEFLT(0xBC),                            3C,                1C,         INS_TT_NONE,    Undefined_OF   | Undefined_SF  | Writes_ZF     | Undefined_AF  | Undefined_PF  | Writes_CF | Encoding_REX2)    // Count the Number of Trailing Zero Bits
 #ifdef TARGET_AMD64

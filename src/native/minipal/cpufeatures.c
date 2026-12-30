@@ -414,6 +414,11 @@ int minipal_getcpufeatures(void)
             result |= XArchIntrinsicConstants_Gfni;
         }
 
+        if ((cpuidInfo[CPUID_EBX] & (1 << 19)) != 0)                                                            // ADX
+        {
+            result |= XArchIntrinsicConstants_Adx;
+        }
+
         if ((cpuidInfo[CPUID_EBX] & (1 << 29)) != 0)                                                            // SHA
         {
             result |= XArchIntrinsicConstants_Sha;

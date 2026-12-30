@@ -2120,13 +2120,25 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
     emitter*         emit       = GetEmitter();
 
     assert(tree->OperIs(GT_ADD, GT_SUB, GT_MUL, GT_DIV, GT_UDIV, GT_AND, GT_AND_NOT, GT_OR, GT_OR_NOT, GT_XOR,
-                        GT_XOR_NOT));
+                        GT_XOR_NOT, GT_ADD_HI, GT_SUB_HI));
 
     GenTree* op1 = tree->gtGetOp1();
     GenTree* op2 = tree->gtGetOp2();
 
     // The arithmetic node must be sitting in a register (since it's not contained)
     assert(targetReg != REG_NA);
+
+    if (tree->OperIs(GT_ADD_HI, GT_SUB_HI))
+    {
+        assert(!op1->isContained() || op1->IsIntegralConst(0));
+        assert(!op2->isContained() || op2->IsIntegralConst(0));
+        instruction ins =
+            (oper == GT_ADD_HI) ? (tree->gtSetFlags() ? INS_adcs : INS_adc) : (tree->gtSetFlags() ? INS_sbcs : INS_sbc);
+        emit->emitIns_R_R_R(ins, emitActualTypeSize(tree), targetReg, op1->isContained() ? REG_ZR : op1->GetRegNum(),
+                            op2->isContained() ? REG_ZR : op2->GetRegNum());
+        genProduceReg(tree);
+        return;
+    }
 
     // Handles combined operations: 'madd', 'msub'
     if (op2->OperIs(GT_MUL) && op2->isContained())

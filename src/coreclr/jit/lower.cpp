@@ -4716,9 +4716,192 @@ GenTree* Lowering::LowerCompare(GenTree* cmp)
     }
 #endif // TARGET_RISCV64
 
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    GenTree* next = cmp->gtNext;
+    if ((next != nullptr) && m_compiler->opts.OptimizationEnabled() &&
+        ((cmp->IsUnsigned() && cmp->OperIs(GT_LT, GT_GT, GT_GE, GT_LE)) ||
+         (cmp->OperIs(GT_NE) && cmp->gtGetOp1()->OperIs(GT_LCL_VAR) && cmp->gtGetOp2()->IsIntegralConst(0) &&
+          next->OperIs(GT_CAST, GT_SUB))) &&
+        TryLowerCarry(cmp->AsOp()))
+    {
+        return next->OperIs(GT_JCC) ? nullptr : next;
+    }
+#endif
     ContainCheckCompare(cmp->AsOp());
     return cmp->gtNext;
 }
+
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+#ifdef TARGET_AMD64
+// Explicit low-word nodes prevent INC/DEC and LEA on x64.
+static constexpr genTreeOps     CarryAdd     = GT_ADD_LO;
+static constexpr genTreeOps     CarrySub     = GT_SUB_LO;
+static constexpr genTreeOps     ProductStore = GT_STORE_LCL_VARS;
+static constexpr NamedIntrinsic WideMultiply = NI_X86Base_X64_BigMul;
+#else
+static constexpr genTreeOps     CarryAdd     = GT_ADD;
+static constexpr genTreeOps     CarrySub     = GT_SUB;
+static constexpr genTreeOps     ProductStore = GT_STORE_LCL_VAR;
+static constexpr NamedIntrinsic WideMultiply = NI_ArmBase_Arm64_MultiplyHigh;
+#endif
+
+// Borrow clears C on ARM64 and sets CF on x64.
+static GenCondition::Code CarryCondition(bool subtract)
+{
+    return (TargetArchitecture::IsArm64 && subtract) ? GenCondition::NC : GenCondition::C;
+}
+
+static bool IsLocalStoreOf(GenTree* node, GenTree* value)
+{
+    return (node != nullptr) && node->OperIs(GT_STORE_LCL_VAR) && (node->Data() == value);
+}
+
+//------------------------------------------------------------------------
+// TryLowerCarry: Use ADD flags for a + b < a, SUB flags for a - b > a or a < b.
+// NEG borrows for nonzero inputs. Return true if we emit SETCC or JCC.
+//
+bool Lowering::TryLowerCarry(GenTreeOp* cmp)
+{
+    bool     negate = cmp->OperIs(GT_NE);
+    bool     swap   = cmp->OperIs(GT_GT, GT_LE);
+    bool     invert = cmp->OperIs(GT_GE, GT_LE);
+    GenTree* left   = swap ? cmp->gtOp2 : cmp->gtOp1;
+    GenTree* right  = swap ? cmp->gtOp1 : cmp->gtOp2;
+    if (!left->TypeIs(TYP_INT, TYP_LONG) || !right->TypeIs(left->TypeGet()) ||
+        !left->OperIs(GT_ADD, GT_LCL_VAR, GT_CNS_INT) || !right->OperIs(GT_SUB, GT_ADD, GT_LCL_VAR, GT_CNS_INT))
+    {
+        return false;
+    }
+
+    auto sameValue = [&](GenTree* input, GenTree* operand) {
+        return NodesAreEquivalentLeaves(input, operand) && IsInvariantInRange(input, cmp) &&
+               IsInvariantInRange(operand, cmp);
+    };
+
+    // Match a direct use or the last local definition, including writes to promoted fields.
+    auto isResult = [&](GenTree* low, GenTree* value) {
+        if (!value->OperIs(GT_LCL_VAR))
+        {
+            return low == value;
+        }
+        LclVarDsc* dsc = m_compiler->lvaGetDesc(value->AsLclVar());
+        if (dsc->IsAddressExposed() || !low->TypeIs(dsc->TypeGet()))
+        {
+            return false;
+        }
+        AliasSet read;
+        read.AddNode(m_compiler, value);
+        GenTree* node = value->gtPrev;
+        for (unsigned i = 0; (node != nullptr) && (i < 16); i++, node = node->gtPrev)
+        {
+            if (((node->gtFlags & GTF_ASG) != 0) && read.InterferesWith(AliasSet::NodeInfo(m_compiler, node)))
+            {
+                return IsLocalStoreOf(node, low) && (node->AsLclVar()->GetLclNum() == value->AsLclVar()->GetLclNum());
+            }
+        }
+        return false;
+    };
+
+    GenTree* stored = nullptr;
+    GenTree* low    = cmp->gtPrev;
+    for (unsigned i = 0; (low != nullptr) && (i < 16); i++, low = low->gtPrev)
+    {
+        if (low->OperIs(GT_STORE_LCL_VAR, GT_STOREIND))
+        {
+            stored = low->Data();
+            continue;
+        }
+        if (!(negate ? low->OperIs(GT_NEG) : low->OperIs(GT_ADD, GT_SUB)) || low->isContained() ||
+            low->gtOverflowEx() || low->gtSetFlags() || !low->TypeIs(left->TypeGet()) ||
+            !low->SupportsSettingZeroFlag())
+        {
+            continue;
+        }
+
+        GenTree* a = low->gtGetOp1();
+        GenTree* b = negate ? right : low->gtGetOp2();
+        if (a->IsIconHandle() || b->IsIconHandle())
+        {
+            continue;
+        }
+        // Morph rewrites x - k as x + (-k). Restore SUB for the SBB/SBC borrow flag.
+        ssize_t delta     = b->IsIntegralConst() ? b->AsIntCon()->IconValue() : 0;
+        bool    decrement = low->OperIs(GT_ADD) && (delta > INT32_MIN) && (delta < 0) && isResult(low, right);
+        bool    subtract  = negate || low->OperIs(GT_SUB) || decrement;
+        // For a < b, a store keeps the independent SUB in place.
+        bool match =
+            (subtract && !negate)
+                ? sameValue(a, left) && (decrement || isResult(low, right) || ((stored == low) && sameValue(b, right)))
+                : isResult(low, left) && (negate || sameValue(a, right) || sameValue(b, right));
+        if (!match)
+        {
+            continue;
+        }
+
+        LIR::Range& range  = BlockRange();
+        GenTree*    next   = cmp->gtNext;
+        bool        branch = next->OperIs(GT_JTRUE) && (next->gtGetOp1() == cmp);
+        if (branch)
+        {
+            // Allow LEA for addresses.
+            if (b->OperIs(GT_CNS_INT))
+            {
+                return false;
+            }
+            // Keep the branch last. Cross only the low store, its operands and IL offsets.
+            for (GenTree* node = low->gtNext; node != cmp; node = node->gtNext)
+            {
+                if ((node != left) && (node != right) && !node->OperIs(GT_IL_OFFSET) && !IsLocalStoreOf(node, low))
+                {
+                    return false;
+                }
+            }
+        }
+        // SELECT and conditional compares can move the flag producer.
+        else if (LIR::Use use; !range.TryGetUse(cmp, &use) ||
+                               !use.User()->OperIs(GT_ADD, GT_SUB, GT_CAST, GT_STORE_LCL_VAR, GT_STOREIND, GT_RETURN))
+        {
+            return false;
+        }
+
+        JITDUMP("Using flags from [%06u] for [%06u]\n", low->gtTreeID, cmp->gtTreeID);
+        if (decrement)
+        {
+            b->AsIntCon()->SetIconValue(-delta);
+        }
+        range.Remove(cmp, /* markOperandsUnused */ true);
+        for (GenTree* operand : {left, right})
+        {
+            if (operand != low)
+            {
+                range.Remove(operand);
+            }
+        }
+
+        if (decrement || (TargetArchitecture::IsX64 && !negate))
+        {
+            low->ChangeOper(subtract ? CarrySub : CarryAdd);
+        }
+        low->gtFlags |= GTF_SET_FLAGS;
+        GenTree*     consumer  = branch ? next : cmp;
+        GenCondition condition = CarryCondition(subtract);
+        consumer->ChangeOper(branch ? GT_JCC : GT_SETCC);
+        consumer->AsCC()->gtCondition = invert ? GenCondition::Reverse(condition) : condition;
+        if (!branch)
+        {
+            // Keep x0 free for the low store before returning carry in w0.
+            while (TargetArchitecture::IsArm64 && next->OperIs(GT_RETURN) && PreservesCarry(low->gtNext))
+            {
+                low = low->gtNext;
+            }
+            range.InsertAfter(low, cmp);
+            m_hasCarries = true;
+        }
+        return true;
+    }
+    return false;
+}
+#endif // TARGET_AMD64 || TARGET_ARM64
 
 #if !defined(TARGET_LOONGARCH64) && !defined(TARGET_RISCV64) && !defined(TARGET_WASMARCH)
 //------------------------------------------------------------------------
@@ -9483,6 +9666,10 @@ PhaseStatus Compiler::fgLateLiveness()
         fgPostLowerLiveness();
     }
 
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    m_pLowering->LowerCarries();
+#endif
+
     // Recompute local var ref counts again after liveness to reflect
     // impact of any dead code removal. Note this may leave us with
     // tracked vars that have zero refs.
@@ -9492,6 +9679,837 @@ PhaseStatus Compiler::fgLateLiveness()
 
     return PhaseStatus::MODIFIED_EVERYTHING;
 }
+
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+//------------------------------------------------------------------------
+// LowerCarries: Fold after liveness. Only carries crossing loop edges change live sets.
+//
+void Lowering::LowerCarries()
+{
+    if (!m_hasCarries)
+    {
+        return;
+    }
+
+    for (BasicBlock* block : m_compiler->Blocks())
+    {
+        m_block         = block;
+        bool hasProduct = false;
+        for (GenTree* low : BlockRange())
+        {
+            hasProduct |= low->OperIsHWIntrinsic(WideMultiply);
+            if (low->gtSetFlags() && (low->gtNext != nullptr) && low->gtNext->OperIs(GT_SETCC) &&
+                low->OperIs(CarryAdd, CarrySub, GT_ADD_HI, GT_SUB_HI, GT_NEG))
+            {
+                TryFoldCarry(low, low->gtNext);
+            }
+        }
+        if (hasProduct)
+        {
+            LowerMultiplyCarries();
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// IsSingleUseCarryTemp: Cloned loops can share a local with a tracked last use.
+//
+bool Lowering::IsSingleUseCarryTemp(unsigned lclNum, GenTree* read) const
+{
+    LclVarDsc* dsc = m_compiler->lvaGetDesc(lclNum);
+    if (dsc->IsAddressExposed() || dsc->lvImplicitlyReferenced || dsc->lvIsOSRExposedLocal || dsc->lvIsParam ||
+        m_compiler->lvaIsFieldOfDependentlyPromotedStruct(dsc))
+    {
+        return false;
+    }
+    return (dsc->lvRefCnt() == 2) || ((read != nullptr) && dsc->lvTracked && !dsc->lvDoNotEnregister &&
+                                      !dsc->lvIsStructField && !dsc->IsLiveInOutOfHandler() && read->IsLastUse(0));
+}
+
+//------------------------------------------------------------------------
+// GetCarryStore: Find a single-use local's store in this block.
+//
+GenTree* Lowering::GetCarryStore(GenTree* value) const
+{
+    if (value->OperIs(GT_LCL_VAR) && IsSingleUseCarryTemp(value->AsLclVar()->GetLclNum(), value))
+    {
+        unsigned lclNum = value->AsLclVar()->GetLclNum();
+        GenTree* node   = value->gtPrev;
+        for (unsigned i = 0; (node != nullptr) && (i < 64); i++, node = node->gtPrev)
+        {
+            if (node->OperIsAnyLocal() && (node->AsLclVarCommon()->GetLclNum() == lclNum))
+            {
+                return node->OperIs(GT_STORE_LCL_VAR) ? node : nullptr;
+            }
+            if (node->OperIs(GT_STORE_LCL_VARS) && (m_compiler->lvaGetDesc(lclNum)->lvRefCnt() != 2))
+            {
+                return nullptr;
+            }
+        }
+    }
+    return nullptr;
+}
+
+//------------------------------------------------------------------------
+// PreservesCarry: A zero store may use XOR and a contained value may imply read-modify-write.
+//
+bool Lowering::PreservesCarry(GenTree* node)
+{
+    auto canStore = [](GenTree* data) {
+        return !data->isContained() && !data->IsIntegralConst();
+    };
+    switch (node->OperGet())
+    {
+        case GT_LCL_VAR:
+        case GT_IL_OFFSET:
+        case GT_LEA:
+            return true;
+        case GT_LCL_FLD:
+            return node->TypeIs(TYP_INT, TYP_LONG);
+        case GT_CAST:
+            return !node->gtOverflow() && node->TypeIs(TYP_LONG) && node->gtGetOp1()->TypeIs(TYP_INT);
+        case GT_STORE_LCL_VAR:
+            return node->Data()->TypeIs(TYP_INT, TYP_LONG, TYP_BYREF) && canStore(node->Data());
+        case GT_STOREIND:
+        case GT_IND:
+            return node->TypeIs(TYP_INT, TYP_LONG) && !node->AsIndir()->IsVolatile() &&
+                   (node->OperIs(GT_IND) || canStore(node->Data()));
+        default:
+            return false;
+    }
+}
+
+//------------------------------------------------------------------------
+// IsCarryIndex: Can the index update preserve flags (LEA on x64)?
+//
+bool Lowering::IsCarryIndex(GenTree* node)
+{
+    return node->OperIs(GT_ADD) && !node->gtSetFlags() && !node->gtOverflow() && !node->isContained() &&
+           node->gtGetOp1()->OperIs(GT_LCL_VAR) && !node->gtGetOp2()->IsIconHandle() &&
+           (node->gtGetOp2()->IsIntCnsFitsInI32() ||
+            (node->TypeIs(TYP_BYREF) && node->gtGetOp2()->OperIs(GT_LCL_VAR))) &&
+           IsLocalStoreOf(node->gtNext, node);
+}
+
+#ifdef TARGET_AMD64
+//------------------------------------------------------------------------
+// UseLeaForIndex: Compute index + offset without changing flags.
+//
+void Lowering::UseLeaForIndex(GenTree* index)
+{
+    if (index == nullptr)
+    {
+        return;
+    }
+
+    GenTree* offset = index->gtGetOp2();
+    GenTree* base   = index->gtGetOp1();
+    base->ClearContained();
+    int disp = 0;
+    if (offset->IsIntCnsFitsInI32())
+    {
+        disp = (int)offset->AsIntCon()->IconValue();
+        BlockRange().Remove(offset);
+        offset = nullptr;
+    }
+    else
+    {
+        offset->ClearContained();
+    }
+    GenTree* lea                 = new (m_compiler, GT_LEA) GenTreeAddrMode(index->TypeGet(), base, offset, 1, disp);
+    index->gtNext->AsOp()->gtOp1 = lea;
+    BlockRange().InsertBefore(index, lea);
+    BlockRange().Remove(index);
+}
+
+//------------------------------------------------------------------------
+// TryContainCarryLoad: Inlining often leaves a single-use copy of a span
+// element. Check for interference before folding it, including aliased stores.
+//
+bool Lowering::TryContainCarryLoad(GenTree* user, GenTree*& operand)
+{
+    GenTree* store = GetCarryStore(operand);
+    if (store == nullptr)
+    {
+        return false;
+    }
+    GenTree* load = store->gtGetOp1();
+    if (!load->OperIs(GT_IND) || (load->TypeGet() != operand->TypeGet()) || !load->TypeIs(TYP_INT, TYP_LONG) ||
+        load->AsIndir()->IsVolatile() || !IsSafeToContainMem(user, store, load))
+    {
+        return false;
+    }
+    BlockRange().Remove(store);
+    BlockRange().Remove(operand);
+    operand = load;
+    MakeSrcContained(user, load);
+    return true;
+}
+#endif // TARGET_AMD64
+
+//------------------------------------------------------------------------
+// TrySeedCarryLoop: Seed a counted loop with 0 or 1 in its preheader.
+// Only the matched pair updates the bit on the backedge.
+//
+bool Lowering::TrySeedCarryLoop(GenTree* first, GenTree* second, GenTree* input, GenTree* output)
+{
+    unsigned   lclNum = output->AsLclVar()->GetLclNum();
+    LclVarDsc* dsc    = m_compiler->lvaGetDesc(lclNum);
+    if (!input->OperIs(GT_LCL_VAR) || (input->AsLclVar()->GetLclNum() != lclNum) || !dsc->lvTracked ||
+        !m_block->KindIs(BBJ_COND) || !m_block->TrueTargetIs(m_block) || (m_block == m_compiler->fgFirstBB) ||
+        (m_compiler->compHndBBtabCount != 0) || !IsSingleUseCarryTemp(lclNum, input))
+    {
+        return false;
+    }
+
+    FlowEdge* firstPred = m_block->bbPreds;
+    FlowEdge* otherPred = firstPred->getNextPredEdge();
+    if ((otherPred == nullptr) || (otherPred->getNextPredEdge() != nullptr))
+    {
+        return false;
+    }
+    BasicBlock* entry = (m_block->TrueEdgeIs(firstPred) ? otherPred : firstPred)->getSourceBlock();
+    if (!entry->KindIs(BBJ_ALWAYS))
+    {
+        return false;
+    }
+
+    GenTree* branch = BlockRange().LastNode();
+    GenTree* cmp    = TargetArchitecture::IsX64 ? branch->gtPrev : nullptr;
+#ifdef TARGET_AMD64
+    if (!branch->OperIs(GT_JCC) || (branch->AsCC()->gtCondition.GetCode() != GenCondition::NE) ||
+        !cmp->OperIs(GT_CMP) || !cmp->gtGetOp1()->OperIs(GT_LCL_VAR) || !cmp->gtGetOp2()->IsIntegralConst(0) ||
+        cmp->gtGetOp2()->IsIconHandle() || (cmp->gtGetOp1()->gtNext != cmp->gtGetOp2()) ||
+        (cmp->gtGetOp2()->gtNext != cmp))
+    {
+        return false;
+    }
+    GenTree* count = cmp->gtGetOp1();
+    GenTree* store = count->gtPrev;
+    while ((store != nullptr) && store->OperIs(GT_IL_OFFSET))
+    {
+        store = store->gtPrev;
+    }
+    if ((store == nullptr) || !store->OperIs(GT_STORE_LCL_VAR) ||
+        (store->AsLclVar()->GetLclNum() != count->AsLclVar()->GetLclNum()))
+    {
+        return false;
+    }
+    GenTree* dec = store->gtGetOp1();
+    if (!dec->OperIs(GT_ADD) || (count->TypeGet() != dec->TypeGet()) || !dec->gtGetOp2()->IsIntegralConst(-1) ||
+        !dec->gtGetOp2()->isContained() || (dec->TypeGet() != m_compiler->lvaGetDesc(count->AsLclVar())->TypeGet()) ||
+        (dec->gtNext != store))
+    {
+        return false;
+    }
+    GenTree* indices[2] = {};
+#else
+    if (!branch->OperIs(GT_JCMP))
+    {
+        return false;
+    }
+#endif
+
+    unsigned budget = 128;
+    for (GenTree* node : BlockRange())
+    {
+        if ((budget-- == 0) || ((node != input) && (node != output) && node->OperIsAnyLocal() &&
+                                (node->AsLclVarCommon()->GetLclNum() == lclNum)))
+        {
+            return false;
+        }
+        if ((node == first) || (node == second) || (node == first->gtNext) || (node == second->gtNext) ||
+            (node == output->gtGetOp1()) || (node == cmp) || (node == branch) || PreservesCarry(node) ||
+            (node->OperIs(GT_CNS_INT) && node->isContained()))
+        {
+            continue;
+        }
+        if (!IsCarryIndex(node))
+        {
+            return false;
+        }
+#ifdef TARGET_AMD64
+        if (node != dec)
+        {
+            GenTree*& add = indices[node->TypeIs(TYP_BYREF) ? 0 : 1];
+            if (add != nullptr)
+            {
+                return false;
+            }
+            add = node;
+        }
+#endif
+    }
+
+    // Look past loop guards for the seed bit.
+    GenTree*    init  = nullptr;
+    BasicBlock* block = entry;
+    for (unsigned i = 0; (init == nullptr) && (block != nullptr) && (i < 4);
+         i++, block = block->GetUniquePred(m_compiler))
+    {
+        for (init = LIR::AsRange(block).LastNode(); init != nullptr; init = init->gtPrev)
+        {
+            if ((budget-- == 0) || init->OperIs(GT_STORE_LCL_VARS))
+            {
+                return false;
+            }
+            if (init->OperIsAnyLocal() && (init->AsLclVarCommon()->GetLclNum() == lclNum))
+            {
+                break;
+            }
+        }
+    }
+    if ((init == nullptr) || !init->OperIs(GT_STORE_LCL_VAR) || init->gtGetOp1()->IsIconHandle() ||
+        !(init->gtGetOp1()->IsIntegralConst(0) || init->gtGetOp1()->IsIntegralConst(1)))
+    {
+        return false;
+    }
+
+#ifdef TARGET_AMD64
+    // DEC sets ZF and preserves CF.
+    dec->gtFlags |= GTF_SET_FLAGS;
+    BlockRange().Remove(count, cmp);
+    for (GenTree* index : indices)
+    {
+        UseLeaForIndex(index);
+    }
+#endif
+    BlockRange().Remove(input);
+    input->ClearContained();
+    LIR::Range& preheader = LIR::AsRange(entry);
+    preheader.InsertAtEnd(input);
+    GenTree* seed;
+    if (TargetArchitecture::IsArm64 && first->OperIs(GT_ADD))
+    {
+        GenTree* one = m_compiler->gtNewIconNode(1, input->TypeGet());
+        one->SetContained();
+        preheader.InsertAtEnd(one);
+        seed = m_compiler->gtNewOperNode(GT_CMP, TYP_VOID, input, one);
+    }
+    else
+    {
+        seed = m_compiler->gtNewOperNode(GT_NEG, input->TypeGet(), input);
+        seed->SetUnusedValue();
+    }
+    seed->gtFlags |= GTF_SET_FLAGS;
+    preheader.InsertAtEnd(seed);
+    VarSetOps::RemoveElemD(m_compiler, m_block->bbLiveIn, dsc->lvVarIndex);
+    VarSetOps::RemoveElemD(m_compiler, entry->bbLiveOut, dsc->lvVarIndex);
+    VarSetOps::RemoveElemD(m_compiler, m_block->bbLiveOut, dsc->lvVarIndex);
+    return true;
+}
+
+static bool IsCarryCast(GenTree* node)
+{
+    return node->OperIs(GT_CAST) && !node->gtOverflow() && (node->CastToType() == TYP_LONG);
+}
+
+//------------------------------------------------------------------------
+// TryFoldCarryPair: With a one-bit carry from SETCC or the loop seed,
+// (a + b) + carry overflows at most once. One ADC gives sum and carry. Likewise for SBB.
+//
+bool Lowering::TryFoldCarryPair(GenTree* first, GenTree* second, GenTree* temp, GenTree* read, GenTree* input)
+{
+    bool               subtract  = first->OperIs(CarrySub);
+    GenCondition::Code condition = CarryCondition(subtract);
+    GenTree*           cc1       = first->gtNext;
+    GenTree*           cc2       = second->gtNext;
+    if (!first->OperIs(second->OperGet()) || (first->TypeGet() != second->TypeGet()) ||
+        (m_compiler->lvaGetDesc(temp->AsLclVar())->TypeGet() != first->TypeGet()) || !first->gtSetFlags() ||
+        !cc1->OperIs(GT_SETCC) || (cc2 == nullptr) || !cc2->OperIs(GT_SETCC) ||
+        (cc1->AsCC()->gtCondition.GetCode() != condition) || (cc2->AsCC()->gtCondition.GetCode() != condition) ||
+        (cc1->gtNext != temp) || !IsLocalStoreOf(cc2->gtNext, second) ||
+        !first->gtGetOp1()->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_IND) ||
+        !first->gtGetOp2()->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_IND))
+    {
+        return false;
+    }
+
+    // Follow the second carry to the sum of both bits.
+    GenTree* bit    = cc2;
+    GenTree* sum    = cc2->gtNext->gtNext;
+    unsigned budget = 12;
+    for (; (sum != nullptr) && (budget != 0); sum = sum->gtNext, budget--)
+    {
+        if (sum->TryGetUse(bit))
+        {
+            if ((bit != cc2) || !IsCarryCast(sum))
+            {
+                break;
+            }
+            bit = sum;
+        }
+    }
+    if ((budget == 0) || (sum == nullptr) || !sum->OperIs(GT_ADD) || sum->gtOverflow() || sum->gtSetFlags() ||
+        !IsLocalStoreOf(sum->gtNext, sum))
+    {
+        return false;
+    }
+
+    GenTree* other = (sum->gtGetOp1() == bit) ? sum->gtGetOp2() : sum->gtGetOp1();
+    GenTree* store = GetCarryStore(other);
+    GenTree* carry = (store == nullptr) ? other : store->gtGetOp1();
+    if ((bit == cc2) ? (carry != cc1) : (!IsCarryCast(carry) || (carry->gtGetOp1() != cc1)))
+    {
+        return false;
+    }
+
+    GenTree* output = sum->gtNext;
+    if ((input != nullptr) && !TrySeedCarryLoop(first, second, input, output))
+    {
+        return false;
+    }
+    first->ChangeOper(subtract ? GT_SUB_HI : GT_ADD_HI);
+    cc2->gtNext->AsOp()->gtOp1 = first;
+    carry->ClearContained();
+    output->AsOp()->gtOp1 = carry;
+    LIR::Range& range     = BlockRange();
+    range.Remove(temp);
+    range.Remove(read);
+    range.Remove(second, cc2);
+    if (bit != cc2)
+    {
+        range.Remove(bit);
+    }
+    if (store != nullptr)
+    {
+        range.Remove(store);
+        range.Remove(other);
+    }
+    range.Remove(sum);
+    if (input != nullptr)
+    {
+        // Materialize carry only at loop exit.
+        range.Remove(cc1);
+        if (carry != cc1)
+        {
+            range.Remove(carry);
+        }
+        range.Remove(output);
+        BasicBlock* exit  = m_block->GetFalseTarget();
+        unsigned    index = m_compiler->lvaGetDesc(output->AsLclVar())->lvVarIndex;
+        if (VarSetOps::IsMember(m_compiler, exit->bbLiveIn, index))
+        {
+            BasicBlock* finish = m_compiler->fgSplitEdge(m_block, exit);
+            VarSetOps::RemoveElemD(m_compiler, finish->bbLiveIn, index);
+            LIR::Range& exitRange = LIR::AsRange(finish);
+            if (carry != cc1)
+            {
+                exitRange.InsertAtEnd(cc1);
+            }
+            exitRange.InsertAtEnd(carry, output);
+        }
+#ifdef TARGET_AMD64
+        if (!first->gtGetOp1()->isContained() && TryContainCarryLoad(first, first->AsOp()->gtOp2))
+        {
+            first->gtGetOp1()->ClearRegOptional();
+        }
+#endif
+    }
+    return true;
+}
+
+//------------------------------------------------------------------------
+// TryFoldCarry: Fold carry into the high ADD or SUB without reordering memory accesses.
+//
+void Lowering::TryFoldCarry(GenTree* low, GenTree* cc)
+{
+    GenTree* carry  = cc;
+    GenTree* cast   = nullptr;
+    GenTree* store  = nullptr;
+    GenTree* read   = nullptr;
+    GenTree* high   = cc->gtNext;
+    unsigned budget = 32;
+    for (; (high != nullptr) && (budget != 0); high = high->gtNext, budget--)
+    {
+        if (high->OperIs(low->OperGet()) && high->gtSetFlags() && !high->gtOverflowEx() &&
+            low->OperIs(CarryAdd, CarrySub) && m_block->KindIs(BBJ_COND))
+        {
+            GenTreeOp* op   = high->AsOp();
+            GenTree*   temp = GetCarryStore(op->gtOp1);
+            if ((temp != nullptr) && (temp->gtGetOp1() == low) &&
+                TryFoldCarryPair(low, high, temp, op->gtOp1, op->gtOp2))
+            {
+                return;
+            }
+        }
+        if ((store != nullptr) && (read == nullptr))
+        {
+            if (high->OperIs(GT_STORE_LCL_VARS))
+            {
+                return;
+            }
+            if (high->OperIsAnyLocal() && (high->AsLclVarCommon()->GetLclNum() == store->AsLclVar()->GetLclNum()))
+            {
+                if (!high->OperIs(GT_LCL_VAR) || !IsSingleUseCarryTemp(high->AsLclVar()->GetLclNum(), high))
+                {
+                    return;
+                }
+                carry = read = high;
+            }
+            continue;
+        }
+        if (!high->TryGetUse(carry))
+        {
+            continue;
+        }
+        if ((cast == nullptr) && IsCarryCast(high) && carry->TypeIs(TYP_INT))
+        {
+            carry = cast = high;
+            continue;
+        }
+        if (high->OperIs(GT_STORE_LCL_VAR) && (store == nullptr))
+        {
+            store = high;
+            continue;
+        }
+        break;
+    }
+    if ((budget == 0) || (high == nullptr) || !high->OperIs(GT_ADD, GT_SUB, GT_ADD_LO, GT_SUB_LO) ||
+        high->gtOverflowEx() || high->isContained() || high->IsUnusedValue() || !high->TypeIs(TYP_INT, TYP_LONG))
+    {
+        return;
+    }
+
+    bool subtract = high->OperIs(GT_SUB, GT_SUB_LO);
+    if (subtract && (high->gtGetOp2() != carry))
+    {
+        return;
+    }
+
+    GenTree* other = (high->gtGetOp2() == carry) ? high->gtGetOp1() : high->gtGetOp2();
+    GenTree* temp  = high->gtSetFlags() ? GetCarryStore(other) : nullptr;
+    if (high->gtSetFlags() && (temp == nullptr))
+    {
+        return;
+    }
+    GenTree* end     = (temp == nullptr) ? high : temp->gtGetOp1();
+    bool     negate  = subtract && low->OperIs(GT_NEG) && other->OperIs(GT_NEG);
+    bool     combine = (negate || other->OperIs(high->OperGet())) && !other->gtSetFlags() && !other->gtOverflowEx();
+
+    GenCondition::Code code = cc->AsCC()->gtCondition.GetCode();
+    // CINC adds a borrow without a second addend.
+    bool increment =
+        TargetArchitecture::IsArm64 && !subtract && !combine && (temp == nullptr) && (code == GenCondition::NC);
+    if (!increment && (code != CarryCondition(subtract)))
+    {
+        return;
+    }
+
+    GenTree* op1 = combine ? other->gtGetOp1() : other;
+    GenTree* op2 = (combine && !negate) ? other->gtGetOp2() : nullptr;
+    if (op1->IsIconHandle() || (combine && !IsInvariantInRange(op1, high)) ||
+        ((op2 != nullptr) && (op2->IsIconHandle() || !IsInvariantInRange(op2, high))))
+    {
+        return;
+    }
+
+    // Cross only nodes that preserve carry.
+    for (GenTree* node = cc->gtNext; node != end; node = node->gtNext)
+    {
+        bool removed = (node == cast) || (node == store) || (combine && (node == other));
+        if ((node == high) || (!removed && !PreservesCarry(node)))
+        {
+            return;
+        }
+    }
+
+    LIR::Range& range = BlockRange();
+    if (temp == nullptr)
+    {
+        if (combine)
+        {
+            range.Remove(other);
+            if (negate)
+            {
+                // Materialize zero before NEG so XOR cannot clobber the borrow.
+                op2 = op1;
+                op1 = m_compiler->gtNewZeroConNode(high->TypeGet());
+                range.InsertBefore(low, op1);
+            }
+        }
+#ifdef TARGET_ARM64
+        else if (increment)
+        {
+            high->ChangeOper(GT_SELECT_INCCC);
+            high->AsOpCC()->gtCondition = GenCondition::NC;
+        }
+#endif
+        else
+        {
+            op2 = m_compiler->gtNewZeroConNode(high->TypeGet());
+            range.InsertBefore(high, op2);
+        }
+        op1->ClearContained();
+        if (op2 != nullptr)
+        {
+            op2->ClearContained();
+            high->ChangeOper(subtract ? GT_SUB_HI : GT_ADD_HI);
+        }
+        high->AsOp()->gtOp1 = op1;
+        high->AsOp()->gtOp2 = op2;
+#ifdef TARGET_AMD64
+        ContainCheckBinary(high->AsOp());
+#else
+        if (combine && negate)
+        {
+            op1->SetContained();
+        }
+        if ((op2 != nullptr) && op2->IsIntegralConst(0))
+        {
+            op2->SetContained();
+        }
+#endif
+    }
+    else if (!TryFoldCarryPair(end, high, temp, other))
+    {
+        return;
+    }
+    if (store != nullptr)
+    {
+        range.Remove(store);
+        range.Remove(read);
+    }
+    if (cast != nullptr)
+    {
+        range.Remove(cast);
+    }
+    range.Remove(cc);
+}
+
+//------------------------------------------------------------------------
+// TryLinkMultiplyCarries: Preserve flags between adds, using LEA for the
+// next limb index if needed.
+//
+bool Lowering::TryLinkMultiplyCarries(GenTree* high, GenTree* low, GenTree* product)
+{
+    GenTree* index = nullptr;
+    GenTree* node  = high->gtNext;
+    for (unsigned i = 0; (node != low) && (node != nullptr) && (i < 48); i++, node = node->gtNext)
+    {
+        if ((node == product) || PreservesCarry(node) ||
+            (node->OperIs(GT_STORE_LCL_VARS) && (node->gtGetOp1() == product)) ||
+            (node->OperIs(GT_CNS_INT) && node->isContained()))
+        {
+            continue;
+        }
+#ifdef TARGET_ARM64
+        if (node->OperIs(GT_BFIZ) || (node->OperIs(GT_MUL) && node->TypeIs(TYP_LONG) && !node->gtOverflow()))
+        {
+            continue;
+        }
+#endif
+        if ((product == nullptr) || (index != nullptr) || !node->TypeIs(TYP_INT) || !IsCarryIndex(node))
+        {
+            return false;
+        }
+        index = node;
+    }
+#ifdef TARGET_AMD64
+    if (node == low)
+    {
+        UseLeaForIndex(index);
+    }
+#endif
+    return node == low;
+}
+
+//------------------------------------------------------------------------
+// LowerMultiplyCarries: Feed the last carry of each wide product into
+// the next low word. With ADX both additions can propagate independently.
+//
+void Lowering::LowerMultiplyCarries()
+{
+    struct Addition
+    {
+        GenTreeOp* low;
+        GenTreeOp* high;
+        GenTree**  input;
+    };
+
+    // Match (lo, hi) + input. Require the exact flags edge and both reads
+    // after the definitions. No intermediate high word may have other uses.
+    auto match = [&](GenTree* start, unsigned lo, unsigned hi, Addition& add) {
+        if ((lo == hi) || !IsSingleUseCarryTemp(lo) || !IsSingleUseCarryTemp(hi) ||
+            !m_compiler->lvaGetDesc(lo)->TypeIs(TYP_LONG) || !m_compiler->lvaGetDesc(hi)->TypeIs(TYP_LONG))
+        {
+            return false;
+        }
+
+        GenTree*   part  = nullptr;
+        GenTree*   upper = nullptr;
+        GenTreeOp* low   = nullptr;
+        GenTree*   node  = start->gtNext;
+        for (unsigned i = 0; (node != nullptr) && (i < 32); i++, node = node->gtNext)
+        {
+            if (node->OperIs(GT_LCL_VAR))
+            {
+                unsigned num = node->AsLclVar()->GetLclNum();
+                part         = (num == lo) ? node : part;
+                upper        = (num == hi) ? node : upper;
+            }
+            else if (node->gtSetFlags())
+            {
+                if ((low != nullptr) || (part == nullptr) || !node->OperIs(CarryAdd) || !node->TypeIs(TYP_LONG) ||
+                    ((node->gtGetOp1() != part) && (node->gtGetOp2() != part)))
+                {
+                    break;
+                }
+                low = node->AsOp();
+            }
+            else if (node->OperConsumesFlags())
+            {
+                if ((low != nullptr) && node->OperIs(GT_ADD_HI) && node->TypeIs(TYP_LONG) &&
+                    (node->gtGetOp1() == upper) && node->gtGetOp2()->IsIntegralConst(0))
+                {
+                    add = {low, node->AsOp(), (low->gtOp1 == part) ? &low->gtOp2 : &low->gtOp1};
+                    return true;
+                }
+                break;
+            }
+        }
+        return false;
+    };
+
+    LIR::Range& range  = BlockRange();
+    auto        bypass = [&](GenTreeOp* high) {
+        assert(high->OperIs(GT_ADD_HI) && IsLocalStoreOf(high->gtNext, high));
+        high->gtNext->AsOp()->gtOp1 = high->gtOp1;
+        range.Remove(high->gtOp2);
+        range.Remove(high);
+    };
+
+    Addition prev  = {};
+    Addition prev2 = {};
+#ifdef TARGET_AMD64
+    GenTree* zero   = nullptr;
+    auto     finish = [&]() {
+        if (zero != nullptr)
+        {
+            // Drain OF first. The final ADC adds CF and may clobber OF.
+            GenTreeOp* high = prev2.high;
+            GenTree*   sum  = m_compiler->gtNewOperNode(GT_ADOX, TYP_LONG, high->gtOp1, zero);
+            sum->gtFlags |= GTF_SET_FLAGS;
+            high->gtOp1 = sum;
+            range.InsertBefore(high, sum);
+            zero = nullptr;
+        }
+    };
+#endif
+
+    for (GenTree* node = range.FirstNode(); node != nullptr; node = node->gtNext)
+    {
+        if (!node->OperIs(ProductStore) || !node->gtGetOp1()->OperIsHWIntrinsic(WideMultiply))
+        {
+            continue;
+        }
+        GenTreeHWIntrinsic* product = node->gtGetOp1()->AsHWIntrinsic();
+        GenTree*&           op1     = product->Op(1);
+        GenTree*&           op2     = product->Op(2);
+        if ((product->GetSimdBaseType() != TYP_ULONG) || op1->IsIntegralConst() || op2->IsIntegralConst())
+        {
+            continue;
+        }
+#ifdef TARGET_AMD64
+        GenTreeStoreLclVars* result = node->AsStoreLclVars();
+        if (result->gtCount != 2)
+        {
+            continue;
+        }
+        unsigned loNum = result->GetDestination(0).LclNum;
+        unsigned hiNum = result->GetDestination(1).LclNum;
+#else
+        // UMULH is at most 2^64 - 2, so adding a single carry cannot wrap.
+        // This bound is independent of the operands of the low multiply.
+        GenTree* lower = op1->gtPrev;
+        if ((lower == nullptr) || !lower->OperIs(GT_STORE_LCL_VAR) || !lower->gtGetOp1()->OperIs(GT_MUL) ||
+            !lower->gtGetOp1()->TypeIs(TYP_LONG))
+        {
+            continue;
+        }
+        unsigned loNum = lower->AsLclVar()->GetLclNum();
+        unsigned hiNum = node->AsLclVar()->GetLclNum();
+#endif
+        Addition add;
+        if (!match(node, loNum, hiNum, add))
+        {
+            continue;
+        }
+        Addition add2 = {};
+        bool     dual = false;
+#ifdef TARGET_AMD64
+        // AVX2 includes BMI2 in the runtime's instruction set groups.
+        if (!m_compiler->compOpportunisticallyDependsOn(InstructionSet_AVX2))
+        {
+            return;
+        }
+        product->gtFlags |= GTF_HW_MULX;
+        if (!op2->isContained() && !TryContainCarryLoad(product, op2) && TryContainCarryLoad(product, op1))
+        {
+            std::swap(op1, op2);
+            op1->ClearRegOptional();
+        }
+        if (!add.low->gtOp1->isContained() && !add.low->gtOp2->isContained() &&
+            TryContainCarryLoad(add.low, *add.input))
+        {
+            add.low->gtOp1->ClearRegOptional();
+            add.low->gtOp2->ClearRegOptional();
+        }
+
+        // For base B = 2^64, (B-1)^2 + 2*(B-1) = B^2-1. Neither carry
+        // can overflow the high word, so both can feed the next low word.
+        GenTree* lo = add.low->gtNext;
+        GenTree* hi = add.high->gtNext;
+        dual        = IsLocalStoreOf(hi, add.high) && IsLocalStoreOf(lo, add.low) &&
+               (*add.input)->OperIs(GT_LCL_VAR, GT_IND) &&
+               match(hi, lo->AsLclVar()->GetLclNum(), hi->AsLclVar()->GetLclNum(), add2) &&
+               (*add2.input)->OperIs(GT_LCL_VAR, GT_IND) && TryLinkMultiplyCarries(add.high, add2.low, nullptr);
+#endif
+        GenTreeOp* high  = dual ? prev2.high : prev.high;
+        GenTree*   input = dual ? *add2.input : *add.input;
+        if ((high == nullptr) || (dual != (prev2.low != nullptr)) || !IsLocalStoreOf(high->gtNext, high) ||
+            (GetCarryStore(input) != high->gtNext) || !TryLinkMultiplyCarries(high, add.low, product))
+        {
+#ifdef TARGET_AMD64
+            finish();
+#endif
+        }
+        else
+        {
+            bypass(high);
+#ifdef TARGET_AMD64
+            if (dual && m_compiler->compOpportunisticallyDependsOn(InstructionSet_ADX))
+            {
+                if (zero == nullptr)
+                {
+                    // XOR initializes both flags and provides the zero for the final ADOX.
+                    zero = m_compiler->gtNewZeroConNode(TYP_LONG);
+                    zero->gtFlags |= GTF_SET_FLAGS;
+                    range.InsertBefore(prev.low, zero);
+                    prev.low->ChangeOper(GT_ADOX);
+                    prev2.low->ChangeOper(GT_ADCX);
+                    bypass(prev.high);
+                }
+                add.low->ChangeOper(GT_ADOX);
+                add2.low->ChangeOper(GT_ADCX);
+                bypass(add.high);
+            }
+            else
+#endif
+            {
+                add.low->ChangeOper(GT_ADD_HI);
+            }
+        }
+        prev.low   = add.low;
+        prev.high  = add.high;
+        prev2.low  = dual ? add2.low : nullptr;
+        prev2.high = dual ? add2.high : nullptr;
+    }
+#ifdef TARGET_AMD64
+    finish();
+#endif
+}
+#endif // TARGET_AMD64 || TARGET_ARM64
 
 //------------------------------------------------------------------------
 // Lowering::MapParameterRegisterLocals:

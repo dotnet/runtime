@@ -6,7 +6,6 @@
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
 using System;
-using System.Runtime.InteropServices;
 using Internal.JitInterface;
 using Internal.TypeSystem;
 
@@ -160,6 +159,7 @@ namespace Internal.ReadyToRunConstants
                         case InstructionSet.X64_VectorT512: return ReadyToRunInstructionSet.VectorT512;
                         case InstructionSet.X64_AVXVNNIINT: return ReadyToRunInstructionSet.AvxVnniInt8;
                         case InstructionSet.X64_AVXVNNIINT_V512: return ReadyToRunInstructionSet.AvxVnniInt8_V512;
+                        case InstructionSet.X64_ADX: return ReadyToRunInstructionSet.Adx;
 
                         default: throw new Exception("Unknown instruction set");
                     }
