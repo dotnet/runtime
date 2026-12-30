@@ -181,7 +181,7 @@ static void* FramerGetManagedContext(nw_framer_t framer)
 
 static void FramerOptionsSetManagedContext(nw_protocol_options_t framer_options, void* context)
 {
-    NSNumber *ref = [NSNumber numberWithLong:(long)context];
+    NSNumber *ref = [[NSNumber alloc] initWithLong:(long)context];
     nw_framer_options_set_object_value(framer_options, MANAGED_CONTEXT_KEY, ref);
     [ref release];
 }
