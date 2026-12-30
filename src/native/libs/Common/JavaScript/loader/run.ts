@@ -4,7 +4,7 @@
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
 
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
-import { exit, isExited, runtimeState } from "./exit";
+import { abort, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 import { getIcuResourceName, initTimeZone } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
@@ -176,7 +176,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
 
     } catch (err) {
         downloadDeferred?.reject(err);
-        exit(1, err);
+        abort(1, err);
     } finally {
         runtimeState.creatingRuntime = false;
     }
@@ -227,7 +227,7 @@ async function initializeCoreCLR(): Promise<void> {
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");
         runMainPromiseController.reject(reason);
-        exit(res, reason);
+        abort(res, reason);
     }
     runtimeState.dotnetReady = true;
 }

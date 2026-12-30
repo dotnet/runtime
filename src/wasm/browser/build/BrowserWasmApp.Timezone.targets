@@ -16,8 +16,8 @@
           DependsOnTargets="_CoreCLRResolveCrossgen2ForNativeObjects"
           Condition="'$(IsBrowserWasmProject)' == 'true' and '$(WasmCustomTimezoneDataDirectory)' != '' and '$(WasmBuildNative)' == 'true'">
     <PropertyGroup>
-      <_WasmTimezoneObject>$(_WasmIntermediateOutputPath)timezone-data.o</_WasmTimezoneObject>
-      <_WasmTimezoneBlob>$(_WasmIntermediateOutputPath)timezone-data.bin</_WasmTimezoneBlob>
+      <_WasmTimezoneObject>$(_WasmIntermediateOutputPath)timezone/timezone-data.o</_WasmTimezoneObject>
+      <_WasmTimezoneBlob>$(_WasmIntermediateOutputPath)timezone/timezone-data.bin</_WasmTimezoneBlob>
     </PropertyGroup>
 
     <GenerateWasmTimezoneDataBlob TimezoneDataDirectory="$(WasmCustomTimezoneDataDirectory)"

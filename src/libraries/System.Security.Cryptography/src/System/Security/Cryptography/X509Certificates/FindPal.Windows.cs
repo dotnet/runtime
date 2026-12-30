@@ -40,20 +40,28 @@ namespace System.Security.Cryptography.X509Certificates
             return oidValue;
         }
 
-        public unsafe void FindByThumbprint(byte[] thumbPrint)
+        public void FindByThumbprint(byte[] thumbPrint)
         {
             fixed (byte* pThumbPrint = thumbPrint)
             {
                 Interop.Crypt32.DATA_BLOB blob = new Interop.Crypt32.DATA_BLOB(new IntPtr(pThumbPrint), (uint)thumbPrint.Length);
-                FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_HASH, &blob);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_HASH, &blob);
+                }
             }
         }
 
-        public unsafe void FindBySubjectName(string subjectName)
+        public void FindBySubjectName(string subjectName)
         {
             fixed (char* pSubjectName = subjectName)
             {
-                FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_SUBJECT_STR, pSubjectName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_SUBJECT_STR, pSubjectName);
+                }
             }
         }
 
@@ -68,11 +76,15 @@ namespace System.Security.Cryptography.X509Certificates
                 });
         }
 
-        public unsafe void FindByIssuerName(string issuerName)
+        public void FindByIssuerName(string issuerName)
         {
             fixed (char* pIssuerName = issuerName)
             {
-                FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_ISSUER_STR, pIssuerName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FindCore<object>(Interop.Crypt32.CertFindType.CERT_FIND_ISSUER_STR, pIssuerName);
+                }
             }
         }
 
@@ -87,7 +99,7 @@ namespace System.Security.Cryptography.X509Certificates
                 });
         }
 
-        public unsafe void FindBySerialNumber(BigInteger hexValue, BigInteger decimalValue)
+        public void FindBySerialNumber(BigInteger hexValue, BigInteger decimalValue)
         {
             FindCore(
                 (hexValue, decimalValue),
@@ -95,10 +107,15 @@ namespace System.Security.Cryptography.X509Certificates
                 {
                     // FindCore owns the lifetime of the CERT_CONTEXT and doesn't escape, so it can't be disposed of
                     // by another thread.
-                    ReadOnlySpan<byte> actual = pCertContext.DangerousCertContext->pCertInfo->SerialNumber.DangerousAsSpan();
 
                     // Convert to BigInteger as the comparison must not fail due to spurious leading zeros
-                    BigInteger actualAsBigInteger = new BigInteger(actual, isUnsigned: true);
+                    BigInteger actualAsBigInteger;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> actual = pCertContext.DangerousCertContext->pCertInfo->SerialNumber.DangerousAsSpan();
+                        actualAsBigInteger = new BigInteger(actual, isUnsigned: true);
+                    }
 
                     // Keep the CERT_CONTEXT alive until the data has been read in to the BigInteger.
                     GC.KeepAlive(pCertContext);
@@ -111,7 +128,7 @@ namespace System.Security.Cryptography.X509Certificates
         public void FindByTimeNotYetValid(DateTime dateTime) => FindByTime(dateTime, -1);
         public void FindByTimeExpired(DateTime dateTime) => FindByTime(dateTime, 1);
 
-        private unsafe void FindByTime(DateTime dateTime, int compareResult)
+        private void FindByTime(DateTime dateTime, int compareResult)
         {
             Interop.Crypt32.FILETIME fileTime = Interop.Crypt32.FILETIME.FromDateTime(dateTime);
 
@@ -119,29 +136,43 @@ namespace System.Security.Cryptography.X509Certificates
                 (fileTime, compareResult),
                 static (state, pCertContext) =>
                 {
-                    int comparison = Interop.Crypt32.CertVerifyTimeValidity(
-                        ref state.fileTime,
-                        pCertContext.DangerousCertContext->pCertInfo);
+                    int comparison;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comparison = Interop.Crypt32.CertVerifyTimeValidity(
+                            ref state.fileTime,
+                            pCertContext.DangerousCertContext->pCertInfo);
+                    }
                     GC.KeepAlive(pCertContext);
                     return comparison == state.compareResult;
                 });
         }
 
-        public unsafe void FindByTemplateName(string templateName)
+        public void FindByTemplateName(string templateName)
         {
             static unsafe bool DecodeV1TemplateCallback(void* pvDecoded, int cbDecoded, string templateName)
             {
                 Debug.Assert(cbDecoded >= sizeof(CERT_NAME_VALUE));
                 CERT_NAME_VALUE* pNameValue = (CERT_NAME_VALUE*)pvDecoded;
-                ReadOnlySpan<char> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)pNameValue->Value.pbData);
-                return actual.Equals(templateName, StringComparison.OrdinalIgnoreCase);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<char> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)pNameValue->Value.pbData);
+                    return actual.Equals(templateName, StringComparison.OrdinalIgnoreCase);
+                }
             }
 
             static unsafe bool DecodeV2TemplateCallback(void* pvDecoded, int cbDecoded, string templateName)
             {
                 Debug.Assert(cbDecoded >= sizeof(CERT_TEMPLATE_EXT));
                 CERT_TEMPLATE_EXT* pTemplateExt = (CERT_TEMPLATE_EXT*)pvDecoded;
-                string? actual = Marshal.PtrToStringAnsi(pTemplateExt->pszObjId);
+                string? actual;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actual = Marshal.PtrToStringAnsi(pTemplateExt->pszObjId);
+                }
 
                 string expectedOidValue = Interop.Crypt32.FindOidInfo(
                     Interop.Crypt32.CryptOidInfoKeyType.CRYPT_OID_INFO_NAME_KEY,
@@ -163,44 +194,63 @@ namespace System.Security.Cryptography.X509Certificates
                     // FindCore owns the lifetime of the CERT_CONTEXT and doesn't escape, so it can't be disposed of
                     // by another thread.
                     bool foundMatch = false;
-                    Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
-                    Interop.Crypt32.CERT_EXTENSION* pV1Template = Interop.Crypt32.CertFindExtension(
-                        Oids.EnrollCertTypeExtension,
-                        pCertInfo->cExtension,
-                        pCertInfo->rgExtension);
+                    Interop.Crypt32.CERT_INFO* pCertInfo;
+                    Interop.Crypt32.CERT_EXTENSION* pV1Template;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
+                        pV1Template = Interop.Crypt32.CertFindExtension(
+                            Oids.EnrollCertTypeExtension,
+                            pCertInfo->cExtension,
+                            pCertInfo->rgExtension);
+                    }
 
                     if (pV1Template != null)
                     {
-                        ReadOnlySpan<byte> extensionRawData = pV1Template->Value.DangerousAsSpan();
-
-                        if (!extensionRawData.DecodeObjectNoThrow(
-                            CryptDecodeObjectStructType.X509_UNICODE_ANY_STRING,
-                            state: templateName,
-                            DecodeV1TemplateCallback,
-                            out foundMatch))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return false;
+                            ReadOnlySpan<byte> extensionRawData = pV1Template->Value.DangerousAsSpan();
+
+                            if (!extensionRawData.DecodeObjectNoThrow(
+                                CryptDecodeObjectStructType.X509_UNICODE_ANY_STRING,
+                                state: templateName,
+                                DecodeV1TemplateCallback,
+                                out foundMatch))
+                            {
+                                return false;
+                            }
                         }
                     }
 
                     if (!foundMatch)
                     {
-                        Interop.Crypt32.CERT_EXTENSION* pV2Template = Interop.Crypt32.CertFindExtension(
-                            Oids.CertificateTemplate,
-                            pCertInfo->cExtension,
-                            pCertInfo->rgExtension);
+                        Interop.Crypt32.CERT_EXTENSION* pV2Template;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pV2Template = Interop.Crypt32.CertFindExtension(
+                                Oids.CertificateTemplate,
+                                pCertInfo->cExtension,
+                                pCertInfo->rgExtension);
+                        }
 
                         if (pV2Template != null)
                         {
-                            ReadOnlySpan<byte> extensionRawData = pV2Template->Value.DangerousAsSpan();
-
-                            if (!extensionRawData.DecodeObjectNoThrow(
-                                CryptDecodeObjectStructType.X509_CERTIFICATE_TEMPLATE,
-                                state: templateName,
-                                DecodeV2TemplateCallback,
-                                out foundMatch))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                return false;
+                                ReadOnlySpan<byte> extensionRawData = pV2Template->Value.DangerousAsSpan();
+
+                                if (!extensionRawData.DecodeObjectNoThrow(
+                                    CryptDecodeObjectStructType.X509_CERTIFICATE_TEMPLATE,
+                                    state: templateName,
+                                    DecodeV2TemplateCallback,
+                                    out foundMatch))
+                                {
+                                    return false;
+                                }
                             }
                         }
                     }
@@ -210,7 +260,7 @@ namespace System.Security.Cryptography.X509Certificates
                 });
         }
 
-        public unsafe void FindByApplicationPolicy(string oidValue)
+        public void FindByApplicationPolicy(string oidValue)
         {
             FindCore(
                 oidValue,
@@ -218,9 +268,13 @@ namespace System.Security.Cryptography.X509Certificates
                 {
                     int numOids;
                     int cbData = 0;
-                    if (!Interop.Crypt32.CertGetValidUsages(1, ref pCertContext, out numOids, null, ref cbData))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return false;
+                        if (!Interop.Crypt32.CertGetValidUsages(1, ref pCertContext, out numOids, null, ref cbData))
+                        {
+                            return false;
+                        }
                     }
 
                     // -1 means the certificate is good for all usages.
@@ -231,16 +285,25 @@ namespace System.Security.Cryptography.X509Certificates
 
                     fixed (byte* pOidsPointer = new byte[cbData])
                     {
-                        if (!Interop.Crypt32.CertGetValidUsages(1, ref pCertContext, out numOids, pOidsPointer, ref cbData))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return false;
+                            if (!Interop.Crypt32.CertGetValidUsages(1, ref pCertContext, out numOids, pOidsPointer, ref cbData))
+                            {
+                                return false;
+                            }
                         }
 
                         IntPtr* pOids = (IntPtr*)pOidsPointer;
 
                         for (int i = 0; i < numOids; i++)
                         {
-                            string actual = Marshal.PtrToStringAnsi(pOids[i])!;
+                            string actual;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                actual = Marshal.PtrToStringAnsi(pOids[i])!;
+                            }
 
                             if (oidValue.Equals(actual, StringComparison.OrdinalIgnoreCase))
                             {
@@ -252,21 +315,25 @@ namespace System.Security.Cryptography.X509Certificates
                 });
         }
 
-        public unsafe void FindByCertificatePolicy(string oidValue)
+        public void FindByCertificatePolicy(string oidValue)
         {
             static unsafe bool DecodeObjectCallback(void* pvDecoded, int cbDecoded, string oidValue)
             {
                 Debug.Assert(cbDecoded >= sizeof(CERT_POLICIES_INFO));
                 CERT_POLICIES_INFO* pCertPoliciesInfo = (CERT_POLICIES_INFO*)pvDecoded;
 
-                for (int i = 0; i < pCertPoliciesInfo->cPolicyInfo; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    CERT_POLICY_INFO* pCertPolicyInfo = &(pCertPoliciesInfo->rgPolicyInfo[i]);
-                    string actual = Marshal.PtrToStringAnsi(pCertPolicyInfo->pszPolicyIdentifier)!;
-
-                    if (oidValue.Equals(actual, StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < pCertPoliciesInfo->cPolicyInfo; i++)
                     {
-                        return true;
+                        CERT_POLICY_INFO* pCertPolicyInfo = &(pCertPoliciesInfo->rgPolicyInfo[i]);
+                        string actual = Marshal.PtrToStringAnsi(pCertPolicyInfo->pszPolicyIdentifier)!;
+
+                        if (oidValue.Equals(actual, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
                     }
                 }
 
@@ -277,11 +344,16 @@ namespace System.Security.Cryptography.X509Certificates
                 oidValue,
                 static (oidValue, pCertContext) =>
                 {
-                    Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
-                    Interop.Crypt32.CERT_EXTENSION* pCertExtension = Interop.Crypt32.CertFindExtension(
-                        Oids.CertPolicies,
-                        pCertInfo->cExtension,
-                        pCertInfo->rgExtension);
+                    Interop.Crypt32.CERT_EXTENSION* pCertExtension;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
+                        pCertExtension = Interop.Crypt32.CertFindExtension(
+                            Oids.CertPolicies,
+                            pCertInfo->cExtension,
+                            pCertInfo->rgExtension);
+                    }
 
                     if (pCertExtension == null)
                     {
@@ -289,11 +361,15 @@ namespace System.Security.Cryptography.X509Certificates
                     }
 
                     bool foundMatch = false;
-                    ReadOnlySpan<byte> extensionRawData = pCertExtension->Value.DangerousAsSpan();
-
-                    if (!extensionRawData.DecodeObjectNoThrow(CryptDecodeObjectStructType.X509_CERT_POLICIES, oidValue, DecodeObjectCallback, out foundMatch))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return false;
+                        ReadOnlySpan<byte> extensionRawData = pCertExtension->Value.DangerousAsSpan();
+
+                        if (!extensionRawData.DecodeObjectNoThrow(CryptDecodeObjectStructType.X509_CERT_POLICIES, oidValue, DecodeObjectCallback, out foundMatch))
+                        {
+                            return false;
+                        }
                     }
 
                     GC.KeepAlive(pCertContext);
@@ -301,31 +377,45 @@ namespace System.Security.Cryptography.X509Certificates
                 });
         }
 
-        public unsafe void FindByExtension(string oidValue)
+        public void FindByExtension(string oidValue)
         {
             FindCore(
                 oidValue,
                 static (oidValue, pCertContext) =>
                 {
-                    Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
-                    Interop.Crypt32.CERT_EXTENSION* pCertExtension = Interop.Crypt32.CertFindExtension(oidValue, pCertInfo->cExtension, pCertInfo->rgExtension);
+                    Interop.Crypt32.CERT_EXTENSION* pCertExtension;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
+                        pCertExtension = Interop.Crypt32.CertFindExtension(oidValue, pCertInfo->cExtension, pCertInfo->rgExtension);
+                    }
                     GC.KeepAlive(pCertContext);
                     return pCertExtension != null;
                 });
         }
 
-        public unsafe void FindByKeyUsage(X509KeyUsageFlags keyUsage)
+        public void FindByKeyUsage(X509KeyUsageFlags keyUsage)
         {
             FindCore(
                 keyUsage,
                 static (keyUsage, pCertContext) =>
                 {
-                    Interop.Crypt32.CERT_INFO* pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
+                    Interop.Crypt32.CERT_INFO* pCertInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pCertInfo = pCertContext.DangerousCertContext->pCertInfo;
+                    }
                     X509KeyUsageFlags actual;
 
-                    if (!Interop.crypt32.CertGetIntendedKeyUsage(Interop.Crypt32.CertEncodingType.All, pCertInfo, out actual, sizeof(X509KeyUsageFlags)))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return true;  // no key usage means it is valid for all key usages.
+                        if (!Interop.crypt32.CertGetIntendedKeyUsage(Interop.Crypt32.CertEncodingType.All, pCertInfo, out actual, sizeof(X509KeyUsageFlags)))
+                        {
+                            return true;  // no key usage means it is valid for all key usages.
+                        }
                     }
 
                     GC.KeepAlive(pCertContext);
@@ -339,6 +429,7 @@ namespace System.Security.Cryptography.X509Certificates
                 keyIdentifier,
                 static (keyIdentifier, pCertContext) =>
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         int cbData = 0;
@@ -383,9 +474,13 @@ namespace System.Security.Cryptography.X509Certificates
             _storePal.Dispose();
         }
 
-        private unsafe void FindCore<TState>(TState state, Func<TState, SafeCertContextHandle, bool> filter)
+        private void FindCore<TState>(TState state, Func<TState, SafeCertContextHandle, bool> filter)
         {
-            FindCore(Interop.Crypt32.CertFindType.CERT_FIND_ANY, null, state, filter);
+            // SAFETY: To be audited
+            unsafe
+            {
+                FindCore(Interop.Crypt32.CertFindType.CERT_FIND_ANY, null, state, filter);
+            }
         }
 
         private unsafe void FindCore<TState>(Interop.Crypt32.CertFindType dwFindType, void* pvFindPara, TState state = default!, Func<TState, SafeCertContextHandle, bool>? filter = null)
@@ -406,24 +501,28 @@ namespace System.Security.Cryptography.X509Certificates
 
             SafeCertContextHandle? pCertContext = null;
 
-            while (Interop.crypt32.CertFindCertificateInStore(_storePal.SafeCertStoreHandle, dwFindType, pvFindPara, ref pCertContext))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (filter != null && !filter(state, pCertContext))
+                while (Interop.crypt32.CertFindCertificateInStore(_storePal.SafeCertStoreHandle, dwFindType, pvFindPara, ref pCertContext))
                 {
-                    continue;
-                }
-
-                if (_validOnly)
-                {
-                    if (!VerifyCertificateIgnoringErrors(pCertContext))
+                    if (filter != null && !filter(state, pCertContext))
                     {
                         continue;
                     }
-                }
 
-                if (!Interop.Crypt32.CertAddCertificateLinkToStore(findResults, pCertContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
-                {
-                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    if (_validOnly)
+                    {
+                        if (!VerifyCertificateIgnoringErrors(pCertContext))
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (!Interop.Crypt32.CertAddCertificateLinkToStore(findResults, pCertContext, Interop.Crypt32.CertStoreAddDisposition.CERT_STORE_ADD_ALWAYS, IntPtr.Zero))
+                    {
+                        throw Marshal.GetLastPInvokeError().ToCryptographicException();
+                    }
                 }
             }
 

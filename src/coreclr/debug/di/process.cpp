@@ -645,8 +645,18 @@ CordbProcess::CreateDacDbiInterface()
     m_pDacPrimitives = pInterfacePtr;
     m_pLegacyDac = pLegacyDac;
 
-    // Setup DAC target consistency checking based on what we're using for DBI
-    IfFailThrow(m_pDacPrimitives->DacSetTargetConsistencyChecks( m_fAssertOnTargetInconsistency ));
+    EX_TRY
+    {
+        // Setup DAC target consistency checking based on what we're using for DBI
+        IfFailThrow(m_pDacPrimitives->DacSetTargetConsistencyChecks( m_fAssertOnTargetInconsistency ));
+        IfFailThrow(m_pDacPrimitives->GetTargetInfo(&m_targetInfo));
+    }
+    EX_CATCH_HRESULT(hrStatus);
+    if (FAILED(hrStatus))
+    {
+        FreeDac();
+        ThrowHR(hrStatus);
+    }
 }
 
 //---------------------------------------------------------------------------------------
@@ -703,33 +713,11 @@ HRESULT CordbProcess::ConvertJitRegNumToCorDebugRegister(ULONG32 jitRegNum, CorD
     return GetDAC()->ConvertJitRegNumToCorDebugRegister(jitRegNum, pReg, pIsAmbientSP);
 }
 
-HRESULT CordbProcess::GetTargetInfo(IDacDbiInterface::TargetInfo * pTargetInfo)
+const IDacDbiInterface::TargetInfo & CordbProcess::GetTargetInfo() const
 {
-    CONTRACTL
-    {
-        THROWS;
-    }
-    CONTRACTL_END;
-
-    if (pTargetInfo == NULL)
-        return E_INVALIDARG;
-
-    HRESULT hr = S_OK;
-    EX_TRY
-    {
-        RSLockHolder lockHolder(GetProcessLock());
-
-        if (!m_fHasCachedTargetInfo)
-        {
-            IfFailThrow(GetDAC()->GetTargetInfo(&m_cachedTargetInfo));
-            m_fHasCachedTargetInfo = true;
-        }
-
-        *pTargetInfo = m_cachedTargetInfo;
-    }
-    EX_CATCH_HRESULT(hr);
-
-    return hr;
+    _ASSERTE(m_pDacPrimitives != NULL);
+    _ASSERTE(m_targetInfo.pointerSize == 4 || m_targetInfo.pointerSize == 8);
+    return m_targetInfo;
 }
 
 //---------------------------------------------------------------------------------------
@@ -938,7 +926,7 @@ CordbProcess::CordbProcess(ULONG64 clrInstanceId,
     m_hDacModule(hDacModule),
     m_pDacPrimitives(NULL),
     m_pLegacyDac(NULL),
-    m_fHasCachedTargetInfo(false),
+    m_targetInfo(),
     m_pEventChannel(NULL),
     m_fAssertOnTargetInconsistency(false),
     m_runtimeOffsetsInitialized(false),
@@ -1231,23 +1219,6 @@ void CordbProcess::Neuter()
     // Take the process lock.
     RSLockHolder lockHolder(GetProcessLock());
 
-#ifdef OUT_OF_PROCESS_SETTHREADCONTEXT
-    CUnmanagedThreadHashTableIterator beginIter = m_unmanagedThreadHashTable.Begin();
-    CUnmanagedThreadHashTableIterator endIter = m_unmanagedThreadHashTable.End();
-    for (CUnmanagedThreadHashTableIterator it = beginIter; it != endIter; ++it)
-    {
-        UnmanagedThreadTracker * pUnmanagedThread = *it;
-        _ASSERTE(pUnmanagedThread != NULL);
-        if (pUnmanagedThread != NULL)
-        {
-            pUnmanagedThread->Close();
-            delete pUnmanagedThread;
-        }
-    }
-    m_unmanagedThreadHashTable.RemoveAll();
-    m_dwOutOfProcessStepping = 0;
-#endif
-
     NeuterChildren();
 
     // Release the metadata interfaces
@@ -1537,6 +1508,7 @@ void CordbProcess::FreeDac()
 #endif // HOST_UNIX
     }
 
+    m_targetInfo = {};
     m_ctxSize = 0;
 }
 
@@ -5468,10 +5440,10 @@ void CordbProcess::RawDispatchEvent(
             //
             RSSmartPtr<CordbFrame> pFrame;
 
-            FramePointer fp = FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pEvent->ExceptionCallback2.framePointer));
-            if (fp != LEAF_MOST_FRAME)
+            CORDB_ADDRESS fp = pEvent->ExceptionCallback2.framePointer;
+            if (fp != 0)
             {
-                // The interface forces us to pass a FramePointer via an ICorDebugFrame.
+                // The interface forces us to pass a frame address via an ICorDebugFrame.
                 // However, we can't get a real ICDFrame without a stackwalk, and we don't
                 // want to do a stackwalk now. so pass a netuered proxy frame. The shim
                 // can map this to a real frame.
@@ -8251,11 +8223,7 @@ HRESULT CordbProcess::GetStackwalkControlPCAdjustOffset(ULONG32 * pcbOffset)
 {
     _ASSERTE(pcbOffset != NULL);
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    HRESULT hr = GetTargetInfo(&targetInfo);
-    if (FAILED(hr))
-        return hr;
-
+    const IDacDbiInterface::TargetInfo & targetInfo = GetTargetInfo();
     switch (targetInfo.arch)
     {
         case IDacDbiInterface::kArchX86:
@@ -12708,8 +12676,7 @@ void CordbProcess::HandleDebugEventForInteropDebugging(const DEBUG_EVENT * pEven
 
                 // Because hijacks don't return normally they might have pushed handlers without poping them
                 // back off. To take care of that we explicitly restore the old SEH chain.
-                IDacDbiInterface::TargetInfo targetInfo;
-                IfFailThrow(GetTargetInfo(&targetInfo));
+                const IDacDbiInterface::TargetInfo & targetInfo = GetTargetInfo();
                 if (targetInfo.arch == IDacDbiInterface::kArchX86)
                 {
                     hr = pUnmanagedThread->RestoreLeafSeh();
@@ -14108,6 +14075,10 @@ void CordbWin32EventThread::ExitProcess(bool fDetach)
 
     m_pProcess->m_exiting = true;
 
+#ifdef OUT_OF_PROCESS_SETTHREADCONTEXT
+    m_pProcess->ClearThreadTrackers(); // we must release the thread trackers on the Win32EventThread
+#endif
+
     if (fDetach)
     {
         m_pProcess->SetSynchronized(false);
@@ -14800,5 +14771,23 @@ bool CordbProcess::CanDetach()
 void CordbProcess::TryDetach()
 {
     m_detachSetThreadContextNeededEvent.Set();
+}
+
+void CordbProcess::ClearThreadTrackers()
+{
+    CUnmanagedThreadHashTableIterator beginIter = m_unmanagedThreadHashTable.Begin();
+    CUnmanagedThreadHashTableIterator endIter = m_unmanagedThreadHashTable.End();
+    for (CUnmanagedThreadHashTableIterator curIter = beginIter; curIter != endIter; ++curIter)
+    {
+        UnmanagedThreadTracker * pUnmanagedThread = *curIter;
+        _ASSERTE(pUnmanagedThread != NULL);
+        if (pUnmanagedThread != NULL)
+        {
+            pUnmanagedThread->Close();
+            delete pUnmanagedThread;
+        }
+    }
+    m_unmanagedThreadHashTable.RemoveAll();
+    m_dwOutOfProcessStepping = 0;
 }
 #endif // OUT_OF_PROCESS_SETTHREADCONTEXT

@@ -10,7 +10,7 @@ public partial class ThreadPoolBoundHandleTests
 {
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void MultipleOperationsOverSingleHandle_CompletedWorkItemCountTest()
+    public void MultipleOperationsOverSingleHandle_CompletedWorkItemCountTest()
     {
         long initialCompletedWorkItemCount = ThreadPool.CompletedWorkItemCount;
         MultipleOperationsOverSingleHandle();

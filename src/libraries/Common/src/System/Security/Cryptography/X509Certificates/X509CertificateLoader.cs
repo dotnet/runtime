@@ -191,6 +191,7 @@ namespace System.Security.Cryptography.X509Certificates
             X509KeyStorageFlags keyStorageFlags = X509KeyStorageFlags.DefaultKeySet,
             Pkcs12LoaderLimits? loaderLimits = null)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pinned = data)
@@ -423,6 +424,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             ValidateKeyStorageFlagsCore(keyStorageFlags);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pinned = data)
@@ -580,7 +582,7 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private static unsafe (byte[]?, int, MemoryManager<byte>?) ReadAllBytesIfBerSequence(string path)
+        private static (byte[]?, int, MemoryManager<byte>?) ReadAllBytesIfBerSequence(string path)
         {
             // The expected header in a PFX is 30 82 XX XX, but since it's BER-encoded
             // it could be up to 30 FE 00 00 00 .. XX YY ZZ AA and still be within the

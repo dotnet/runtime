@@ -21,7 +21,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            bool success = Interop.Crypt32.CryptMsgClose(handle);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Crypt32.CryptMsgClose(handle);
+            }
             SetHandle(IntPtr.Zero);
             return success;
         }

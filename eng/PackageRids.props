@@ -19,7 +19,6 @@
     <PackageRID Include="linux-x64" Platform="x64" IsOfficial="true" />
     <PackageRID Include="linux-arm64" Platform="arm64" IsOfficial="true" />
     <PackageRID Include="linux-arm" Platform="arm" IsOfficial="true" />
-    <PackageRID Include="linux-armv6" Platform="armv6" IsOfficial="false" />
     <PackageRID Include="linux-riscv64" Platform="riscv64" IsOfficial="false" />
     <PackageRID Include="linux-loongarch64" Platform="loongarch64" IsOfficial="false" />
     <PackageRID Include="linux-ppc64le" Platform="ppc64le" IsOfficial="false" />

@@ -3,9 +3,9 @@
 
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
-import type { GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
+import type { ElementBinderToCs, ElementBinderToJs, GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, TaskBinderToCs, TaskBinderToJs, VoidPtr, PThreadPtr } from "./types";
 import Wasm64 from "consts:wasm64";
-import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSBindingTypeOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSMarshalerTypeSize, MarshalerKind } from "./types";
+import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSTypeEntryOffsets, JSTypeEntrySize, MarshalerKind } from "./types";
 
 // JS and GC handles, and the native thread id, are pointer-sized.
 function getHandle(offset: any): number {
@@ -33,24 +33,165 @@ export const jsInteropState = {
 
 export const csToJsMarshalers = new Map<MarshalerKind, MarshalerToJs>();
 export const jsToCsMarshalers = new Map<MarshalerKind, MarshalerToCs>();
+// Array, Span and ArraySegment, which are bound by their element type
+export const csToJsElementBinders = new Map<MarshalerKind, ElementBinderToJs>();
+export const jsToCsElementBinders = new Map<MarshalerKind, ElementBinderToCs>();
+// Task, and TaskPreCreated from C# to JS, which are bound by their result type
+export const csToJsTaskBinders = new Map<MarshalerKind, TaskBinderToJs>();
+export const jsToCsTaskBinders = new Map<MarshalerKind, TaskBinderToCs>();
 export const jsinteropDoc = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
 
-export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
-        return undefined;
-    }
+const minDateUnixTime = -0x3883122CD800;
+const maxDateUnixTime = 0xE677D21FDBFF;
+
+export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs {
     const converter = jsToCsMarshalers.get(marshalerKind);
     dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR30: Unknown converter for type ${marshalerKind}`);
     return converter;
 }
 
-export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerToJs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
-        return undefined;
-    }
+export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerToJs {
     const converter = csToJsMarshalers.get(marshalerKind);
     dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR41: Unknown converter for type ${marshalerKind}. ${jsinteropDoc}`);
     return converter;
+}
+
+// The null node from C# to JS: None is null, and the converter behind it only sees values.
+// It carries the converter's children and the slot's offset, so it is the only closure in front of the converter.
+export function nullableToJs(converter: MarshalerToJs, offset = 0, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs): MarshalerToJs {
+    return (arg: JSMarshalerArgument) => {
+        const slot: JSMarshalerArgument = <any>arg + offset;
+        return getArgKind(slot) === MarshalerKind.None
+            ? null
+            : converter(slot, resConverter, arg1Converter, arg2Converter, arg3Converter);
+    };
+}
+
+// The null node from JS to C#: null and undefined are None, which C# reads as null, or as the default of a value type
+// that isn't nullable. The converter behind it only sees values.
+export function nullableToCs(converter: MarshalerToCs, offset = 0, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs): MarshalerToCs {
+    return (arg: JSMarshalerArgument, value: any) => {
+        const slot: JSMarshalerArgument = <any>arg + offset;
+        if (value === null || value === undefined) {
+            setArgKind(slot, MarshalerKind.None);
+        } else {
+            converter(slot, value, resConverter, arg1Converter, arg2Converter, arg3Converter);
+        }
+    };
+}
+
+// Besides Nullable<T>, C# writes None only for these: the reference types a signature can hold.
+function isReferenceKind(kind: MarshalerKind): boolean {
+    switch (kind) {
+        case MarshalerKind.String:
+        case MarshalerKind.Object:
+        case MarshalerKind.JSObject:
+        case MarshalerKind.Exception:
+        case MarshalerKind.JSException:
+        case MarshalerKind.Array:
+        case MarshalerKind.Task:
+        case MarshalerKind.Action:
+        case MarshalerKind.Function:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Binds the C# -> JS converter for a type, with its children already bound, so that nested types get their own converters,
+// and is the one place in this direction that decides the null node.
+// A Task result and a delegate result go the same way as their parent; delegate arguments go the other way.
+// An array, span or segment is bound by its element type, which goes the same way as the array, and a Task by its result type.
+// kind is the type's own, or the top level's choice for its position, such as TaskPreCreated, which gets no node.
+// offset is the slot's offset in the arguments at the top level, and 0 for a child: it goes into the one closure
+// in front of the converter, so the top level adds no call of its own.
+export function bindConverterToJs(signature: JSFunctionSignature, type: JSMarshalerType, kind: MarshalerKind, offset: number): MarshalerToJs {
+    if (kind === MarshalerKind.Nullable) {
+        // Nullable<T>: the node in front of T, which as a value type has none of its own
+        return nullableToJs(bindTypeToJs(signature, getSignatureResType(signature, type)), offset);
+    }
+    const elementBinder = csToJsElementBinders.get(kind);
+    if (elementBinder) {
+        // the element type is read once here, and picks the converter
+        const elementType = getSignatureArg1Type(signature, type);
+        const converter = elementBinder(getTypeKind(elementType), bindTypeToJs(signature, elementType));
+        // an array is a reference type; a span or a segment is a value type with a default of its own
+        return kind === MarshalerKind.Array ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);
+    }
+    const taskBinder = csToJsTaskBinders.get(kind);
+    if (taskBinder) {
+        const converter = taskBinder(bindTypeToJs(signature, getSignatureResType(signature, type)));
+        return isReferenceKind(kind) ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);
+    }
+    const converter = getMarshalerToJsByKind(kind);
+    if (kind === MarshalerKind.Action || kind === MarshalerKind.Function) {
+        // an Action has no result, and a delegate takes up to three arguments
+        const resConverter = bindOptionalTypeToJs(signature, getSignatureResType(signature, type));
+        const arg1Converter = bindOptionalTypeToCs(signature, getSignatureArg1Type(signature, type));
+        const arg2Converter = bindOptionalTypeToCs(signature, getSignatureArg2Type(signature, type));
+        const arg3Converter = bindOptionalTypeToCs(signature, getSignatureArg3Type(signature, type));
+        return nullableToJs(converter, offset, resConverter, arg1Converter, arg2Converter, arg3Converter);
+    }
+    // a reference type is a nullable type: string is string?
+    return isReferenceKind(kind) ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);
+}
+
+function bindTypeToJs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToJs {
+    return bindConverterToJs(signature, type, getTypeKind(type), 0);
+}
+
+// An absent child is entry 0 of the type table, the only entry of kind None.
+function bindOptionalTypeToJs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToJs | undefined {
+    return getTypeKind(type) === MarshalerKind.None ? undefined : bindTypeToJs(signature, type);
+}
+
+// The JS -> C# mirror of bindConverterToJs. JS has no non-nullable values, so null can reach every type,
+// and every type gets the node except ArraySegment and Span, value types with a default of their own.
+export function bindConverterToCs(signature: JSFunctionSignature, type: JSMarshalerType, kind: MarshalerKind, offset: number): MarshalerToCs {
+    if (kind === MarshalerKind.Nullable) {
+        // Nullable<T> is T, which has the node already
+        const underlyingType = getSignatureResType(signature, type);
+        return bindConverterToCs(signature, underlyingType, getTypeKind(underlyingType), offset);
+    }
+    const elementBinder = jsToCsElementBinders.get(kind);
+    if (elementBinder) {
+        // the element type is read once here, and picks the converter
+        const elementType = getSignatureArg1Type(signature, type);
+        const converter = elementBinder(getTypeKind(elementType), bindTypeToCs(signature, elementType));
+        return kind === MarshalerKind.Array ? nullableToCs(converter, offset) : _atOffsetToCs(converter, offset);
+    }
+    const taskBinder = jsToCsTaskBinders.get(kind);
+    if (taskBinder) {
+        return nullableToCs(taskBinder(bindTypeToCs(signature, getSignatureResType(signature, type))), offset);
+    }
+    const converter = getMarshalerToCsByKind(kind);
+    if (kind === MarshalerKind.Action || kind === MarshalerKind.Function) {
+        const resConverter = bindOptionalTypeToCs(signature, getSignatureResType(signature, type));
+        const arg1Converter = bindOptionalTypeToJs(signature, getSignatureArg1Type(signature, type));
+        const arg2Converter = bindOptionalTypeToJs(signature, getSignatureArg2Type(signature, type));
+        const arg3Converter = bindOptionalTypeToJs(signature, getSignatureArg3Type(signature, type));
+        return nullableToCs(converter, offset, resConverter, arg1Converter, arg2Converter, arg3Converter);
+    }
+    return nullableToCs(converter, offset);
+}
+
+function bindTypeToCs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToCs {
+    return bindConverterToCs(signature, type, getTypeKind(type), 0);
+}
+
+function bindOptionalTypeToCs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToCs | undefined {
+    return getTypeKind(type) === MarshalerKind.None ? undefined : bindTypeToCs(signature, type);
+}
+
+// For a converter without a null node or children, which has no closure to add its slot's offset in:
+// a child is called with its own slot and gets the converter itself; a top-level argument is called
+// with the start of the arguments and gets a closure that adds the offset.
+function _atOffsetToJs(converter: MarshalerToJs, offset: number): MarshalerToJs {
+    return offset === 0 ? converter : (arg: JSMarshalerArgument) => converter(<any>arg + offset);
+}
+
+function _atOffsetToCs(converter: MarshalerToCs, offset: number): MarshalerToCs {
+    return offset === 0 ? converter : (arg: JSMarshalerArgument, value: any) => converter(<any>arg + offset, value);
 }
 
 export function allocStackFrame(size: number): JSMarshalerArguments {
@@ -100,34 +241,53 @@ export function setArgsContext(args: JSMarshalerArguments): void {
     setArgProxyContext(res);
 }
 
-export function getSig(signature: JSFunctionSignature, index: number): JSMarshalerType {
+// the type of an argument slot: 0 is the exception, 1 the result, 2 and up the arguments
+export function getSig(signature: JSFunctionSignature, position: number): JSMarshalerType {
     dotnetAssert.check(signature, "Null signatures");
-    return <any>signature + (index * JSMarshalerTypeSize) + JSMarshalerSignatureHeaderSize;
+    const typeRef = dotnetApi.getHeapU16(<any>signature + JSMarshalerSignatureHeaderSize + position * 2);
+    return getTypeByRef(signature, typeRef);
 }
 
-export function getTypeKind(sig: JSMarshalerType): MarshalerKind {
-    dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Kind);
+export function getTypeByRef(signature: JSFunctionSignature, typeRef: number): JSMarshalerType {
+    dotnetAssert.fastCheck(typeRef < getSignatureTypeCount(signature), () => `Type reference ${typeRef} is outside the signature's type table`);
+    return <any>signature + getSignatureTypeTableOffset(signature) + typeRef * JSTypeEntrySize;
 }
 
-export function getSignatureResKind(sig: JSMarshalerType): MarshalerKind {
-    dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.ResultMarshalerKind);
+export function getSignatureTypeTableOffset(signature: JSFunctionSignature): number {
+    dotnetAssert.check(signature, "Null signatures");
+    return dotnetApi.getHeapU16(<any>signature + JSBindingHeaderOffsets.TypeTableOffset);
 }
 
-export function getSignatureArg1Kind(sig: JSMarshalerType): MarshalerKind {
-    dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg1MarshalerKind);
+export function getSignatureTypeCount(signature: JSFunctionSignature): number {
+    dotnetAssert.check(signature, "Null signatures");
+    return dotnetApi.getHeapU16(<any>signature + JSBindingHeaderOffsets.TypeCount);
 }
 
-export function getSignatureArg2Kind(sig: JSMarshalerType): MarshalerKind {
-    dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg2MarshalerKind);
+export function getTypeKind(type: JSMarshalerType): MarshalerKind {
+    dotnetAssert.check(type, "Null type");
+    return <any>dotnetApi.getHeapU8(<any>type + JSTypeEntryOffsets.Kind);
 }
 
-export function getSignatureArg3Kind(sig: JSMarshalerType): MarshalerKind {
-    dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg3MarshalerKind);
+// The child readers return the child type, a pointer into the signature's type table.
+// A missing child is the type at reference 0, whose kind is None; never null.
+export function getSignatureResType(signature: JSFunctionSignature, type: JSMarshalerType): JSMarshalerType {
+    dotnetAssert.check(type, "Null type");
+    return getTypeByRef(signature, dotnetApi.getHeapU16(<any>type + JSTypeEntryOffsets.Result));
+}
+
+export function getSignatureArg1Type(signature: JSFunctionSignature, type: JSMarshalerType): JSMarshalerType {
+    dotnetAssert.check(type, "Null type");
+    return getTypeByRef(signature, dotnetApi.getHeapU16(<any>type + JSTypeEntryOffsets.Arg1));
+}
+
+export function getSignatureArg2Type(signature: JSFunctionSignature, type: JSMarshalerType): JSMarshalerType {
+    dotnetAssert.check(type, "Null type");
+    return getTypeByRef(signature, dotnetApi.getHeapU16(<any>type + JSTypeEntryOffsets.Arg2));
+}
+
+export function getSignatureArg3Type(signature: JSFunctionSignature, type: JSMarshalerType): JSMarshalerType {
+    dotnetAssert.check(type, "Null type");
+    return getTypeByRef(signature, dotnetApi.getHeapU16(<any>type + JSTypeEntryOffsets.Arg3));
 }
 
 export function getSignatureArgumentCount(signature: JSFunctionSignature): number {
@@ -301,8 +461,6 @@ export function setArgI64Big(arg: JSMarshalerArgument, value: bigint): void {
     dotnetApi.setHeapI64Big(<any>arg, value);
 }
 
-const minDateUnixTime = -0x3883122CD800;
-const maxDateUnixTime = 0xE677D21FDBFF;
 export function setArgDate(arg: JSMarshalerArgument, value: Date): void {
     dotnetAssert.check(arg, "Null arg");
     // getTime() is always UTC

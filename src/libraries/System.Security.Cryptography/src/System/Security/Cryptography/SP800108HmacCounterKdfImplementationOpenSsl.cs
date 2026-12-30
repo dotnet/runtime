@@ -13,7 +13,7 @@ namespace System.Security.Cryptography
         private readonly HashAlgorithmName _hashAlgorithm;
         private readonly FixedMemoryKeyBox _keyBox;
 
-        internal unsafe SP800108HmacCounterKdfImplementationOpenSsl(ReadOnlySpan<byte> key, HashAlgorithmName hashAlgorithm)
+        internal SP800108HmacCounterKdfImplementationOpenSsl(ReadOnlySpan<byte> key, HashAlgorithmName hashAlgorithm)
         {
             _hashAlgorithm = hashAlgorithm;
             _keyBox = new FixedMemoryKeyBox(key);
@@ -24,7 +24,7 @@ namespace System.Security.Cryptography
             _keyBox.Dispose();
         }
 
-        internal override unsafe void DeriveBytes(ReadOnlySpan<byte> label, ReadOnlySpan<byte> context, Span<byte> destination)
+        internal override void DeriveBytes(ReadOnlySpan<byte> label, ReadOnlySpan<byte> context, Span<byte> destination)
         {
             Debug.Assert(Interop.Crypto.EvpKdfAlgs.Kbkdf is { IsInvalid: false });
 

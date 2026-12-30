@@ -26,7 +26,7 @@ namespace System.Net.Security
             }
         }
 
-        private unsafe string? UpdateSslConnectionInfoNetworkFramework(SafeDeleteNwContext context)
+        private string? UpdateSslConnectionInfoNetworkFramework(SafeDeleteNwContext context)
         {
             SafeNwHandle nwContext = context.ConnectionHandle;
             SslProtocols protocol;
@@ -41,7 +41,11 @@ namespace System.Net.Security
             fixed (byte* alpnPtr = alpn)
             fixed (byte* serverNamePtr = serverName)
             {
-                osStatus = Interop.NetworkFramework.Tls.GetConnectionInfo(nwContext, context.StateHandle, out protocol, out cipherSuite, alpnPtr, ref alpnLength, serverNamePtr, ref serverNameLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = Interop.NetworkFramework.Tls.GetConnectionInfo(nwContext, context.StateHandle, out protocol, out cipherSuite, alpnPtr, ref alpnLength, serverNamePtr, ref serverNameLength);
+                }
             }
 
             if (osStatus != 0)
@@ -73,12 +77,17 @@ namespace System.Net.Security
             SslProtocols protocol;
             TlsCipherSuite cipherSuite;
 
-            int osStatus = Interop.AppleCrypto.SslGetProtocolVersion(sslContext, out protocol);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = Interop.AppleCrypto.SslGetProtocolVersion(sslContext, out protocol);
 
-            if (osStatus != 0)
-                throw Interop.AppleCrypto.CreateExceptionForOSStatus(osStatus);
+                if (osStatus != 0)
+                    throw Interop.AppleCrypto.CreateExceptionForOSStatus(osStatus);
 
-            osStatus = Interop.AppleCrypto.SslGetCipherSuite(sslContext, out cipherSuite);
+                osStatus = Interop.AppleCrypto.SslGetCipherSuite(sslContext, out cipherSuite);
+            }
 
             if (osStatus != 0)
                 throw Interop.AppleCrypto.CreateExceptionForOSStatus(osStatus);

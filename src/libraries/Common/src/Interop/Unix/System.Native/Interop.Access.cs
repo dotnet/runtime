@@ -18,9 +18,9 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Access", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int Access(string path, AccessMode mode);
+        internal static unsafe partial int Access(string path, AccessMode mode);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Access", SetLastError = true)]
-        internal static partial int Access([MarshalUsing(typeof(SpanOfCharAsUtf8StringMarshaller))] ReadOnlySpan<char> path, AccessMode mode);
+        internal static unsafe partial int Access([MarshalUsing(typeof(SpanOfCharAsUtf8StringMarshaller))] ReadOnlySpan<char> path, AccessMode mode);
     }
 }

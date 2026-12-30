@@ -123,7 +123,12 @@ namespace System.Security.Cryptography.X509Certificates
             private static IntPtr GetPublicKey(ICertificatePal pal, Interop.AndroidCrypto.PAL_KeyAlgorithm algorithm)
             {
                 AndroidCertificatePal certPal = (AndroidCertificatePal)pal;
-                IntPtr ptr = Interop.AndroidCrypto.X509GetPublicKey(certPal.SafeHandle, algorithm);
+                IntPtr ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = Interop.AndroidCrypto.X509GetPublicKey(certPal.SafeHandle, algorithm);
+                }
                 if (ptr == IntPtr.Zero)
                     throw new CryptographicException();
 

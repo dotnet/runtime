@@ -9,7 +9,11 @@ namespace System.DirectoryServices.Protocols
     {
         public SafeBerHandle() : base(true)
         {
-            SetHandle(Interop.Ldap.ber_alloc(1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetHandle(Interop.Ldap.ber_alloc(1));
+            }
             if (handle == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -18,7 +22,11 @@ namespace System.DirectoryServices.Protocols
 
         internal SafeBerHandle(BerVal value) : base(true)
         {
-            SetHandle(Interop.Ldap.ber_init(value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetHandle(Interop.Ldap.ber_init(value));
+            }
             if (handle == IntPtr.Zero)
             {
                 throw new BerConversionException();
@@ -27,7 +35,11 @@ namespace System.DirectoryServices.Protocols
 
         protected override bool ReleaseHandle()
         {
-            Interop.Ldap.ber_free(handle, 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ber_free(handle, 1);
+            }
             return true;
         }
     }
@@ -38,7 +50,11 @@ namespace System.DirectoryServices.Protocols
 
         public ConnectionHandle() : base(true)
         {
-            SetHandle(Interop.Ldap.ldap_init(null, 389));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetHandle(Interop.Ldap.ldap_init(null, 389));
+            }
 
             if (handle == IntPtr.Zero)
             {
@@ -82,7 +98,11 @@ namespace System.DirectoryServices.Protocols
             {
                 if (_needDispose)
                 {
-                    Interop.Ldap.ldap_unbind(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Ldap.ldap_unbind(handle);
+                    }
                 }
 
                 handle = IntPtr.Zero;

@@ -3,7 +3,7 @@
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
     <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
-    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'x86' or '$(TargetArchitecture)' == 'arm' or '$(TargetArchitecture)' == 'armv6' or '$(TargetArchitecture)' == 'armel' or '$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'x86' or '$(TargetArchitecture)' == 'arm' or '$(TargetArchitecture)' == 'armel' or '$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
     <CLRTestTargetUnsupported Condition="'$(EnableNativeSanitizers)' != ''">true</CLRTestTargetUnsupported>
     <CrossGen2TestExtraArguments>$(CrossGen2TestExtraArguments) --verify-type-and-field-layout:false -r:$(scriptPath)FieldAlignmentLibraries/FieldAlignmentBaseA.dll -r:$(scriptPath)FieldAlignmentLibraries/FieldAlignmentMiddleB.dll</CrossGen2TestExtraArguments>
   </PropertyGroup>

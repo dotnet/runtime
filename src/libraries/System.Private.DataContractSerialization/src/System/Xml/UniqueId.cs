@@ -78,7 +78,7 @@ namespace System.Xml
             _idHigh = BinaryPrimitives.ReadInt64LittleEndian(source.Slice(8));
         }
 
-        public unsafe UniqueId(string value)
+        public UniqueId(string value)
         {
             ArgumentNullException.ThrowIfNull(value);
 
@@ -86,12 +86,16 @@ namespace System.Xml
                 throw new FormatException(SR.XmlInvalidUniqueId);
             fixed (char* pch = value)
             {
-                UnsafeParse(pch, value.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    UnsafeParse(pch, value.Length);
+                }
             }
             _s = value;
         }
 
-        public unsafe UniqueId(char[] chars, int offset, int count)
+        public UniqueId(char[] chars, int offset, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -105,7 +109,11 @@ namespace System.Xml
                 throw new FormatException(SR.XmlInvalidUniqueId);
             fixed (char* pch = &chars[offset])
             {
-                UnsafeParse(pch, count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    UnsafeParse(pch, count);
+                }
             }
             if (!IsGuid)
             {
@@ -130,13 +138,21 @@ namespace System.Xml
             if ((ch1 | ch2) >= 0x80)
                 return 0x100;
 
-            return char2val[ch1] | char2val[0x80 + ch2];
+            // SAFETY: To be audited
+            unsafe
+            {
+                return char2val[ch1] | char2val[0x80 + ch2];
+            }
         }
 
         private static unsafe void UnsafeEncode(byte b, char* pch)
         {
-            pch[0] = HexConverter.ToCharLower(b >> 4);
-            pch[1] = HexConverter.ToCharLower(b);
+            // SAFETY: To be audited
+            unsafe
+            {
+                pch[0] = HexConverter.ToCharLower(b >> 4);
+                pch[1] = HexConverter.ToCharLower(b);
+            }
         }
 
         public bool IsGuid => ((_idLow | _idHigh) != 0);
@@ -147,12 +163,16 @@ namespace System.Xml
             // 012345678901234567890123456789012345678901234
             // urn:uuid:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
-            if (charCount != uuidLength ||
-                chars[0] != 'u' || chars[1] != 'r' || chars[2] != 'n' || chars[3] != ':' ||
-                chars[4] != 'u' || chars[5] != 'u' || chars[6] != 'i' || chars[7] != 'd' || chars[8] != ':' ||
-                chars[17] != '-' || chars[22] != '-' || chars[27] != '-' || chars[32] != '-')
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                if (charCount != uuidLength ||
+                    chars[0] != 'u' || chars[1] != 'r' || chars[2] != 'n' || chars[3] != ':' ||
+                    chars[4] != 'u' || chars[5] != 'u' || chars[6] != 'i' || chars[7] != 'd' || chars[8] != ':' ||
+                    chars[17] != '-' || chars[22] != '-' || chars[27] != '-' || chars[32] != '-')
+                {
+                    return;
+                }
             }
 
             byte* bytes = stackalloc byte[guidLength];
@@ -170,28 +190,32 @@ namespace System.Xml
                 //   0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
                 //   ddccbbaaffeehhgg0011223344556677
 
-                i = UnsafeDecode(_char2val, chars[15], chars[16]); bytes[0] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[13], chars[14]); bytes[1] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[11], chars[12]); bytes[2] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[9], chars[10]); bytes[3] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[20], chars[21]); bytes[4] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[18], chars[19]); bytes[5] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[25], chars[26]); bytes[6] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[23], chars[24]); bytes[7] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[28], chars[29]); bytes[8] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[30], chars[31]); bytes[9] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[33], chars[34]); bytes[10] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[35], chars[36]); bytes[11] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[37], chars[38]); bytes[12] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[39], chars[40]); bytes[13] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[41], chars[42]); bytes[14] = (byte)i; j |= i;
-                i = UnsafeDecode(_char2val, chars[43], chars[44]); bytes[15] = (byte)i; j |= i;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    i = UnsafeDecode(_char2val, chars[15], chars[16]); bytes[0] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[13], chars[14]); bytes[1] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[11], chars[12]); bytes[2] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[9], chars[10]); bytes[3] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[20], chars[21]); bytes[4] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[18], chars[19]); bytes[5] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[25], chars[26]); bytes[6] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[23], chars[24]); bytes[7] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[28], chars[29]); bytes[8] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[30], chars[31]); bytes[9] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[33], chars[34]); bytes[10] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[35], chars[36]); bytes[11] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[37], chars[38]); bytes[12] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[39], chars[40]); bytes[13] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[41], chars[42]); bytes[14] = (byte)i; j |= i;
+                    i = UnsafeDecode(_char2val, chars[43], chars[44]); bytes[15] = (byte)i; j |= i;
 
-                if (j >= 0x100)
-                    return;
+                    if (j >= 0x100)
+                        return;
 
-                _idLow = UnsafeGetInt64(bytes);
-                _idHigh = UnsafeGetInt64(&bytes[8]);
+                    _idLow = UnsafeGetInt64(bytes);
+                    _idHigh = UnsafeGetInt64(&bytes[8]);
+                }
             }
         }
 
@@ -212,7 +236,7 @@ namespace System.Xml
             return count;
         }
 
-        private unsafe void ToSpan(Span<char> chars)
+        private void ToSpan(Span<char> chars)
         {
             if (_s != null)
             {
@@ -221,42 +245,50 @@ namespace System.Xml
             else
             {
                 byte* bytes = stackalloc byte[guidLength];
-                UnsafeSetInt64(_idLow, bytes);
-                UnsafeSetInt64(_idHigh, &bytes[8]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    UnsafeSetInt64(_idLow, bytes);
+                    UnsafeSetInt64(_idHigh, &bytes[8]);
+                }
 
                 fixed (char* _pch = &chars[0])
                 {
                     char* pch = _pch;
-                    pch[0] = 'u';
-                    pch[1] = 'r';
-                    pch[2] = 'n';
-                    pch[3] = ':';
-                    pch[4] = 'u';
-                    pch[5] = 'u';
-                    pch[6] = 'i';
-                    pch[7] = 'd';
-                    pch[8] = ':';
-                    pch[17] = '-';
-                    pch[22] = '-';
-                    pch[27] = '-';
-                    pch[32] = '-';
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pch[0] = 'u';
+                        pch[1] = 'r';
+                        pch[2] = 'n';
+                        pch[3] = ':';
+                        pch[4] = 'u';
+                        pch[5] = 'u';
+                        pch[6] = 'i';
+                        pch[7] = 'd';
+                        pch[8] = ':';
+                        pch[17] = '-';
+                        pch[22] = '-';
+                        pch[27] = '-';
+                        pch[32] = '-';
 
-                    UnsafeEncode(bytes[0], &pch[15]);
-                    UnsafeEncode(bytes[1], &pch[13]);
-                    UnsafeEncode(bytes[2], &pch[11]);
-                    UnsafeEncode(bytes[3], &pch[9]);
-                    UnsafeEncode(bytes[4], &pch[20]);
-                    UnsafeEncode(bytes[5], &pch[18]);
-                    UnsafeEncode(bytes[6], &pch[25]);
-                    UnsafeEncode(bytes[7], &pch[23]);
-                    UnsafeEncode(bytes[8], &pch[28]);
-                    UnsafeEncode(bytes[9], &pch[30]);
-                    UnsafeEncode(bytes[10], &pch[33]);
-                    UnsafeEncode(bytes[11], &pch[35]);
-                    UnsafeEncode(bytes[12], &pch[37]);
-                    UnsafeEncode(bytes[13], &pch[39]);
-                    UnsafeEncode(bytes[14], &pch[41]);
-                    UnsafeEncode(bytes[15], &pch[43]);
+                        UnsafeEncode(bytes[0], &pch[15]);
+                        UnsafeEncode(bytes[1], &pch[13]);
+                        UnsafeEncode(bytes[2], &pch[11]);
+                        UnsafeEncode(bytes[3], &pch[9]);
+                        UnsafeEncode(bytes[4], &pch[20]);
+                        UnsafeEncode(bytes[5], &pch[18]);
+                        UnsafeEncode(bytes[6], &pch[25]);
+                        UnsafeEncode(bytes[7], &pch[23]);
+                        UnsafeEncode(bytes[8], &pch[28]);
+                        UnsafeEncode(bytes[9], &pch[30]);
+                        UnsafeEncode(bytes[10], &pch[33]);
+                        UnsafeEncode(bytes[11], &pch[35]);
+                        UnsafeEncode(bytes[12], &pch[37]);
+                        UnsafeEncode(bytes[13], &pch[39]);
+                        UnsafeEncode(bytes[14], &pch[41]);
+                        UnsafeEncode(bytes[15], &pch[43]);
+                    }
                 }
             }
         }
@@ -342,38 +374,57 @@ namespace System.Xml
 
         private unsafe long UnsafeGetInt64(byte* pb)
         {
-            int idLow = UnsafeGetInt32(pb);
-            int idHigh = UnsafeGetInt32(&pb[4]);
+            int idLow;
+            int idHigh;
+            // SAFETY: To be audited
+            unsafe
+            {
+                idLow = UnsafeGetInt32(pb);
+                idHigh = UnsafeGetInt32(&pb[4]);
+            }
             return (((long)idHigh) << 32) | ((uint)idLow);
         }
 
         private unsafe int UnsafeGetInt32(byte* pb)
         {
-            int value = pb[3];
-            value <<= 8;
-            value |= pb[2];
-            value <<= 8;
-            value |= pb[1];
-            value <<= 8;
-            value |= pb[0];
+            int value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = pb[3];
+                value <<= 8;
+                value |= pb[2];
+                value <<= 8;
+                value |= pb[1];
+                value <<= 8;
+                value |= pb[0];
+            }
             return value;
         }
 
         private unsafe void UnsafeSetInt64(long value, byte* pb)
         {
-            UnsafeSetInt32((int)value, pb);
-            UnsafeSetInt32((int)(value >> 32), &pb[4]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                UnsafeSetInt32((int)value, pb);
+                UnsafeSetInt32((int)(value >> 32), &pb[4]);
+            }
         }
 
         private unsafe void UnsafeSetInt32(int value, byte* pb)
         {
-            pb[0] = (byte)value;
-            value >>= 8;
-            pb[1] = (byte)value;
-            value >>= 8;
-            pb[2] = (byte)value;
-            value >>= 8;
-            pb[3] = (byte)value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pb[0] = (byte)value;
+                value >>= 8;
+                pb[1] = (byte)value;
+                value >>= 8;
+                pb[2] = (byte)value;
+                value >>= 8;
+                pb[3] = (byte)value;
+            }
         }
     }
 }

@@ -849,7 +849,11 @@ namespace System.Diagnostics.Tests
 
             if (OperatingSystem.IsWindows())
             {
-                Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(_process.Id, Interop.GetProcessId(_process.SafeHandle));
+                }
             }
             else
             {
@@ -981,7 +985,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)max;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MaxWorkingSet);
@@ -1029,7 +1037,11 @@ namespace System.Diagnostics.Tests
 
                     IntPtr min, max;
                     uint flags;
-                    Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetProcessWorkingSetSizeEx(_process.SafeHandle, out min, out max, out flags);
+                    }
                     curValue = (int)min;
                     _process.Refresh();
                     Assert.Equal(curValue, (int)_process.MinWorkingSet);
@@ -1529,9 +1541,17 @@ namespace System.Diagnostics.Tests
 
             uint sessionId;
 #if TargetsWindows
-                Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.ProcessIdToSessionId((uint)_process.Id, out sessionId);
+                }
 #else
-                sessionId = (uint)Interop.getsid(_process.Id);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sessionId = (uint)Interop.getsid(_process.Id);
+                }
 #endif
 
             Assert.Equal(sessionId, (uint)_process.SessionId);

@@ -210,7 +210,7 @@ namespace System.Security.Cryptography
                 pbeParameters);
         }
 
-        private static unsafe AsnWriter WriteEncryptedPkcs8(
+        private static AsnWriter WriteEncryptedPkcs8(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
             AsnWriter pkcs8Writer,

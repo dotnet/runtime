@@ -22,7 +22,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaGetPalId(
+        private static unsafe partial int CryptoNative_MLDsaGetPalId(
             SafeEvpPKeyHandle mldsa,
             out PalMLDsaAlgorithmId mldsaId,
             out int hasSeed,
@@ -36,11 +36,19 @@ internal static partial class Interop
             const int Success = 1;
             const int Yes = 1;
             const int Fail = 0;
-            int result = CryptoNative_MLDsaGetPalId(
-                key,
-                out PalMLDsaAlgorithmId mldsaId,
-                out int pKeyHasSeed,
-                out int pKeyHasSecretKey);
+            PalMLDsaAlgorithmId mldsaId;
+            int pKeyHasSeed;
+            int pKeyHasSecretKey;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_MLDsaGetPalId(
+                    key,
+                    out mldsaId,
+                    out pKeyHasSeed,
+                    out pKeyHasSecretKey);
+            }
 
             switch (result)
             {
@@ -57,11 +65,16 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_MLDsaGenerateKey(string keyType, ReadOnlySpan<byte> seed, int seedLength);
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_MLDsaGenerateKey(string keyType, ReadOnlySpan<byte> seed, int seedLength);
 
         internal static SafeEvpPKeyHandle MLDsaGenerateKey(string algorithmName, ReadOnlySpan<byte> seed)
         {
-            SafeEvpPKeyHandle handle = CryptoNative_MLDsaGenerateKey(algorithmName, seed, seed.Length);
+            SafeEvpPKeyHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CryptoNative_MLDsaGenerateKey(algorithmName, seed, seed.Length);
+            }
             Debug.Assert(handle != null, "handle != null");
 
             if (handle.IsInvalid)
@@ -75,7 +88,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaSignPure(
+        private static unsafe partial int CryptoNative_MLDsaSignPure(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> context, int contextLength,
@@ -87,11 +100,16 @@ internal static partial class Interop
             ReadOnlySpan<byte> context,
             Span<byte> destination)
         {
-            int ret = CryptoNative_MLDsaSignPure(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                context, context.Length,
-                destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaSignPure(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    context, context.Length,
+                    destination, destination.Length);
+            }
 
             if (ret != 1)
             {
@@ -100,7 +118,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaVerifyPure(
+        private static unsafe partial int CryptoNative_MLDsaVerifyPure(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> context, int contextLength,
@@ -112,11 +130,16 @@ internal static partial class Interop
             ReadOnlySpan<byte> context,
             ReadOnlySpan<byte> signature)
         {
-            int ret = CryptoNative_MLDsaVerifyPure(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                context, context.Length,
-                signature, signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaVerifyPure(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    context, context.Length,
+                    signature, signature.Length);
+            }
 
             if (ret == 1)
             {
@@ -133,7 +156,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaSignPreEncoded(
+        private static unsafe partial int CryptoNative_MLDsaSignPreEncoded(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             Span<byte> destination, int destinationLength);
@@ -143,10 +166,15 @@ internal static partial class Interop
             ReadOnlySpan<byte> msg,
             Span<byte> destination)
         {
-            int ret = CryptoNative_MLDsaSignPreEncoded(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaSignPreEncoded(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    destination, destination.Length);
+            }
 
             if (ret != 1)
             {
@@ -155,7 +183,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaVerifyPreEncoded(
+        private static unsafe partial int CryptoNative_MLDsaVerifyPreEncoded(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> signature, int signatureLength);
@@ -165,10 +193,15 @@ internal static partial class Interop
             ReadOnlySpan<byte> msg,
             ReadOnlySpan<byte> signature)
         {
-            int ret = CryptoNative_MLDsaVerifyPreEncoded(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                signature, signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaVerifyPreEncoded(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    signature, signature.Length);
+            }
 
             if (ret == 1)
             {
@@ -185,7 +218,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaSignExternalMu(
+        private static unsafe partial int CryptoNative_MLDsaSignExternalMu(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> mu, int muLength,
             Span<byte> destination, int destinationLength);
@@ -198,10 +231,15 @@ internal static partial class Interop
             const int Success = 1;
             const int SigningFailure = 0;
 
-            int ret = CryptoNative_MLDsaSignExternalMu(
-                pkey, GetExtraHandle(pkey),
-                mu, mu.Length,
-                destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaSignExternalMu(
+                    pkey, GetExtraHandle(pkey),
+                    mu, mu.Length,
+                    destination, destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -211,7 +249,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaVerifyExternalMu(
+        private static unsafe partial int CryptoNative_MLDsaVerifyExternalMu(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> mu, int muLength,
             ReadOnlySpan<byte> signature, int signatureLength);
@@ -224,10 +262,15 @@ internal static partial class Interop
             const int ValidSignature = 1;
             const int InvalidSignature = 0;
 
-            int ret = CryptoNative_MLDsaVerifyExternalMu(
-                pkey, GetExtraHandle(pkey),
-                mu, mu.Length,
-                signature, signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_MLDsaVerifyExternalMu(
+                    pkey, GetExtraHandle(pkey),
+                    mu, mu.Length,
+                    signature, signature.Length);
+            }
 
             if (ret == ValidSignature)
             {
@@ -244,21 +287,39 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaExportSecretKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
+        private static unsafe partial int CryptoNative_MLDsaExportSecretKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaExportSeed(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
+        private static unsafe partial int CryptoNative_MLDsaExportSeed(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_MLDsaExportPublicKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
+        private static unsafe partial int CryptoNative_MLDsaExportPublicKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
 
-        internal static void MLDsaExportSecretKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportSecretKey);
+        internal static void MLDsaExportSecretKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportSecretKey);
+            }
+        }
 
-        internal static void MLDsaExportSeed(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportSeed);
+        internal static void MLDsaExportSeed(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportSeed);
+            }
+        }
 
-        internal static void MLDsaExportPublicKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportPublicKey);
+        internal static void MLDsaExportPublicKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_MLDsaExportPublicKey);
+            }
+        }
     }
 }

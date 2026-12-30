@@ -116,7 +116,7 @@ namespace System.Net.Sockets
         {
         }
 
-        private unsafe Socket(SafeSocketHandle handle, bool loadPropertiesFromHandle)
+        private Socket(SafeSocketHandle handle, bool loadPropertiesFromHandle)
         {
             _handle = handle;
             _addressFamily = AddressFamily.Unknown;
@@ -143,9 +143,13 @@ namespace System.Net.Sockets
                     int bufferLength = buffer.Length;
                     fixed (byte* bufferPtr = buffer)
                     {
-                        if (SocketPal.GetSockName(handle, bufferPtr, &bufferLength) != SocketError.Success)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return;
+                            if (SocketPal.GetSockName(handle, bufferPtr, &bufferLength) != SocketError.Success)
+                            {
+                                return;
+                            }
                         }
                     }
 
@@ -296,7 +300,7 @@ namespace System.Net.Sockets
         }
 
         // Gets the local end point.
-        public unsafe EndPoint? LocalEndPoint
+        public EndPoint? LocalEndPoint
         {
             get
             {
@@ -314,6 +318,7 @@ namespace System.Net.Sockets
                     Span<byte> buffer = stackalloc byte[SocketAddress.GetMaximumAddressSize(_addressFamily)];
                     int size = buffer.Length;
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         fixed (byte* ptr = &MemoryMarshal.GetReference(buffer))
@@ -344,7 +349,7 @@ namespace System.Net.Sockets
         }
 
         // Gets the remote end point.
-        public unsafe EndPoint? RemoteEndPoint
+        public EndPoint? RemoteEndPoint
         {
             get
             {

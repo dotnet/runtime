@@ -24,7 +24,7 @@ namespace System
         /// </summary>
         /// <param name="source">The data to hash.</param>
         /// <param name="destination">The buffer to receive the hash value.</param>
-        public static unsafe void HashData(ReadOnlySpan<byte> source, Span<byte> destination)
+        public static void HashData(ReadOnlySpan<byte> source, Span<byte> destination)
         {
             Debug.Assert(destination.Length == 20);
 

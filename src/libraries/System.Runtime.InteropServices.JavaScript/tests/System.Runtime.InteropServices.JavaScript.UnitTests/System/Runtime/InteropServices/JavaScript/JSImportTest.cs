@@ -682,6 +682,59 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Same(exex, actualEx);
         }
 
+        [Fact]
+        public async Task JsImportObjectArrayPendingTaskObjectWithArrayResult()
+        {
+            // C# completes the Task after JS got it, so JS learns the result's element type from the result's own slot
+            var tcs = new TaskCompletionSource<object>();
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(new object[] { tcs.Task });
+            var actual0 = Assert.IsType<Task<object>>(actual[0]);
+            Assert.False(actual0.IsCompleted);
+            tcs.SetResult(new int[] { 1, 2 });
+            Assert.Equal(new int[] { 1, 2 }, Assert.IsType<int[]>(await actual0));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportObjectArrayTaskObjectWithNullResult(bool completed)
+        {
+            // a Task<object> that JS doesn't know the result type of: null goes through the dynamic converter, both ways
+            var tcs = new TaskCompletionSource<object?>();
+            if (completed)
+            {
+                tcs.SetResult(null);
+            }
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(new object[] { tcs.Task });
+            var actual0 = Assert.IsType<Task<object>>(actual[0]);
+            tcs.TrySetResult(null);
+            Assert.Null(await actual0);
+        }
+
+        [Fact]
+        public void JsImportJSObjectArrayWithNullElement()
+        {
+            JSObject data = JavaScriptTestHelper.createData("test");
+            JSObject[] expected = new JSObject[] { null!, data };
+            var actual = JavaScriptTestHelper.echo1_JSObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(2, actual.Length);
+            Assert.Null(actual[0]);
+            Assert.Same(data, actual[1]);
+            Assert.Null(JavaScriptTestHelper.store_JSObjectArray(expected, 0));
+        }
+
+        [Fact]
+        public void JsImportObjectArrayOfArraysWithNullElements()
+        {
+            // the inner arrays have no type in the signature, so their elements go through the dynamic array converters
+            object[] expected = new object[] { new object[] { null!, "a" }, new string[] { null!, "b" } };
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(new object[] { null!, "a" }, Assert.IsType<object[]>(actual[0]));
+            Assert.Equal(new object[] { null!, "b" }, Assert.IsType<object[]>(actual[1]));
+        }
+
         #endregion
 
         #region Views
@@ -1406,6 +1459,24 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task JsImportTaskWithoutResultIgnoresResolvedValue(string kind)
         {
             await JavaScriptTestHelper.ResolveVoidTaskWith(kind);
+        }
+
+        // C# completes a Task without a result with Void, which JS resolves to undefined: bound, and through object
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskWithoutResultResolvesToUndefined(bool completed)
+        {
+            var tcs = new TaskCompletionSource();
+            if (completed)
+            {
+                tcs.SetResult();
+            }
+            Task<string> bound = JavaScriptTestHelper.describeTaskResult(tcs.Task);
+            Task<string> dynamic = JavaScriptTestHelper.describeFirstTaskResult(new object[] { tcs.Task });
+            tcs.TrySetResult();
+            Assert.Equal("undefined", await bound);
+            Assert.Equal("undefined", await dynamic);
         }
 
         // the manual API can also say that the result of the Task is void

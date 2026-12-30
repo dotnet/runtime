@@ -55,6 +55,7 @@ namespace System.SpanTests
         [Fact]
         public static void EqualityBasedOnLocationNotConstructor()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 int[] a = { 91, 92, 93, 94, 95 };

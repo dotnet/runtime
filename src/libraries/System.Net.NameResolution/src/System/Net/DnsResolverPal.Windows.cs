@@ -61,28 +61,44 @@ namespace System.Net
         private static readonly Func<Interop.Dnsapi.DNS_RECORD_HEADER, IntPtr, PtrRecord> s_parsePtr = ParsePtrRecord;
         private static readonly Func<Interop.Dnsapi.DNS_RECORD_HEADER, IntPtr, NsRecord> s_parseNs = ParseNsRecord;
 
-        private static unsafe MxRecord ParseMxRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
+        private static MxRecord ParseMxRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
         {
             ref readonly Interop.Dnsapi.DNS_MX_DATA data = ref AsStruct<Interop.Dnsapi.DNS_MX_DATA>(dataPtr);
-            return new MxRecord(PtrToString(data.pNameExchange) ?? string.Empty, data.wPreference, TimeSpan.FromSeconds(hdr.dwTtl));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MxRecord(PtrToString(data.pNameExchange) ?? string.Empty, data.wPreference, TimeSpan.FromSeconds(hdr.dwTtl));
+            }
         }
 
-        private static unsafe CNameRecord ParseCNameRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
+        private static CNameRecord ParseCNameRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
         {
             ref readonly Interop.Dnsapi.DNS_CNAME_DATA data = ref AsStruct<Interop.Dnsapi.DNS_CNAME_DATA>(dataPtr);
-            return new CNameRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new CNameRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            }
         }
 
-        private static unsafe PtrRecord ParsePtrRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
+        private static PtrRecord ParsePtrRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
         {
             ref readonly Interop.Dnsapi.DNS_PTR_DATA data = ref AsStruct<Interop.Dnsapi.DNS_PTR_DATA>(dataPtr);
-            return new PtrRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new PtrRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            }
         }
 
-        private static unsafe NsRecord ParseNsRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
+        private static NsRecord ParseNsRecord(Interop.Dnsapi.DNS_RECORD_HEADER hdr, IntPtr dataPtr)
         {
             ref readonly Interop.Dnsapi.DNS_NS_DATA data = ref AsStruct<Interop.Dnsapi.DNS_NS_DATA>(dataPtr);
-            return new NsRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new NsRecord(PtrToString(data.pNameHost) ?? string.Empty, TimeSpan.FromSeconds(hdr.dwTtl));
+            }
         }
 
         private static ushort AddressFamilyToQueryType(AddressFamily addressFamily) =>
@@ -110,7 +126,7 @@ namespace System.Net
 
         // ---- Record-list parsers ----
 
-        private static unsafe DnsResult<AddressRecord> ParseAddresses(DnsQueryRawResult raw, ushort qtype)
+        private static DnsResult<AddressRecord> ParseAddresses(DnsQueryRawResult raw, ushort qtype)
         {
             if (raw.ResponseCode != DnsResponseCode.NoError)
             {
@@ -140,7 +156,7 @@ namespace System.Net
             return new DnsResult<AddressRecord>(DnsResponseCode.NoError, records, raw.NegativeCacheTtl);
         }
 
-        private static unsafe DnsResult<SrvRecord> ParseSrv(DnsQueryRawResult raw)
+        private static DnsResult<SrvRecord> ParseSrv(DnsQueryRawResult raw)
         {
             if (raw.ResponseCode != DnsResponseCode.NoError)
             {
@@ -160,7 +176,12 @@ namespace System.Net
                 {
                     IntPtr dataPtr = cur + sizeof(Interop.Dnsapi.DNS_RECORD_HEADER);
                     ref readonly Interop.Dnsapi.DNS_SRV_DATA data = ref AsStruct<Interop.Dnsapi.DNS_SRV_DATA>(dataPtr);
-                    string target = PtrToString(data.pNameTarget) ?? string.Empty;
+                    string target;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        target = PtrToString(data.pNameTarget) ?? string.Empty;
+                    }
                     List<AddressRecord>? attached = null;
                     glue?.TryGetValue(target, out attached);
                     records.Add(new SrvRecord(target, data.wPort, data.wPriority, data.wWeight, TimeSpan.FromSeconds(hdr.dwTtl), attached));
@@ -171,7 +192,7 @@ namespace System.Net
             return new DnsResult<SrvRecord>(DnsResponseCode.NoError, records, raw.NegativeCacheTtl);
         }
 
-        private static unsafe DnsResult<TxtRecord> ParseTxt(DnsQueryRawResult raw)
+        private static DnsResult<TxtRecord> ParseTxt(DnsQueryRawResult raw)
         {
             if (raw.ResponseCode != DnsResponseCode.NoError)
             {
@@ -199,7 +220,12 @@ namespace System.Net
                     string[] values = new string[count];
                     for (int i = 0; i < count; i++)
                     {
-                        IntPtr strPtr = Marshal.ReadIntPtr(stringsPtr, i * IntPtr.Size);
+                        IntPtr strPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            strPtr = Marshal.ReadIntPtr(stringsPtr, i * IntPtr.Size);
+                        }
                         values[i] = PtrToString(strPtr) ?? string.Empty;
                     }
                     records.Add(new TxtRecord(values, TimeSpan.FromSeconds(hdr.dwTtl)));
@@ -210,7 +236,7 @@ namespace System.Net
             return new DnsResult<TxtRecord>(DnsResponseCode.NoError, records, raw.NegativeCacheTtl);
         }
 
-        private static unsafe DnsResult<TRecord> ParseSimple<TRecord>(DnsQueryRawResult raw, ushort qtype,
+        private static DnsResult<TRecord> ParseSimple<TRecord>(DnsQueryRawResult raw, ushort qtype,
             Func<Interop.Dnsapi.DNS_RECORD_HEADER, IntPtr, TRecord> selector)
         {
             if (raw.ResponseCode != DnsResponseCode.NoError)
@@ -257,7 +283,7 @@ namespace System.Net
             return false;
         }
 
-        private static unsafe void ParseAdditionalAddresses(IntPtr head, ref Dictionary<string, List<AddressRecord>>? glue)
+        private static void ParseAdditionalAddresses(IntPtr head, ref Dictionary<string, List<AddressRecord>>? glue)
         {
             for (IntPtr cur = head; cur != IntPtr.Zero;)
             {
@@ -269,7 +295,12 @@ namespace System.Net
                     IntPtr dataPtr = cur + sizeof(Interop.Dnsapi.DNS_RECORD_HEADER);
                     if (TryParseAddress(hdr.wType, dataPtr, out IPAddress? address))
                     {
-                        string name = PtrToString(hdr.pName) ?? string.Empty;
+                        string name;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            name = PtrToString(hdr.pName) ?? string.Empty;
+                        }
                         glue ??= new Dictionary<string, List<AddressRecord>>(StringComparer.OrdinalIgnoreCase);
                         List<AddressRecord> list = CollectionsMarshal.GetValueRefOrAddDefault(glue, name, out _) ??= new List<AddressRecord>();
                         list.Add(new AddressRecord(address!, TimeSpan.FromSeconds(hdr.dwTtl)));
@@ -368,16 +399,34 @@ namespace System.Net
             return result;
         }
 
-        private static string? PtrToString(IntPtr p) =>
-            p == IntPtr.Zero ? null : Marshal.PtrToStringUni(p);
+        private static string? PtrToString(IntPtr p)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return p == IntPtr.Zero ? null : Marshal.PtrToStringUni(p);
+            }
+        }
 
-        private static unsafe string? PtrToString(char* p) =>
-            p == null ? null : new string(p);
+        private static unsafe string? PtrToString(char* p)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return p == null ? null : new string(p);
+            }
+        }
 
         // Reinterprets an unmanaged pointer as a readonly reference to a struct, avoiding the
         // marshalling copy of Marshal.PtrToStructure. The single pointer cast is confined here.
-        private static unsafe ref readonly T AsStruct<T>(IntPtr ptr) where T : unmanaged =>
-            ref Unsafe.AsRef<T>((void*)ptr);
+        private static ref readonly T AsStruct<T>(IntPtr ptr) where T : unmanaged
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref Unsafe.AsRef<T>((void*)ptr);
+            }
+        }
 
         // ---- Asynchronous DnsQueryEx state machine ----
 
@@ -397,7 +446,7 @@ namespace System.Net
         // DangerousAddRef so the Cancel buffer cannot be freed while a cancel call is in flight,
         // and once the completion path disposes the handle any later cancellation attempt observes
         // a closed handle and becomes a no-op instead of dereferencing freed memory.
-        private sealed unsafe class DnsQuerySafeHandle : SafeHandle
+        private sealed class DnsQuerySafeHandle : SafeHandle
         {
             private IntPtr _namePtr;
             private IntPtr _serverListPtr;
@@ -409,9 +458,9 @@ namespace System.Net
 
             public override bool IsInvalid => handle == IntPtr.Zero;
 
-            public DnsQueryBuffers* Buffers => (DnsQueryBuffers*)handle;
+            public unsafe DnsQueryBuffers* Buffers => (DnsQueryBuffers*)handle;
 
-            public void Allocate(string name, IPEndPoint[] servers, ushort queryType,
+            public unsafe void Allocate(string name, IPEndPoint[] servers, ushort queryType,
                 delegate* unmanaged[Stdcall]<nint, nint, void> completionCallback, IntPtr context)
             {
                 DnsQueryBuffers* buffers = (DnsQueryBuffers*)NativeMemory.AllocZeroed((nuint)sizeof(DnsQueryBuffers));
@@ -419,19 +468,27 @@ namespace System.Net
 
                 _namePtr = Marshal.StringToHGlobalUni(name);
 
-                buffers->Result.Version = Interop.Dnsapi.DNS_QUERY_REQUEST_VERSION1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffers->Result.Version = Interop.Dnsapi.DNS_QUERY_REQUEST_VERSION1;
 
-                buffers->Request.Version = Interop.Dnsapi.DNS_QUERY_REQUEST_VERSION1;
-                buffers->Request.QueryName = (char*)_namePtr;
-                buffers->Request.QueryType = queryType;
-                buffers->Request.QueryOptions = Interop.Dnsapi.DNS_QUERY_STANDARD;
-                buffers->Request.pQueryCompletionCallback = completionCallback;
-                buffers->Request.pQueryContext = context;
+                    buffers->Request.Version = Interop.Dnsapi.DNS_QUERY_REQUEST_VERSION1;
+                    buffers->Request.QueryName = (char*)_namePtr;
+                    buffers->Request.QueryType = queryType;
+                    buffers->Request.QueryOptions = Interop.Dnsapi.DNS_QUERY_STANDARD;
+                    buffers->Request.pQueryCompletionCallback = completionCallback;
+                    buffers->Request.pQueryContext = context;
+                }
 
                 if (servers is { Length: > 0 })
                 {
                     BuildAddrArray(servers, out _serverListPtr);
-                    buffers->Request.pDnsServerList = (Interop.Dnsapi.DNS_ADDR_ARRAY*)_serverListPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        buffers->Request.pDnsServerList = (Interop.Dnsapi.DNS_ADDR_ARRAY*)_serverListPtr;
+                    }
                 }
             }
 
@@ -439,11 +496,19 @@ namespace System.Net
             {
                 if (_namePtr != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(_namePtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(_namePtr);
+                    }
                 }
                 if (_serverListPtr != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(_serverListPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(_serverListPtr);
+                    }
                 }
                 NativeMemory.Free((void*)handle);
                 return true;
@@ -455,7 +520,7 @@ namespace System.Net
         /// buffers (via <see cref="DnsQuerySafeHandle"/>), the GC handle handed to the native
         /// completion callback, the cancellation registration, and the completion source.
         /// </summary>
-        private sealed unsafe class DnsQueryAsyncState
+        private sealed class DnsQueryAsyncState
         {
             private readonly TaskCompletionSource<DnsQueryRawResult> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
             private readonly string _name;
@@ -484,16 +549,24 @@ namespace System.Net
             public Task<DnsQueryRawResult> StartAsync()
             {
                 _handle = new DnsQuerySafeHandle();
-                _selfHandle = new GCHandle<DnsQueryAsyncState>(this);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _selfHandle = new GCHandle<DnsQueryAsyncState>(this);
+                }
 
                 int status;
                 try
                 {
-                    _handle.Allocate(_name, _servers, _queryType, &QueryCompletionCallback,
-                        GCHandle<DnsQueryAsyncState>.ToIntPtr(_selfHandle));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _handle.Allocate(_name, _servers, _queryType, &QueryCompletionCallback,
+                            GCHandle<DnsQueryAsyncState>.ToIntPtr(_selfHandle));
 
-                    DnsQueryBuffers* buffers = _handle.Buffers;
-                    status = Interop.Dnsapi.DnsQueryEx(&buffers->Request, &buffers->Result, &buffers->Cancel);
+                        DnsQueryBuffers* buffers = _handle.Buffers;
+                        status = Interop.Dnsapi.DnsQueryEx(&buffers->Request, &buffers->Result, &buffers->Cancel);
+                    }
                 }
                 catch
                 {
@@ -547,7 +620,11 @@ namespace System.Net
                     // completion path has already disposed the handle, AddRef throws and we treat
                     // the cancellation as a no-op.
                     _handle.DangerousAddRef(ref addedRef);
-                    Interop.Dnsapi.DnsCancelQuery(&_handle.Buffers->Cancel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Dnsapi.DnsCancelQuery(&_handle.Buffers->Cancel);
+                    }
                 }
                 catch (ObjectDisposedException)
                 {
@@ -584,13 +661,22 @@ namespace System.Net
 
                 try
                 {
-                    IntPtr records = _handle.Buffers->Result.pQueryRecords;
+                    IntPtr records;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        records = _handle.Buffers->Result.pQueryRecords;
+                    }
 
                     if (_cancellationToken.IsCancellationRequested)
                     {
                         if (records != IntPtr.Zero)
                         {
-                            Interop.Dnsapi.DnsFree(records, Interop.Dnsapi.DnsFreeRecordList);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Dnsapi.DnsFree(records, Interop.Dnsapi.DnsFreeRecordList);
+                            }
                         }
                         _tcs.TrySetCanceled(_cancellationToken);
                         return;
@@ -624,15 +710,24 @@ namespace System.Net
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
 #pragma warning restore CS3016
-        private static unsafe void QueryCompletionCallback(nint pQueryContext, nint pQueryResults)
+        private static void QueryCompletionCallback(nint pQueryContext, nint pQueryResults)
         {
             try
             {
-                DnsQueryAsyncState state = GCHandle<DnsQueryAsyncState>.FromIntPtr(pQueryContext).Target;
+                DnsQueryAsyncState state;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state = GCHandle<DnsQueryAsyncState>.FromIntPtr(pQueryContext).Target;
+                }
 
                 // pQueryResults points to the same DNS_QUERY_RESULT we passed in.
                 Interop.Dnsapi.DNS_QUERY_RESULT* res = (Interop.Dnsapi.DNS_QUERY_RESULT*)pQueryResults;
-                state.CompleteFromResult(res->QueryStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state.CompleteFromResult(res->QueryStatus);
+                }
             }
             catch (Exception ex)
             {
@@ -677,7 +772,7 @@ namespace System.Net
         // Synchronous DnsQueryEx invocation. By omitting the completion callback the
         // API executes the query inline on the calling thread and returns the result
         // directly, so no GCHandle / TaskCompletionSource bookkeeping is required.
-        private static unsafe DnsQueryRawResult DnsQueryExSync(IPEndPoint[] servers, string name, ushort queryType, CancellationToken cancellationToken)
+        private static DnsQueryRawResult DnsQueryExSync(IPEndPoint[] servers, string name, ushort queryType, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -692,7 +787,11 @@ namespace System.Net
 
                 Interop.Dnsapi.DNS_QUERY_REQUEST request = default;
                 request.Version = Interop.Dnsapi.DNS_QUERY_REQUEST_VERSION1;
-                request.QueryName = (char*)namePtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    request.QueryName = (char*)namePtr;
+                }
                 request.QueryType = queryType;
                 request.QueryOptions = Interop.Dnsapi.DNS_QUERY_STANDARD;
                 // No completion callback => synchronous execution.
@@ -700,11 +799,20 @@ namespace System.Net
                 if (servers is { Length: > 0 })
                 {
                     BuildAddrArray(servers, out serverListPtr);
-                    request.pDnsServerList = (Interop.Dnsapi.DNS_ADDR_ARRAY*)serverListPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        request.pDnsServerList = (Interop.Dnsapi.DNS_ADDR_ARRAY*)serverListPtr;
+                    }
                 }
 
                 // A null cancel handle is valid for synchronous queries.
-                int status = Interop.Dnsapi.DnsQueryEx(&request, &result, null);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.Dnsapi.DnsQueryEx(&request, &result, null);
+                }
 
                 IntPtr records = result.pQueryRecords;
 
@@ -712,7 +820,11 @@ namespace System.Net
                 {
                     if (records != IntPtr.Zero)
                     {
-                        Interop.Dnsapi.DnsFree(records, Interop.Dnsapi.DnsFreeRecordList);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Dnsapi.DnsFree(records, Interop.Dnsapi.DnsFreeRecordList);
+                        }
                     }
                     throw new OperationCanceledException(cancellationToken);
                 }
@@ -731,16 +843,24 @@ namespace System.Net
             {
                 if (namePtr != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(namePtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(namePtr);
+                    }
                 }
                 if (serverListPtr != IntPtr.Zero)
                 {
-                    Marshal.FreeHGlobal(serverListPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(serverListPtr);
+                    }
                 }
             }
         }
 
-        private static unsafe void BuildAddrArray(IPEndPoint[] servers, out IntPtr arrayPtr)
+        private static void BuildAddrArray(IPEndPoint[] servers, out IntPtr arrayPtr)
         {
             int count = servers.Length;
 
@@ -756,17 +876,21 @@ namespace System.Net
             arrayPtr = Marshal.AllocHGlobal(totalSize);
 
             // Wrap the unmanaged buffer in a span and populate it without pointer arithmetic.
-            Span<byte> buffer = new Span<byte>((void*)arrayPtr, totalSize);
-            buffer.Clear();
-
-            ref Interop.Dnsapi.DNS_ADDR_ARRAY arr = ref MemoryMarshal.AsRef<Interop.Dnsapi.DNS_ADDR_ARRAY>(buffer);
-            arr.MaxCount = (uint)totalSize;
-            arr.AddrCount = (uint)count;
-            arr.Family = (ushort)(family == AddressFamily.InterNetwork ? Interop.Dnsapi.AF_INET : Interop.Dnsapi.AF_INET6);
-
-            for (int i = 0; i < count; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                WriteSockAddr(buffer.Slice(headerSize + (i * addrSize), addrSize), servers[i].Address);
+                Span<byte> buffer = new Span<byte>((void*)arrayPtr, totalSize);
+                buffer.Clear();
+
+                ref Interop.Dnsapi.DNS_ADDR_ARRAY arr = ref MemoryMarshal.AsRef<Interop.Dnsapi.DNS_ADDR_ARRAY>(buffer);
+                arr.MaxCount = (uint)totalSize;
+                arr.AddrCount = (uint)count;
+                arr.Family = (ushort)(family == AddressFamily.InterNetwork ? Interop.Dnsapi.AF_INET : Interop.Dnsapi.AF_INET6);
+
+                for (int i = 0; i < count; i++)
+                {
+                    WriteSockAddr(buffer.Slice(headerSize + (i * addrSize), addrSize), servers[i].Address);
+                }
             }
         }
 
@@ -801,7 +925,7 @@ namespace System.Net
         // Returns TimeSpan.Zero when no such SOA is present. In practice DnsQueryEx drops
         // the authority section for negative responses (see callers), so this is best-effort;
         // a future Windows-11+ path using DnsQueryRaw could parse the raw message instead.
-        private static unsafe TimeSpan ExtractNegativeCacheTtl(IntPtr head)
+        private static TimeSpan ExtractNegativeCacheTtl(IntPtr head)
         {
             // Walk the record list looking for an SOA in the authority section.
             for (IntPtr cur = head; cur != IntPtr.Zero;)
@@ -840,7 +964,11 @@ namespace System.Net
             {
                 if (RecordsHead != IntPtr.Zero)
                 {
-                    Interop.Dnsapi.DnsFree(RecordsHead, Interop.Dnsapi.DnsFreeRecordList);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Dnsapi.DnsFree(RecordsHead, Interop.Dnsapi.DnsFreeRecordList);
+                    }
                 }
             }
         }

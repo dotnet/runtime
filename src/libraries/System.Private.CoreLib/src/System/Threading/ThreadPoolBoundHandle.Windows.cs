@@ -1,12 +1,8 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.IO;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
-using Microsoft.Win32.SafeHandles;
 
 namespace System.Threading
 {
@@ -16,22 +12,11 @@ namespace System.Threading
     /// </summary>
     public sealed partial class ThreadPoolBoundHandle : IDisposable, IDeferredDisposable
     {
-        private readonly SafeHandle _handle;
-        private readonly SafeThreadPoolIOHandle? _threadPoolHandle;
-        private DeferredDisposableLifetime<ThreadPoolBoundHandle> _lifetime;
-        private bool _isDisposed;
-
-        private ThreadPoolBoundHandle(SafeHandle handle, SafeThreadPoolIOHandle threadPoolHandle)
-        {
-            _threadPoolHandle = threadPoolHandle;
-            _handle = handle;
-        }
-
         private ThreadPoolBoundHandle(SafeHandle handle)
         {
             Debug.Assert(!ThreadPool.UseWindowsThreadPool);
 
-            _handle = handle;
+            Handle = handle;
             GC.SuppressFinalize(this);
         }
 
@@ -41,7 +26,7 @@ namespace System.Threading
         /// <value>
         ///     A <see cref="SafeHandle"/> object that holds the bound operating system handle.
         /// </value>
-        public SafeHandle Handle => _handle;
+        public SafeHandle Handle { get; }
 
         private static ThreadPoolBoundHandle BindHandleCore(SafeHandle handle)
         {
@@ -301,10 +286,29 @@ namespace System.Threading
         ///     <paramref name="overlapped"/> is <see langword="null"/>.
         /// </exception>
         [CLSCompliant(false)]
-        public static unsafe object? GetNativeOverlappedState(NativeOverlapped* overlapped) =>
-            ThreadPool.UseWindowsThreadPool ?
-            GetNativeOverlappedStateWindowsThreadPool(overlapped) :
-            GetNativeOverlappedStatePortableCore(overlapped);
+        public static unsafe object? GetNativeOverlappedState(NativeOverlapped* overlapped)
+        {
+            ArgumentNullException.ThrowIfNull(overlapped);
+
+            ThreadPoolBoundHandleOverlapped wrapper = GetOverlappedWrapper(overlapped);
+            Debug.Assert(wrapper._boundHandle != null);
+            return wrapper._userState;
+        }
+
+        private static unsafe ThreadPoolBoundHandleOverlapped GetOverlappedWrapper(NativeOverlapped* overlapped)
+        {
+            ThreadPoolBoundHandleOverlapped wrapper;
+            try
+            {
+                wrapper = (ThreadPoolBoundHandleOverlapped)Overlapped.Unpack(overlapped);
+            }
+            catch (NullReferenceException ex)
+            {
+                throw new ArgumentException(SR.Argument_NativeOverlappedAlreadyFree, nameof(overlapped), ex);
+            }
+
+            return wrapper;
+        }
 
         public void Dispose()
         {
@@ -321,7 +325,7 @@ namespace System.Threading
         ~ThreadPoolBoundHandle()
         {
             Debug.Assert(ThreadPool.UseWindowsThreadPool);
-            FinalizeWindowsThreadPool();
+            Dispose();
         }
 
         void IDeferredDisposable.OnFinalRelease(bool disposed)

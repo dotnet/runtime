@@ -54,9 +54,16 @@ namespace System.Buffers
             }
         }
 
-        public override unsafe Span<byte> GetSpan() => new Span<byte>((void*)_ptr, _length);
+        public override Span<byte> GetSpan()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<byte>((void*)_ptr, _length);
+            }
+        }
 
-        public override unsafe MemoryHandle Pin(int elementIndex = 0)
+        public override MemoryHandle Pin(int elementIndex = 0)
         {
             // Note that this intentionally allows elementIndex == _length to
             // support pinning zero-length instances.
@@ -75,7 +82,11 @@ namespace System.Buffers
             }
 
             void* pointer = (void*)((byte*)_ptr + elementIndex);    // T = byte
-            return new MemoryHandle(pointer, default, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MemoryHandle(pointer, default, this);
+            }
         }
 
         public override void Unpin()
@@ -89,7 +100,11 @@ namespace System.Buffers
                     {
                         if (_disposed)
                         {
-                            Marshal.FreeHGlobal(_ptr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(_ptr);
+                            }
                             _ptr = IntPtr.Zero;
                         }
                     }
@@ -104,7 +119,11 @@ namespace System.Buffers
                 _disposed = true;
                 if (_retainedCount == 0)
                 {
-                    Marshal.FreeHGlobal(_ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(_ptr);
+                    }
                     _ptr = IntPtr.Zero;
                 }
             }
