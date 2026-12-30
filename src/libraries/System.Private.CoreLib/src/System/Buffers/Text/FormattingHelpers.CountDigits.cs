@@ -52,7 +52,12 @@ namespace System.Buffers.Text
                 10000000000000000000,
             ];
             Debug.Assert((elementOffset + 1) <= powersOf10.Length);
-            ulong powerOf10 = Unsafe.Add(ref MemoryMarshal.GetReference(powersOf10), elementOffset);
+            ulong powerOf10;
+            // SAFETY: To be audited
+            unsafe
+            {
+                powerOf10 = Unsafe.Add(ref MemoryMarshal.GetReference(powersOf10), elementOffset);
+            }
 
             // Return the number of digits based on the power of 10, shifted by 1
             // if it falls below the threshold.

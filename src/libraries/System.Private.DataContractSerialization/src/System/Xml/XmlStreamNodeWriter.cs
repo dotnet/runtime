@@ -240,7 +240,7 @@ namespace System.Xml
             }
         }
 
-        protected unsafe void WriteUTF8Char(int ch)
+        protected void WriteUTF8Char(int ch)
         {
             if (ch < 0x80)
             {
@@ -249,27 +249,39 @@ namespace System.Xml
             else if (ch <= char.MaxValue)
             {
                 char* chars = stackalloc char[1];
-                chars[0] = (char)ch;
-                UnsafeWriteUTF8Chars(chars, 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    chars[0] = (char)ch;
+                    UnsafeWriteUTF8Chars(chars, 1);
+                }
             }
             else
             {
                 SurrogateChar surrogateChar = new SurrogateChar(ch);
                 char* chars = stackalloc char[2];
-                chars[0] = surrogateChar.HighChar;
-                chars[1] = surrogateChar.LowChar;
-                UnsafeWriteUTF8Chars(chars, 2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    chars[0] = surrogateChar.HighChar;
+                    chars[1] = surrogateChar.LowChar;
+                    UnsafeWriteUTF8Chars(chars, 2);
+                }
             }
         }
 
-        protected unsafe void WriteUTF8Chars(string value)
+        protected void WriteUTF8Chars(string value)
         {
             int count = value.Length;
             if (count > 0)
             {
                 fixed (char* chars = value)
                 {
-                    UnsafeWriteUTF8Chars(chars, count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteUTF8Chars(chars, count);
+                    }
                 }
             }
         }
@@ -296,10 +308,18 @@ namespace System.Xml
             {
                 int offset;
                 int chunkSize = charChunkSize;
-                if ((int)(chars[chunkSize - 1] & 0xFC00) == 0xD800) // This is a high surrogate
-                    chunkSize--;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if ((int)(chars[chunkSize - 1] & 0xFC00) == 0xD800) // This is a high surrogate
+                        chunkSize--;
+                }
                 byte[] buffer = GetBuffer(chunkSize * maxBytesPerChar, out offset);
-                Advance(UnsafeGetUTF8Chars(chars, chunkSize, buffer, offset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Advance(UnsafeGetUTF8Chars(chars, chunkSize, buffer, offset));
+                }
                 charCount -= chunkSize;
                 chars += chunkSize;
             }
@@ -307,7 +327,11 @@ namespace System.Xml
             {
                 int offset;
                 byte[] buffer = GetBuffer(charCount * maxBytesPerChar, out offset);
-                Advance(UnsafeGetUTF8Chars(chars, charCount, buffer, offset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Advance(UnsafeGetUTF8Chars(chars, charCount, buffer, offset));
+                }
             }
         }
 
@@ -318,10 +342,18 @@ namespace System.Xml
             {
                 int offset;
                 int chunkSize = charChunkSize;
-                if ((int)(chars[chunkSize - 1] & 0xFC00) == 0xD800) // This is a high surrogate
-                    chunkSize--;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if ((int)(chars[chunkSize - 1] & 0xFC00) == 0xD800) // This is a high surrogate
+                        chunkSize--;
+                }
                 byte[] buffer = GetBuffer(chunkSize * 2, out offset);
-                Advance(UnsafeGetUnicodeChars(chars, chunkSize, buffer, offset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Advance(UnsafeGetUnicodeChars(chars, chunkSize, buffer, offset));
+                }
                 charCount -= chunkSize;
                 chars += chunkSize;
             }
@@ -329,7 +361,11 @@ namespace System.Xml
             {
                 int offset;
                 byte[] buffer = GetBuffer(charCount * 2, out offset);
-                Advance(UnsafeGetUnicodeChars(chars, charCount, buffer, offset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Advance(UnsafeGetUnicodeChars(chars, charCount, buffer, offset));
+                }
             }
         }
 
@@ -337,13 +373,21 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                new ReadOnlySpan<char>(chars, charCount)
-                    .CopyTo(MemoryMarshal.Cast<byte, char>(buffer.AsSpan(offset)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new ReadOnlySpan<char>(chars, charCount)
+                        .CopyTo(MemoryMarshal.Cast<byte, char>(buffer.AsSpan(offset)));
+                }
             }
             else
             {
-                BinaryPrimitives.ReverseEndianness(new ReadOnlySpan<short>(chars, charCount),
-                    MemoryMarshal.Cast<byte, short>(buffer.AsSpan(offset)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(new ReadOnlySpan<short>(chars, charCount),
+                        MemoryMarshal.Cast<byte, short>(buffer.AsSpan(offset)));
+                }
             }
 
             return charCount * 2;
@@ -352,7 +396,11 @@ namespace System.Xml
         protected unsafe int UnsafeGetUTF8Length(char* chars, int charCount)
         {
             // Length will always be at least ( 128 / maxBytesPerChar) = 42
-            return (_encoding ?? DataContractSerializer.ValidatingUTF8).GetByteCount(chars, charCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (_encoding ?? DataContractSerializer.ValidatingUTF8).GetByteCount(chars, charCount);
+            }
         }
 
         protected unsafe int UnsafeGetUTF8Chars(char* chars, int charCount, byte[] buffer, int offset)
@@ -365,15 +413,24 @@ namespace System.Xml
                     if (!Vector128.IsHardwareAccelerated || (uint)charCount < 32)
                     {
                         byte* bytes = _bytes;
-                        char* charsMax = &chars[charCount];
+                        char* charsMax;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            charsMax = &chars[charCount];
+                        }
 
                         while (chars < charsMax)
                         {
-                            char t = *chars;
-                            if (t >= 0x80)
-                                goto NonAscii;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                char t = *chars;
+                                if (t >= 0x80)
+                                    goto NonAscii;
 
-                            *bytes = (byte)t;
+                                *bytes = (byte)t;
+                            }
                             bytes++;
                             chars++;
                         }
@@ -381,11 +438,19 @@ namespace System.Xml
 
                     NonAscii:
                         byte* bytesMax = _bytes + buffer.Length - offset;
-                        return (int)(bytes - _bytes) + (_encoding ?? DataContractSerializer.ValidatingUTF8).GetBytes(chars, (int)(charsMax - chars), bytes, (int)(bytesMax - bytes));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return (int)(bytes - _bytes) + (_encoding ?? DataContractSerializer.ValidatingUTF8).GetBytes(chars, (int)(charsMax - chars), bytes, (int)(bytesMax - bytes));
+                        }
                     }
                     else
                     {
-                        return (_encoding ?? DataContractSerializer.ValidatingUTF8).GetBytes(chars, charCount, _bytes, buffer.Length - offset);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return (_encoding ?? DataContractSerializer.ValidatingUTF8).GetBytes(chars, charCount, _bytes, buffer.Length - offset);
+                        }
                     }
                 }
             }

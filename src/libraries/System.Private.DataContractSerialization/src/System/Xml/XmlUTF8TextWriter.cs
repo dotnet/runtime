@@ -380,25 +380,33 @@ namespace System.Xml
             WriteEscapedText(s.Value);
         }
 
-        public override unsafe void WriteEscapedText(string s)
+        public override void WriteEscapedText(string s)
         {
             int count = s.Length;
             if (count > 0)
             {
                 fixed (char* chars = s)
                 {
-                    UnsafeWriteEscapedText(chars, count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteEscapedText(chars, count);
+                    }
                 }
             }
         }
 
-        public override unsafe void WriteEscapedText(char[] s, int offset, int count)
+        public override void WriteEscapedText(char[] s, int offset, int count)
         {
             if (count > 0)
             {
                 fixed (char* chars = &s[offset])
                 {
-                    UnsafeWriteEscapedText(chars, count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteEscapedText(chars, count);
+                    }
                 }
             }
         }
@@ -410,15 +418,28 @@ namespace System.Xml
             int i = 0;
             for (int j = 0; j < count; j++)
             {
-                char ch = chars[j];
+                char ch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ch = chars[j];
+                }
                 if (ch < isEscapedCharLength && isEscapedChar[ch] || ch >= 0xFFFE)
                 {
-                    UnsafeWriteUTF8Chars(chars + i, j - i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteUTF8Chars(chars + i, j - i);
+                    }
                     WriteCharEntity(ch);
                     i = j + 1;
                 }
             }
-            UnsafeWriteUTF8Chars(chars + i, count - i);
+            // SAFETY: To be audited
+            unsafe
+            {
+                UnsafeWriteUTF8Chars(chars + i, count - i);
+            }
         }
 
         public override void WriteEscapedText(byte[] chars, int offset, int count)
@@ -463,13 +484,17 @@ namespace System.Xml
             WriteUTF8Bytes(chars.AsSpan(offset, count));
         }
 
-        public override unsafe void WriteText(char[] chars, int offset, int count)
+        public override void WriteText(char[] chars, int offset, int count)
         {
             if (count > 0)
             {
                 fixed (char* pch = &chars[offset])
                 {
-                    UnsafeWriteUTF8Chars(pch, count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteUTF8Chars(pch, count);
+                    }
                 }
             }
         }

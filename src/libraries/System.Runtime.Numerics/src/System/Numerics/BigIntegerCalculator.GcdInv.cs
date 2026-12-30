@@ -432,19 +432,23 @@ namespace System.Numerics
                 // each product fits in 63 bits and the full expression fits in long.
                 // This matches the 32-bit path's arithmetic but operates on the
                 // raw memory of 64-bit limbs (little-endian stores low half first).
-                Span<uint> x32 = MemoryMarshal.Cast<nuint, uint>(x);
-                Span<uint> y32 = MemoryMarshal.Cast<nuint, uint>(y);
-                int length32 = length * 2;
-
-                long xCarry = 0L, yCarry = 0L;
-                for (int i = 0; i < length32; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    long xDigit = a * x32[i] - b * y32[i] + xCarry;
-                    long yDigit = d * y32[i] - c * x32[i] + yCarry;
-                    xCarry = xDigit >> 32;
-                    yCarry = yDigit >> 32;
-                    x32[i] = (uint)xDigit;
-                    y32[i] = (uint)yDigit;
+                    Span<uint> x32 = MemoryMarshal.Cast<nuint, uint>(x);
+                    Span<uint> y32 = MemoryMarshal.Cast<nuint, uint>(y);
+                    int length32 = length * 2;
+
+                    long xCarry = 0L, yCarry = 0L;
+                    for (int i = 0; i < length32; i++)
+                    {
+                        long xDigit = a * x32[i] - b * y32[i] + xCarry;
+                        long yDigit = d * y32[i] - c * x32[i] + yCarry;
+                        xCarry = xDigit >> 32;
+                        yCarry = yDigit >> 32;
+                        x32[i] = (uint)xDigit;
+                        y32[i] = (uint)yDigit;
+                    }
                 }
             }
             else

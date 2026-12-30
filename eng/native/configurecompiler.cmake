@@ -349,15 +349,10 @@ elseif(CLR_CMAKE_HOST_OPENBSD)
   # The PAL's hand-written asm lacks endbr64 landing pads, so disable branch-target CFI.
   add_linker_flag("-Wl,-z,nobtcfi")
 elseif(CLR_CMAKE_HOST_SUNOS)
-  # llvm's assembler crashes with noexecstack with solaris triplet;
-  # bug report with minimal repro at: https://github.com/llvm/llvm-project/issues/202953
-  if (CMAKE_C_COMPILER_ID MATCHES "GNU")
-    add_compile_options($<$<COMPILE_LANGUAGE:ASM>:-Wa,--noexecstack>)
-  endif()
-
+  add_compile_options($<$<COMPILE_LANGUAGE:ASM>:-Wa,--noexecstack>)
   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fstack-protector")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fstack-protector")
-  add_definitions(-D__EXTENSIONS__ -D_XPG4_2 -D_POSIX_PTHREAD_SEMANTICS -D_REENTRANT)
+  add_definitions(-D__EXTENSIONS__ -D_XOPEN_SOURCE=600 -D_POSIX_PTHREAD_SEMANTICS -D_REENTRANT)
 elseif(CLR_CMAKE_HOST_APPLE)
   # enable support for X/Open and POSIX APIs, like the <ucontext.h> header file
   add_definitions(-D_XOPEN_SOURCE)

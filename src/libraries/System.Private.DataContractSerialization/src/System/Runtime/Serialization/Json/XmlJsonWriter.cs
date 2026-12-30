@@ -1287,7 +1287,7 @@ namespace System.Runtime.Serialization.Json
             }
         }
 
-        private unsafe void WriteEscapedJsonString(string str)
+        private void WriteEscapedJsonString(string str)
         {
             fixed (char* chars = str)
             {
@@ -1295,33 +1295,54 @@ namespace System.Runtime.Serialization.Json
                 int j;
                 for (j = 0; j < str.Length; j++)
                 {
-                    char ch = chars[j];
+                    char ch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = chars[j];
+                    }
                     if (ch <= FORWARD_SLASH)
                     {
                         if (ch == FORWARD_SLASH || ch == JsonGlobals.QuoteChar)
                         {
-                            _nodeWriter.WriteChars(chars + i, j - i);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                _nodeWriter.WriteChars(chars + i, j - i);
+                            }
                             _nodeWriter.WriteText(BACK_SLASH);
                             _nodeWriter.WriteText(ch);
                             i = j + 1;
                         }
                         else if (ch < WHITESPACE)
                         {
-                            _nodeWriter.WriteChars(chars + i, j - i);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                _nodeWriter.WriteChars(chars + i, j - i);
+                            }
                             _nodeWriter.WriteText(s_escapedJsonStringTable[ch]);
                             i = j + 1;
                         }
                     }
                     else if (ch == BACK_SLASH)
                     {
-                        _nodeWriter.WriteChars(chars + i, j - i);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _nodeWriter.WriteChars(chars + i, j - i);
+                        }
                         _nodeWriter.WriteText(BACK_SLASH);
                         _nodeWriter.WriteText(ch);
                         i = j + 1;
                     }
                     else if ((ch >= HIGH_SURROGATE_START && (ch <= LOW_SURROGATE_END || ch >= MAX_CHAR)) || IsUnicodeNewlineCharacter(ch))
                     {
-                        _nodeWriter.WriteChars(chars + i, j - i);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _nodeWriter.WriteChars(chars + i, j - i);
+                        }
                         _nodeWriter.WriteText(BACK_SLASH);
                         _nodeWriter.WriteText('u');
                         _nodeWriter.WriteText($"{(int)ch:x4}");
@@ -1330,7 +1351,11 @@ namespace System.Runtime.Serialization.Json
                 }
                 if (i < j)
                 {
-                    _nodeWriter.WriteChars(chars + i, j - i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _nodeWriter.WriteChars(chars + i, j - i);
+                    }
                 }
             }
         }
@@ -1481,7 +1506,11 @@ namespace System.Runtime.Serialization.Json
         {
             internal unsafe void WriteChars(char* chars, int charCount)
             {
-                base.UnsafeWriteUTF8Chars(chars, charCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    base.UnsafeWriteUTF8Chars(chars, charCount);
+                }
             }
         }
     }

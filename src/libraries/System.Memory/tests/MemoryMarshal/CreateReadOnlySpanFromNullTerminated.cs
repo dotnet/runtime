@@ -11,17 +11,21 @@ namespace System.SpanTests
     public static partial class MemoryMarshalTests
     {
         [Fact]
-        public static unsafe void CreateReadOnlySpanFromNullTerminated_Char_Null()
+        public static void CreateReadOnlySpanFromNullTerminated_Char_Null()
         {
-            Assert.True(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)null).IsEmpty);
-            Assert.True(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)null).IsEmpty);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)null).IsEmpty);
+                Assert.True(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)null).IsEmpty);
+            }
         }
 
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(256)]
-        public static unsafe void CreateReadOnlySpanFromNullTerminated_Char(int expectedLength)
+        public static void CreateReadOnlySpanFromNullTerminated_Char(int expectedLength)
         {
             using BoundedMemory<char> data = BoundedMemory.Allocate<char>(expectedLength + 1);
             data.Span.Fill('s');
@@ -30,11 +34,15 @@ namespace System.SpanTests
 
             fixed (char* expectedPtr = data.Span)
             {
-                ReadOnlySpan<char> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(expectedPtr);
-                Assert.Equal(expectedLength, actual.Length);
-                fixed (char* actualPtr = &MemoryMarshal.GetReference(actual))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal((IntPtr)expectedPtr, (IntPtr)actualPtr);
+                    ReadOnlySpan<char> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(expectedPtr);
+                    Assert.Equal(expectedLength, actual.Length);
+                    fixed (char* actualPtr = &MemoryMarshal.GetReference(actual))
+                    {
+                        Assert.Equal((IntPtr)expectedPtr, (IntPtr)actualPtr);
+                    }
                 }
             }
         }
@@ -43,7 +51,7 @@ namespace System.SpanTests
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(256)]
-        public static unsafe void CreateReadOnlySpanFromNullTerminated_Byte(int expectedLength)
+        public static void CreateReadOnlySpanFromNullTerminated_Byte(int expectedLength)
         {
             using BoundedMemory<byte> data = BoundedMemory.Allocate<byte>(expectedLength + 1);
             data.Span.Fill(0xFF);
@@ -52,18 +60,22 @@ namespace System.SpanTests
 
             fixed (byte* expectedPtr = data.Span)
             {
-                ReadOnlySpan<byte> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(expectedPtr);
-                Assert.Equal(expectedLength, actual.Length);
-                fixed (byte* actualPtr = &MemoryMarshal.GetReference(actual))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal((IntPtr)expectedPtr, (IntPtr)actualPtr);
+                    ReadOnlySpan<byte> actual = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(expectedPtr);
+                    Assert.Equal(expectedLength, actual.Length);
+                    fixed (byte* actualPtr = &MemoryMarshal.GetReference(actual))
+                    {
+                        Assert.Equal((IntPtr)expectedPtr, (IntPtr)actualPtr);
+                    }
                 }
             }
         }
 
         [OuterLoop]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess), nameof(PlatformDetection.IsNotBrowserOnCI))]
-        public static unsafe void CreateReadOnlySpanFromNullTerminated_Char_ExceedsMaximum()
+        public static void CreateReadOnlySpanFromNullTerminated_Char_ExceedsMaximum()
         {
             char* mem;
             try
@@ -77,21 +89,36 @@ namespace System.SpanTests
 
             try
             {
-                new Span<char>(mem, int.MaxValue).Fill('s');
-                *(mem + int.MaxValue) = 's';
-                *(mem + int.MaxValue + 1) = '\0';
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new Span<char>(mem, int.MaxValue).Fill('s');
+                    *(mem + int.MaxValue) = 's';
+                    *(mem + int.MaxValue + 1) = '\0';
+                }
 
-                Assert.Throws<ArgumentException>(() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mem));
+                Assert.Throws<ArgumentException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mem);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeHGlobal((IntPtr)mem);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal((IntPtr)mem);
+                }
             }
         }
 
         [OuterLoop]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess), nameof(PlatformDetection.IsNotBrowserOnCI))]
-        public static unsafe void CreateReadOnlySpanFromNullTerminated_Byte_ExceedsMaximum()
+        public static void CreateReadOnlySpanFromNullTerminated_Byte_ExceedsMaximum()
         {
             byte* mem;
             try
@@ -105,15 +132,30 @@ namespace System.SpanTests
 
             try
             {
-                new Span<byte>(mem, int.MaxValue).Fill(0xFF);
-                *(mem + int.MaxValue) = 0xFF;
-                *(mem + int.MaxValue + 1) = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new Span<byte>(mem, int.MaxValue).Fill(0xFF);
+                    *(mem + int.MaxValue) = 0xFF;
+                    *(mem + int.MaxValue + 1) = 0;
+                }
 
-                Assert.Throws<ArgumentException>(() => MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mem));
+                Assert.Throws<ArgumentException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mem);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeHGlobal((IntPtr)mem);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal((IntPtr)mem);
+                }
             }
         }
     }
