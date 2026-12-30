@@ -96,7 +96,7 @@ namespace System.Text
         }
         private static void ReadCodePageDataFileHeader(ReadOnlySpan<byte> file, out CodePageDataFileHeader codePageDataFileHeader)
         {
-            // SAFETY: Read checks that the span is large enough
+            // SAFETY: CodePageDataFileHeader is a blittable struct whose fields are all of types where each bit pattern is a valid value
             codePageDataFileHeader = unsafe (MemoryMarshal.Read<CodePageDataFileHeader>(file));
 
             if (!BitConverter.IsLittleEndian)
@@ -127,7 +127,7 @@ namespace System.Text
         }
         private static void ReadCodePageIndex(ReadOnlySpan<byte> buffer, int index, out CodePageIndex codePageIndex)
         {
-            // SAFETY: Read checks that the span is large enough
+            // SAFETY: CodePageIndex is a blittable struct whose fields are all of types where each bit pattern is a valid value
             codePageIndex = unsafe (MemoryMarshal.Read<CodePageIndex>(buffer.Slice(sizeof(CodePageDataFileHeader) + index * sizeof(CodePageIndex))));
 
             if (!BitConverter.IsLittleEndian)
@@ -161,7 +161,7 @@ namespace System.Text
         }
         private static void ReadCodePageHeader(ReadOnlySpan<byte> buffer, int offset, out CodePageHeader codePageHeader)
         {
-            // SAFETY: Read checks that the span is large enough
+            // SAFETY: CodePageHeader is a blittable struct whose fields are all of types where each bit pattern is a valid value
             codePageHeader = unsafe (MemoryMarshal.Read<CodePageHeader>(buffer.Slice(offset)));
 
             if (!BitConverter.IsLittleEndian)
