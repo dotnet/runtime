@@ -32,35 +32,15 @@ encoded as unknown; the profile retains the sample counts and numeric counters.
 
 ## Including CoreCLR Browser/Wasm interpreter methods
 
-For a CoreCLR Browser/Wasm PGO trace, `create-mibc --include-interpreted-rundown`
-also selects metadata-backed interpreter methods described by method-load/rundown
-events. This complements ordinary instrumentation data, which remains enabled.
-It does not require `DOTNET_InterpPGO` or fabricate invocation or branch counts.
-Prepared code is evidence of method presence, not necessarily execution.
-Use the updated browser PGO collector: it captures method/type identities before
-the runtime provider stops by setting `EndEnumeration` on that session. An
-unresolvable method identity is skipped with a warning; other profile data is
-still processed. Older traces can contain code ranges without the
-`MethodDetails` needed to resolve their identities, in which case recollect rather
-than inferring generic arguments from display names.
-
-The option requires a 32-bit Wasm trace. If architecture metadata is unavailable,
-the explicit option asserts that the input is CoreCLR Browser/Wasm, with a warning.
-It must not be used to classify JIT code from other platforms as interpreter code.
-The option requires the original `.nettrace` so conversion retains the required
-events. A converted `.etlx` may have discarded them and is not accepted with
-this option.
-
-Time filters still apply. Rundown records are timestamped when the trace stops,
-not when methods execute. The tool warns when the selected window excludes
-interpreter code-range records; widen the window if you want to include rundown.
-
-`--include-methods` and `--exclude-methods` use the same PerfView-style names and typed
-parameters whether the trace records a method signature or the tool reads it from metadata.
+Use `--include-interpreted-rundown` to include prepared interpreter methods in the
+profile without requiring block-count instrumentation. Pass the original 32-bit
+CoreCLR Browser/Wasm `.nettrace` and the matching IL assemblies.
 
 ```console
 dotnet-pgo create-mibc --include-interpreted-rundown --trace app.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
 ```
+
+For trace collection and time filters, see the [WebAssembly diagnostics guide](../../../../docs/workflow/wasm-features.md#diagnostics-tools).
 
 ## Merging instrumentation allocations
 
