@@ -14,6 +14,28 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
     public static class AiaTests
     {
         [Fact]
+        public static void OfflinePkiDoesNotStartResponder()
+        {
+            CertificateAuthority.BuildPrivatePki(
+                PkiOptions.Offline,
+                out RevocationResponder responder,
+                out CertificateAuthority root,
+                out CertificateAuthority intermediate,
+                out X509Certificate2 endEntity,
+                testName: nameof(OfflinePkiDoesNotStartResponder));
+
+            using (responder)
+            using (root)
+            using (intermediate)
+            using (endEntity)
+            {
+                Assert.Null(responder);
+                Assert.Null(endEntity.Extensions["1.3.6.1.5.5.7.1.1"]); // Authority Information Access
+                Assert.Null(endEntity.Extensions["2.5.29.31"]); // CRL Distribution Points
+            }
+        }
+
+        [Fact]
         public static void EmptyAiaResponseIsIgnored()
         {
             CertificateAuthority.BuildPrivatePki(

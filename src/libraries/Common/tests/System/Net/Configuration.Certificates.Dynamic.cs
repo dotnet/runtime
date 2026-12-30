@@ -107,11 +107,11 @@ namespace System.Net.Test.Common
                 internal CertificateAuthority[] Intermediates { get; }
                 public X509Certificate2 EndEntity { get; }
                 public X509Certificate2Collection IssuerChain { get; }
-                internal RevocationResponder Responder { get; }
+                internal RevocationResponder? Responder { get; }
 
                 private readonly string? _testName;
 
-                public PkiHolder(string? testName, CertificateAuthority root, CertificateAuthority[] intermediates, X509Certificate2 endEntity, RevocationResponder responder)
+                public PkiHolder(string? testName, CertificateAuthority root, CertificateAuthority[] intermediates, X509Certificate2 endEntity, RevocationResponder? responder)
                 {
                     _testName = testName;
                     Root = root;
@@ -137,7 +137,7 @@ namespace System.Net.Test.Common
 
                 public SslStreamCertificateContext CreateSslStreamCertificateContext()
                 {
-                    return SslStreamCertificateContext.Create(EndEntity, IssuerChain);
+                    return SslStreamCertificateContext.Create(EndEntity, IssuerChain, offline: Responder is null);
                 }
 
                 public void Dispose()
@@ -148,7 +148,7 @@ namespace System.Net.Test.Common
                     }
                     Root.Dispose();
                     EndEntity.Dispose();
-                    Responder.Dispose();
+                    Responder?.Dispose();
 
                     foreach (X509Certificate2 authority in IssuerChain)
                     {
@@ -162,7 +162,7 @@ namespace System.Net.Test.Common
                 }
             }
 
-            internal static PkiHolder GenerateCertificates(string targetName, [CallerMemberName] string? testName = null, bool longChain = false, bool serverCertificate = true, bool ephemeralKey = false, bool forceRsaCertificate = false)
+            internal static PkiHolder GenerateCertificates(string targetName, [CallerMemberName] string? testName = null, bool longChain = false, bool serverCertificate = true, bool ephemeralKey = false, bool forceRsaCertificate = false, bool offline = false)
             {
                 if (PlatformDetection.IsWindows && testName != null)
                 {
@@ -173,8 +173,8 @@ namespace System.Net.Test.Common
                 X509ExtensionCollection extensions = BuildTlsCertExtensions(targetName, serverCertificate);
 
                 CertificateAuthority.BuildPrivatePki(
-                    PkiOptions.AllRevocation,
-                    out RevocationResponder responder,
+                    offline ? PkiOptions.Offline : PkiOptions.AllRevocation,
+                    out RevocationResponder? responder,
                     out CertificateAuthority root,
                     out CertificateAuthority[] intermediates,
                     out X509Certificate2 endEntity,
