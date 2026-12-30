@@ -2505,6 +2505,56 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void WebcilMemoryImportFollowsSharedMemoryOption(bool sharedMemory, bool composite, bool bundle)
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string input = Path.Combine(directory, "MemoryImport.dll");
+            string output = Path.Combine(directory, "MemoryImport.r2r.wasm");
+            string bundlePath = Path.Combine(directory, "MemoryImport.bundle.wasm");
+            R2RTestCaseCompiler compiler = new([TestPaths.SystemPrivateCoreLibPath]);
+            compiler.CompileAssembly("MemoryImport",
+                ["public static class MemoryImport { public static int GetValue() => 42; }"], input);
+            List<string> args =
+            [
+                input, "-r", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", TestPaths.TargetOS, "--targetarch", TestPaths.TargetArchitecture,
+                "--out", output,
+            ];
+            if (sharedMemory)
+            {
+                args.Add("--webcil-shared-memory");
+            }
+            if (composite)
+            {
+                args.Add("--composite");
+            }
+            if (bundle)
+            {
+                args.AddRange(["--webcil-component-bundle", bundlePath]);
+            }
+
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            Assert.True(result.Success, result.StandardError + result.StandardOutput);
+            WasmR2RAssert.AssertWebcilMemoryImport(File.ReadAllBytes(output), sharedMemory);
+            if (composite)
+            {
+                string component = bundle ? bundlePath : Path.ChangeExtension(input, ".wasm");
+                WasmR2RAssert.AssertWebcilMemoryImport(File.ReadAllBytes(component), sharedMemory);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     public void WasmCompositeModule()
     {

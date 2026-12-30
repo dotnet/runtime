@@ -253,8 +253,7 @@ public class ConvertDllsToWebcil : Task
         {
             var tmpWebcil = Path.Combine(tmpDir, webcilFileName);
             var logAdapter = new Microsoft.WebAssembly.Build.Tasks.LogAdapter(Log);
-            var webcilWriter = Microsoft.WebAssembly.Build.Tasks.WebcilConverter.FromPortableExecutable(inputPath: dllFilePath, outputPath: tmpWebcil, logger: logAdapter, webcilVersion: WebcilVersion, memory64: Memory64);
-            webcilWriter.UseSharedMemory = UseSharedMemory;
+            var webcilWriter = Microsoft.WebAssembly.Build.Tasks.WebcilConverter.FromPortableExecutable(inputPath: dllFilePath, outputPath: tmpWebcil, logger: logAdapter, webcilVersion: WebcilVersion, memory64: Memory64, sharedMemory: UseSharedMemory);
             webcilWriter.EmitMetadataSections = EmitMetadataSections;
             webcilWriter.ConvertToWebcil();
 

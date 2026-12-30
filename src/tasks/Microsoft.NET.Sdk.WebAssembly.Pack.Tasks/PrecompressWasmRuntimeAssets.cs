@@ -74,8 +74,7 @@ public sealed class PrecompressWasmRuntimeAssets : Task
                 asset.SetMetadata("WebcilVersion", WebcilVersion.ToString(CultureInfo.InvariantCulture));
                 if (managed)
                 {
-                    var converter = WebcilConverter.FromPortableExecutable(file.Value.ItemSpec, temporaryWebcil, WebcilVersion);
-                    converter.UseSharedMemory = UseSharedMemory;
+                    var converter = WebcilConverter.FromPortableExecutable(file.Value.ItemSpec, temporaryWebcil, WebcilVersion, memory64: false, sharedMemory: UseSharedMemory);
                     converter.ConvertToWebcil();
                     bytes = File.ReadAllBytes(temporaryWebcil);
                     File.Delete(temporaryWebcil);

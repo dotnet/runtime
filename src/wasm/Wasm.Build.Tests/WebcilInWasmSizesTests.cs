@@ -115,11 +115,13 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(0, false, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
-    [InlineData(1, false, 2, 0, new[] { "getWebcilSize" })]
-    [InlineData(1, true, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(0, false, false, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
+    [InlineData(1, false, false, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, false, true, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, true, false, 2, 0, new[] { "getWebcilSize" })]
     public void ConvertDllsToWebcil_WrapsPayloadForRuntime(
         int payloadVersion,
+        bool memory64,
         bool sharedMemory,
         int expectedWrapperVersion,
         byte expectedPayloadSegmentMode,
@@ -137,6 +139,7 @@ public class WebcilInWasmSizesTests
             OutputPath = outputPath,
             IsEnabled = true,
             WebcilVersion = payloadVersion,
+            Memory64 = memory64,
             UseSharedMemory = sharedMemory,
         };
         Assert.True(task.Execute());
@@ -148,7 +151,7 @@ public class WebcilInWasmSizesTests
         Assert.Equal(expectedPayloadSegmentMode, shape.PayloadSegmentMode);
         Assert.Equal(expectedFunctionExports, shape.FunctionExports);
         Assert.Equal<(byte Flags, uint Minimum, uint? Maximum)?>(
-            sharedMemory ? (3, 1, 65536) : (0, 1, null), shape.MemoryImport);
+            sharedMemory ? (3, 1, 65536) : (memory64 ? (byte)4 : (byte)0, 1, null), shape.MemoryImport);
         if (expectedPayloadSegmentMode == 0)
         {
             // global.get of the imported __memory_base, the only imported global.
