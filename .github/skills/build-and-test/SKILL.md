@@ -80,7 +80,9 @@ Then check `artifacts/build.status`, `tail -20 artifacts/build.log`, or grep the
 
 ### Baseline sentinels
 
-A path under `artifacts/` whose absence means the baseline is missing.
+A path under `artifacts/` whose absence means the baseline is missing. Its presence doesn't mean the
+build is current; after editing `src/coreclr/` or System.Private.CoreLib, see
+[Rebuilding after an edit](components/runtime.md#rebuilding-after-an-edit).
 
 | Component | Sentinel |
 |-----------|----------|
@@ -135,6 +137,8 @@ Do not mark a regression test task as complete until both conditions are confirm
 | "testhost" missing / FileNotFoundException | Run baseline build first (Step 1 above) |
 | Build timeout | Wait up to 40 min; only fail if no output for 5 min |
 | "Target does not exist" | Avoid specifying a target framework; the build will auto-select `$(NetCoreAppCurrent)` |
+| Edit has no effect, `STALE` warnings, "different JIT-EE interface versions", or MVID mismatch | [Rebuild every affected subset](components/runtime.md#rebuilding-after-an-edit) |
+| MSB3030 for `clrjit_*` or `jitinterface_*` | `clr.tools` needs the JIT: build `clr.jit+clr.tools` |
 | "0 test projects" after `build.sh -Test` | The test has `<CLRTestPriority>` > 0; add `-priority1` to the build command |
 
 **When reporting failures:** Include logs from `artifacts/log/` and console output for diagnostics.
