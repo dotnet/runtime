@@ -1005,8 +1005,9 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
 
     // Now look at cyclic flow back to the head block.
     //
-    weight_t cyclicWeight = 0;
-    bool     capped       = false;
+    weight_t cyclicWeight    = 0;
+    bool     capped          = false;
+    bool     withinTolerance = false;
 
     for (FlowEdge* const edge : loop->BackEdges())
     {
@@ -1058,8 +1059,12 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
     }
     else if (cyclicWeight > cap)
     {
+        // Close enough that we can just adjust an exit to carry off the small excess
+        // (as below), without flagging the result as approximate.
+        //
         JITDUMP("Cyclic weight " FMT_WT " is within tolerance of " FMT_WT "(cap)\n", cyclicWeight, cap);
-        cyclicWeight = cap;
+        withinTolerance = true;
+        cyclicWeight    = cap;
     }
 
     // Note this value is not actually a probability; it is the expected
@@ -1077,7 +1082,7 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
     // If there are multiple exits we just adjust the first one we can. This is somewhat arbitrary.
     // If there are no exits, there's nothing we can do.
     //
-    if (capped && (loop->ExitEdges().size() > 0))
+    if ((capped || withinTolerance) && (loop->ExitEdges().size() > 0))
     {
         // Figure out how much flow exits the loop with the capped probability
         // and current block frequencies and exit likelihoods.
@@ -1125,9 +1130,13 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
                 return false;
             };
 
-            bool const preferOuterExits = (m_measuredLoopCaps != nullptr) && (loop->GetChild() != nullptr);
+            // When within tolerance, don't adjust exits from child loops, as the (already computed)
+            // child loop cyclic probability would then be stale, and there is no retry to fix it.
+            //
+            bool const     preferOuterExits = (m_measuredLoopCaps != nullptr) && (loop->GetChild() != nullptr);
+            unsigned const numPasses        = (withinTolerance && (loop->GetChild() != nullptr)) ? 1 : 2;
 
-            for (unsigned pass = preferOuterExits ? 0 : 1; (pass < 2) && !adjustedExit; pass++)
+            for (unsigned pass = preferOuterExits ? 0 : 1; (pass < numPasses) && !adjustedExit; pass++)
             {
                 for (FlowEdge* const exitEdge : loop->ExitEdges())
                 {
@@ -1187,6 +1196,11 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
                 // Possibly we could have fixed things up by adjusting more than one exit?
                 //
                 JITDUMP("Unable to find suitable exit to carry off capped flow\n");
+
+                if (withinTolerance)
+                {
+                    m_cappedCyclicProbabilities++;
+                }
             }
         }
         else
