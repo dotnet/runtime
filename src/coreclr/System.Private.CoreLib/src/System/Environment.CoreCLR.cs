@@ -183,12 +183,30 @@ namespace System
         }
 
 #if TARGET_BROWSER && FEATURE_MULTITHREADING
-        private sealed partial class BrowserMainSynchronizationContext : SynchronizationContext
+        internal sealed partial class BrowserMainSynchronizationContext : SynchronizationContext
         {
+            [ThreadStatic]
+            private static bool t_postingYield;
+
+            internal static void PostYield(SynchronizationContext context, SendOrPostCallback d, object? state)
+            {
+                // Preserve the yield when an application context forwards Post to this context.
+                bool postingYield = t_postingYield;
+                t_postingYield = true;
+                try
+                {
+                    context.Post(d, state);
+                }
+                finally
+                {
+                    t_postingYield = postingYield;
+                }
+            }
+
             public override unsafe void Post(SendOrPostCallback d, object? state)
             {
                 GCHandle handle = GCHandle.Alloc((d, state));
-                if (SystemJS_PostMainThread(&Invoke, GCHandle.ToIntPtr(handle)) == 0)
+                if (SystemJS_PostMainThread(&Invoke, GCHandle.ToIntPtr(handle), t_postingYield ? 1 : 0) == 0)
                 {
                     handle.Free();
                     throw new ThreadStateException(SR.ThreadState_Dead_State);
@@ -219,7 +237,7 @@ namespace System
             private static partial int SystemJS_IsMainThread();
 
             [LibraryImport(RuntimeHelpers.QCall)]
-            private static unsafe partial int SystemJS_PostMainThread(delegate* unmanaged<nint, void> callback, nint arg);
+            private static unsafe partial int SystemJS_PostMainThread(delegate* unmanaged<nint, void> callback, nint arg, int afterYield);
         }
 #endif
 

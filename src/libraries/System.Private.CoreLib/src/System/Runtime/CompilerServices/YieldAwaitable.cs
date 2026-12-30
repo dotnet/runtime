@@ -86,7 +86,7 @@ namespace System.Runtime.CompilerServices
                 SynchronizationContext? syncCtx = SynchronizationContext.Current;
                 if (syncCtx != null && syncCtx.GetType() != typeof(SynchronizationContext))
                 {
-                    syncCtx.Post(s_sendOrPostCallbackRunAction, continuation);
+                    PostYieldContinuation(syncCtx, s_sendOrPostCallbackRunAction, continuation);
                 }
                 else
                 {
@@ -138,7 +138,7 @@ namespace System.Runtime.CompilerServices
                 SynchronizationContext? syncCtx = SynchronizationContext.Current;
                 if (syncCtx != null && syncCtx.GetType() != typeof(SynchronizationContext))
                 {
-                    syncCtx.Post(static s => ((IAsyncStateMachineBox)s!).MoveNext(), box);
+                    PostYieldContinuation(syncCtx, static s => ((IAsyncStateMachineBox)s!).MoveNext(), box);
                 }
                 else
                 {
@@ -152,6 +152,15 @@ namespace System.Runtime.CompilerServices
                         Task.Factory.StartNew(static s => ((IAsyncStateMachineBox)s!).MoveNext(), box, default, TaskCreationOptions.PreferFairness, scheduler);
                     }
                 }
+            }
+
+            internal static void PostYieldContinuation(SynchronizationContext context, SendOrPostCallback callback, object? state)
+            {
+#if CORECLR && TARGET_BROWSER && FEATURE_MULTITHREADING
+                Environment.BrowserMainSynchronizationContext.PostYield(context, callback, state);
+#else
+                context.Post(callback, state);
+#endif
             }
 
             private static Action OutputCorrelationEtwEvent(Action continuation)

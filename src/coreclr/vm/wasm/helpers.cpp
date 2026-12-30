@@ -15,7 +15,7 @@
 #include <atomic>
 #include "entrypoints.h"
 
-using BrowserMainDispatcher = bool (*)(void (*)(void*), void*, bool*);
+using BrowserMainDispatcher = bool (*)(void (*)(void*), void*, bool*, bool);
 static std::atomic<BrowserMainDispatcher> s_browserMainDispatcher;
 static thread_local bool t_isBrowserMain;
 
@@ -30,10 +30,10 @@ extern "C" int SystemJS_IsMainThread()
     return t_isBrowserMain;
 }
 
-extern "C" int QCALLTYPE SystemJS_PostMainThread(void (*callback)(void*), void* arg)
+extern "C" int QCALLTYPE SystemJS_PostMainThread(void (*callback)(void*), void* arg, int afterYield)
 {
     auto post = s_browserMainDispatcher.load(std::memory_order_acquire);
-    return post != nullptr && post(callback, arg, nullptr);
+    return post != nullptr && post(callback, arg, nullptr, afterYield != 0);
 }
 
 extern "C" int SystemInteropJS_PostMainFinalizer(void (*callback)(void*), void* arg)
@@ -41,7 +41,7 @@ extern "C" int SystemInteropJS_PostMainFinalizer(void (*callback)(void*), void* 
     enum MainPostResult { Posted, Stopping, Failed };
     auto post = s_browserMainDispatcher.load(std::memory_order_acquire);
     bool stopping = false;
-    if (post != nullptr && post(callback, arg, &stopping))
+    if (post != nullptr && post(callback, arg, &stopping, false))
         return Posted;
 
     return stopping ? Stopping : Failed;

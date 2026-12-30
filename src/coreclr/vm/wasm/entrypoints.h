@@ -13,7 +13,7 @@ extern "C" void SystemJS_ResolveMainPromise(int exitCode);
 #ifdef FEATURE_MULTITHREADING
 extern "C" void SystemJS_ResolveAsyncMainPromise(int exitCode);
 extern "C" int SystemJS_IsMainThread();
-extern "C" int QCALLTYPE SystemJS_PostMainThread(void (*callback)(void*), void* arg);
+extern "C" int QCALLTYPE SystemJS_PostMainThread(void (*callback)(void*), void* arg, int afterYield);
 #endif
 extern "C" void SystemJS_RejectMainPromise(const char16_t *message, int messageLength, const char16_t *stackTrace, int stackTraceLength);
 extern "C" void SystemJS_ScheduleTimer(int shortestDueTimeMs);
