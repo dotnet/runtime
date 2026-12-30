@@ -1549,9 +1549,9 @@ Thread::Thread()
 
     m_pAllLoggedTypes = NULL;
 
-#if defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
+#ifdef FEATURE_PERFTRACING
     memset(&m_activityId, 0, sizeof(m_activityId));
-#endif // defined(FEATURE_PERFTRACING) || defined(TARGET_BROWSER)
+#endif // FEATURE_PERFTRACING
 
 #ifdef TARGET_X86
     m_HijackReturnKind = RT_Illegal;

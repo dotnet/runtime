@@ -983,6 +983,7 @@ elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
     if (CLR_CMAKE_TARGET_BROWSER)
         list(APPEND VM_SOURCES_WKS_ARCH
             ${ARCH_SOURCES_DIR}/browserprofiler.cpp
+            ${ARCH_SOURCES_DIR}/tracingstubs.cpp
         )
     endif(CLR_CMAKE_TARGET_BROWSER)
     if (GEN_PINVOKE)
