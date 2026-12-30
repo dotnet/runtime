@@ -822,6 +822,12 @@ export function removeErrorFrame(frame) {
     frame.remove();
 }
 
+export function createErrorWithCustomPrototype() {
+    const error = new TypeError("branded error");
+    // Keep the native Error brand without inheriting from this realm's Error.
+    return Object.setPrototypeOf(error, { name: "TypeError", toString: Error.prototype.toString });
+}
+
 export function throwError(error) {
     throw error;
 }

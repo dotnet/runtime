@@ -282,7 +282,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(JavaScriptTestHelper.IsThrownValue(kind, ex));
         }
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported))]
+        // The iframe must share an agent with the runtime, which runs on a Worker with threading enabled.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported), nameof(PlatformDetection.IsNotWasmThreadingSupported))]
         [InlineData(false)]
         [InlineData(true)]
         public async Task CrossRealmErrorRoundTrip(bool reject)
@@ -291,17 +292,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             try
             {
                 using JSObject error = frame.GetPropertyAsJSObject("testError")!;
-                JSException ex = reject
-                    ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
-                    : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
-
-                Assert.Equal("TypeError: cross-realm error", ex.Message);
-                Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
+                await AssertErrorRoundTrip(error, reject, "TypeError: cross-realm error");
             }
             finally
             {
                 JavaScriptTestHelper.RemoveErrorFrame(frame);
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ErrorWithCustomPrototypeRoundTrip(bool reject)
+        {
+            using JSObject error = JavaScriptTestHelper.CreateErrorWithCustomPrototype();
+            await AssertErrorRoundTrip(error, reject, "TypeError: branded error");
+        }
+
+        private static async Task AssertErrorRoundTrip(JSObject error, bool reject, string expectedMessage)
+        {
+            JSException ex = reject
+                ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
+                : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
+
+            Assert.Equal(expectedMessage, ex.Message);
+            Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
         }
 
         // a falsy result is a result, not a rejection

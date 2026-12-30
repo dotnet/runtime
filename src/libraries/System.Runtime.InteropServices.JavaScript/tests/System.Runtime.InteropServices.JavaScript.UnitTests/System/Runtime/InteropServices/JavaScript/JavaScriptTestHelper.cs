@@ -77,6 +77,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("removeErrorFrame", "JavaScriptTestHelper")]
         internal static partial void RemoveErrorFrame(JSObject frame);
 
+        [JSImport("createErrorWithCustomPrototype", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateErrorWithCustomPrototype();
+
         [JSImport("throwError", "JavaScriptTestHelper")]
         internal static partial void ThrowJSObject(JSObject error);
 
