@@ -62,10 +62,13 @@ namespace Microsoft.NET.WebAssembly.Webcil;
 // getWebcilSize takes an i64 $destPtr. Everything else, including the data section, is unchanged.
 public class WebcilWasmWrapper
 {
+    internal const uint Wasm32MaxMemoryPages = 65536;
+
     private readonly Stream _webcilPayloadStream;
     private readonly uint _webcilPayloadSize;
     private readonly bool _selfInstalling;
     private readonly bool _memory64;
+    private readonly bool _sharedMemory;
     private static readonly string? s_converterVersion =
         typeof(WebcilWasmWrapper).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
@@ -86,9 +89,16 @@ public class WebcilWasmWrapper
     }
 
     public WebcilWasmWrapper(Stream webcilPayloadStream, bool selfInstalling, bool memory64)
+        : this(webcilPayloadStream, selfInstalling, memory64, sharedMemory: false)
+    {
+    }
+
+    internal WebcilWasmWrapper(Stream webcilPayloadStream, bool selfInstalling, bool memory64, bool sharedMemory)
     {
         if (memory64 && !selfInstalling)
             throw new ArgumentException("memory64 is only supported by the self-installing wrapper", nameof(memory64));
+        if (sharedMemory && (!selfInstalling || memory64))
+            throw new ArgumentException("Shared memory requires a self-installing wasm32 WebCIL wrapper.", nameof(sharedMemory));
         _webcilPayloadStream = webcilPayloadStream;
         long len = webcilPayloadStream.Length;
         if (len > (long)uint.MaxValue)
@@ -96,6 +106,7 @@ public class WebcilWasmWrapper
         _webcilPayloadSize = (uint)len;
         _selfInstalling = selfInstalling;
         _memory64 = memory64;
+        _sharedMemory = sharedMemory;
     }
 
     public void WriteWasmWrappedWebcil(Stream outputStream)
@@ -195,7 +206,9 @@ public class WebcilWasmWrapper
 #else
         byte[]
 #endif
-        WasmWrapperPrefix => _selfInstalling ? (_memory64 ? s_selfInstallingMemory64WasmWrapperPrefix : s_selfInstallingWasmWrapperPrefix) : s_wasmWrapperPrefix;
+        WasmWrapperPrefix => _sharedMemory ? s_selfInstallingSharedMemoryWasmWrapperPrefix
+            : _selfInstalling ? (_memory64 ? s_selfInstallingMemory64WasmWrapperPrefix : s_selfInstallingWasmWrapperPrefix)
+            : s_wasmWrapperPrefix;
 
     //
     // Everything from the above version 0 wat module before the data section
@@ -277,6 +290,20 @@ public class WebcilWasmWrapper
 
     // The version 2 payload segment's offset expression: global.get 0 (the imported __memory_base), end.
     private static readonly byte[] s_selfInstallingPayloadOffsetExpr = { 0x23, 0x00, 0x0b };
+
+    // Same wasm32 module with (memory 1 65536 shared). Shared imports require a maximum.
+    private static readonly
+#if NET
+        ReadOnlyMemory<byte>
+#else
+        byte[]
+#endif
+        s_selfInstallingSharedMemoryWasmWrapperPrefix = new byte[] {
+        0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x01, 0x7f, 0x00, 0x02, 0x2d, 0x02, 0x06, 0x77, 0x65, 0x62, 0x63, 0x69, 0x6c, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79,
+        0x02, 0x03, 0x01, 0x80, 0x80, 0x04, 0x06, 0x77, 0x65, 0x62, 0x63, 0x69, 0x6c, 0x0d, 0x5f, 0x5f, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x5f, 0x62, 0x61, 0x73, 0x65, 0x03, 0x7f, 0x00, 0x03, 0x02,
+        0x01, 0x00, 0x06, 0x06, 0x01, 0x7f, 0x00, 0x41, 0x02, 0x0b, 0x07, 0x21, 0x02, 0x0d, 0x77, 0x65, 0x62, 0x63, 0x69, 0x6c, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x03, 0x01, 0x0d, 0x67, 0x65,
+        0x74, 0x57, 0x65, 0x62, 0x63, 0x69, 0x6c, 0x53, 0x69, 0x7a, 0x65, 0x00, 0x00, 0x0c, 0x01, 0x02, 0x0a, 0x0e, 0x01, 0x0c, 0x00, 0x20, 0x00, 0x41, 0x00, 0x41, 0x04, 0xfc, 0x08, 0x00, 0x00, 0x0b,
+    };
 
     private void WriteWasmHeader(Stream outputStream)
     {

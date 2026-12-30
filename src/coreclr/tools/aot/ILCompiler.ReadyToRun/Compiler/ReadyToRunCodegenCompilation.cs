@@ -295,6 +295,7 @@ namespace ILCompiler
 
         private readonly string _compositeRootPath;
         private readonly string _webcilComponentBundlePath;
+        private readonly bool _webcilSharedMemory;
 
         private readonly bool _resilient;
 
@@ -378,7 +379,8 @@ namespace ILCompiler
             ReadyToRunContainerFormat format,
             WasmDebugInfo wasmDebugInfo,
             bool deferredWasmCalls,
-            string webcilComponentBundlePath)
+            string webcilComponentBundlePath,
+            bool webcilSharedMemory)
             : base(
                   dependencyGraph,
                   nodeFactory,
@@ -414,6 +416,7 @@ namespace ILCompiler
             _inputFiles = inputFiles;
             _compositeRootPath = compositeRootPath;
             _webcilComponentBundlePath = webcilComponentBundlePath;
+            _webcilSharedMemory = webcilSharedMemory;
             _printReproInstructions = printReproInstructions;
             CompilationModuleGroup = (ReadyToRunCompilationModuleGroupBase)nodeFactory.CompilationModuleGroup;
             if (deferredWasmCalls)
@@ -469,6 +472,7 @@ namespace ILCompiler
                     _format,
                     _customPESectionAlignment,
                     _wasmDebugInfo,
+                    _webcilSharedMemory,
                     _logger);
                 ReadyToRunCompilationModuleGroupBase moduleGroup = _nodeFactory.CompilationModuleGroup;
 
@@ -492,7 +496,9 @@ namespace ILCompiler
                         compiledMethodDefs = _nodeFactory.BuildCompiledMethodDefsSet();
                     }
 
-                    WebcilBundleWriter bundle = _webcilComponentBundlePath is null ? null : new WebcilBundleWriter(memory64: _nodeFactory.Target.PointerSize == 8);
+                    WebcilBundleWriter bundle = _webcilComponentBundlePath is null
+                        ? null
+                        : new WebcilBundleWriter(memory64: _nodeFactory.Target.PointerSize == 8, sharedMemory: _webcilSharedMemory);
                     foreach (string inputFile in _inputFiles)
                     {
                         string relativeMsilPath = Path.GetRelativePath(_compositeRootPath, inputFile);
@@ -643,6 +649,7 @@ namespace ILCompiler
                 componentFormat,
                 customPESectionAlignment: 0,
                 wasmDebugInfo: _wasmDebugInfo,
+                webcilSharedMemory: _webcilSharedMemory,
                 logger: _logger);
         }
 

@@ -483,6 +483,14 @@ namespace ILCompiler
                         throw new Exception(string.Format(SR.ErrorContainerFormatRequiresComposite, format));
                     }
 
+                    bool webcilSharedMemory = Get(_command.WebcilSharedMemory);
+                    if (webcilSharedMemory && (format != ReadyToRunContainerFormat.Wasm ||
+                        typeSystemContext.Target.OperatingSystem != TargetOS.Browser ||
+                        typeSystemContext.Target.Architecture != TargetArchitecture.Wasm32))
+                    {
+                        throw new CommandLineException(SR.ErrorWebcilSharedMemoryRequiresBrowserWasm32);
+                    }
+
                     string webcilComponentBundle = Get(_command.WebcilComponentBundle);
                     if (webcilComponentBundle is not null)
                     {
@@ -770,6 +778,7 @@ namespace ILCompiler
                         .FileLayoutAlgorithms(Get(_command.MethodLayout), Get(_command.FileLayout))
                         .UseCompositeImageSettings(compositeImageSettings)
                         .UseWebcilComponentBundle(webcilComponentBundle)
+                        .UseWebcilSharedMemory(webcilSharedMemory)
                         .UseJitPath(Get(_command.JitPath))
                         .UseInstructionSetSupport(instructionSetSupport)
                         .UseCustomPESectionAlignment(Get(_command.CustomPESectionAlignment))
