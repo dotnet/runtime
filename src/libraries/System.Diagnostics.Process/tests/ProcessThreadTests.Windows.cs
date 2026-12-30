@@ -22,7 +22,11 @@ namespace System.Diagnostics.Tests
                 // Launch a thread whose priority we'll manipulate.
                 var t = new Thread(() =>
                 {
-                    targetThreadId = GetCurrentThreadId();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        targetThreadId = GetCurrentThreadId();
+                    }
                     b.SignalAndWait();
                     b.SignalAndWait(); // wait until the main test is done targeting this thread
                 });
@@ -53,6 +57,6 @@ namespace System.Diagnostics.Tests
         }
 
         [DllImport("kernel32")]
-        private static extern int GetCurrentThreadId();
+        private static extern unsafe int GetCurrentThreadId();
     }
 }

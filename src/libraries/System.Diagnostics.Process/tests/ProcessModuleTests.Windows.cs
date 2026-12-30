@@ -32,7 +32,12 @@ namespace System.Diagnostics.Tests
             File.Copy(libraryToCopy, longNamePath);
             Assert.True(File.Exists(longNamePath));
 
-            IntPtr moduleHandle = Interop.Kernel32.LoadLibrary(longNamePath);
+            IntPtr moduleHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                moduleHandle = Interop.Kernel32.LoadLibrary(longNamePath);
+            }
             if (moduleHandle == IntPtr.Zero)
             {
                 return; // we've failed to load the module, we can't test module paths
@@ -45,7 +50,11 @@ namespace System.Diagnostics.Tests
             }
             finally
             {
-                Interop.Kernel32.FreeLibrary(moduleHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.FreeLibrary(moduleHandle);
+                }
             }
         }
     }

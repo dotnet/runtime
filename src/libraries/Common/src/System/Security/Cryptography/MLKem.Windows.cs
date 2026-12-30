@@ -11,7 +11,7 @@ namespace System.Security.Cryptography
 {
     public abstract partial class MLKem
     {
-        private protected unsafe void ReadCngMLKemBlob(
+        private protected void ReadCngMLKemBlob(
             KeyBlobMagicNumber kind,
             ReadOnlySpan<byte> exportedSpan,
             Span<byte> destination)
@@ -20,28 +20,38 @@ namespace System.Security.Cryptography
             {
                 BCRYPT_MLKEM_KEY_BLOB* blob = (BCRYPT_MLKEM_KEY_BLOB*)pExportedSpan;
 
-                if (blob->dwMagic != kind)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Fail("dwMagic is not expected value");
-                    throw new CryptographicException();
+                    if (blob->dwMagic != kind)
+                    {
+                        Debug.Fail("dwMagic is not expected value");
+                        throw new CryptographicException();
+                    }
                 }
 
                 int blobHeaderSize = sizeof(BCRYPT_MLKEM_KEY_BLOB);
-                int keySize = checked((int)blob->cbKey);
+                int keySize;
 
-                if (keySize != destination.Length)
+                int paramSetSize;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new CryptographicException(SR.Cryptography_NotValidPublicOrPrivateKey);
-                }
+                    keySize = checked((int)blob->cbKey);
 
-                int paramSetSize = checked((int)blob->cbParameterSet);
-                ReadOnlySpan<char> paramSetWithNull = new(pExportedSpan + blobHeaderSize, paramSetSize / sizeof(char));
-                ReadOnlySpan<char> paramSet = paramSetWithNull[0..^1];
-                ReadOnlySpan<char> expectedParamSet = PqcBlobHelpers.GetMLKemParameterSet(Algorithm);
+                    if (keySize != destination.Length)
+                    {
+                        throw new CryptographicException(SR.Cryptography_NotValidPublicOrPrivateKey);
+                    }
+                    paramSetSize = checked((int)blob->cbParameterSet);
+                    ReadOnlySpan<char> paramSetWithNull = new(pExportedSpan + blobHeaderSize, paramSetSize / sizeof(char));
+                    ReadOnlySpan<char> paramSet = paramSetWithNull[0..^1];
+                    ReadOnlySpan<char> expectedParamSet = PqcBlobHelpers.GetMLKemParameterSet(Algorithm);
 
-                if (!paramSet.SequenceEqual(expectedParamSet) || paramSetWithNull[^1] != '\0')
-                {
-                    throw new CryptographicException(SR.Cryptography_NotValidPublicOrPrivateKey);
+                    if (!paramSet.SequenceEqual(expectedParamSet) || paramSetWithNull[^1] != '\0')
+                    {
+                        throw new CryptographicException(SR.Cryptography_NotValidPublicOrPrivateKey);
+                    }
                 }
 
                 exportedSpan.Slice(blobHeaderSize + paramSetSize, keySize).CopyTo(destination);

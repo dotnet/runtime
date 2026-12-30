@@ -385,5 +385,12 @@ int main(const int argc, const pal_char_t* argv[])
     apphost_write_buffered_errors(exit_code);
 #endif
 
+#if defined(_WIN32) && defined(FEATURE_STATIC_HOST) && defined(_DEBUG)
+    // Threads of the runtime can call back into this executable until the process exits. Do not return, since exit()
+    // shuts down the statically linked debug C runtime before that: https://github.com/dotnet/runtime/issues/108640
+    fflush(NULL);
+    ExitProcess((UINT)exit_code);
+#else
     return exit_code;
+#endif
 }

@@ -107,7 +107,7 @@ namespace System.Diagnostics.Tests
         }
 
         [Fact]
-        public unsafe void StartWithCallback_CreateProcess_CanRedirectOutput()
+        public void StartWithCallback_CreateProcess_CanRedirectOutput()
         {
             ProcessStartInfo startInfo = new("cmd")
             {
@@ -128,25 +128,29 @@ namespace System.Diagnostics.Tests
                 startupInfoEx.StartupInfo.hStdError = args.StandardError;
                 startupInfoEx.StartupInfo.dwFlags = Interop.Advapi32.StartupInfoOptions.STARTF_USESTDHANDLES;
 
-                bool retVal = Interop.Kernel32.CreateProcess(
-                    null,
-                    args.Arguments,
-                    ref unused_SecAttrs,
-                    ref unused_SecAttrs,
-                    bInheritHandles: true,
-                    Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT,
-                    args.EnvironmentVariables,
-                    null,
-                    &startupInfoEx,
-                    &processInfo
-                );
-
-                if (!retVal)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
-                }
+                    bool retVal = Interop.Kernel32.CreateProcess(
+                        null,
+                        args.Arguments,
+                        ref unused_SecAttrs,
+                        ref unused_SecAttrs,
+                        bInheritHandles: true,
+                        Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT,
+                        args.EnvironmentVariables,
+                        null,
+                        &startupInfoEx,
+                        &processInfo
+                    );
 
-                Interop.Kernel32.CloseHandle(processInfo.hThread);
+                    if (!retVal)
+                    {
+                        throw new Win32Exception();
+                    }
+
+                    Interop.Kernel32.CloseHandle(processInfo.hThread);
+                }
 
                 return processInfo.hProcess;
             });
@@ -162,7 +166,7 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(true)]
         [InlineData(false)]
-        public unsafe void ChildProcess_CanBreakAwayFromJob(bool killOnParentExit)
+        public void ChildProcess_CanBreakAwayFromJob(bool killOnParentExit)
         {
             using Process process = CreateProcess(() =>
             {
@@ -186,28 +190,32 @@ namespace System.Diagnostics.Tests
                         startupInfoEx.StartupInfo.dwFlags = Interop.Advapi32.StartupInfoOptions.STARTF_USESTDHANDLES;
 
                         int creationFlags = Interop.Kernel32.CREATE_BREAKAWAY_FROM_JOB | Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT;
-                        if (args.EnvironmentVariables != null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            creationFlags |= Interop.Advapi32.StartupInfoOptions.CREATE_UNICODE_ENVIRONMENT;
-                        }
+                            if (args.EnvironmentVariables != null)
+                            {
+                                creationFlags |= Interop.Advapi32.StartupInfoOptions.CREATE_UNICODE_ENVIRONMENT;
+                            }
 
-                        if (!Interop.Kernel32.CreateProcess(
-                            null,
-                            args.Arguments,
-                            ref unused_SecAttrs,
-                            ref unused_SecAttrs,
-                            bInheritHandles: true,
-                            creationFlags,
-                            args.EnvironmentVariables,
-                            null,
-                            &startupInfoEx,
-                            &processInfo
-                        ))
-                        {
-                            throw new Win32Exception();
-                        }
+                            if (!Interop.Kernel32.CreateProcess(
+                                null,
+                                args.Arguments,
+                                ref unused_SecAttrs,
+                                ref unused_SecAttrs,
+                                bInheritHandles: true,
+                                creationFlags,
+                                args.EnvironmentVariables,
+                                null,
+                                &startupInfoEx,
+                                &processInfo
+                            ))
+                            {
+                                throw new Win32Exception();
+                            }
 
-                        Interop.Kernel32.CloseHandle(processInfo.hThread);
+                            Interop.Kernel32.CloseHandle(processInfo.hThread);
+                        }
 
                         return processInfo.hProcess;
                     });
@@ -238,7 +246,7 @@ namespace System.Diagnostics.Tests
             }
         }
 
-        private unsafe int RunWithInvalidHandles(ProcessStartInfo startInfo)
+        private int RunWithInvalidHandles(ProcessStartInfo startInfo)
         {
             const nint INVALID_HANDLE_VALUE = -1;
 
@@ -261,18 +269,22 @@ namespace System.Diagnostics.Tests
             bool retVal = false;
             fixed (char* commandLinePtr = arguments)
             {
-                retVal = Interop.Kernel32.CreateProcess(
-                    null,
-                    commandLinePtr,
-                    ref unused_SecAttrs,
-                    ref unused_SecAttrs,
-                    bInheritHandles: false,
-                    Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT,
-                    null,
-                    null,
-                    &startupInfoEx,
-                    &processInfo
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = Interop.Kernel32.CreateProcess(
+                        null,
+                        commandLinePtr,
+                        ref unused_SecAttrs,
+                        ref unused_SecAttrs,
+                        bInheritHandles: false,
+                        Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT,
+                        null,
+                        null,
+                        &startupInfoEx,
+                        &processInfo
+                    );
+                }
 
                 if (!retVal)
                 {
@@ -296,18 +308,26 @@ namespace System.Diagnostics.Tests
             }
             finally
             {
-                Interop.Kernel32.CloseHandle(processInfo.hThread);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.CloseHandle(processInfo.hThread);
+                }
             }
         }
 
-        private static unsafe string GetSafeFileHandleId(SafeFileHandle handle)
+        private static string GetSafeFileHandleId(SafeFileHandle handle)
         {
             const int MaxPath = 32_767;
             char[] buffer = new char[MaxPath];
             uint result;
             fixed (char* ptr = buffer)
             {
-                result = Interop.Kernel32.GetFinalPathNameByHandle(handle, ptr, (uint)MaxPath, Interop.Kernel32.FILE_NAME_NORMALIZED);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Kernel32.GetFinalPathNameByHandle(handle, ptr, (uint)MaxPath, Interop.Kernel32.FILE_NAME_NORMALIZED);
+                }
             }
 
             if (result == 0)

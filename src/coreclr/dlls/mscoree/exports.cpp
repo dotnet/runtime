@@ -350,8 +350,10 @@ int coreclr_initialize(
 
     if (bundleProbe != nullptr)
     {
-        static Bundle bundle(exePath, bundleProbe);
-        Bundle::AppBundle = &bundle;
+        // Never destroyed: threads can look up assemblies until the process exits
+        static Bundle* bundle = new (nothrow) Bundle(exePath, bundleProbe);
+        ASSERTE_ALL_BUILDS(bundle != nullptr);
+        Bundle::AppBundle = bundle;
     }
 
     // Take ownership of the converted (unfiltered) property arrays. The unfiltered arrays

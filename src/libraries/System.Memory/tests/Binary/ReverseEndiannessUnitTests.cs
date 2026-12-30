@@ -175,16 +175,96 @@ namespace System.Buffers.Binary.Tests
 
         private static void ReverseEndianness<T>(ReadOnlySpan<T> source, Span<T> destination) where T : struct
         {
-            if (typeof(T) == typeof(ushort)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, ushort>(source), MemoryMarshal.Cast<T, ushort>(destination)); return; }
-            if (typeof(T) == typeof(short)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, short>(source), MemoryMarshal.Cast<T, short>(destination)); return; }
-            if (typeof(T) == typeof(uint)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, uint>(source), MemoryMarshal.Cast<T, uint>(destination)); return; }
-            if (typeof(T) == typeof(int)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, int>(source), MemoryMarshal.Cast<T, int>(destination)); return; }
-            if (typeof(T) == typeof(ulong)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, ulong>(source), MemoryMarshal.Cast<T, ulong>(destination)); return; }
-            if (typeof(T) == typeof(long)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, long>(source), MemoryMarshal.Cast<T, long>(destination)); return; }
-            if (typeof(T) == typeof(nuint)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, nuint>(source), MemoryMarshal.Cast<T, nuint>(destination)); return; }
-            if (typeof(T) == typeof(nint)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, nint>(source), MemoryMarshal.Cast<T, nint>(destination)); return; }
-            if (typeof(T) == typeof(UInt128)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, UInt128>(source), MemoryMarshal.Cast<T, UInt128>(destination)); return; }
-            if (typeof(T) == typeof(Int128)) { BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, Int128>(source), MemoryMarshal.Cast<T, Int128>(destination)); return; }
+            if (typeof(T) == typeof(ushort))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, ushort>(source), MemoryMarshal.Cast<T, ushort>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(short))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, short>(source), MemoryMarshal.Cast<T, short>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(uint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, uint>(source), MemoryMarshal.Cast<T, uint>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(int))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, int>(source), MemoryMarshal.Cast<T, int>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(ulong))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, ulong>(source), MemoryMarshal.Cast<T, ulong>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(long))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, long>(source), MemoryMarshal.Cast<T, long>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(nuint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, nuint>(source), MemoryMarshal.Cast<T, nuint>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(nint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, nint>(source), MemoryMarshal.Cast<T, nint>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(UInt128))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, UInt128>(source), MemoryMarshal.Cast<T, UInt128>(destination));
+                    return;
+                }
+            }
+            if (typeof(T) == typeof(Int128))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BinaryPrimitives.ReverseEndianness(MemoryMarshal.Cast<T, Int128>(source), MemoryMarshal.Cast<T, Int128>(destination));
+                    return;
+                }
+            }
             throw new Exception($"Unexpected type {typeof(T)}");
         }
     }

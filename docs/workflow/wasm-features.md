@@ -404,6 +404,13 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
 </PropertyGroup>
 ```
 
+In trimmed publishes, `EventSourceSupport=false` lets the linker remove the managed
+EventPipe listener dispatch path, the managed runtime event provider, and the
+bridges that forward diagnostic events and metrics to EventSource. It does not
+itself disable in-process `ActivityListener`, `DiagnosticListener`, or `MeterListener`
+subscriptions. `MetricsSupport=false` independently lets the linker remove
+measurement dispatch to listeners. `EnableDiagnostics` controls native diagnostics.
+
 For .NET 12 and later, Browser publishes disable `ActivitySource` by default unless the
 app resolves `OpenTelemetry.dll`. If set explicitly, `BlazorWebAssemblyDiagnosticsEnabled`
 takes precedence over OpenTelemetry detection. Set `ActivitySourceSupport` to `true` or

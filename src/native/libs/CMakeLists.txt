@@ -9,6 +9,11 @@ if ("${CMAKE_CURRENT_SOURCE_DIR}" STREQUAL "${CMAKE_SOURCE_DIR}")
     include(../../../eng/native/configurepaths.cmake)
     include(${CLR_ENG_NATIVE_DIR}/configurecompiler.cmake)
 
+    if (CLR_CMAKE_HOST_OSX)
+        # The static libraries have to work with the toolchain of the user, and share the object files with the shared libraries.
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
+    endif ()
+
     add_subdirectory(${CLR_SRC_NATIVE_DIR}/minipal minipal)
 endif()
 

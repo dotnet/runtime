@@ -526,20 +526,30 @@ namespace System.DirectoryServices.AccountManagement
                         {
                             pSid = Utils.ConvertByteArrayToIntPtr(sidb);
 
-                            if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                GlobalDebug.WriteLineIf(GlobalDebug.Info,
-                                                        "ADStoreCtx",
-                                                        "FindPrincipalByIdentRefHelper: fake principal, SID Scheme, {0}",
-                                                        sid.ToString());
+                                if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                                {
+                                    GlobalDebug.WriteLineIf(GlobalDebug.Info,
+                                                            "ADStoreCtx",
+                                                            "FindPrincipalByIdentRefHelper: fake principal, SID Scheme, {0}",
+                                                            sid.ToString());
 
-                                return ConstructFakePrincipalFromSID(sidb);
+                                    return ConstructFakePrincipalFromSID(sidb);
+                                }
                             }
                         }
                         finally
                         {
                             if (pSid != IntPtr.Zero)
-                                Marshal.FreeHGlobal(pSid);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.FreeHGlobal(pSid);
+                                }
+                            }
                         }
                     }
 
@@ -581,20 +591,30 @@ namespace System.DirectoryServices.AccountManagement
                             {
                                 pSid = Utils.ConvertByteArrayToIntPtr(sidb);
 
-                                if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    GlobalDebug.WriteLineIf(GlobalDebug.Info,
-                                                            "ADStoreCtx",
-                                                            "FindPrincipalByIdentRefHelper: fake principal, null Scheme, {0}",
-                                                            sid.ToString());
+                                    if (Interop.Advapi32.IsValidSid(pSid) && (Utils.ClassifySID(pSid) == SidType.FakeObject))
+                                    {
+                                        GlobalDebug.WriteLineIf(GlobalDebug.Info,
+                                                                "ADStoreCtx",
+                                                                "FindPrincipalByIdentRefHelper: fake principal, null Scheme, {0}",
+                                                                sid.ToString());
 
-                                    return ConstructFakePrincipalFromSID(sidb);
+                                        return ConstructFakePrincipalFromSID(sidb);
+                                    }
                                 }
                             }
                             finally
                             {
                                 if (pSid != IntPtr.Zero)
-                                    Marshal.FreeHGlobal(pSid);
+                                {
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Marshal.FreeHGlobal(pSid);
+                                    }
+                                }
                             }
                         }
                     }

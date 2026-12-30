@@ -12,7 +12,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool GetTokenInformation(
+        internal static unsafe partial bool GetTokenInformation(
             SafeAccessTokenHandle TokenHandle,
             uint TokenInformationClass,
             SafeNativeMemoryHandle TokenInformation,
@@ -22,7 +22,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool GetTokenInformation(
+        internal static unsafe partial bool GetTokenInformation(
             IntPtr TokenHandle,
             uint TokenInformationClass,
             SafeNativeMemoryHandle TokenInformation,

@@ -218,7 +218,7 @@ namespace System
             }
         }
 
-        public static unsafe string ToString(ReadOnlySpan<byte> bytes, Casing casing = Casing.Upper)
+        public static string ToString(ReadOnlySpan<byte> bytes, Casing casing = Casing.Upper)
         {
 #if NET
             SpanCasingPair args = new() { Bytes = bytes, Casing = casing };

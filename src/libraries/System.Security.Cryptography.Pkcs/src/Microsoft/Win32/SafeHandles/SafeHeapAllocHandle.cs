@@ -14,7 +14,12 @@ namespace Microsoft.Win32.SafeHandles
 
         internal static SafeHeapAllocHandle Alloc(int size)
         {
-            SafeHeapAllocHandle result = Interop.Kernel32.HeapAlloc(s_hHeap, HeapAllocFlags.None, size);
+            SafeHeapAllocHandle result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.HeapAlloc(s_hHeap, HeapAllocFlags.None, size);
+            }
             if (result.IsInvalid)
             {
                 result.SetHandleAsInvalid();
@@ -22,6 +27,7 @@ namespace Microsoft.Win32.SafeHandles
             }
 #if DEBUG
             result._size = size;
+            // SAFETY: To be audited
             unsafe
             {
                 byte* p = (byte*)(result.DangerousGetHandle());
@@ -37,6 +43,7 @@ namespace Microsoft.Win32.SafeHandles
         protected sealed override bool ReleaseHandle()
         {
 #if DEBUG
+            // SAFETY: To be audited
             unsafe
             {
                 byte* p = (byte*)handle;
@@ -46,13 +53,18 @@ namespace Microsoft.Win32.SafeHandles
                 }
             }
 #endif
-            bool success = Interop.Kernel32.HeapFree(s_hHeap, HeapAllocFlags.None, handle);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Kernel32.HeapFree(s_hHeap, HeapAllocFlags.None, handle);
+            }
             return success;
         }
 
 #if DEBUG
         private int _size;
 #endif
-        private static readonly IntPtr s_hHeap = Interop.Kernel32.GetProcessHeap();
+        private static readonly IntPtr s_hHeap = /* SAFETY: To be audited */ unsafe(Interop.Kernel32.GetProcessHeap());
     }
 }

@@ -11,6 +11,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Activeds)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool FreeADsMem(IntPtr pVoid);
+        internal static unsafe partial bool FreeADsMem(IntPtr pVoid);
     }
 }

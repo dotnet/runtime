@@ -25,7 +25,11 @@ internal static partial class Interop
             {
                 get
                 {
-                    return Marshal.PtrToStringAnsi(pszOID);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringAnsi(pszOID);
+                    }
                 }
             }
 
@@ -33,7 +37,11 @@ internal static partial class Interop
             {
                 get
                 {
-                    return Marshal.PtrToStringUni(pwszName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringUni(pwszName);
+                    }
                 }
             }
         }
@@ -48,7 +56,7 @@ internal static partial class Interop
             CRYPT_OID_INFO_CNG_SIGN_KEY = 6,
         }
 
-        internal static unsafe CRYPT_OID_INFO FindOidInfo(CryptOidInfoKeyType keyType, string key, OidGroup group, bool fallBackToAllGroups)
+        internal static CRYPT_OID_INFO FindOidInfo(CryptOidInfoKeyType keyType, string key, OidGroup group, bool fallBackToAllGroups)
         {
             const OidGroup CRYPT_OID_DISABLE_SEARCH_DS_FLAG = unchecked((OidGroup)0x80000000);
             Debug.Assert(key != null);
@@ -75,28 +83,55 @@ internal static partial class Interop
                 if (!OidGroupWillNotUseActiveDirectory(group))
                 {
                     OidGroup localGroup = group | CRYPT_OID_DISABLE_SEARCH_DS_FLAG;
-                    CRYPT_OID_INFO* localOidInfo = CryptFindOIDInfo(keyType, rawKey, localGroup);
+                    CRYPT_OID_INFO* localOidInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        localOidInfo = CryptFindOIDInfo(keyType, rawKey, localGroup);
+                    }
                     if (localOidInfo != null)
                     {
-                        return *localOidInfo;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return *localOidInfo;
+                        }
                     }
                 }
 
                 // Attempt to query with a specific group, to make try to avoid an AD lookup if possible
-                CRYPT_OID_INFO* fullOidInfo = CryptFindOIDInfo(keyType, rawKey, group);
+                CRYPT_OID_INFO* fullOidInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fullOidInfo = CryptFindOIDInfo(keyType, rawKey, group);
+                }
                 if (fullOidInfo != null)
                 {
-                    return *fullOidInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *fullOidInfo;
+                    }
                 }
 
                 if (fallBackToAllGroups && group != OidGroup.All)
                 {
                     // Finally, for compatibility with previous runtimes, if we have a group specified retry the
                     // query with no group
-                    CRYPT_OID_INFO* allGroupOidInfo = CryptFindOIDInfo(keyType, rawKey, OidGroup.All);
+                    CRYPT_OID_INFO* allGroupOidInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        allGroupOidInfo = CryptFindOIDInfo(keyType, rawKey, OidGroup.All);
+                    }
                     if (allGroupOidInfo != null)
                     {
-                        return *allGroupOidInfo;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return *allGroupOidInfo;
+                        }
                     }
                 }
 
@@ -107,7 +142,11 @@ internal static partial class Interop
             {
                 if (rawKey != IntPtr.Zero)
                 {
-                    Marshal.FreeCoTaskMem(rawKey);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(rawKey);
+                    }
                 }
             }
         }
