@@ -174,33 +174,40 @@ namespace Microsoft.NET.HostModel.AppHost
             File.Copy(sourcePath, destinationPath, overwrite: true);
         }
 
-        internal static void WriteToStream(MemoryMappedViewAccessor sourceViewAccessor, FileStream fileStream, long length)
+        internal static unsafe void WriteToStream(MemoryMappedViewAccessor sourceViewAccessor, FileStream fileStream, long length)
         {
-            // Each write can be a separate round trip when the destination is on a network share,
-            // so small writes make creating large files there very slow.
-            const int MaxBufferSize = 1024 * 1024;
-
-            long pos = 0;
             length = Math.Min(length, sourceViewAccessor.Capacity);
-            int bufSize = (int)Math.Min(length, MaxBufferSize);
+            byte* pointer = null;
 
-            byte[] buf = new byte[bufSize];
-            do
+            try
             {
-                int bytesRequested = (int)Math.Min(length - pos, bufSize);
-                if (bytesRequested <= 0)
-                {
-                    break;
-                }
+                sourceViewAccessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+                byte* bytes = pointer + sourceViewAccessor.PointerOffset;
 
-                int bytesRead = sourceViewAccessor.ReadArray(pos, buf, 0, bytesRequested);
-                if (bytesRead > 0)
+                // Each write can be a separate round trip when the destination is on a network share,
+                // so small writes make creating large files there very slow.
+#if NET
+                while (length > 0)
                 {
-                    fileStream.Write(buf, 0, bytesRead);
-                    pos += bytesRead;
+                    int count = (int)Math.Min(length, int.MaxValue);
+                    fileStream.Write(new ReadOnlySpan<byte>(bytes, count));
+                    bytes += count;
+                    length -= count;
+                }
+#else
+                // Stream.Write(ReadOnlySpan<byte>) isn't available, so copy through a buffer.
+                const int MaxBufferSize = 1024 * 1024;
+                using UnmanagedMemoryStream source = new(bytes, length);
+                source.CopyTo(fileStream, (int)Math.Min(length, MaxBufferSize));
+#endif
+            }
+            finally
+            {
+                if (pointer != null)
+                {
+                    sourceViewAccessor.SafeMemoryMappedViewHandle.ReleasePointer();
                 }
             }
-            while (true);
         }
     }
 }
