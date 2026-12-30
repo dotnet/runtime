@@ -64,8 +64,7 @@ public static class McjInMemoryAssembly
 
     private static bool RunProcess(string scenario, string profile, string lib)
     {
-        string corerun = Path.Combine(Environment.GetEnvironmentVariable("CORE_ROOT"), OperatingSystem.IsWindows() ? "corerun.exe" : "corerun");
-        ProcessStartInfo startInfo = new(corerun);
+        ProcessStartInfo startInfo = new(Environment.ProcessPath);
         startInfo.ArgumentList.Add(typeof(McjInMemoryAssembly).Assembly.Location);
         startInfo.ArgumentList.Add(scenario);
         startInfo.ArgumentList.Add(profile);
@@ -80,10 +79,9 @@ public static class McjInMemoryAssembly
             startInfo.Environment["DOTNET_MultiCoreJitNoProfileGather"] = "1";
         }
 
-        using Process process = Process.Start(startInfo);
-        process.WaitForExit();
-        Console.WriteLine($"{scenario}: exit code {process.ExitCode}");
-        return process.ExitCode == Pass;
+        int exitCode = Process.Run(startInfo).ExitCode;
+        Console.WriteLine($"{scenario}: exit code {exitCode}");
+        return exitCode == Pass;
     }
 
     private static int RunScenario(string scenario, string profile, string lib)
