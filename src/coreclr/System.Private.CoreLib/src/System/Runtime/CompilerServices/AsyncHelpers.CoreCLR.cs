@@ -1249,7 +1249,7 @@ namespace System.Runtime.CompilerServices
 
                     try
                     {
-                        continuationSyncCtx.Post(s_postCallback, this);
+                        continuationSyncCtx.Post(s_postRuntimeAsyncContinuation, GetContinuationAction());
                     }
                     catch (Exception ex)
                     {
@@ -1273,13 +1273,13 @@ namespace System.Runtime.CompilerServices
 
                 return false;
             }
-
-            private static readonly SendOrPostCallback s_postCallback = static state =>
-            {
-                Debug.Assert(state is RuntimeAsyncTask<T>);
-                ((RuntimeAsyncTask<T>)state).DispatchContinuations();
-            };
         }
+
+        private static readonly SendOrPostCallback s_postRuntimeAsyncContinuation = static state =>
+        {
+            Debug.Assert(state is Action);
+            ((Action)state)();
+        };
 
         private static void InstrumentedFinalizeRuntimeAsyncTask<T>(RuntimeAsyncTask<T> task, ref RuntimeAsyncAwaitState state, AsyncInstrumentation.Flags flags)
         {
