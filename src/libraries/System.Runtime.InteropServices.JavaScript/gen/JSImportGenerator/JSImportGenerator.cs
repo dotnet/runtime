@@ -83,7 +83,6 @@ namespace Microsoft.Interop.JavaScript
                 setLastError: false,
                 diagnostics,
                 new JSGeneratorResolver(),
-
                 new CodeEmitOptions(SkipInit: true));
 
             var writer = new IndentedTextWriter();

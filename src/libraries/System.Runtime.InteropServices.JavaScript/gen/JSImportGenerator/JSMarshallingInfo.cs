@@ -15,7 +15,7 @@ namespace Microsoft.Interop.JavaScript
     }
 
     // What the generator knows about a parameter or a return value: what its type and JSMarshalAs annotation resolve to.
-    internal record JSMarshallingInfo(JSTypeResolution Resolution) : MarshallingInfo
+    internal sealed record JSMarshallingInfo(JSTypeResolution Resolution) : MarshallingInfo
     {
         // For an element that is made after the signature is resolved. The annotation is Missing for a type without a JSMarshalAs attribute.
         public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(JSTypeResolver.Create(typeInfo, annotation).Resolve());

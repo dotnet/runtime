@@ -129,7 +129,6 @@ namespace Microsoft.Interop.JavaScript
                 diagnostics,
                 new JSGeneratorResolver());
 
-
             var writer = new IndentedTextWriter();
             incrementalContext.ContainingSyntaxContext.WriteTo(
                 writer,
