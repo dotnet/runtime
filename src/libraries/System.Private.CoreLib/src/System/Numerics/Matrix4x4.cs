@@ -1860,28 +1860,30 @@ namespace System.Numerics
                 if (y < z)
                 {
                     // 2, 1, 0
-                    (a, b, c) = (2, 1, 0);
+                    (a, c) = (c, a);
                 }
                 else if (x < z)
                 {
                     // 1, 2, 0
-                    (a, b, c) = (1, 2, 0);
+                    (a, b) = (b, a);
+                        (b, c) = (c, b);
                 }
                 else
                 {
                     // 1, 0, 2
-                    (a, b, c) = (1, 0, 2);
+                    (a, b) = (b, a);
                 }
             }
             else if (x < z)
             {
                 // 2, 0, 1
-                (a, b, c) = (2, 0, 1);
+                (a, c) = (c, a);
+                        (b, c) = (c, b);
             }
             else if (y < z)
             {
                 // 0, 2, 1
-                (a, b, c) = (0, 2, 1);
+                (b, c) = (c, b);
             }
             else
             {
