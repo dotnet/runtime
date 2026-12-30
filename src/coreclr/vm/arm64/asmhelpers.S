@@ -1216,18 +1216,47 @@ LEAF_ENTRY Load_D7_AtOffset
     SwiftLoad_AtOffset d7
 LEAF_END Load_D7_AtOffset
 
-LEAF_ENTRY Load_Stack_AtOffset
+.macro Load_Stack_AtOffset_Prolog
     ldr x12, [x10], #8       // Load offset|structSize|stackOffset
     and w11, w12, #0xFFFF    // Extract offset (lower 16 bits)
-    ldr x13, [x9, x11]       // Load 8 bytes from [x9 + offset]
     lsr x14, x12, #32        // Extract stackOffset (upper 32 bits)
     add x14, sp, x14         // Calculate stack destination
-    str x13, [x14]           // Store to native stack
+.endm
+
+.macro Load_Stack_AtOffset_Epilog_Common
     ubfx x12, x12, #16, #16  // Extract structSize (bits 16-31)
     add x9, x9, x12          // Advance x9 by structSize (no-op if zero)
     ldr x11, [x10], #8
     EPILOG_BRANCH_REG x11
+.endm
+
+LEAF_ENTRY Load_Stack_AtOffset
+    Load_Stack_AtOffset_Prolog
+    ldr x13, [x9, x11]       // Load 8 bytes from [x9 + offset]
+    str x13, [x14]           // Store to native stack
+    Load_Stack_AtOffset_Epilog_Common
 LEAF_END Load_Stack_AtOffset
+
+LEAF_ENTRY Load_Stack_4B_AtOffset
+    Load_Stack_AtOffset_Prolog
+    ldr w13, [x9, x11]       // Load 4 bytes from [x9 + offset]
+    str w13, [x14]
+    Load_Stack_AtOffset_Epilog_Common
+LEAF_END Load_Stack_4B_AtOffset
+
+LEAF_ENTRY Load_Stack_2B_AtOffset
+    Load_Stack_AtOffset_Prolog
+    ldrh w13, [x9, x11]      // Load 2 bytes from [x9 + offset]
+    strh w13, [x14]
+    Load_Stack_AtOffset_Epilog_Common
+LEAF_END Load_Stack_2B_AtOffset
+
+LEAF_ENTRY Load_Stack_1B_AtOffset
+    Load_Stack_AtOffset_Prolog
+    ldrb w13, [x9, x11]      // Load 1 byte from [x9 + offset]
+    strb w13, [x14]
+    Load_Stack_AtOffset_Epilog_Common
+LEAF_END Load_Stack_1B_AtOffset
 
 .macro Store_Stack_AtOffset_Prolog
     ldr x12, [x10], #8       // Load offset|structSize|stackOffset
@@ -1272,78 +1301,112 @@ LEAF_ENTRY Store_Stack_1B_AtOffset
     Store_Stack_AtOffset_Epilog_Common
 LEAF_END Store_Stack_1B_AtOffset
 
-.macro SwiftStore_AtOffset reg
-    ldr x12, [x10], #8       // Load offset|struct_size
+// Stores exactly the size of the element. A store of the whole register could overwrite the slot behind the struct.
+.macro SwiftStore_AtOffset_Prolog
+    ldr x12, [x10], #8       // Load offset|struct_size|element_size
     and w11, w12, #0xFFFF    // Extract offset (lower 16 bits)
-    str \reg, [x9, x11]      // Store to [x9 + offset]
-    lsr x12, x12, #16        // Shift to get struct_size
+    add x11, x9, x11         // x9 + offset
+.endm
+
+.macro SwiftStore_AtOffset_Epilog
+    ubfx x12, x12, #16, #16  // Extract struct_size (bits 16-31)
     add x9, x9, x12          // Advance x9 by struct_size (no-op if zero)
     ldr x11, [x10], #8
     br x11
 .endm
 
+.macro SwiftStoreGP_AtOffset reg
+    SwiftStore_AtOffset_Prolog
+    tbnz x12, #35, 8f        // The element size is in the bits 32-35
+    tbnz x12, #34, 4f
+    tbnz x12, #33, 2f
+    strb w\reg, [x11]
+    b 1f
+2:
+    strh w\reg, [x11]
+    b 1f
+4:
+    str w\reg, [x11]
+    b 1f
+8:
+    str x\reg, [x11]
+1:
+    SwiftStore_AtOffset_Epilog
+.endm
+
+.macro SwiftStoreFP_AtOffset reg
+    SwiftStore_AtOffset_Prolog
+    tbnz x12, #35, 8f        // The element size is in the bits 32-35
+    str s\reg, [x11]
+    b 1f
+8:
+    str d\reg, [x11]
+1:
+    SwiftStore_AtOffset_Epilog
+.endm
+
 LEAF_ENTRY Store_X0_AtOffset
-    SwiftStore_AtOffset x0
+    SwiftStoreGP_AtOffset 0
 LEAF_END Store_X0_AtOffset
 
 LEAF_ENTRY Store_X1_AtOffset
-    SwiftStore_AtOffset x1
+    SwiftStoreGP_AtOffset 1
 LEAF_END Store_X1_AtOffset
 
 LEAF_ENTRY Store_X2_AtOffset
-    SwiftStore_AtOffset x2
+    SwiftStoreGP_AtOffset 2
 LEAF_END Store_X2_AtOffset
 
 LEAF_ENTRY Store_X3_AtOffset
-    SwiftStore_AtOffset x3
+    SwiftStoreGP_AtOffset 3
 LEAF_END Store_X3_AtOffset
 
 LEAF_ENTRY Store_X4_AtOffset
-    SwiftStore_AtOffset x4
+    SwiftStoreGP_AtOffset 4
 LEAF_END Store_X4_AtOffset
 
 LEAF_ENTRY Store_X5_AtOffset
-    SwiftStore_AtOffset x5
+    SwiftStoreGP_AtOffset 5
 LEAF_END Store_X5_AtOffset
 
 LEAF_ENTRY Store_X6_AtOffset
-    SwiftStore_AtOffset x6
+    SwiftStoreGP_AtOffset 6
 LEAF_END Store_X6_AtOffset
 
 LEAF_ENTRY Store_X7_AtOffset
-    SwiftStore_AtOffset x7
+    SwiftStoreGP_AtOffset 7
 LEAF_END Store_X7_AtOffset
 
 LEAF_ENTRY Store_D0_AtOffset
-    SwiftStore_AtOffset d0
+    SwiftStoreFP_AtOffset 0
 LEAF_END Store_D0_AtOffset
 
 LEAF_ENTRY Store_D1_AtOffset
-    SwiftStore_AtOffset d1
+    SwiftStoreFP_AtOffset 1
 LEAF_END Store_D1_AtOffset
 
 LEAF_ENTRY Store_D2_AtOffset
-    SwiftStore_AtOffset d2
+    SwiftStoreFP_AtOffset 2
 LEAF_END Store_D2_AtOffset
 
 LEAF_ENTRY Store_D3_AtOffset
-    SwiftStore_AtOffset d3
+    SwiftStoreFP_AtOffset 3
 LEAF_END Store_D3_AtOffset
 
 LEAF_ENTRY Store_D4_AtOffset
-    SwiftStore_AtOffset d4
+    SwiftStoreFP_AtOffset 4
 LEAF_END Store_D4_AtOffset
 
 LEAF_ENTRY Store_D5_AtOffset
-    SwiftStore_AtOffset d5
+    SwiftStoreFP_AtOffset 5
 LEAF_END Store_D5_AtOffset
 
 LEAF_ENTRY Store_D6_AtOffset
-    SwiftStore_AtOffset d6
+    SwiftStoreFP_AtOffset 6
 LEAF_END Store_D6_AtOffset
 
 LEAF_ENTRY Store_D7_AtOffset
-    SwiftStore_AtOffset d7
+    SwiftStoreFP_AtOffset 7
 LEAF_END Store_D7_AtOffset
 
 #endif // TARGET_APPLE
