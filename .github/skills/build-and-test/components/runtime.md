@@ -23,11 +23,11 @@ These rows also apply to `-os browser` and `-os wasi`. Then refresh what you run
 
 | Running | Also needed |
 |---------|-------------|
-| crossgen2 or ILC directly | Nothing. Use `artifacts/bin/coreclr/<OS>.<arch>.<config>/crossgen2-published/`, or `<build arch>/crossgen2/` for Browser/WASI. |
+| crossgen2 or ILC directly | Nothing. Under `artifacts/bin/coreclr/<OS>.<arch>.<config>/`, use `crossgen2-published/` or `ilc-published/`. For Browser/WASI, use `<build arch>/crossgen2/` or `<build arch>/ilc/`. |
 | CoreLib code compiled by the edited JIT or crossgen2 | Add `clr.nativecorelib` |
 | Library tests or `testhost` | Add `libs.pretest` |
-| Anything in Core_Root | `src/tests/build.sh -generatelayoutonly <arch> <config>` after the build |
-| Tests with `RunCrossGen2=1` | Regenerate Core_Root, then delete the tests' `IL-CG2` directories, which cache compiled images |
+| Anything in Core_Root | `src/tests/build.sh -generatelayoutonly <arch> <config> -os <OS>` after the build |
+| Tests with `RunCrossGen2=1` | Regenerate Core_Root, then delete the tests' `IL-CG2` directories, which cache compiled images. If you used `WholeProgramCompositeBuildMode`, delete the tests' output directories and rebuild the tests instead; it also leaves a copy of CoreLib there. |
 
 - **Don't copy binaries between output directories or run `ninja` directly.** crossgen2 has to match
   its JIT and jitinterface libraries, and copies are easy to miss.
