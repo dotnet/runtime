@@ -28,7 +28,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static Task<int?> InvokeTaskOfNullable(int? value)
         {
-            s_promiseOfValue ??= JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper",
+            s_promiseOfValue ??= JSFunctionBinding.BindJSFunction("promiseOfValue", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32)), JSMarshalerType.Nullable(JSMarshalerType.Int32)]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -44,7 +44,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfArray()
         {
-            s_callWithNumbers ??= JSFunctionBinding.BindJSFunction("callWithNumbers", "JavaScriptTestHelper",
+            s_callWithNumbers ??= JSFunctionBinding.BindJSFunction("callWithNumbers", Utils.TestHelperModule,
                 [JSMarshalerType.Discard, JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.Int32))]);
 
             int[]? received = null;
@@ -61,7 +61,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfArrays()
         {
-            s_mapNumbers ??= JSFunctionBinding.BindJSFunction("mapNumbers", "JavaScriptTestHelper",
+            s_mapNumbers ??= JSFunctionBinding.BindJSFunction("mapNumbers", Utils.TestHelperModule,
                 [JSMarshalerType.Array(JSMarshalerType.Int32),
                     JSMarshalerType.Function(JSMarshalerType.Array(JSMarshalerType.Int32), JSMarshalerType.Array(JSMarshalerType.Int32)),
                     JSMarshalerType.Array(JSMarshalerType.Int32)]);
@@ -84,7 +84,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfActionOfArray()
         {
-            s_callWithCallback ??= JSFunctionBinding.BindJSFunction("callWithCallback", "JavaScriptTestHelper",
+            s_callWithCallback ??= JSFunctionBinding.BindJSFunction("callWithCallback", Utils.TestHelperModule,
                 [JSMarshalerType.Array(JSMarshalerType.Int32), JSMarshalerType.Action(JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.Int32)))]);
 
             Action<Action<int[]?>?> outer = static inner => inner!([1, 2, 3]);
@@ -144,7 +144,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static Task<ArraySegment<byte>> InvokeEditSegmentOfTask(Task<ArraySegment<byte>> value)
         {
-            s_editSegmentOfTask ??= JSFunctionBinding.BindJSFunction("editSegmentOfTask", "JavaScriptTestHelper",
+            s_editSegmentOfTask ??= JSFunctionBinding.BindJSFunction("editSegmentOfTask", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)), JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -160,7 +160,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfArraySegmentFromJS()
         {
-            s_getSegmentDoubler ??= JSFunctionBinding.BindJSFunction("getSegmentDoubler", "JavaScriptTestHelper",
+            s_getSegmentDoubler ??= JSFunctionBinding.BindJSFunction("getSegmentDoubler", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -178,7 +178,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfArraySegmentToJS()
         {
-            s_sumSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromCallback", "JavaScriptTestHelper",
+            s_sumSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromCallback", Utils.TestHelperModule,
                 [JSMarshalerType.Int32, JSMarshalerType.Function(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Func<ArraySegment<byte>> producer = static () => new ArraySegment<byte>(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 2, 4);
@@ -195,7 +195,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public async Task HandBoundFuncOfTaskOfArraySegmentToJS()
         {
-            s_sumSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromAsyncCallback", "JavaScriptTestHelper",
+            s_sumSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("sumSegmentFromAsyncCallback", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Int32), JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)))]);
 
             var tcs = new TaskCompletionSource<ArraySegment<byte>>();
@@ -240,7 +240,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static Task<string?> InvokeDescribeSegmentOfTask(Task<ArraySegment<byte>> value)
         {
-            s_describeSegmentOfTask ??= JSFunctionBinding.BindJSFunction("describeSegmentOfTask", "JavaScriptTestHelper",
+            s_describeSegmentOfTask ??= JSFunctionBinding.BindJSFunction("describeSegmentOfTask", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -256,7 +256,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfDefaultArraySegmentFromJS()
         {
-            s_getSegmentRecorder ??= JSFunctionBinding.BindJSFunction("getSegmentRecorder", "JavaScriptTestHelper",
+            s_getSegmentRecorder ??= JSFunctionBinding.BindJSFunction("getSegmentRecorder", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -273,7 +273,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static string? DescribeLastSegment()
         {
-            s_describeLastSegment ??= JSFunctionBinding.BindJSFunction("describeLastSegment", "JavaScriptTestHelper", [JSMarshalerType.String]);
+            s_describeLastSegment ??= JSFunctionBinding.BindJSFunction("describeLastSegment", Utils.TestHelperModule, [JSMarshalerType.String]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
             arguments[0].Initialize();
@@ -287,7 +287,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfDefaultArraySegmentToJS()
         {
-            s_describeSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromCallback", "JavaScriptTestHelper",
+            s_describeSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromCallback", Utils.TestHelperModule,
                 [JSMarshalerType.String, JSMarshalerType.Function(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
 
             Func<ArraySegment<byte>> producer = static () => default;
@@ -306,7 +306,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(true)]
         public async Task HandBoundFuncOfTaskOfDefaultArraySegmentToJS(bool pending)
         {
-            s_describeSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromAsyncCallback", "JavaScriptTestHelper",
+            s_describeSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromAsyncCallback", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)))]);
 
             Func<Task<ArraySegment<byte>>> producer = pending ? static () => JavaScriptTestHelper.Delayed(default(ArraySegment<byte>)) : static () => Task.FromResult(default(ArraySegment<byte>));
@@ -345,7 +345,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(null, true)]
         public async Task HandBoundTaskOfNullableToJS(int? value, bool pending)
         {
-            s_awaitTaskOfNullableInt32 ??= JSFunctionBinding.BindJSFunction("awaitTask", "JavaScriptTestHelper",
+            s_awaitTaskOfNullableInt32 ??= JSFunctionBinding.BindJSFunction("awaitTask", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32)), JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
 
             var tcs = new TaskCompletionSource<int?>();
@@ -375,7 +375,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(null)]
         public async Task HandBoundTaskOfNullableBigIntFromJS(long? value)
         {
-            s_promiseOfNullableBigInt ??= JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper",
+            s_promiseOfNullableBigInt ??= JSFunctionBinding.BindJSFunction("promiseOfValue", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.BigInt64)), JSMarshalerType.Nullable(JSMarshalerType.BigInt64)]);
 
             Assert.Equal(value, await InvokePromise(value));
@@ -399,7 +399,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(null, true)]
         public async Task HandBoundTaskOfNullableBigIntToJS(long? value, bool pending)
         {
-            s_awaitTaskOfNullableBigInt ??= JSFunctionBinding.BindJSFunction("awaitTask", "JavaScriptTestHelper",
+            s_awaitTaskOfNullableBigInt ??= JSFunctionBinding.BindJSFunction("awaitTask", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.BigInt64)), JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.BigInt64))]);
 
             var tcs = new TaskCompletionSource<long?>();
@@ -428,7 +428,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(false)]
         public async Task HandBoundTaskOfNullableDateTimeFromJS(bool hasValue)
         {
-            s_promiseOfNullableDateTime ??= JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper",
+            s_promiseOfNullableDateTime ??= JSFunctionBinding.BindJSFunction("promiseOfValue", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.DateTime)), JSMarshalerType.Nullable(JSMarshalerType.DateTime)]);
 
             DateTime? value = hasValue ? new DateTime(2020, 1, 2, 3, 4, 5, 678, DateTimeKind.Utc) : null;
@@ -450,7 +450,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfNullableToJS()
         {
-            s_callWithNullables ??= JSFunctionBinding.BindJSFunction("callWithNullables", "JavaScriptTestHelper",
+            s_callWithNullables ??= JSFunctionBinding.BindJSFunction("callWithNullables", Utils.TestHelperModule,
                 [JSMarshalerType.Discard, JSMarshalerType.Action(JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
 
             var received = new System.Collections.Generic.List<int?>();
@@ -470,7 +470,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(7L, null)]
         public void HandBoundFuncOfNullableBigIntFromJS(long? value, long? expected)
         {
-            s_getBigIntMapper ??= JSFunctionBinding.BindJSFunction("getBigIntMapper", "JavaScriptTestHelper",
+            s_getBigIntMapper ??= JSFunctionBinding.BindJSFunction("getBigIntMapper", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Nullable(JSMarshalerType.BigInt64), JSMarshalerType.Nullable(JSMarshalerType.BigInt64))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -492,7 +492,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(null, true)]
         public async Task HandBoundFuncOfTaskOfNullableToJS(bool? value, bool pending)
         {
-            s_awaitCallbackOfTaskOfNullableBool ??= JSFunctionBinding.BindJSFunction("awaitCallbackResult", "JavaScriptTestHelper",
+            s_awaitCallbackOfTaskOfNullableBool ??= JSFunctionBinding.BindJSFunction("awaitCallbackResult", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Boolean)), JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Boolean)))]);
 
             Func<Task<bool?>> callback = pending ? () => JavaScriptTestHelper.Delayed(value) : () => Task.FromResult(value);
@@ -527,7 +527,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfStringArraysToJS()
         {
-            s_mapStrings ??= JSFunctionBinding.BindJSFunction("mapNumbers", "JavaScriptTestHelper",
+            s_mapStrings ??= JSFunctionBinding.BindJSFunction("mapNumbers", Utils.TestHelperModule,
                 [JSMarshalerType.Array(JSMarshalerType.String),
                     JSMarshalerType.Function(JSMarshalerType.Array(JSMarshalerType.String), JSMarshalerType.Array(JSMarshalerType.String)),
                     JSMarshalerType.Array(JSMarshalerType.String)]);
@@ -549,7 +549,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfStringArraysFromJS()
         {
-            s_getStringMapper ??= JSFunctionBinding.BindJSFunction("getStringMapper", "JavaScriptTestHelper",
+            s_getStringMapper ??= JSFunctionBinding.BindJSFunction("getStringMapper", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Array(JSMarshalerType.String), JSMarshalerType.Array(JSMarshalerType.String))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -567,7 +567,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfObjectArrayToJS()
         {
-            s_callWithObjectArray ??= JSFunctionBinding.BindJSFunction("callWithNullElementArray", "JavaScriptTestHelper",
+            s_callWithObjectArray ??= JSFunctionBinding.BindJSFunction("callWithNullElementArray", Utils.TestHelperModule,
                 [JSMarshalerType.Discard, JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.Object))]);
 
             object?[]? received = null;
@@ -587,7 +587,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfJSObjectArrayToJS()
         {
-            s_callWithJSObjectArray ??= JSFunctionBinding.BindJSFunction("callWithNullElementArray", "JavaScriptTestHelper",
+            s_callWithJSObjectArray ??= JSFunctionBinding.BindJSFunction("callWithNullElementArray", Utils.TestHelperModule,
                 [JSMarshalerType.Discard, JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.JSObject))]);
 
             JSObject?[]? received = null;
@@ -608,7 +608,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfObjectArrayFromJS()
         {
-            s_getObjectArrayRecorder ??= JSFunctionBinding.BindJSFunction("getArrayRecorder", "JavaScriptTestHelper",
+            s_getObjectArrayRecorder ??= JSFunctionBinding.BindJSFunction("getArrayRecorder", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.Object))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -624,7 +624,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundActionOfJSObjectArrayFromJS()
         {
-            s_getJSObjectArrayRecorder ??= JSFunctionBinding.BindJSFunction("getArrayRecorder", "JavaScriptTestHelper",
+            s_getJSObjectArrayRecorder ??= JSFunctionBinding.BindJSFunction("getArrayRecorder", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.Array(JSMarshalerType.JSObject))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -639,7 +639,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static string? DescribeLastArray()
         {
-            s_describeLastArray ??= JSFunctionBinding.BindJSFunction("describeLastArray", "JavaScriptTestHelper", [JSMarshalerType.String]);
+            s_describeLastArray ??= JSFunctionBinding.BindJSFunction("describeLastArray", Utils.TestHelperModule, [JSMarshalerType.String]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
             arguments[0].Initialize();
@@ -663,7 +663,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static int GetActionCalls()
         {
-            s_getActionCalls ??= JSFunctionBinding.BindJSFunction("getActionCalls", "JavaScriptTestHelper", [JSMarshalerType.Int32]);
+            s_getActionCalls ??= JSFunctionBinding.BindJSFunction("getActionCalls", Utils.TestHelperModule, [JSMarshalerType.Int32]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
             arguments[0].Initialize();
@@ -679,7 +679,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(true)]
         public async Task HandBoundTaskOfActionFromJS(bool isNull)
         {
-            s_promiseOfAction ??= JSFunctionBinding.BindJSFunction("promiseOfAction", "JavaScriptTestHelper",
+            s_promiseOfAction ??= JSFunctionBinding.BindJSFunction("promiseOfAction", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Action()), JSMarshalerType.Boolean]);
 
             Action? action = await InvokePromise(isNull);
@@ -715,7 +715,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(true, true)]
         public async Task HandBoundTaskOfActionToJS(bool isNull, bool pending)
         {
-            s_awaitAndCallPlainAction ??= JSFunctionBinding.BindJSFunction("awaitAndCallPlainAction", "JavaScriptTestHelper",
+            s_awaitAndCallPlainAction ??= JSFunctionBinding.BindJSFunction("awaitAndCallPlainAction", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Task(JSMarshalerType.Action())]);
 
             int calls = 0;
@@ -750,7 +750,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("rejected")]
         public async Task HandBoundActionOfTaskToJS(string mode)
         {
-            s_callActionOfPlainTask ??= JSFunctionBinding.BindJSFunction("callActionOfTask", "JavaScriptTestHelper",
+            s_callActionOfPlainTask ??= JSFunctionBinding.BindJSFunction("callActionOfTask", Utils.TestHelperModule,
                 [JSMarshalerType.Discard, JSMarshalerType.Action(JSMarshalerType.Task()), JSMarshalerType.String, JSMarshalerType.Int32]);
 
             Task? received = null;
@@ -783,9 +783,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("faulted-later")]
         public async Task HandBoundActionOfTaskFromJS(string mode)
         {
-            s_getTaskObserver ??= JSFunctionBinding.BindJSFunction("getTaskObserver", "JavaScriptTestHelper",
+            s_getTaskObserver ??= JSFunctionBinding.BindJSFunction("getTaskObserver", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.Task())]);
-            s_getLastTaskOutcome ??= JSFunctionBinding.BindJSFunction("getLastTaskOutcome", "JavaScriptTestHelper",
+            s_getLastTaskOutcome ??= JSFunctionBinding.BindJSFunction("getLastTaskOutcome", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String)]);
 
             Action<Task?> observer = GetObserver();
@@ -847,7 +847,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("with-result")]
         public async Task HandBoundFuncOfTaskToJS(string kind)
         {
-            s_describeAsyncCallbackResult ??= JSFunctionBinding.BindJSFunction("describeAsyncCallbackResult", "JavaScriptTestHelper",
+            s_describeAsyncCallbackResult ??= JSFunctionBinding.BindJSFunction("describeAsyncCallbackResult", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Function(JSMarshalerType.Task())]);
 
             Func<Task> callback = kind switch
@@ -894,7 +894,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(5, 6)]
         public void HandBoundFuncOfNullableFromJS(int? value, int? expected)
         {
-            s_getNullableMapper ??= JSFunctionBinding.BindJSFunction("getNullableMapper", "JavaScriptTestHelper",
+            s_getNullableMapper ??= JSFunctionBinding.BindJSFunction("getNullableMapper", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -912,7 +912,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void HandBoundFuncOfNullableToJS()
         {
-            s_callNullableMapper ??= JSFunctionBinding.BindJSFunction("callNullableMapper", "JavaScriptTestHelper",
+            s_callNullableMapper ??= JSFunctionBinding.BindJSFunction("callNullableMapper", Utils.TestHelperModule,
                 [JSMarshalerType.String, JSMarshalerType.Function(JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
 
             Func<int?, int?> mapper = MapNullable;
@@ -934,9 +934,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(5, "number:5")]
         public void HandBoundActionOfNullableFromJS(int? value, string expected)
         {
-            s_getNullableRecorder ??= JSFunctionBinding.BindJSFunction("getNullableRecorder", "JavaScriptTestHelper",
+            s_getNullableRecorder ??= JSFunctionBinding.BindJSFunction("getNullableRecorder", Utils.TestHelperModule,
                 [JSMarshalerType.Action(JSMarshalerType.Nullable(JSMarshalerType.Int32))]);
-            s_describeLastNullable ??= JSFunctionBinding.BindJSFunction("describeLastNullable", "JavaScriptTestHelper",
+            s_describeLastNullable ??= JSFunctionBinding.BindJSFunction("describeLastNullable", Utils.TestHelperModule,
                 [JSMarshalerType.String]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
@@ -973,7 +973,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task HandBoundExportOfTaskOfIntArray(bool pending)
         {
             HandBoundExports.EnsureBound();
-            s_callExportOfIntArray ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfIntArray", "JavaScriptTestHelper",
+            s_callExportOfIntArray ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfIntArray", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Boolean]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -996,7 +996,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task HandBoundExportOfTaskOfNullable(int? value, bool pending, string expected)
         {
             HandBoundExports.EnsureBound();
-            s_callExportOfNullable ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfNullable", "JavaScriptTestHelper",
+            s_callExportOfNullable ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfNullable", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Boolean]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -1015,7 +1015,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(true)]
         public async Task HandBoundTaskOfStringArrayFromJS(bool delayed)
         {
-            s_promiseOfStringArray ??= JSFunctionBinding.BindJSFunction("promiseOfValueMaybeDelayed", "JavaScriptTestHelper",
+            s_promiseOfStringArray ??= JSFunctionBinding.BindJSFunction("promiseOfValueMaybeDelayed", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Array(JSMarshalerType.String)), JSMarshalerType.Array(JSMarshalerType.String), JSMarshalerType.Boolean]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -1045,7 +1045,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         internal static Func<Task> GetFunctionOfTaskResolvedWith(string kind)
         {
-            s_getFunctionOfTaskResolvedWith ??= JSFunctionBinding.BindJSFunction("getFunctionOfTaskResolvedWith", "JavaScriptTestHelper",
+            s_getFunctionOfTaskResolvedWith ??= JSFunctionBinding.BindJSFunction("getFunctionOfTaskResolvedWith", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Task()), JSMarshalerType.String]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -1065,7 +1065,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(0, true)]
         public async Task HandBoundFuncOfTaskOfIntFromJS(int value, bool delayed)
         {
-            s_getAsyncProducerOfInt ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", "JavaScriptTestHelper",
+            s_getAsyncProducerOfInt ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Int32)), JSMarshalerType.Int32, JSMarshalerType.Boolean]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -1090,7 +1090,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData(5, true)]
         public async Task HandBoundFuncOfTaskOfNullableFromJS(int? value, bool delayed)
         {
-            s_getAsyncProducerOfNullable ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", "JavaScriptTestHelper",
+            s_getAsyncProducerOfNullable ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", Utils.TestHelperModule,
                 [JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32))), JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Boolean]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -1110,7 +1110,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void BindJSFunctionWithoutResultTypeThrows()
         {
-            Assert.Throws<ArgumentException>(() => JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper", ReadOnlySpan<JSMarshalerType>.Empty));
+            Assert.Throws<ArgumentException>(() => JSFunctionBinding.BindJSFunction("promiseOfValue", Utils.TestHelperModule, ReadOnlySpan<JSMarshalerType>.Empty));
         }
 
         #endregion

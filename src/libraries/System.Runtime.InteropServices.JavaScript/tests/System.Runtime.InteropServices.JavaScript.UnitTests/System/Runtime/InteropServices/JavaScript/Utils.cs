@@ -12,10 +12,10 @@ namespace System.Runtime.InteropServices.JavaScript
     public static unsafe partial class Utils
     {
         private const string CreateFunctionExport = "createFunction";
-        private const string TestHelperModule = "JavaScriptTestHelper";
+        internal const string TestHelperModule = "JavaScriptTestHelper";
 
         // replaces legacy Runtime.InvokeJS
-        [JSImport("globalThis.App.invoke_js")]
+        [JSImport("invokeJS", TestHelperModule)]
         public static partial string InvokeJS(string code);
 
         [JSImport("INTERNAL.setProperty")]
