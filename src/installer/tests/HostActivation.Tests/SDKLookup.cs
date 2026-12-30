@@ -1191,6 +1191,7 @@ namespace HostActivation.Tests
             RunTest()
                 .Should().Pass()
                 .And.HaveStdErrContaining($"Using AOT-ed SDK=[{aotSdkPath}]")
+                .And.HaveStdOutContaining("mock AOT SDK loaded")
                 .And.HaveStdOutContaining("mock AOT SDK invoked")
                 .And.HaveStdOutContaining($"mock host_path: {ExecutableDotNet.DotnetExecutablePath}")
                 .And.HaveStdOutContaining($"mock dotnet_root: {ExecutableDotNet.BinPath}")
@@ -1224,6 +1225,7 @@ namespace HostActivation.Tests
                 .And.HaveStdErrContaining($"Not using AOT-ed SDK [{aotSdkPath}]")
                 .And.HaveStdErrContaining(ExpectedResolvedSdkOutput("9999.1.0"))
                 .And.NotHaveStdErrContaining("Using AOT-ed SDK=")
+                .And.NotHaveStdOutContaining("mock AOT SDK loaded")
                 .And.NotHaveStdOutContaining("mock AOT SDK invoked");
         }
 
