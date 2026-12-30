@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using Xunit;
@@ -15,6 +16,7 @@ namespace JSImportGenerator.Unit.Tests
     {
         private static readonly Assembly s_generator = typeof(Microsoft.Interop.JavaScript.JSImportGenerator).Assembly;
 
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "These tests inspect the untrimmed generator assembly.")]
         private static string[] CasesOf(string baseTypeName) => s_generator.GetTypes()
             .Where(type => !type.IsAbstract && type.BaseType?.Name == baseTypeName)
             .Select(type => type.Name)
