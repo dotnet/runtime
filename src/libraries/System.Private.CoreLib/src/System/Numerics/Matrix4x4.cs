@@ -1878,7 +1878,7 @@ namespace System.Numerics
             {
                 // 2, 0, 1
                 (a, c) = (c, a);
-                        (b, c) = (c, b);
+                    (b, c) = (c, b);
             }
             else if (y < z)
             {
