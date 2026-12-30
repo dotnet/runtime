@@ -3266,23 +3266,23 @@ GenTree* Compiler::impCreateSpanIntrinsic(CORINFO_SIG_INFO* sig)
 }
 
 //------------------------------------------------------------------------
-// canExpandVolatileAccess: check whether Volatile.Read/Write of a type can be imported as an indirection.
+// mightNotBeReadOrWrittenAtomically: check whether a plain load or store of a type is not guaranteed to be atomic.
 //
 // Arguments:
 //    type - the type being read or written
 //
 // Return Value:
-//    True if the access is a single load or store that cannot tear. Otherwise, the managed implementation
-//    is used, which relies on Interlocked for 64-bit accesses on 32-bit targets.
+//    True if the access might tear, so Volatile.Read/Write must not be imported as an indirection. The managed
+//    implementation is used instead, which relies on Interlocked for 64-bit accesses on 32-bit targets.
 //
-static bool canExpandVolatileAccess(var_types type)
+static bool mightNotBeReadOrWrittenAtomically(var_types type)
 {
 #if LOWER_DECOMPOSE_LONGS || (defined(TARGET_WASMARCH) && WASM_THREAD_SUPPORT)
     // Wasm has native 64-bit loads and stores even when pointers are 32 bits, but with threads the plain ones
     // are allowed to tear on shared memory. Codegen would need to use the atomic ones instead.
-    return (type != TYP_LONG) && (type != TYP_DOUBLE);
+    return (type == TYP_LONG) || (type == TYP_DOUBLE);
 #else
-    return true;
+    return false;
 #endif
 }
 
@@ -5734,7 +5734,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             {
                 assert((sig->sigInst.methInstCount == 0) || (sig->sigInst.methInstCount == 1));
                 var_types retType = sig->sigInst.methInstCount == 0 ? JITtype2varType(sig->retType) : TYP_REF;
-                if (!canExpandVolatileAccess(retType))
+                if (mightNotBeReadOrWrittenAtomically(retType))
                 {
                     break;
                 }
@@ -5755,7 +5755,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                     assert(impIsPrimitive(jitType));
                     type = JITtype2varType(jitType);
 
-                    if (!canExpandVolatileAccess(type))
+                    if (mightNotBeReadOrWrittenAtomically(type))
                     {
                         break;
                     }
