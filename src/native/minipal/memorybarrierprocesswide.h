@@ -6,6 +6,10 @@
 
 #include <minipal/utils.h>
 
+#ifndef HOST_WASMARCH
+#define FEATURE_PROCESS_WIDE_MEMORY_BARRIER
+#endif
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -21,7 +25,7 @@ bool minipal_initialize_memory_barrier_process_wide(void);
 
 /**
  * Flush the write buffers of the processors that are executing threads of the current process,
- * as FlushProcessWriteBuffers does on Windows.
+ * as FlushProcessWriteBuffers does on Windows. This is a no-op on WebAssembly.
  */
 void minipal_memory_barrier_process_wide(void);
 
