@@ -560,6 +560,8 @@ public:
 
     unsigned char lvIsTemp : 1; // Short-lifetime compiler temp
 
+    unsigned char lvIsAlwaysValidContext : 1; // The local holds a generic context that is valid in the whole method
+
 #if FEATURE_IMPLICIT_BYREFS
     // Set if the argument is an implicit byref.
     unsigned char lvIsImplicitByRef : 1;
@@ -5713,6 +5715,8 @@ public:
                              void*                   compileTimeHandle);
 
     GenTree* getRuntimeContextTree(CORINFO_RUNTIME_LOOKUP_KIND kind);
+
+    bool impIsRuntimeContextAlwaysValid();
 
     GenTree* impRuntimeLookupToTree(CORINFO_LOOKUP*         pLookup,
                                     void*                   compileTimeHandle);

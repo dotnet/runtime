@@ -4691,17 +4691,6 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                 }
             }
 
-            // A runtime lookup is modeled as non-throwing, but may only be valid below a check on its context. The
-            // context load keeps it there until CSE or copy prop replaces the load with a local, which hoisting can
-            // see in later JitOptRepeat iterations. Treat the lookup as variant so that no parent is hoisted either.
-            if (treeIsInvariant && (m_compiler->opts.optRepeatIteration > 1) && tree->IsCall() &&
-                (tree->AsCall()->IsRuntimeLookupHelperCall(m_compiler) ||
-                 tree->AsCall()->IsHelperCall(CORINFO_HELP_READYTORUN_GENERIC_HANDLE)))
-            {
-                treeIsInvariant = false;
-                INDEBUG(failReason = "runtime lookup may depend on a check";)
-            }
-
             // If all the children of "tree" are hoistable, then "tree" itself can be hoisted,
             // unless it has a static var reference that can't be hoisted past its cctor call.
             bool treeIsHoistable = treeIsInvariant && !treeIsCctorDependent;
