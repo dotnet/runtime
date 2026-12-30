@@ -2694,7 +2694,8 @@ ValueNum ValueNumStore::VNForFunc(var_types typ, VNFunc func, ValueNum arg0VN)
             // Case 4: ARR_LENGTH(new T[(long)size]) -> size
             //         ARR_LENGTH(String.FastAllocateString(pMT, (long)size)) -> size
             VNFuncApp newArrFuncApp;
-            if (GetVNFunc(arg0VN, &newArrFuncApp) && (newArrFuncApp.FuncIs(VNF_JitNewArr, VNF_StrFastAllocate)))
+            if (IsVNNewArr(arg0VN, &newArrFuncApp) ||
+                (GetVNFunc(arg0VN, &newArrFuncApp) && newArrFuncApp.FuncIs(VNF_StrFastAllocate)))
             {
                 ValueNum actualSizeVN = VNIgnoreIntToLongCast(newArrFuncApp.GetArg(1));
                 if (TypeOfVN(actualSizeVN) == TYP_INT)
