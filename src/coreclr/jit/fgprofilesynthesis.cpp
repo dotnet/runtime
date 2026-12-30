@@ -212,16 +212,20 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
     // profile data itself may be a bit suspect, and so we adjust based on a "prior"
     // belief that the profile should be somewhat flatter.
     //
-    // When repairing measured data without improper loops, the only source of
+    // When repairing measured data without improper loops, the usual source of
     // approximation is capping, which also adjusted the loop exit likelihoods. So
-    // we just recompute weights using those, without blending.
+    // we just recompute weights using those, without blending. But if a capped loop's
+    // exits could not be adjusted, or the solver failed to converge, a plain re-solve
+    // won't help, so blend.
     //
     bool const blend   = !repairMeasured || (m_improperLoopHeaders > 0);
     unsigned   retries = 0;
     while ((option != ProfileSynthesisOption::RetainLikelihoods) && m_approximate && (retries < maxRepairRetries))
     {
+        bool const blendThisRetry = blend || m_unadjustedCappedLoops || (m_cappedCyclicProbabilities == 0);
+
         JITDUMP("\n\n[%d] Retrying reconstruction with blend factor " FMT_WT ", because %s\n", retries,
-                blend ? m_blendFactor : 0.0,
+                blendThisRetry ? m_blendFactor : 0.0,
                 m_cappedCyclicProbabilities ? "capped cyclic probabilities" : "solver failed to converge");
 
         // Reset
@@ -229,12 +233,13 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
         m_isRetry                   = true;
         m_approximate               = false;
         m_overflow                  = false;
+        m_unadjustedCappedLoops     = false;
         m_cappedCyclicProbabilities = 0;
         entryBlockWeight            = m_entryBlock->bbWeight;
 
         // Regularize the edge likelihoods...
         //
-        if (blend)
+        if (blendThisRetry)
         {
             BlendLikelihoods();
         }
@@ -1027,12 +1032,14 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
     // allow for a bit of rounding error after the capped loop exit likelihood was adjusted.
     //
     // When re-solving measured likelihoods, the cap is raised, except for loops with
-    // essentially no exit flow, as there is no measured iteration count to preserve.
+    // essentially no exit flow (beyond the raised cap, allowing for rounding), as there
+    // is no measured iteration count to preserve.
     //
     weight_t cap   = m_cappedLikelihood;
     weight_t slack = 0.0;
 
-    if ((m_cappedLikelihood > cappedLikelihood) && (cyclicWeight >= m_cappedLikelihood))
+    if ((m_cappedLikelihood > cappedLikelihood) &&
+        (cyclicWeight > (m_cappedLikelihood + (1.0 - m_cappedLikelihood) * repairCapTolerance)))
     {
         cap = cappedLikelihood;
     }
@@ -1196,6 +1203,7 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
                 // Possibly we could have fixed things up by adjusting more than one exit?
                 //
                 JITDUMP("Unable to find suitable exit to carry off capped flow\n");
+                m_unadjustedCappedLoops = true;
 
                 if (withinTolerance)
                 {

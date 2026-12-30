@@ -125,6 +125,7 @@ private:
     bool                   m_overflow                  = false;
     bool                   m_hasInfiniteLoop           = false;
     bool                   m_isRetry                   = false;
+    bool                   m_unadjustedCappedLoops     = false;
 };
 
 #endif // !_FGPROFILESYNTHESIS_H_
