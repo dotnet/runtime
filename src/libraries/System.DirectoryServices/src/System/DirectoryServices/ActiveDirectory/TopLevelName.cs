@@ -22,7 +22,11 @@ namespace System.DirectoryServices.ActiveDirectory
         internal TopLevelName(int flag, global::Interop.UNICODE_STRING val, LARGE_INTEGER time)
         {
             _status = (TopLevelNameStatus)flag;
-            Name = Marshal.PtrToStringUni(val.Buffer, val.Length / 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Name = Marshal.PtrToStringUni(val.Buffer, val.Length / 2);
+            }
             this.time = time;
         }
 

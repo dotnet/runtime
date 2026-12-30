@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace System.Runtime.InteropServices.JavaScript
 {
-    internal static unsafe partial class JavaScriptImports
+    internal static partial class JavaScriptImports
     {
         [JSImport("INTERNAL.hasProperty")]
         public static partial bool HasProperty(JSObject self, string propertyName);

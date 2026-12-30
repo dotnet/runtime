@@ -30,7 +30,7 @@ namespace System.Security.Cryptography
             FillKeyDerivation(password, salt, iterations, hashAlgorithmName, destination);
         }
 
-        private static unsafe void FillKeyDerivation(
+        private static void FillKeyDerivation(
             ReadOnlySpan<byte> password,
             ReadOnlySpan<byte> salt,
             int iterations,
@@ -91,25 +91,35 @@ namespace System.Security.Cryptography
             {
                 fixed (byte* pSymmetricKeyMaterial = symmetricKeyMaterial)
                 {
-                    generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
-                        (nuint)BCryptAlgPseudoHandle.BCRYPT_PBKDF2_ALG_HANDLE,
-                        out keyHandle,
-                        pbKeyObject: IntPtr.Zero,
-                        cbKeyObject: 0,
-                        pSymmetricKeyMaterial,
-                        symmetricKeyMaterialLength,
-                        dwFlags: 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
+                            (nuint)BCryptAlgPseudoHandle.BCRYPT_PBKDF2_ALG_HANDLE,
+                            out keyHandle,
+                            pbKeyObject: IntPtr.Zero,
+                            cbKeyObject: 0,
+                            pSymmetricKeyMaterial,
+                            symmetricKeyMaterialLength,
+                            dwFlags: 0);
+                    }
                 }
             }
             else
             {
                 if (s_pbkdf2AlgorithmHandle is null)
                 {
-                    NTSTATUS openStatus = Interop.BCrypt.BCryptOpenAlgorithmProvider(
-                        out SafeBCryptAlgorithmHandle pbkdf2AlgorithmHandle,
-                        Internal.NativeCrypto.BCryptNative.AlgorithmName.Pbkdf2,
-                        null,
-                        BCryptOpenAlgorithmProviderFlags.None);
+                    SafeBCryptAlgorithmHandle pbkdf2AlgorithmHandle;
+                    NTSTATUS openStatus;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        openStatus = Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                            out pbkdf2AlgorithmHandle,
+                            Internal.NativeCrypto.BCryptNative.AlgorithmName.Pbkdf2,
+                            null,
+                            BCryptOpenAlgorithmProviderFlags.None);
+                    }
 
                     if (openStatus != NTSTATUS.STATUS_SUCCESS)
                     {
@@ -125,14 +135,18 @@ namespace System.Security.Cryptography
 
                 fixed (byte* pSymmetricKeyMaterial = symmetricKeyMaterial)
                 {
-                    generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
-                        s_pbkdf2AlgorithmHandle,
-                        out keyHandle,
-                        pbKeyObject: IntPtr.Zero,
-                        cbKeyObject: 0,
-                        pSymmetricKeyMaterial,
-                        symmetricKeyMaterialLength,
-                        dwFlags: 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        generateKeyStatus = Interop.BCrypt.BCryptGenerateSymmetricKey(
+                            s_pbkdf2AlgorithmHandle,
+                            out keyHandle,
+                            pbKeyObject: IntPtr.Zero,
+                            cbKeyObject: 0,
+                            pSymmetricKeyMaterial,
+                            symmetricKeyMaterialLength,
+                            dwFlags: 0);
+                    }
                 }
             }
 
@@ -175,13 +189,19 @@ namespace System.Security.Cryptography
                     bufferDesc.cBuffers = buffers.Length;
                     bufferDesc.pBuffers = (IntPtr)pBuffers;
 
-                    NTSTATUS deriveStatus = Interop.BCrypt.BCryptKeyDerivation(
-                        keyHandle,
-                        &bufferDesc,
-                        pDestination,
-                        destination.Length,
-                        out uint resultLength,
-                        dwFlags: 0);
+                    uint resultLength;
+                    NTSTATUS deriveStatus;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        deriveStatus = Interop.BCrypt.BCryptKeyDerivation(
+                            keyHandle,
+                            &bufferDesc,
+                            pDestination,
+                            destination.Length,
+                            out resultLength,
+                            dwFlags: 0);
+                    }
 
                     if (deriveStatus != NTSTATUS.STATUS_SUCCESS)
                     {

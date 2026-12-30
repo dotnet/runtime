@@ -15,15 +15,19 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToManaged(out string? value)
+        public void ToManaged(out string? value)
         {
             if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = Marshal.PtrToStringUni(slot.Value.IntPtrValue, slot.Length);
-            NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = Marshal.PtrToStringUni(slot.Value.IntPtrValue, slot.Length);
+                NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            }
         }
 
         /// <summary>
@@ -34,7 +38,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToJS(string? value)
+        public void ToJS(string? value)
         {
             if (value == null)
             {
@@ -43,7 +47,11 @@ namespace System.Runtime.InteropServices.JavaScript
             else
             {
                 slot.Kind = MarshalerKind.String;
-                slot.Value.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
+                }
                 slot.Length = value.Length;
             }
         }
@@ -56,7 +64,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToManaged(out string?[]? value)
+        public void ToManaged(out string?[]? value)
         {
             if (slot.Kind == MarshalerKind.None)
             {
@@ -65,15 +73,28 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             value = new string?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
+            JSMarshalerArgument* payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
+            }
             for (int i = 0; i < slot.Length; i++)
             {
-                ref JSMarshalerArgument arg = ref payload[i];
                 string? val;
-                arg.ToManaged(out val);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    arg.ToManaged(out val);
+                }
                 value[i] = val;
             }
-            NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            }
         }
 
         /// <summary>
@@ -84,7 +105,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToJS(string?[] value)
+        public void ToJS(string?[] value)
         {
             if (value == null)
             {
@@ -94,16 +115,20 @@ namespace System.Runtime.InteropServices.JavaScript
             slot.Length = value.Length;
             int bytes = checked(value.Length * sizeof(JSMarshalerArgument));
             slot.Kind = MarshalerKind.Array;
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
-            Unsafe.InitBlock(payload, 0, (uint)bytes);
-            for (int i = 0; i < slot.Length; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                ref JSMarshalerArgument arg = ref payload[i];
-                string? val = value[i];
-                arg.ToJS(val);
-                value[i] = val;
+                JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
+                Unsafe.InitBlock(payload, 0, (uint)bytes);
+                for (int i = 0; i < slot.Length; i++)
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    string? val = value[i];
+                    arg.ToJS(val);
+                    value[i] = val;
+                }
+                slot.Value.IntPtrValue = (IntPtr)payload;
             }
-            slot.Value.IntPtrValue = (IntPtr)payload;
             slot.ElementKind = MarshalerKind.String;
         }
     }

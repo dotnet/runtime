@@ -34,6 +34,7 @@ namespace System.Security.Cryptography.X509Certificates
                             return null;
                         try
                         {
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 // We can use the DangerousCertContext because the safehandle never leaves this method
@@ -59,12 +60,20 @@ namespace System.Security.Cryptography.X509Certificates
                         try
                         {
                             int cbEncoded = 0;
-                            if (!Interop.Crypt32.CertSerializeCertificateStoreElement(pCertContext, 0, null, ref cbEncoded))
-                                throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!Interop.Crypt32.CertSerializeCertificateStoreElement(pCertContext, 0, null, ref cbEncoded))
+                                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                            }
 
                             byte[] pbEncoded = new byte[cbEncoded];
-                            if (!Interop.Crypt32.CertSerializeCertificateStoreElement(pCertContext, 0, pbEncoded, ref cbEncoded))
-                                throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                if (!Interop.Crypt32.CertSerializeCertificateStoreElement(pCertContext, 0, pbEncoded, ref cbEncoded))
+                                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                            }
 
                             return pbEncoded;
                         }
@@ -99,7 +108,7 @@ namespace System.Security.Cryptography.X509Certificates
             return ReEncryptAndSealPkcs12(exported, password, exportParameters);
         }
 
-        private unsafe byte[] ExportPkcs12Core(Pkcs12ExportPbeParameters? exportParameters, SafePasswordHandle password)
+        private byte[] ExportPkcs12Core(Pkcs12ExportPbeParameters? exportParameters, SafePasswordHandle password)
         {
             Interop.Crypt32.DATA_BLOB dataBlob = new Interop.Crypt32.DATA_BLOB(IntPtr.Zero, 0);
             Interop.Crypt32.PFXExportFlags flags =
@@ -110,12 +119,17 @@ namespace System.Security.Cryptography.X509Certificates
             PbeParameters? reEncodeParameters = null;
 
             char* PKCS12_PBES2_ALG_AES256_SHA256 = stackalloc char[] { 'A', 'E', 'S', '2', '5', '6', '-', 'S', 'H', 'A', '2', '5', '6', '\0' };
-            Interop.Crypt32.PKCS12_PBES2_EXPORT_PARAMS specifiedParams = new()
+            Interop.Crypt32.PKCS12_PBES2_EXPORT_PARAMS specifiedParams;
+            // SAFETY: To be audited
+            unsafe
             {
-                dwSize = (uint)sizeof(Interop.Crypt32.PKCS12_PBES2_EXPORT_PARAMS),
-                hNcryptDescriptor = 0,
-                pwszPbes2Alg = PKCS12_PBES2_ALG_AES256_SHA256,
-            };
+                specifiedParams = new()
+                {
+                    dwSize = (uint)sizeof(Interop.Crypt32.PKCS12_PBES2_EXPORT_PARAMS),
+                    hNcryptDescriptor = 0,
+                    pwszPbes2Alg = PKCS12_PBES2_ALG_AES256_SHA256,
+                };
+            }
 
             if (exportParameters is Pkcs12ExportPbeParameters.Pbes2Aes256Sha256 or Pkcs12ExportPbeParameters.Default)
             {
@@ -140,9 +154,13 @@ namespace System.Security.Cryptography.X509Certificates
                 Debug.Assert(exportParameters is null);
             }
 
-            if (!Interop.Crypt32.PFXExportCertStoreEx(_certStore, ref dataBlob, password, exportParams, flags))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                if (!Interop.Crypt32.PFXExportCertStoreEx(_certStore, ref dataBlob, password, exportParams, flags))
+                {
+                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                }
             }
 
             byte[] pbEncoded = new byte[dataBlob.cbData];
@@ -151,9 +169,13 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 dataBlob.pbData = new IntPtr(ppbEncoded);
 
-                if (!Interop.Crypt32.PFXExportCertStoreEx(_certStore, ref dataBlob, password, exportParams, flags))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                    if (!Interop.Crypt32.PFXExportCertStoreEx(_certStore, ref dataBlob, password, exportParams, flags))
+                    {
+                        throw Marshal.GetHRForLastWin32Error().ToCryptographicException();
+                    }
                 }
             }
 
@@ -261,6 +283,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         private byte[] SaveToMemoryStore(Interop.Crypt32.CertStoreSaveAs dwSaveAs)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Crypt32.DATA_BLOB blob = new Interop.Crypt32.DATA_BLOB(IntPtr.Zero, 0);

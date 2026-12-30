@@ -12,6 +12,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.SspiCli)]
-        internal static partial int LsaConnectUntrusted(out SafeLsaHandle LsaHandle);
+        internal static unsafe partial int LsaConnectUntrusted(out SafeLsaHandle LsaHandle);
     }
 }

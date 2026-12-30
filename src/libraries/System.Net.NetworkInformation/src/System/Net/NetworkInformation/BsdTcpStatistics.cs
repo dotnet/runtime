@@ -17,12 +17,16 @@ namespace System.Net.NetworkInformation
         private readonly long _segmentsReceived;
         private readonly int _currentConnections;
 
-        public unsafe BsdTcpStatistics()
+        public BsdTcpStatistics()
         {
             Interop.Sys.TcpGlobalStatistics statistics;
-            if (Interop.Sys.GetTcpGlobalStatistics(&statistics) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetTcpGlobalStatistics(&statistics) != 0)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _connectionsAccepted = (long)statistics.ConnectionsAccepted;

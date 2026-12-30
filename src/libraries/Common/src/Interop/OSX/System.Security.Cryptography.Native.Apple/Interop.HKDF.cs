@@ -17,7 +17,7 @@ internal static partial class Interop
 {
     internal static partial class AppleCrypto
     {
-        internal static unsafe void HkdfExpand(
+        internal static void HkdfExpand(
             HashAlgorithmName hashAlgorithm,
             ReadOnlySpan<byte> prk,
             ReadOnlySpan<byte> info,
@@ -28,14 +28,19 @@ internal static partial class Interop
 
             PAL_HashAlgorithm algorithm = PalAlgorithmFromAlgorithmName(hashAlgorithm);
 
-            int ret = AppleCryptoNative_HKDFExpand(
-                algorithm,
-                prk,
-                prk.Length,
-                info,
-                info.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_HKDFExpand(
+                    algorithm,
+                    prk,
+                    prk.Length,
+                    info,
+                    info.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret < 0)
             {
@@ -45,7 +50,7 @@ internal static partial class Interop
             Debug.Assert(ret == destination.Length);
         }
 
-        internal static unsafe void HKDFExtract(
+        internal static void HKDFExtract(
             HashAlgorithmName hashAlgorithm,
             ReadOnlySpan<byte> ikm,
             ReadOnlySpan<byte> salt,
@@ -55,14 +60,19 @@ internal static partial class Interop
 
             PAL_HashAlgorithm algorithm = PalAlgorithmFromAlgorithmName(hashAlgorithm);
 
-            int ret = AppleCryptoNative_HKDFExtract(
-                algorithm,
-                ikm,
-                ikm.Length,
-                salt,
-                salt.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_HKDFExtract(
+                    algorithm,
+                    ikm,
+                    ikm.Length,
+                    salt,
+                    salt.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret < 0)
             {
@@ -72,7 +82,7 @@ internal static partial class Interop
             Debug.Assert(ret == destination.Length);
         }
 
-        internal static unsafe void HKDFDeriveKey(
+        internal static void HKDFDeriveKey(
             HashAlgorithmName hashAlgorithm,
             ReadOnlySpan<byte> ikm,
             ReadOnlySpan<byte> salt,
@@ -83,16 +93,21 @@ internal static partial class Interop
 
             PAL_HashAlgorithm algorithm = PalAlgorithmFromAlgorithmName(hashAlgorithm);
 
-            int ret = AppleCryptoNative_HKDFDeriveKey(
-                algorithm,
-                ikm,
-                ikm.Length,
-                salt,
-                salt.Length,
-                info,
-                info.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_HKDFDeriveKey(
+                    algorithm,
+                    ikm,
+                    ikm.Length,
+                    salt,
+                    salt.Length,
+                    info,
+                    info.Length,
+                    destination,
+                    destination.Length);
+            }
 
             if (ret < 0)
             {
@@ -104,7 +119,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative)]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_HKDFExpand(
+        private static unsafe partial int AppleCryptoNative_HKDFExpand(
             PAL_HashAlgorithm hashAlgorithm,
             ReadOnlySpan<byte> prkPtr,
             int prkLength,
@@ -115,7 +130,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative)]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_HKDFExtract(
+        private static unsafe partial int AppleCryptoNative_HKDFExtract(
             PAL_HashAlgorithm hashAlgorithm,
             ReadOnlySpan<byte> ikmPtr,
             int ikmLength,
@@ -126,7 +141,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative)]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_HKDFDeriveKey(
+        private static unsafe partial int AppleCryptoNative_HKDFDeriveKey(
             PAL_HashAlgorithm hashAlgorithm,
             ReadOnlySpan<byte> ikmPtr,
             int ikmLength,

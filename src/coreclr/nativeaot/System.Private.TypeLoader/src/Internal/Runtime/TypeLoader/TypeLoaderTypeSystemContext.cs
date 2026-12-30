@@ -40,9 +40,7 @@ namespace Internal.Runtime.TypeLoader
 
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForNonPointerArrayType(ArrayType type)
         {
-            // At runtime, we're instantiating an Array<T> instantiation as the template, so we know we'll always have
-            // a NativeLayoutInterfacesAlgorithm to work with
-            return s_nativeLayoutInterfacesAlgorithm;
+            return s_noMetadataRuntimeInterfacesAlgorithm;
         }
 
         public override DefType GetWellKnownType(WellKnownType wellKnownType, bool throwIfNotFound = true)

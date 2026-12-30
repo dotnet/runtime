@@ -76,7 +76,7 @@ namespace System.Security.Cryptography
                 encryptionAlgorithm.ToString());
         }
 
-        internal static unsafe int Decrypt(
+        internal static int Decrypt(
             in AlgorithmIdentifierAsn algorithmIdentifier,
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
@@ -93,7 +93,7 @@ namespace System.Security.Cryptography
 
         [SuppressMessage("Microsoft.Security", "CA5350", Justification = "3DES used when specified by the input data")]
         [SuppressMessage("Microsoft.Security", "CA5351", Justification = "DES used when specified by the input data")]
-        internal static unsafe int Decrypt(
+        internal static int Decrypt(
             in ValueAlgorithmIdentifierAsn algorithmIdentifier,
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
@@ -221,33 +221,37 @@ namespace System.Security.Cryptography
                         }
                     }
 
-                    fixed (byte* maybeRentedPtr = &MemoryMarshal.GetReference(buf))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        if (encoding != null)
+                        fixed (byte* maybeRentedPtr = &MemoryMarshal.GetReference(buf))
                         {
-                            int written = encoding.GetBytes(password, buf);
-                            Debug.Assert(written == buf.Length);
-                            buf = buf.Slice(0, written);
-                            effectivePasswordBytes = buf;
-                        }
-
-                        try
-                        {
-                            return Pbes1Decrypt(
-                                new OptionalReadOnlySpan<byte>(algorithmIdentifier.Parameters, algorithmIdentifier.HasParameters),
-                                effectivePasswordBytes,
-                                hasher,
-                                cipher,
-                                encryptedData,
-                                destination);
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(buf);
-
-                            if (rented != null)
+                            if (encoding != null)
                             {
-                                CryptoPool.Return(rented, clearSize: 0);
+                                int written = encoding.GetBytes(password, buf);
+                                Debug.Assert(written == buf.Length);
+                                buf = buf.Slice(0, written);
+                                effectivePasswordBytes = buf;
+                            }
+
+                            try
+                            {
+                                return Pbes1Decrypt(
+                                    new OptionalReadOnlySpan<byte>(algorithmIdentifier.Parameters, algorithmIdentifier.HasParameters),
+                                    effectivePasswordBytes,
+                                    hasher,
+                                    cipher,
+                                    encryptedData,
+                                    destination);
+                            }
+                            finally
+                            {
+                                CryptographicOperations.ZeroMemory(buf);
+
+                                if (rented != null)
+                                {
+                                    CryptoPool.Return(rented, clearSize: 0);
+                                }
                             }
                         }
                     }
@@ -334,7 +338,7 @@ namespace System.Security.Cryptography
         }
 
         [SuppressMessage("Microsoft.Security", "CA5379", Justification = "SHA1 used if specified by argument")]
-        internal static unsafe int Encrypt(
+        internal static int Encrypt(
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
             SymmetricAlgorithm cipher,
@@ -474,7 +478,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe int Pbes2Decrypt(
+        private static int Pbes2Decrypt(
             OptionalReadOnlySpan<byte> algorithmParameters,
             ReadOnlySpan<char> password,
             ReadOnlySpan<byte> passwordBytes,
@@ -506,35 +510,39 @@ namespace System.Security.Cryptography
                 }
             }
 
-            fixed (byte* maybeRentedPtr = &MemoryMarshal.GetReference(buf))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (encoding != null)
+                fixed (byte* maybeRentedPtr = &MemoryMarshal.GetReference(buf))
                 {
-                    int written = encoding.GetBytes(password, buf);
-                    Debug.Assert(written == buf.Length);
-                    buf = buf.Slice(0, written);
-                    effectivePasswordBytes = buf;
-                }
-
-                try
-                {
-                    return Pbes2Decrypt(
-                        algorithmParameters,
-                        effectivePasswordBytes,
-                        encryptedData,
-                        destination);
-                }
-                finally
-                {
-                    if (rented != null)
+                    if (encoding != null)
                     {
-                        CryptoPool.Return(rented, buf.Length);
+                        int written = encoding.GetBytes(password, buf);
+                        Debug.Assert(written == buf.Length);
+                        buf = buf.Slice(0, written);
+                        effectivePasswordBytes = buf;
+                    }
+
+                    try
+                    {
+                        return Pbes2Decrypt(
+                            algorithmParameters,
+                            effectivePasswordBytes,
+                            encryptedData,
+                            destination);
+                    }
+                    finally
+                    {
+                        if (rented != null)
+                        {
+                            CryptoPool.Return(rented, buf.Length);
+                        }
                     }
                 }
             }
         }
 
-        private static unsafe int Pbes2Decrypt(
+        private static int Pbes2Decrypt(
             OptionalReadOnlySpan<byte> algorithmParameters,
             ReadOnlySpan<byte> password,
             ReadOnlySpan<byte> encryptedData,
@@ -758,7 +766,7 @@ namespace System.Security.Cryptography
         }
 
         [SuppressMessage("Microsoft.Security", "CA5379", Justification = "SHA1 used if specified by argument")]
-        private static unsafe Rfc2898DeriveBytes OpenPbkdf2(
+        private static Rfc2898DeriveBytes OpenPbkdf2(
             ReadOnlySpan<byte> password,
             OptionalReadOnlySpan<byte> parameters,
             out int? requestedKeyLength)
@@ -841,7 +849,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe int Pbes1Decrypt(
+        private static int Pbes1Decrypt(
             OptionalReadOnlySpan<byte> algorithmParameters,
             ReadOnlySpan<byte> password,
             IncrementalHash hasher,
@@ -893,7 +901,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe int Pkcs12PbeDecrypt(
+        private static int Pkcs12PbeDecrypt(
             in ValueAlgorithmIdentifierAsn algorithmIdentifier,
             ReadOnlySpan<char> password,
             HashAlgorithmName hashAlgorithm,
@@ -953,7 +961,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe int Decrypt(
+        private static int Decrypt(
             SymmetricAlgorithm cipher,
             ReadOnlySpan<byte> key,
             ReadOnlySpan<byte> iv,
@@ -1015,7 +1023,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void Pbkdf1(
+        private static void Pbkdf1(
             IncrementalHash hasher,
             ReadOnlySpan<byte> password,
             ReadOnlySpan<byte> salt,

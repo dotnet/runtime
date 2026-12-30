@@ -568,7 +568,10 @@ namespace System.Diagnostics
 
             TagList exceptionTags = tags;
 
-            Source.NotifyActivityAddException(this, exception, ref exceptionTags);
+            if (ActivitySource.IsSupported)
+            {
+                Source.NotifyActivityAddException(this, exception, ref exceptionTags);
+            }
 
             const string ExceptionEventName = "exception";
             const string ExceptionMessageTag = "exception.message";
@@ -843,7 +846,10 @@ namespace System.Diagnostics
 
                 SetCurrent(this);
 
-                Source.NotifyActivityStart(this);
+                if (ActivitySource.IsSupported)
+                {
+                    Source.NotifyActivityStart(this);
+                }
             }
             return this;
         }
@@ -872,7 +878,11 @@ namespace System.Diagnostics
                     SetEndTime(GetUtcNow());
                 }
 
-                Source.NotifyActivityStop(this);
+                if (ActivitySource.IsSupported)
+                {
+                    Source.NotifyActivityStop(this);
+                }
+
                 SetCurrent(_previousActiveActivity);
             }
         }

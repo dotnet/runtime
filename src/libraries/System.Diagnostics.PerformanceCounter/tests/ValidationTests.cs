@@ -323,12 +323,20 @@ namespace System.Diagnostics.Tests
 
             try
             {
-                Marshal.StructureToPtr(value, ptr, true);
-                Marshal.Copy(ptr, data, startIndex, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(value, ptr, true);
+                    Marshal.Copy(ptr, data, startIndex, length);
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 

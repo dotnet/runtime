@@ -1530,7 +1530,7 @@ namespace System.DirectoryServices.AccountManagement
             }
         }
 
-        private unsafe string GetGroupDnFromGroupID(byte[] userSid, int primaryGroupId)
+        private string GetGroupDnFromGroupID(byte[] userSid, int primaryGroupId)
         {
             void* pGroupSid = null;
             byte[] groupSid = null;
@@ -1551,10 +1551,14 @@ namespace System.DirectoryServices.AccountManagement
                         sddlSid = sddlSid.Substring(0, index) + "-" + ((uint)primaryGroupId).ToString(CultureInfo.InvariantCulture);
 
                         // Now, we convert the SDDL back into a SID
-                        if (Interop.Advapi32.ConvertStringSidToSid(sddlSid, out pGroupSid) != Interop.BOOL.FALSE)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Now we convert the native SID to a byte[] SID
-                            groupSid = Utils.ConvertNativeSidToByteArray((IntPtr)pGroupSid);
+                            if (Interop.Advapi32.ConvertStringSidToSid(sddlSid, out pGroupSid) != Interop.BOOL.FALSE)
+                            {
+                                // Now we convert the native SID to a byte[] SID
+                                groupSid = Utils.ConvertNativeSidToByteArray((IntPtr)pGroupSid);
+                            }
                         }
                     }
                 }
@@ -1562,7 +1566,13 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (pGroupSid is not null)
-                    Interop.Kernel32.LocalFree(pGroupSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.LocalFree(pGroupSid);
+                    }
+                }
             }
 
             if (groupSid != null)

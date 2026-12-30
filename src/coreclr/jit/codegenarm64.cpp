@@ -2506,123 +2506,103 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         return;
     }
 
-    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiRegStore())
-    {
-        // This is the case of storing to a multi-reg HFA local from a fixed-size SIMD type.
-        assert(varTypeIsSIMD(data));
-        regNumber    operandReg = genConsumeReg(data);
-        unsigned int regCount   = varDsc->lvFieldCnt;
-        for (unsigned i = 0; i < regCount; ++i)
-        {
-            regNumber varReg = lclNode->GetRegByIndex(i);
-            assert(varReg != REG_NA);
-            unsigned   fieldLclNum = varDsc->lvFieldLclStart + i;
-            LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(fieldLclNum);
-            assert(fieldVarDsc->TypeIs(TYP_FLOAT));
-            GetEmitter()->emitIns_R_R_I(INS_dup, emitTypeSize(TYP_FLOAT), varReg, operandReg, i);
-        }
-        genProduceReg(lclNode);
-    }
-    else
-    {
-        regNumber targetReg = lclNode->GetRegNum();
-        emitter*  emit      = GetEmitter();
+    LclVarDsc* varDsc    = m_compiler->lvaGetDesc(lclNode);
+    regNumber  targetReg = lclNode->GetRegNum();
+    emitter*   emit      = GetEmitter();
 
-        unsigned  varNum     = lclNode->GetLclNum();
-        var_types targetType = varDsc->GetRegisterType(lclNode);
+    unsigned  varNum     = lclNode->GetLclNum();
+    var_types targetType = varDsc->GetRegisterType(lclNode);
 
 #ifdef FEATURE_SIMD
-        // storing of TYP_SIMD12 (i.e. Vector3) field
-        if (targetType == TYP_SIMD12)
-        {
-            genStoreLclTypeSimd12(lclNode);
-            return;
-        }
+    // storing of TYP_SIMD12 (i.e. Vector3) field
+    if (targetType == TYP_SIMD12)
+    {
+        genStoreLclTypeSimd12(lclNode);
+        return;
+    }
 #endif // FEATURE_SIMD
 
-        genConsumeRegs(data);
+    genConsumeRegs(data);
 
-        regNumber dataReg = REG_NA;
-        if (data->isContained())
+    regNumber dataReg = REG_NA;
+    if (data->isContained())
+    {
+        // This is only possible for a zero-init or bitcast.
+        const bool zeroInit = (data->IsIntegralConst(0) || data->IsVectorZero());
+        assert(zeroInit || data->OperIs(GT_BITCAST));
+
+        if (zeroInit && varTypeIsSIMD(targetType))
         {
-            // This is only possible for a zero-init or bitcast.
-            const bool zeroInit = (data->IsIntegralConst(0) || data->IsVectorZero());
-            assert(zeroInit || data->OperIs(GT_BITCAST));
-
-            if (zeroInit && varTypeIsSIMD(targetType))
+            if (targetReg != REG_NA)
             {
-                if (targetReg != REG_NA)
+                emit->emitIns_R_I(INS_movi, emitActualTypeSize(targetType), targetReg, 0x00, INS_OPTS_16B);
+            }
+            else
+            {
+                if (targetType == TYP_SIMD16)
                 {
-                    emit->emitIns_R_I(INS_movi, emitActualTypeSize(targetType), targetReg, 0x00, INS_OPTS_16B);
+                    GetEmitter()->emitIns_S_S_R_R(INS_stp, EA_8BYTE, EA_8BYTE, REG_ZR, REG_ZR, varNum, 0);
                 }
                 else
                 {
-                    if (targetType == TYP_SIMD16)
-                    {
-                        GetEmitter()->emitIns_S_S_R_R(INS_stp, EA_8BYTE, EA_8BYTE, REG_ZR, REG_ZR, varNum, 0);
-                    }
-                    else
-                    {
-                        assert(targetType == TYP_SIMD8);
-                        GetEmitter()->emitIns_S_R(INS_str, EA_8BYTE, REG_ZR, varNum, 0);
-                    }
+                    assert(targetType == TYP_SIMD8);
+                    GetEmitter()->emitIns_S_R(INS_str, EA_8BYTE, REG_ZR, varNum, 0);
                 }
-                genUpdateLifeStore(lclNode, targetReg, varDsc);
-                return;
             }
-            if (zeroInit)
-            {
-                dataReg = REG_ZR;
-            }
-            else
-            {
-                const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
-                assert(!bitcastSrc->isContained());
-                dataReg = bitcastSrc->GetRegNum();
-            }
+            genUpdateLifeStore(lclNode, targetReg, varDsc);
+            return;
+        }
+        if (zeroInit)
+        {
+            dataReg = REG_ZR;
         }
         else
         {
-            assert(!data->isContained());
-            dataReg = data->GetRegNum();
+            const GenTree* bitcastSrc = data->AsUnOp()->gtGetOp1();
+            assert(!bitcastSrc->isContained());
+            dataReg = bitcastSrc->GetRegNum();
         }
-        assert(dataReg != REG_NA);
-
-        if (targetReg == REG_NA) // store into stack based LclVar
-        {
-            inst_set_SV_var(lclNode);
-
-            instruction ins  = ins_StoreFromSrc(dataReg, targetType);
-            emitAttr    attr = emitActualTypeSize(targetType);
-
-            emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
-        }
-        else // store into register (i.e move into register)
-        {
-            // Assign into targetReg when dataReg (from op1) is not the same register
-            // Only zero/sign extend if we are using general registers.
-            if (varTypeIsIntegral(targetType) && emit->isGeneralRegister(targetReg) && emit->isGeneralRegister(dataReg))
-            {
-                // We use 'emitActualTypeSize' as the instructions require 8BYTE or 4BYTE.
-                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, dataReg, /* canSkip */ true,
-                                emitActualTypeSize(targetType));
-            }
-            else if (TargetOS::IsUnix && data->IsIconHandle(GTF_ICON_TLS_HDL))
-            {
-                assert(data->AsIntCon()->IconValue() == 0);
-                emitAttr attr = emitActualTypeSize(targetType);
-                // On non-windows, need to load the address from system register.
-                emit->emitIns_R(INS_mrs_tpid0, attr, targetReg);
-            }
-            else
-            {
-                inst_Mov(targetType, targetReg, dataReg, /* canSkip */ true);
-            }
-        }
-        genUpdateLifeStore(lclNode, targetReg, varDsc);
-        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
+    else
+    {
+        assert(!data->isContained());
+        dataReg = data->GetRegNum();
+    }
+    assert(dataReg != REG_NA);
+
+    if (targetReg == REG_NA) // store into stack based LclVar
+    {
+        inst_set_SV_var(lclNode);
+
+        instruction ins  = ins_StoreFromSrc(dataReg, targetType);
+        emitAttr    attr = emitActualTypeSize(targetType);
+
+        emit->emitIns_S_R(ins, attr, dataReg, varNum, /* offset */ 0);
+    }
+    else // store into register (i.e move into register)
+    {
+        // Assign into targetReg when dataReg (from op1) is not the same register
+        // Only zero/sign extend if we are using general registers.
+        if (varTypeIsIntegral(targetType) && emit->isGeneralRegister(targetReg) && emit->isGeneralRegister(dataReg))
+        {
+            // We use 'emitActualTypeSize' as the instructions require 8BYTE or 4BYTE.
+            inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, dataReg, /* canSkip */ true,
+                            emitActualTypeSize(targetType));
+        }
+        else if (TargetOS::IsUnix && data->IsIconHandle(GTF_ICON_TLS_HDL))
+        {
+            assert(data->AsIntCon()->IconValue() == 0);
+            emitAttr attr = emitActualTypeSize(targetType);
+            // On non-windows, need to load the address from system register.
+            emit->emitIns_R(INS_mrs_tpid0, attr, targetReg);
+        }
+        else
+        {
+            inst_Mov(targetType, targetReg, dataReg, /* canSkip */ true);
+        }
+    }
+    genUpdateLifeStore(lclNode, targetReg, varDsc);
+    genReportSameRegGCStore(targetType, data, dataReg, targetReg);
 }
 
 //------------------------------------------------------------------------
@@ -4200,8 +4180,8 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
 
                     assert(cmpSize >= genTypeSize(cast->CastToType()));
                     assert(cmpSize == EA_4BYTE || cmpSize == EA_8BYTE);
-                    assert(op1->gtHasReg(m_compiler));
-                    assert(cast->CastOp()->gtHasReg(m_compiler));
+                    assert(op1->gtHasReg());
+                    assert(cast->CastOp()->gtHasReg());
 
                     GenIntCastDesc desc(cast);
 

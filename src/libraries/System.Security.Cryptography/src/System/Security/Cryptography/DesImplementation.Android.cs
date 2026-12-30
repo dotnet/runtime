@@ -40,13 +40,17 @@ namespace System.Security.Cryptography
 
         private static IntPtr GetAlgorithm(CipherMode cipherMode, int feedbackSize)
         {
-            return cipherMode switch
+            // SAFETY: To be audited
+            unsafe
             {
-                CipherMode.CBC => Interop.Crypto.EvpDesCbc(),
-                CipherMode.ECB => Interop.Crypto.EvpDesEcb(),
-                CipherMode.CFB when feedbackSize == 1 => Interop.Crypto.EvpDesCfb8(),
-                _ => throw new NotSupportedException(),
-            };
+                return cipherMode switch
+                {
+                    CipherMode.CBC => Interop.Crypto.EvpDesCbc(),
+                    CipherMode.ECB => Interop.Crypto.EvpDesEcb(),
+                    CipherMode.CFB when feedbackSize == 1 => Interop.Crypto.EvpDesCfb8(),
+                    _ => throw new NotSupportedException(),
+                };
+            }
         }
     }
 }

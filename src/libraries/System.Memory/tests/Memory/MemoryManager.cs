@@ -111,6 +111,7 @@ namespace System.MemoryTests
             int[] a = { };
             MemoryManager<int> manager = new CustomMemoryForTest<int>(a);
             MemoryHandle handle = manager.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 Assert.True(handle.Pointer != null);
@@ -123,6 +124,7 @@ namespace System.MemoryTests
             int[] array = { 1, 2, 3, 4, 5 };
             MemoryManager<int> manager = new CustomMemoryForTest<int>(array);
             MemoryHandle handle = manager.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 int* pointer = (int*)handle.Pointer;

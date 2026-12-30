@@ -66,13 +66,13 @@ namespace System.Security.Cryptography.X509Certificates
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct CERT_BASIC_CONSTRAINTS_INFO
+    internal struct CERT_BASIC_CONSTRAINTS_INFO
     {
         public Interop.Crypt32.CRYPT_BIT_BLOB SubjectType;
         public int fPathLenConstraint;
         public int dwPathLenConstraint;
         public int cSubtreesConstraint;
-        public Interop.Crypt32.DATA_BLOB* rgSubtreesConstraint; // PCERT_NAME_BLOB
+        public unsafe Interop.Crypt32.DATA_BLOB* rgSubtreesConstraint; // PCERT_NAME_BLOB
 
         // SubjectType.pbData[0] can contain a CERT_CA_SUBJECT_FLAG that when set indicates that the certificate's subject can act as a CA
         public const byte CERT_CA_SUBJECT_FLAG = 0x80;
@@ -95,10 +95,10 @@ namespace System.Security.Cryptography.X509Certificates
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct CERT_POLICIES_INFO
+    internal struct CERT_POLICIES_INFO
     {
         public int cPolicyInfo;
-        public CERT_POLICY_INFO* rgPolicyInfo;
+        public unsafe CERT_POLICY_INFO* rgPolicyInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -178,10 +178,10 @@ namespace System.Security.Cryptography.X509Certificates
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct CERT_CHAIN_ELEMENT
+    internal struct CERT_CHAIN_ELEMENT
     {
         public int cbSize;
-        public Interop.Crypt32.CERT_CONTEXT* pCertContext;
+        public unsafe Interop.Crypt32.CERT_CONTEXT* pCertContext;
         public CERT_TRUST_STATUS TrustStatus;
         public IntPtr pRevocationInfo;
         public IntPtr pIssuanceUsage;
@@ -190,12 +190,12 @@ namespace System.Security.Cryptography.X509Certificates
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct CERT_SIMPLE_CHAIN
+    internal struct CERT_SIMPLE_CHAIN
     {
         public int cbSize;
         public CERT_TRUST_STATUS TrustStatus;
         public int cElement;
-        public CERT_CHAIN_ELEMENT** rgpElement;
+        public unsafe CERT_CHAIN_ELEMENT** rgpElement;
         public IntPtr pTrustListInfo;
 
         // fHasRevocationFreshnessTime is only set if we are able to retrieve
@@ -209,17 +209,17 @@ namespace System.Security.Cryptography.X509Certificates
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct CERT_CHAIN_CONTEXT
+    internal struct CERT_CHAIN_CONTEXT
     {
         public int cbSize;
         public CERT_TRUST_STATUS TrustStatus;
         public int cChain;
-        public CERT_SIMPLE_CHAIN** rgpChain;
+        public unsafe CERT_SIMPLE_CHAIN** rgpChain;
 
         // Following is returned when CERT_CHAIN_RETURN_LOWER_QUALITY_CONTEXTS
         // is set in dwFlags
         public int cLowerQualityChainContext;
-        public CERT_CHAIN_CONTEXT** rgpLowerQualityChainContext;
+        public unsafe CERT_CHAIN_CONTEXT** rgpLowerQualityChainContext;
 
         // fHasRevocationFreshnessTime is only set if we are able to retrieve
         // revocation information for all elements checked for revocation.
