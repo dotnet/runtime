@@ -707,6 +707,17 @@ export function isDevToolsInstrumentationEnabled() {
     return App.runtime.getConfig().devToolsInstrumentation === true;
 }
 
+export function createFunction(...parameters) {
+    const body = parameters.pop();
+    const parameterCount = parameters.length;
+    const { INTERNAL } = globalThis.getDotnetRuntime(0);
+    const userFunction = new Function(...parameters, "INTERNAL", body);
+    return (...args) => {
+        args[parameterCount] = INTERNAL;
+        return userFunction(...args);
+    };
+}
+
 export const instance = {}
 
 globalThis.javaScriptTestHelper = instance;
@@ -809,6 +820,12 @@ export function createErrorFrame() {
 
 export function removeErrorFrame(frame) {
     frame.remove();
+}
+
+export function createErrorWithCustomPrototype() {
+    const error = new TypeError("branded error");
+    // Keep the native Error brand without inheriting from this realm's Error.
+    return Object.setPrototypeOf(error, { name: "TypeError", toString: Error.prototype.toString });
 }
 
 export function throwError(error) {
