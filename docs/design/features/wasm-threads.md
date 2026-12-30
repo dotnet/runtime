@@ -4,10 +4,9 @@ For WebAssembly documentation including building, testing, and debugging, see [W
 
 ## Building the runtime
 
-Build the runtime with `/p:WasmEnableThreads=true` to enable experimental support for multi-threading.
+Build the runtime with `/p:TargetRid=browser-threads-wasm` to select the threaded CoreCLR Browser wasm32 interpreter.
 
-For the CoreCLR Browser wasm32 interpreter, this property builds a separate
-`Microsoft.NETCore.App.Runtime.multithread.browser-wasm` pack. The browser
+This builds the separate `Microsoft.NETCore.App.Runtime.browser-threads-wasm` pack. The browser
 loader starts an Emscripten owner Worker, which starts managed Main on a
 separate pthread. The page must be cross-origin isolated and the browser must
 support module Workers and `Atomics.waitAsync`.
@@ -16,7 +15,7 @@ The page does not instantiate the native Wasm runtime. It receives the shared
 memory and can use `localHeapView*()` to obtain a view of the current buffer.
 Obtain a fresh view after memory growth.
 
-After `runMain()` completes, `getAssemblyExports()` exposes asynchronous
+After `create()` completes, `getAssemblyExports()` exposes asynchronous
 `Task<int>` exports with one `int` argument. Binding and invoking an export
 use a mailbox with four independently owned binary frames. The page publishes
 a request, managed Main claims the frame and publishes a reply, and the page
@@ -26,13 +25,19 @@ rejects pending requests and prevents frame reuse.
 Synchronous exports, other signatures, and `setModuleImports()` across the
 Worker boundary are not supported yet.
 
+With `WasmJSThreadBlockingMode=PreventSynchronousJSExport`, the page submits
+calls from a later browser task. Calls enter managed code in submission order,
+including while an asynchronous `runMain()` is pending.
+`runtime.INTERNAL.whenPendingManagedCallsStarted()` waits for earlier calls to
+enter managed code, not for their Tasks to finish.
+
 ## Building sample apps
 
-Sample apps use the "public" properties `WasmEnableThreads` to enable the relevant functionality.
+Apps select the threaded pack with `<RuntimeIdentifier>browser-threads-wasm</RuntimeIdentifier>`.
 
 ## Libraries feature defines
 
-We use the `WasmEnableThreads` property in the libraries projects to conditionally define
+Libraries use the selected RID to conditionally define
 `FEATURE_WASM_MANAGED_THREADS` which is used to affect how the libraries are built for the multi-threaded
 runtime.
 

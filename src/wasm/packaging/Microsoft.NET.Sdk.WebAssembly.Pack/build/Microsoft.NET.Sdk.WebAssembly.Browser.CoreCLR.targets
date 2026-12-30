@@ -18,13 +18,13 @@ Copyright (c) .NET Foundation. All rights reserved.
     <_WasmUsePrebuiltReadyToRun Condition="'$(_WasmUsePrebuiltReadyToRun)' == '' and '$(Configuration)' == 'Debug' and
                                           '$(WasmEnableWebcil)' != 'false' and '$(WasmPerformanceInstrumentation)' == ''">true</_WasmUsePrebuiltReadyToRun>
     <_WasmUsePrebuiltReadyToRun Condition="'$(_WasmUsePrebuiltReadyToRun)' == ''">false</_WasmUsePrebuiltReadyToRun>
-    <_WasmUsePrebuiltReadyToRun Condition="'$(WasmEnableThreads)' == 'true'">false</_WasmUsePrebuiltReadyToRun>
+    <_WasmUsePrebuiltReadyToRun Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'">false</_WasmUsePrebuiltReadyToRun>
   </PropertyGroup>
 
   <!-- Match the SDK's .NET 12+ Crossgen2 restore default. -->
   <PropertyGroup Condition="'$(PublishReadyToRun)' == ''">
-    <PublishReadyToRun Condition="'$(WasmEnableThreads)' != 'true'">$(_TargetingNET120OrLater)</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(WasmEnableThreads)' == 'true'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != 'browser-threads-wasm'">$(_TargetingNET120OrLater)</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'">false</PublishReadyToRun>
     <_WasmDefaultedPublishReadyToRun>$(PublishReadyToRun)</_WasmDefaultedPublishReadyToRun>
   </PropertyGroup>
 
@@ -175,10 +175,10 @@ Copyright (c) .NET Foundation. All rights reserved.
   </Target>
 
   <Target Name="_WasmCoreClrValidateThreading"
-          Condition="'$(WasmEnableThreads)' == 'true'"
+          Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'"
           BeforeTargets="PrepareForReadyToRunCompilation;_ResolveWasmOutputs">
-    <Error Condition="'$(RuntimeIdentifier)' == 'browser-wasm64'" Text="WasmEnableThreads=true is only supported for CoreCLR browser-wasm, not browser-wasm64." />
-    <Error Condition="'$(PublishReadyToRun)' == 'true'" Text="PublishReadyToRun=true is not supported with WasmEnableThreads=true for CoreCLR browser-wasm." />
+    <Error Condition="'$(_TargetingNET120OrLater)' != 'true'" Text="The browser-threads-wasm runtime identifier requires .NET 12 or later." />
+    <Error Condition="'$(PublishReadyToRun)' == 'true'" Text="PublishReadyToRun=true is not supported for browser-threads-wasm." />
   </Target>
 
   <!-- Normal IL builds must ignore the R2R publish default. -->

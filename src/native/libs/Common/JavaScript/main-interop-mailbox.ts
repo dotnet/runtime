@@ -12,7 +12,7 @@ export type MainInteropReply =
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 6;
+const version = 7;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
@@ -59,6 +59,7 @@ export const enum MailboxState {
     WritingRequest,
     RequestReady,
     Processing,
+    Entered,
     ReplyReady,
     Closed,
 }
@@ -121,7 +122,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);
 
-    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal, lease, deadline, generation, retireCausalLease };
+    return { state, sendRequest, claimRequest, readRequest, markEntered, sendReply, receiveReply, wait, close, causalAddress, causal, lease, deadline, generation, retireCausalLease };
 
     function state(): MailboxState {
         return Atomics.load(header, stateIndex);
@@ -162,7 +163,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         const active = causalLeaseToken(generation, CausalLease.Active);
         const retiring = causalLeaseToken(generation, CausalLease.Retiring);
         const retired = causalLeaseToken(generation, CausalLease.Retired);
-        while (state() === MailboxState.Processing) {
+        while (state() === MailboxState.Entered) {
             const current = Atomics.load(lease, 0);
             if (current === retired) return;
             if (current === available) {
@@ -184,10 +185,14 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         return request;
     }
 
+    function markEntered(): void {
+        transition(MailboxState.Processing, MailboxState.Entered);
+    }
+
     function sendReply(reply: MainInteropReply): void {
-        if (state() !== MailboxState.Processing) return;
+        if (state() !== MailboxState.Entered) return;
         writeFrame(reply);
-        if (mainInteropNow() < deadline()) transition(MailboxState.Processing, MailboxState.ReplyReady);
+        if (mainInteropNow() < deadline()) transition(MailboxState.Entered, MailboxState.ReplyReady);
     }
 
     function receiveReply(): MainInteropReply {

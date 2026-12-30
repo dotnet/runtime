@@ -81,8 +81,10 @@ It does not fall back to `browser-wasm`: a single-threaded native module can
 require an unshared memory import, which the threaded runtime's shared memory
 cannot satisfy. Packages must provide threading-specific native assets for
 the matching RID. The runtime pack
-`Microsoft.NETCore.App.Runtime.browser-threads-wasm` is not produced until
-CoreCLR Browser threading is supported. The default remains `browser-wasm`.
+`Microsoft.NETCore.App.Runtime.browser-threads-wasm` is built by passing
+`/p:TargetRid=browser-threads-wasm` to the Browser build. Apps select it with
+`<RuntimeIdentifier>browser-threads-wasm</RuntimeIdentifier>`. The default remains
+`browser-wasm`.
 
 
 # Running tests

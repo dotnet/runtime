@@ -29,7 +29,7 @@
   <Import Project="$(RepositoryEngineeringDir)common\native\NativeAotSupported.props" />
 
   <PropertyGroup>
-    <NativeAotSupported Condition="'$(TargetsBrowser)' == 'true' and '$(WasmEnableThreads)' == 'true'">false</NativeAotSupported>
+    <NativeAotSupported Condition="'$(TargetsBrowser)' == 'true' and '$(TargetRid)' == 'browser-threads-wasm'">false</NativeAotSupported>
 
     <!-- Determine if the CoreCLR runtime can build/run for the specified target. -->
     <_CoreCLRSupportedOS Condition="'$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">true</_CoreCLRSupportedOS>

@@ -33,8 +33,8 @@
 
   <PropertyGroup>
     <_ShippingPackagesPath>$([MSBuild]::NormalizeDirectory($(ArtifactsDir), 'packages', $(Configuration), 'Shipping'))</_ShippingPackagesPath>
-    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' != 'true'">$(Scenario)-CLR-ST-</WorkItemPrefix>
-    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' == 'true'">$(Scenario)-CLR-MT-</WorkItemPrefix>
+    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(TargetRid)' != 'browser-threads-wasm'">$(Scenario)-CLR-ST-</WorkItemPrefix>
+    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(TargetRid)' == 'browser-threads-wasm'">$(Scenario)-CLR-MT-</WorkItemPrefix>
 
     <IsRunningLibraryTests Condition="'$(Scenario)' == 'WasmTestOnV8' or 
                                       '$(Scenario)' == 'WasmTestOnChrome' or 
@@ -316,10 +316,10 @@
         <Command>$(HelixCommand)</Command>
         <Timeout>$(_workItemTimeout)</Timeout>
         <!-- VSF is emulated on the UI thread and all calls are slow because they are marshaled -->
-        <Timeout Condition="'%(FileName)' == 'System.IO.FileSystem.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
-        <Timeout Condition="'%(FileName)' == 'System.Private.Xml.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
-        <Timeout Condition="'%(FileName)' == 'Microsoft.VisualBasic.Core.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
-        <Timeout Condition="'%(FileName)' == 'System.IO.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'System.IO.FileSystem.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'System.Private.Xml.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'Microsoft.VisualBasic.Core.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'System.IO.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
       </HelixWorkItem>
     </ItemGroup>
 
@@ -342,8 +342,8 @@
         <Command>$(HelixCommand)</Command>
         <Timeout>$(_workItemTimeout)</Timeout>
         <!-- VSF is emulated on the UI thread and all calls are slow because they are marshaled -->
-        <Timeout Condition="'%(FileName)' == 'System.IO.FileSystem.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
-        <Timeout Condition="'%(FileName)' == 'System.Private.Xml.Tests' and '$(WasmEnableThreads)' == 'true'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'System.IO.FileSystem.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
+        <Timeout Condition="'%(FileName)' == 'System.Private.Xml.Tests' and '$(TargetRid)' == 'browser-threads-wasm'">01:20:00</Timeout>
       </HelixWorkItem>
 
     </ItemGroup>

@@ -18,7 +18,7 @@
     <!-- Detect linux flavors using __PortableTargetOS from the native script. -->
     <PortableOS Condition="'$(PortableOS)' == 'linux' and '$(__PortableTargetOS)' == 'linux-musl'">linux-musl</PortableOS>
     <PortableOS Condition="'$(PortableOS)' == 'linux' and '$(__PortableTargetOS)' == 'linux-bionic'">linux-bionic</PortableOS>
-    <PortableOS Condition="'$(PortableOS)' == 'browser' and '$(RuntimeIdentifier)' == 'browser-threads-wasm'">browser-threads</PortableOS>
+    <PortableOS Condition="'$(PortableOS)' == 'browser' and ('$(RuntimeIdentifier)' == 'browser-threads-wasm' or '$(TargetRid)' == 'browser-threads-wasm')">browser-threads</PortableOS>
 
     <PortableTargetRid Condition="'$(PortableTargetRid)' == ''">$(PortableOS)-$(TargetArchitecture)</PortableTargetRid>
   </PropertyGroup>

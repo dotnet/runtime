@@ -21,6 +21,7 @@ public sealed class PrecompressWasmRuntimeAssets : Task
     [Required] public string OutputPath { get; set; } = "";
     [Required] public string PackageId { get; set; } = "";
     [Required] public string PackageVersion { get; set; } = "";
+    public string RuntimeIdentifier { get; set; } = "browser-wasm";
     public int WebcilVersion { get; set; } = 1;
     public bool UseSharedMemory { get; set; }
     [Output] public ITaskItem[] CompressedFiles { get; set; } = [];
@@ -37,19 +38,21 @@ public sealed class PrecompressWasmRuntimeAssets : Task
         var writes = new List<string>();
         string temporaryWebcil = Path.Combine(OutputPath, "converted.wasm");
         Directory.CreateDirectory(OutputPath);
+        string nativePath = PrecompressedWasmAssets.NativePath(RuntimeIdentifier);
+        string managedPath = $"runtimes/{RuntimeIdentifier}/lib/";
 
         foreach (KeyValuePair<string, ITaskItem> file in files.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             string path = file.Key;
             string name = Path.GetFileName(path);
-            bool r2r = path.StartsWith(PrecompressedWasmAssets.NativePath + "r2r/", StringComparison.Ordinal) && path.EndsWith(".wasm", StringComparison.Ordinal);
-            bool native = path == PrecompressedWasmAssets.NativePath + "dotnet.native.wasm" ||
-                path.StartsWith(PrecompressedWasmAssets.NativePath, StringComparison.Ordinal) &&
-                path.Substring(PrecompressedWasmAssets.NativePath.Length).IndexOf('/') < 0 &&
+            bool r2r = path.StartsWith(nativePath + "r2r/", StringComparison.Ordinal) && path.EndsWith(".wasm", StringComparison.Ordinal);
+            bool native = path == nativePath + "dotnet.native.wasm" ||
+                path.StartsWith(nativePath, StringComparison.Ordinal) &&
+                path.Substring(nativePath.Length).IndexOf('/') < 0 &&
                 (name.StartsWith("dotnet.", StringComparison.Ordinal) && name != "dotnet.js" &&
                     (name.EndsWith(".js", StringComparison.Ordinal) || name.EndsWith(".mjs", StringComparison.Ordinal) || name.EndsWith(".map", StringComparison.Ordinal)) ||
                  name.StartsWith("icudt", StringComparison.Ordinal) && name.EndsWith(".dat", StringComparison.Ordinal));
-            bool managed = path.StartsWith("runtimes/browser-wasm/lib/", StringComparison.Ordinal) &&
+            bool managed = path.StartsWith(managedPath, StringComparison.Ordinal) &&
                 path.EndsWith(".dll", StringComparison.Ordinal) && !path.EndsWith(".resources.dll", StringComparison.Ordinal);
             if (!r2r && !native && !managed)
                 continue;
@@ -62,7 +65,7 @@ public sealed class PrecompressWasmRuntimeAssets : Task
             if (managed || r2r)
             {
                 string sourcePath = r2r
-                    ? files.Keys.SingleOrDefault(p => p.StartsWith("runtimes/browser-wasm/lib/", StringComparison.Ordinal) && Path.GetFileName(p) == Path.ChangeExtension(name, ".dll"))
+                    ? files.Keys.SingleOrDefault(p => p.StartsWith(managedPath, StringComparison.Ordinal) && Path.GetFileName(p) == Path.ChangeExtension(name, ".dll"))
                         ?? throw new InvalidDataException($"Missing source assembly for prebuilt ReadyToRun image '{path}'.")
                     : path;
                 (Guid mvid, bool hasIL) = PrecompressedWasmAssets.ReadAssembly(files[sourcePath].ItemSpec);

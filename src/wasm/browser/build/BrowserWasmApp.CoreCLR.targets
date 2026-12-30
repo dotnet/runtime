@@ -20,8 +20,10 @@
 
   <!-- ======================== Properties ======================== -->
   <PropertyGroup>
-    <!-- Set IsBrowserWasmProject for browser-wasm targets -->
-    <IsBrowserWasmProject Condition="'$(IsBrowserWasmProject)' == '' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifiers)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifiers)' == 'browser-wasm64')">true</IsBrowserWasmProject>
+    <IsBrowserWasmProject Condition="'$(IsBrowserWasmProject)' == '' and
+                                     ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifiers)' == 'browser-wasm' or
+                                      '$(RuntimeIdentifier)' == 'browser-threads-wasm' or '$(RuntimeIdentifiers)' == 'browser-threads-wasm' or
+                                      '$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifiers)' == 'browser-wasm64')">true</IsBrowserWasmProject>
     <_CoreCLRBrowserArchitecture>wasm</_CoreCLRBrowserArchitecture>
     <_CoreCLRBrowserArchitecture Condition="'$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifiers)' == 'browser-wasm64' or '$(TargetArchitecture)' == 'wasm64'">wasm64</_CoreCLRBrowserArchitecture>
 
@@ -104,7 +106,7 @@
   <ItemGroup>
     <_WasmOptFeatureFlag Include="@(_WasmOptBaselineFeatureFlag)" />
     <_WasmOptFeatureFlag Include="--enable-relaxed-simd" />
-    <_WasmOptFeatureFlag Include="--enable-threads" Condition="'$(WasmEnableThreads)' == 'true'" />
+    <_WasmOptFeatureFlag Include="--enable-threads" Condition="'$(_WasmSharedMemory)' == 'true'" />
   </ItemGroup>
 
   <!-- Allow running/debugging from VS -->
@@ -526,7 +528,7 @@
       <_EmccCommonFlags Include="-fwasm-exceptions" />
       <_EmccCommonFlags Include="-sWASM_LEGACY_EXCEPTIONS=0" />
       <_EmccCommonFlags Include="-msimd128" />
-      <_EmccCommonFlags Include="-pthread" Condition="'$(WasmEnableThreads)' == 'true'" />
+      <_EmccCommonFlags Include="-pthread" Condition="'$(_WasmSharedMemory)' == 'true'" />
       <_EmccCommonFlags Condition="'$(_CoreCLRBrowserArchitecture)' == 'wasm64'" Include="-m64" />
     </ItemGroup>
 

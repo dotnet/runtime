@@ -128,7 +128,7 @@
 
     <!-- A previous single-threaded layout may still contain the R2R WebCIL image. -->
     <Delete Files="$(CORE_ROOT)\System.Private.CoreLib.wasm"
-            Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'" />
+            Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'" />
 
   </Target>
 

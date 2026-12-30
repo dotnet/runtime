@@ -3,6 +3,7 @@
 
 import type { CausalImport, MainInteropReply, MainInteropRequest } from "../main-interop-mailbox";
 import { CausalLease, causalLeaseToken, CausalState, CausalWord, isInt32, MailboxState, mainInteropNow, openMainInteropMailbox } from "../main-interop-mailbox";
+import { createPromiseCompletionSource } from "./promise-completion-source";
 
 interface ExportNamespace {
     [name: string]: ExportNamespace | ((argument: number) => Promise<number>);
@@ -10,11 +11,13 @@ interface ExportNamespace {
 
 const requestTimeoutMs = 60_000;
 
-export function attachMainInterop(memory: WebAssembly.Memory, offset: number, getImport: () => CausalImport | undefined) {
+export function attachMainInterop(memory: WebAssembly.Memory, offset: number, getImport: () => CausalImport | undefined, deferManagedCalls: boolean) {
     const mailbox = openMainInteropMailbox(memory, offset);
     let failure: Error | undefined;
+    let pendingEntry = Promise.resolve();
+    const queuedCalls = new Set<(reason: Error) => void>();
 
-    return { getAssemblyExports, close };
+    return { getAssemblyExports, whenPendingManagedCallsStarted, close };
 
     async function getAssemblyExports(assembly: string): Promise<ExportNamespace> {
         const reply = await send({ kind: "bind", assembly });
@@ -38,10 +41,47 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
     }
 
     async function send(request: MainInteropRequest): Promise<MainInteropReply> {
+        if (!deferManagedCalls) return sendRequest(request);
+        throwIfClosed();
+
+        const previous = pendingEntry;
+        const entered = createPromiseCompletionSource<void>();
+        pendingEntry = entered.promise;
+        try {
+            // A promise continuation alone can run before trusted event dispatch finishes.
+            await new Promise<void>((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    void previous.then(() => {
+                        queuedCalls.delete(abort);
+                        resolve();
+                    });
+                }, 0);
+                function abort(reason: Error) {
+                    clearTimeout(timer);
+                    reject(reason);
+                }
+                queuedCalls.add(abort);
+            });
+            return await sendRequest(request, () => entered.resolve());
+        } finally {
+            entered.resolve();
+        }
+    }
+
+    async function whenPendingManagedCallsStarted(): Promise<void> {
+        await pendingEntry;
+        throwIfClosed();
+    }
+
+    function throwIfClosed(): void {
         if (failure) throw failure;
         if (mailbox.slots[0].state() === MailboxState.Closed) {
             throw new Error("The .NET JSExport mailbox closed.");
         }
+    }
+
+    async function sendRequest(request: MainInteropRequest, entered?: () => void): Promise<MainInteropReply> {
+        throwIfClosed();
         const slot = mailbox.slots.find(slot => slot.state() === MailboxState.Idle);
         if (!slot) throw new Error("The .NET JSExport mailbox is full.");
         const deadline = mainInteropNow() + requestTimeoutMs;
@@ -52,8 +92,12 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         let servicing = false;
         while (true) {
             const state = slot.state();
+            if (state === MailboxState.Entered || state === MailboxState.ReplyReady) {
+                entered?.();
+                entered = undefined;
+            }
             if (state === MailboxState.ReplyReady) break;
-            if (state !== MailboxState.RequestReady && state !== MailboxState.Processing) {
+            if (state !== MailboxState.RequestReady && state !== MailboxState.Processing && state !== MailboxState.Entered) {
                 throw failure ?? new Error("The .NET JSExport mailbox closed.");
             }
             const remaining = deadline - mainInteropNow();
@@ -121,7 +165,8 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         }
 
         function isActive(): boolean {
-            return slot.state() === MailboxState.Processing
+            const state = slot.state();
+            return (state === MailboxState.Processing || state === MailboxState.Entered)
                 && mainInteropNow() < deadline
                 && Atomics.load(slot.lease, 0) === activeLease
                 && Atomics.load(causal, CausalWord.Endpoint) === endpoint;
@@ -142,5 +187,7 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
     function close(reason: Error, expired?: (typeof mailbox.slots)[number]): void {
         failure ??= reason;
         mailbox.close(expired);
+        for (const abort of queuedCalls) abort(failure);
+        queuedCalls.clear();
     }
 }

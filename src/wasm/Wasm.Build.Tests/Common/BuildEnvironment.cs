@@ -163,17 +163,16 @@ namespace Wasm.Build.Tests
                     ? version
                     : throw new ArgumentException($"No runtime pack version found for tfm={tfm} .");
 
-        public string GetRuntimePackDir(string tfm, RuntimeVariant runtimeType = RuntimeVariant.SingleThreaded)
-            => Path.Combine(WorkloadPacksDir, GetRuntimePackName(runtimeType), GetRuntimePackVersion(tfm));
+        public const string ThreadedRuntimeIdentifier = "browser-threads-wasm";
 
-        private string GetRuntimePackName(RuntimeVariant runtimeType)
-        {
-            return runtimeType is RuntimeVariant.SingleThreaded
-                ? $"Microsoft.NETCore.App.Runtime.{DefaultRuntimeIdentifier}"
-                : $"Microsoft.NETCore.App.Runtime.multithread.{DefaultRuntimeIdentifier}";
-        }
+        private static string GetRuntimeIdentifier(RuntimeVariant runtimeType)
+            => runtimeType is RuntimeVariant.MultiThreaded ? ThreadedRuntimeIdentifier : DefaultRuntimeIdentifier;
+
+        public string GetRuntimePackDir(string tfm, RuntimeVariant runtimeType = RuntimeVariant.SingleThreaded)
+            => Path.Combine(WorkloadPacksDir, $"Microsoft.NETCore.App.Runtime.{GetRuntimeIdentifier(runtimeType)}", GetRuntimePackVersion(tfm));
+
         public string GetRuntimeNativeDir(string tfm, RuntimeVariant runtimeType = RuntimeVariant.SingleThreaded)
-            => Path.Combine(GetRuntimePackDir(tfm, runtimeType), "runtimes", DefaultRuntimeIdentifier, "native");
+            => Path.Combine(GetRuntimePackDir(tfm, runtimeType), "runtimes", GetRuntimeIdentifier(runtimeType), "native");
         public bool IsMultiThreadingRuntimePackAvailableFor(string tfm)
             => IsWorkload && File.Exists(Path.Combine(GetRuntimeNativeDir(tfm, RuntimeVariant.MultiThreaded), "dotnet.native.wasm"));
 

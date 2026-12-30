@@ -32,18 +32,19 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
             let reply: MainInteropReply;
             try {
                 const request = slot.readRequest();
-                reply = await dispatch(request, slot.causalAddress, generation, slot.deadline());
+                reply = await dispatch(request, slot.causalAddress, generation, slot.deadline(), slot.markEntered);
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
                 reply = { kind: "error", message };
             }
+            slot.markEntered();
             await slot.retireCausalLease(generation);
             slot.sendReply(reply);
         }
     }
 }
 
-async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number, deadline: number): Promise<MainInteropReply> {
+async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number, deadline: number, markEntered: () => void): Promise<MainInteropReply> {
     const exports: object = await getAssemblyExports(request.assembly);
     if (request.kind === "bind") {
         const paths: string[][] = [];
@@ -61,7 +62,9 @@ async function dispatch(request: MainInteropRequest, causalAddress: number, gene
     const invoke = typeof entry === "function" ? mainInteropExports.get(entry) : undefined;
     if (!invoke) throw new Error("Unsupported .NET JSExport signature.");
     if (mainInteropNow() >= deadline) throw new Error("The .NET JSExport request timed out.");
-    const value: unknown = await invoke(request.argument, { address: causalAddress, generation });
+    const result = invoke(request.argument, { address: causalAddress, generation });
+    markEntered();
+    const value: unknown = await result;
     if (!isInt32(value)) throw new Error("Expected an int result from the .NET JSExport.");
     return { kind: "result", value };
 }

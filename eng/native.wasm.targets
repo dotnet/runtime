@@ -16,9 +16,11 @@
   </ItemGroup>
 
   <PropertyGroup>
+    <_WasmSharedMemory>false</_WasmSharedMemory>
+    <_WasmSharedMemory Condition="'$(TargetRid)' == 'browser-threads-wasm' or '$(RuntimeIdentifier)' == 'browser-threads-wasm'">true</_WasmSharedMemory>
     <_RuntimeVariant />
-    <_RuntimeVariant Condition="'$(WasmEnableThreads)' == 'true'">-threads</_RuntimeVariant>
-    <FeatureMultithreading Condition="('$(TargetsBrowser)' != 'true' and '$(TargetsWasi)' != 'true') or '$(WasmEnableThreads)' == 'true'">true</FeatureMultithreading>
+    <_RuntimeVariant Condition="'$(_WasmSharedMemory)' == 'true'">-threads</_RuntimeVariant>
+    <FeatureMultithreading Condition="('$(TargetsBrowser)' != 'true' and '$(TargetsWasi)' != 'true') or '$(_WasmSharedMemory)' == 'true'">true</FeatureMultithreading>
 
     <_IcuDir Condition="'$(PkgMicrosoft_NETCore_Runtime_ICU_Transport)' != '' and '$(TargetsWasmArch)' == 'true'">$(PkgMicrosoft_NETCore_Runtime_ICU_Transport)/runtimes/$(TargetOS)-$(TargetArchitecture)$(_RuntimeVariant)/native</_IcuDir>
   </PropertyGroup>
@@ -35,7 +37,7 @@
       <NativeCMakeArg Include="-cmakeargs &quot;-DFEATURE_PERFTRACING_PAL_WS=1&quot;" />
       <NativeCMakeArg Include="-cmakeargs &quot;-DFEATURE_PERFTRACING_DISABLE_PERFTRACING_LISTEN_PORTS=1&quot;" />
       <NativeCMakeArg Include="-cmakeargs &quot;-DFEATURE_PERFTRACING_DISABLE_DEFAULT_LISTEN_PORT=1&quot;" />
-      <NativeCMakeArg Include="-cmakeargs &quot;-DCLR_CMAKE_WASM_ENABLE_THREADS=$(WasmEnableThreads)&quot;" />
+      <NativeCMakeArg Include="-cmakeargs &quot;-DCLR_CMAKE_WASM_ENABLE_THREADS=$(_WasmSharedMemory)&quot;" />
       <NativeCMakeArg Condition="'$(FeatureMultithreading)' != 'true'" Include="-cmakeargs &quot;-DFEATURE_MULTITHREADING=0&quot;" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetsWasi)' == 'true'">

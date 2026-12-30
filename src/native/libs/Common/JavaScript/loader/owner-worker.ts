@@ -23,14 +23,13 @@ type ResourceReply =
     | { body: ReadableStream<Uint8Array> | null; init: ResponseInit }
     | { error: WorkerError };
 type Request =
-    | { type: "download" | "create" | "startInterop" }
+    | { type: "download" | "create" }
     | { type: "runMain" | "runMainAndExit"; assembly?: string; args?: string[] };
 type OwnerCommand = Request | { type: "ping" };
 type Reply =
     | { type: "downloaded"; appSettings: AppSettingsSnapshot }
-    | { type: "ready"; memory: WebAssembly.Memory; appSettings: AppSettingsSnapshot }
+    | { type: "ready"; memory: WebAssembly.Memory; mailbox: number; appSettings: AppSettingsSnapshot }
     | { type: "completed"; exitCode: number }
-    | { type: "interopReady"; mailbox: number }
     | { type: "error"; error: WorkerError };
 type Notification =
     | { type: "output"; stream: "out" | "err"; text: string }
@@ -74,7 +73,7 @@ export function createWorkerRuntime(downloadOnly: boolean): Promise<void> {
             const { memory } = reply;
             if (!(memory.buffer instanceof SharedArrayBuffer)) throw new Error("The .NET runtime Worker did not provide shared Wasm memory.");
             restoreAppSettings(reply.appSettings);
-            attachRuntime(session, memory);
+            attachRuntime(session, memory, reply.mailbox);
             runtimeState.dotnetReady = true;
             await notifyRuntimeReady();
         } catch (error) {
@@ -178,7 +177,7 @@ async function startOwner(): Promise<Session> {
         if (failure) throw failure;
         if (active) throw new Error("A .NET runtime Worker command is already pending.");
         const completion = active = createPromiseCompletionSource<Reply>();
-        const timer = request.type === "create" || request.type === "download" || request.type === "startInterop"
+        const timer = request.type === "create" || request.type === "download"
             ? setTimeout(() => close(new Error("The .NET runtime Worker did not finish starting in time.")), startupTimeoutMs)
             : undefined;
         try {
@@ -198,10 +197,12 @@ async function startOwner(): Promise<Session> {
     };
 }
 
-function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
-    let mainCompleted = false;
+function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: number): void {
     let causalImport: CausalImport | undefined;
-    let interop: Promise<ReturnType<typeof attachMainInterop>> | undefined;
+    const deferManagedCalls = loaderConfig.jsThreadBlockingMode === "PreventSynchronousJSExport";
+    const interop = attachMainInterop(memory, mailbox, () => causalImport, deferManagedCalls);
+    session.onClose(interop.close);
+    dotnetApi.INTERNAL.whenPendingManagedCallsStarted = interop.whenPendingManagedCallsStarted;
     const unsupported = () => { throw new Error("This API is not yet supported from outside the multithreaded .NET runtime Worker."); };
     function localExit(code: number, reason?: unknown): never {
         session.close(reason instanceof Error ? reason : new Error(`The .NET runtime exited with code ${code}.`));
@@ -218,28 +219,15 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
             } catch (error) {
                 if (error !== reason) throw error;
             }
-        } else {
-            mainCompleted = true;
         }
         return reply.exitCode;
-    }
-
-    async function startInterop() {
-        const reply = await session.send({ type: "startInterop" });
-        if (reply.type !== "interopReady") throw new Error("Unexpected .NET JSExport startup reply.");
-        const client = attachMainInterop(memory, reply.mailbox, () => causalImport);
-        session.onClose(client.close);
-        return client;
     }
 
     Object.assign(dotnetApi, {
         runMain: (assembly, args) => run("runMain", assembly, args),
         runMainAndExit: (assembly, args) => run("runMainAndExit", assembly, args),
         exit: localExit,
-        getAssemblyExports: async assembly => {
-            if (!mainCompleted) throw new Error("Threaded browser JSExports require runMain() to complete first.");
-            return (await (interop ??= startInterop())).getAssemblyExports(assembly);
-        },
+        getAssemblyExports: interop.getAssemblyExports,
         setModuleImports(moduleName, imports: { invoke?: CausalImport } | undefined) {
             if (moduleName !== causalImportModule) unsupported();
             if (typeof imports?.invoke !== "function") throw new TypeError("Expected a typed .NET causal import.");
@@ -312,13 +300,6 @@ async function execute(request: Request): Promise<Reply> {
             await createRuntime(request.type === "download");
             const appSettings: AppSettingsSnapshot = getAppSettingsFiles().map(name => [name, getAppSettingsBytes(name)!]);
             if (request.type === "download") return { type: "downloaded", appSettings };
-            await startMainInterop(0);
-            return { type: "ready", memory: dotnetNativeBrowserExports.getWasmMemory(), appSettings };
-        }
-        case "runMain":
-        case "runMainAndExit":
-            return { type: "completed", exitCode: await dotnetApi[request.type](request.assembly, request.args) };
-        case "startInterop": {
             const ptr = Module._malloc(mainInteropMailboxSize);
             if (!ptr) throw new Error("Could not allocate the .NET JSExport mailbox.");
             const mailbox = Number(ptr) >>> 0;
@@ -332,8 +313,11 @@ async function execute(request: Request): Promise<Reply> {
             }
             // The Main Worker can still be writing a result when the session is closed.
             // The mailbox is retained until the owner and its pthreads are terminated.
-            return { type: "interopReady", mailbox };
+            return { type: "ready", memory, mailbox, appSettings };
         }
+        case "runMain":
+        case "runMainAndExit":
+            return { type: "completed", exitCode: await dotnetApi[request.type](request.assembly, request.args) };
     }
 }
 

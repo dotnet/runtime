@@ -5,7 +5,7 @@
     <!-- The hot reload deltas are generated against the original assembly, so they don't apply to a reassembled one. -->
     <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
     <NativeAotIncompatible>true</NativeAotIncompatible>
-    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true' and '$(TargetRid)' != 'browser-threads-wasm'">true</CLRTestTargetUnsupported>
     <Optimize>false</Optimize>
     <EmitDebugInformation>true</EmitDebugInformation>
     <MetadataUpdaterSupport>true</MetadataUpdaterSupport>

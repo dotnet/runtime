@@ -13,6 +13,43 @@ public static partial class MainThreadExportTest
     private static readonly TaskCompletionSource s_release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static readonly TaskCompletionSource s_untilExit = new();
 
+#if TEST_DEFERRED_MAIN_INTEROP
+    private static readonly TaskCompletionSource s_mainRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private static readonly int[] s_entries = GC.AllocateArray<int>(1, pinned: true);
+
+    internal static Task WaitForMainRelease()
+    {
+        Console.WriteLine("Managed Main waiting for an export");
+        return s_mainRelease.Task;
+    }
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static unsafe Task<int> GetEntryAddress(int unused)
+        => Task.FromResult((int)Unsafe.AsPointer(ref s_entries[0]));
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static async Task<int> RecordEntry(int value)
+    {
+        AssertMain();
+        Interlocked.Exchange(ref s_entries[0], s_entries[0] * 10 + value);
+        if (value == 1)
+            await s_release.Task;
+
+        return value;
+    }
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static Task<int> ReleaseMain(int value)
+    {
+        AssertMain();
+        s_mainRelease.SetResult();
+        return Task.FromResult(value);
+    }
+#endif
+
     [ThreadStatic]
     private static bool t_isMain;
 

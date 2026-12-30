@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <_WasmPrecompressionTasksAssembly>$(ArtifactsBinDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks/$(TasksConfiguration)/net/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.dll</_WasmPrecompressionTasksAssembly>
-    <_WasmPrecompressUseSharedMemory Condition="'$(WasmEnableThreads)' == 'true'">true</_WasmPrecompressUseSharedMemory>
+    <_WasmPrecompressUseSharedMemory Condition="'$(TargetRid)' == 'browser-threads-wasm'">true</_WasmPrecompressUseSharedMemory>
     <_WasmPrecompressUseSharedMemory Condition="'$(_WasmPrecompressUseSharedMemory)' == ''">false</_WasmPrecompressUseSharedMemory>
   </PropertyGroup>
 
@@ -9,12 +9,14 @@
 
   <!-- Run after validation, before the package file list is returned. -->
   <Target Name="_PrecompressBrowserRuntimePackAssets"
-          BeforeTargets="_GetAllSharedFrameworkFiles">
+          BeforeTargets="_GetAllSharedFrameworkFiles"
+          Condition="'$(TargetRid)' != 'browser-wasm64'">
     <PrecompressWasmRuntimeAssets
         Files="@(FilesToPackage)"
         OutputPath="$(IntermediateOutputPath)precompressed/"
         PackageId="$(PackageId)"
         PackageVersion="$(PackageVersion)"
+        RuntimeIdentifier="$(TargetRid)"
         UseSharedMemory="$(_WasmPrecompressUseSharedMemory)">
       <Output TaskParameter="CompressedFiles" ItemName="_WasmPrecompressedPackageFiles" />
       <Output TaskParameter="ReplacedFiles" ItemName="_WasmPrecompressedReplacedFiles" />

@@ -68,7 +68,7 @@ export async function initializeCoreCLR(): Promise<number> {
     runtimeConfigProperties.set(HOST_PROPERTY_APP_PATHS, loaderConfig.virtualWorkingDirectory!);
     runtimeConfigProperties.set(HOST_PROPERTY_ENTRY_ASSEMBLY_NAME, loaderConfig.mainAssemblyName!);
     runtimeConfigProperties.set(APP_CONTEXT_BASE_DIRECTORY, browserVirtualAppBase);
-    runtimeConfigProperties.set(RUNTIME_IDENTIFIER, Wasm64 ? "browser-wasm64" : "browser-wasm");
+    runtimeConfigProperties.set(RUNTIME_IDENTIFIER, WasmEnableThreads ? "browser-threads-wasm" : Wasm64 ? "browser-wasm64" : "browser-wasm");
     runtimeConfigProperties.set(HOST_PROPERTY_RUNTIME_CONTRACT, `0x${(hostContractPtr as unknown as number).toString(16)}`);
 
     const buffers: VoidPtr[] = [];

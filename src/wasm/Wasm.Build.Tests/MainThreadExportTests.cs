@@ -18,10 +18,11 @@ namespace Wasm.Build.Tests;
 
 public class MainThreadExportTests : WasmTemplateTestsBase
 {
-    private const string RuntimePackName = "Microsoft.NETCore.App.Runtime.multithread.browser-wasm";
+    private const string RuntimePackName = "Microsoft.NETCore.App.Runtime." + BuildEnvironment.ThreadedRuntimeIdentifier;
     private const string Success = "Concurrent managed Main exports passed";
     private const string DeadlineSuccess = "Reverse import inherited the parent deadline";
     private const string WorkerLossSuccess = "Worker loss closed pending interop";
+    private const string DeferredSuccess = "Deferred managed Main exports passed";
 
     public static bool RunThreadedTests => s_buildEnv.IsRunningOnCI ||
         File.Exists(GetThreadedPackPath(s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)));
@@ -38,7 +39,11 @@ public class MainThreadExportTests : WasmTemplateTestsBase
     [ConditionalFact(nameof(RunThreadedTests))]
     public Task RelinkedAndTrimmed() => PublishAndRun(relink: true);
 
-    private async Task PublishAndRun(bool relink)
+    [ConditionalFact(nameof(RunThreadedTests))]
+    [TestCategory("no-workload")]
+    public Task Deferred() => PublishAndRun(relink: false, deferred: true);
+
+    private async Task PublishAndRun(bool relink, bool deferred = false)
     {
         const Configuration Config = Configuration.Release;
         const string Scenario = "MainThreadExportTest";
@@ -46,8 +51,14 @@ public class MainThreadExportTests : WasmTemplateTestsBase
         string packagePath = GetThreadedPackPath(version);
         Assert.True(File.Exists(packagePath), $"The threaded Browser runtime pack is missing from the test feed: '{packagePath}'.");
 
-        ProjectInfo project = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, Scenario,
-            extraProperties: "<WasmEnableThreads>true</WasmEnableThreads>");
+        string extraProperties = $"<RuntimeIdentifier>{BuildEnvironment.ThreadedRuntimeIdentifier}</RuntimeIdentifier>";
+        if (deferred)
+            extraProperties += """
+                <WasmJSThreadBlockingMode>PreventSynchronousJSExport</WasmJSThreadBlockingMode>
+                <DefineConstants>$(DefineConstants);TEST_DEFERRED_MAIN_INTEROP</DefineConstants>
+                """;
+        ProjectInfo project = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, deferred ? "DeferredMainThreadExportTest" : Scenario,
+            extraProperties: extraProperties);
         UpdateFile(Path.Combine("wwwroot", "index.html"), new Dictionary<string, string>
         {
             ["./main.js"] = "./main-thread-export-test.js",
@@ -75,13 +86,16 @@ public class MainThreadExportTests : WasmTemplateTestsBase
         {
             using ZipArchive package = ZipFile.OpenRead(packagePath);
             RuntimePackAssets expectedPack = new(packagePath, package);
-            byte[] expected = expectedPack.ReadBytes(RuntimePackAssets.GetNativePath(NativeWasmFile));
+            byte[] expected = expectedPack.ReadBytes($"runtimes/{BuildEnvironment.ThreadedRuntimeIdentifier}/native/{NativeWasmFile}");
             using FileStream actual = File.OpenRead(deployedWasm);
             Assert.Equal(SHA256.HashData(expected), SHA256.HashData(actual));
         }
 
-        await Run(Success);
-        if (!relink)
+        if (deferred)
+            await Run(DeferredSuccess, new() { ["mainInteropDeferred"] = "1" });
+        else
+            await Run(Success);
+        if (!relink && !deferred)
         {
             await Run(DeadlineSuccess, new() { ["mainInteropDeadline"] = "1" }, timeoutMs: 90_000);
             await Run(WorkerLossSuccess, new() { ["mainInteropWorkerLoss"] = "1" });
@@ -94,6 +108,8 @@ public class MainThreadExportTests : WasmTemplateTestsBase
                 BrowserQueryString = query,
                 ExecuteAfterLoaded = async (_, page) =>
                 {
+                    if (deferred)
+                        await page.Locator("#deferred-main-interop-click").ClickAsync();
                     await page.WaitForFunctionAsync("document.body.dataset.mainThreadExports !== undefined",
                         options: timeoutMs.HasValue ? new() { Timeout = timeoutMs.Value } : null);
                     Assert.Equal(expected, await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));

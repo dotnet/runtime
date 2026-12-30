@@ -10,7 +10,6 @@
 
   <PropertyGroup>
     <PlatformPackageType>RuntimePack</PlatformPackageType>
-    <OverridePackageId Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">Microsoft.NETCore.App.Runtime.multithread.browser-wasm</OverridePackageId>
     <InstallerName Condition="'$(TargetOS)' != 'osx'">dotnet-runtime</InstallerName>
     <InstallerName Condition="'$(TargetOS)' == 'osx'">dotnet-runtime-internal</InstallerName>
     <VSInsertionShortComponentName>NetCore.SharedFramework</VSInsertionShortComponentName>
@@ -41,7 +40,7 @@
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi'">false</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(StageTwoBuild)'=='true'">false</PublishReadyToRun>
     <UsesMuxerHostModel Condition="'$(TargetsMobile)' != 'true'">true</UsesMuxerHostModel>
     <IncludeDiaSymReaderNative Condition="'$(TargetOS)' == 'windows'">true</IncludeDiaSymReaderNative>
@@ -105,10 +104,11 @@
   <Import Project="Microsoft.NETCore.App.Runtime.props" />
   <Import Project="$(RepositoryEngineeringDir)WasmRuntimePack.targets" Condition="'$(TargetOS)' == 'browser'" />
 
-  <Target Name="RejectUnsupportedThreadedBrowserRuntimePack"
+  <Target Name="ValidateThreadedBrowserRuntimePack"
           BeforeTargets="_CalculatePackageInformation"
-          Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'">
-    <Error Text="The browser-threads-wasm runtime pack cannot be built until CoreCLR Browser threading support is available." />
+          Condition="'$(TargetRid)' == 'browser-threads-wasm'">
+    <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm'" Text="The browser-threads-wasm runtime pack requires the Browser wasm32 target." />
+    <Error Condition="'$(PublishReadyToRun)' == 'true'" Text="PublishReadyToRun=true is not supported for browser-threads-wasm." />
   </Target>
 
   <Target Name="BuildBrowserHost"

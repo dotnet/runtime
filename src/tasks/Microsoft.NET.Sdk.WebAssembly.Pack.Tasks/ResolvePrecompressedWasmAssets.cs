@@ -14,6 +14,7 @@ namespace Microsoft.NET.Sdk.WebAssembly;
 public sealed class ResolvePrecompressedWasmRuntimeAssets : Task
 {
     [Required] public string RuntimePackDirectory { get; set; } = "";
+    public string RuntimeIdentifier { get; set; } = "browser-wasm";
     [Required] public string OutputPath { get; set; } = "";
     public bool IncludeReadyToRun { get; set; }
     public ITaskItem[] RuntimeAssets { get; set; } = [];
@@ -28,7 +29,8 @@ public sealed class ResolvePrecompressedWasmRuntimeAssets : Task
         var mappings = new Dictionary<string, (string Output, ITaskItem Asset)>(StringComparer.OrdinalIgnoreCase);
         var unusedR2R = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pending = new List<(ITaskItem Asset, string Output)>();
-        foreach (ITaskItem asset in PrecompressedWasmAssets.Read(RuntimePackDirectory))
+        string nativePath = PrecompressedWasmAssets.NativePath(RuntimeIdentifier);
+        foreach (ITaskItem asset in PrecompressedWasmAssets.Read(RuntimePackDirectory, RuntimeIdentifier))
         {
             string kind = asset.GetMetadata("Kind");
             if (kind == "Webcil")
@@ -45,7 +47,7 @@ public sealed class ResolvePrecompressedWasmRuntimeAssets : Task
                 Log.LogError($"Cannot read gzip-only runtime asset '{asset.ItemSpec}'. Restore the runtime pack.");
                 return false;
             }
-            string output = PrecompressedWasmAssets.ResolvePath(OutputPath, relative.Substring(PrecompressedWasmAssets.NativePath.Length));
+            string output = PrecompressedWasmAssets.ResolvePath(OutputPath, relative.Substring(nativePath.Length));
             asset.SetMetadata("ExpectedAsset", output);
             mappings.Add(original, (output, asset));
             pending.Add((asset, output));
@@ -71,6 +73,7 @@ public sealed class ResolvePrecompressedWasmRuntimeAssets : Task
 public sealed class ResolvePrecompressedWasmAssemblies : Task
 {
     [Required] public string RuntimePackDirectory { get; set; } = "";
+    public string RuntimeIdentifier { get; set; } = "browser-wasm";
     [Required] public string OutputPath { get; set; } = "";
     public string PrebuiltR2RDirectory { get; set; } = "";
     public int WebcilVersion { get; set; }
@@ -84,10 +87,10 @@ public sealed class ResolvePrecompressedWasmAssemblies : Task
     public override bool Execute()
     {
         string webcilVersion = WebcilVersion.ToString(CultureInfo.InvariantCulture);
-        string r2rDirectory = PrecompressedWasmAssets.ResolvePath(RuntimePackDirectory, PrecompressedWasmAssets.NativePath + "r2r/");
+        string r2rDirectory = PrecompressedWasmAssets.ResolvePath(RuntimePackDirectory, PrecompressedWasmAssets.NativePath(RuntimeIdentifier) + "r2r/");
         bool useR2R = PrebuiltR2RDirectory.Length != 0 &&
             string.Equals(Path.GetFullPath(PrebuiltR2RDirectory).TrimEnd('/', '\\'), r2rDirectory.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
-        Dictionary<string, ITaskItem> assets = PrecompressedWasmAssets.Read(RuntimePackDirectory)
+        Dictionary<string, ITaskItem> assets = PrecompressedWasmAssets.Read(RuntimePackDirectory, RuntimeIdentifier)
             .Where(a => a.GetMetadata("WebcilVersion") == webcilVersion &&
                 (a.GetMetadata("Kind") == "Webcil" || (useR2R && a.GetMetadata("Kind") == "ReadyToRun")))
             .ToDictionary(a => a.GetMetadata("SourcePath"), StringComparer.Ordinal);

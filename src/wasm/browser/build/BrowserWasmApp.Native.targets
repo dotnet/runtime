@@ -4,6 +4,8 @@
   <!-- Runtime-specific targets supply native inputs and policy; this file owns the browser module link. -->
   <PropertyGroup>
     <_ExeExt Condition="$([MSBuild]::IsOSPlatform('windows'))">.exe</_ExeExt>
+    <_WasmSharedMemory>false</_WasmSharedMemory>
+    <_WasmSharedMemory Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm' or '$(TargetRid)' == 'browser-threads-wasm'">true</_WasmSharedMemory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -65,7 +67,7 @@
       <_EmccIncomingModuleJSAPI Include="elementPointerLock" />
       <_EmccIncomingModuleJSAPI Include="instantiateWasm" />
       <_EmccIncomingModuleJSAPI Include="locateFile" />
-      <_EmccIncomingModuleJSAPI Include="mainScriptUrlOrBlob" Condition="'$(WasmEnableThreads)' == 'true'" />
+      <_EmccIncomingModuleJSAPI Include="mainScriptUrlOrBlob" Condition="'$(_WasmSharedMemory)' == 'true'" />
       <_EmccIncomingModuleJSAPI Include="monitorRunDependencies" />
       <_EmccIncomingModuleJSAPI Include="noExitRuntime" />
       <_EmccIncomingModuleJSAPI Include="noInitialRun" />
@@ -77,7 +79,7 @@
       <_EmccIncomingModuleJSAPI Include="preRun" />
       <_EmccIncomingModuleJSAPI Include="print" />
       <_EmccIncomingModuleJSAPI Include="printErr" />
-      <_EmccIncomingModuleJSAPI Include="pthreadPoolInitialSize" Condition="'$(WasmEnableThreads)' == 'true'" />
+      <_EmccIncomingModuleJSAPI Include="pthreadPoolInitialSize" Condition="'$(_WasmSharedMemory)' == 'true'" />
       <_EmccIncomingModuleJSAPI Include="setStatus" />
       <_EmccIncomingModuleJSAPI Include="statusMessage" />
       <_EmccIncomingModuleJSAPI Include="stderr" />
@@ -220,8 +222,8 @@
     <ItemGroup>
       <_EmccLinkStepArgs Include="$(EmccLinkOptimizationFlag)" />
       <_EmccLinkStepArgs Include="@(_EmccCommonFlags)" />
-      <_EmccLinkStepArgs Include="-sPTHREAD_POOL_SIZE=Module.pthreadPoolInitialSize||0" Condition="'$(WasmEnableThreads)' == 'true'" />
-      <_EmccLinkStepArgs Include="-Wno-pthreads-mem-growth" Condition="'$(WasmEnableThreads)' == 'true'" />
+      <_EmccLinkStepArgs Include="-sPTHREAD_POOL_SIZE=Module.pthreadPoolInitialSize||0" Condition="'$(_WasmSharedMemory)' == 'true'" />
+      <_EmccLinkStepArgs Include="-Wno-pthreads-mem-growth" Condition="'$(_WasmSharedMemory)' == 'true'" />
 
       <!-- ES6 module output -->
       <_EmccLinkStepArgs Include="-s EXPORT_ES6=1" />
@@ -255,7 +257,7 @@
       <!-- Exported functions and runtime methods -->
       <_EmccLinkStepArgs Include="-s EXPORTED_RUNTIME_METHODS=$(_EmccExportedRuntimeMethods)" />
       <!-- INCOMING_MODULE_JS_API only matters with emscripten assertions (Debug); in Release let emscripten use its default list. -->
-      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug' or '$(WasmEnableThreads)' == 'true'" Include="-s INCOMING_MODULE_JS_API=$(_EmccIncomingModuleJSAPIs)" />
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug' or '$(_WasmSharedMemory)' == 'true'" Include="-s INCOMING_MODULE_JS_API=$(_EmccIncomingModuleJSAPIs)" />
       <_EmccLinkStepArgs Include="-s EXPORTED_FUNCTIONS=$(_EmccExportedFunctions)" />
 
       <!-- JS library files -->

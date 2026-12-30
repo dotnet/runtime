@@ -68,6 +68,8 @@
     <None Include="$(BrowserProjectRoot)\test-main.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\testassets\**\*" Link="testassets\%(RecursiveDir)%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="data\**\*" Link="data\%(RecursiveDir)%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepoRoot)src\libraries\Microsoft.NETCore.Platforms\src\PortableRuntimeIdentifierGraph.json"
+          Link="data\PortableRuntimeIdentifierGraph.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.targets;
                    $(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.targets;
                    $(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.Precompressed.targets"

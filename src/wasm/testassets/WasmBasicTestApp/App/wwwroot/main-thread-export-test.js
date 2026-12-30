@@ -7,6 +7,7 @@ try {
     const options = new URLSearchParams(location.search);
     const deadlineTest = options.has("mainInteropDeadline");
     const workerLossTest = options.has("mainInteropWorkerLoss");
+    const deferredTest = options.has("mainInteropDeferred");
     const expectedStarts = workerLossTest ? 1 : 2;
     let owner;
     const Worker = globalThis.Worker;
@@ -23,12 +24,15 @@ try {
     const waitingForExit = new Promise(resolve => { bothStarted = resolve; });
     let deadlineExpired;
     const managedDeadline = new Promise(resolve => { deadlineExpired = resolve; });
+    let mainWaiting;
+    const managedMainWaiting = new Promise(resolve => { mainWaiting = resolve; });
     const runtime = await dotnet.withModuleConfig({
         out(message) {
             if (message === "Export waiting for exit" && ++started === expectedStarts) {
                 bothStarted();
             }
             if (message === "Managed reverse import deadline expired") deadlineExpired();
+            if (message === "Managed Main waiting for an export") mainWaiting();
             console.log(message);
         },
     }).create().finally(() => {
@@ -38,23 +42,72 @@ try {
     const heap = runtime.localHeapViewU8();
     assert(heap.buffer instanceof SharedArrayBuffer && !runtime.Module.HEAPU8,
         "The page should see shared memory without hosting the native runtime");
-    assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
-    if (deadlineTest) {
-        await testDeadline(runtime, managedDeadline);
-    } else if (workerLossTest) {
-        assert(owner, "The test did not capture the runtime owner Worker");
-        await testWorkerLoss(runtime, owner, waitingForExit);
+    if (deferredTest) {
+        await testDeferred(runtime, managedMainWaiting);
+        document.body.dataset.mainThreadExports = "Deferred managed Main exports passed";
     } else {
-        await testExports(runtime, heap, waitingForExit);
+        assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
+        if (deadlineTest) {
+            await testDeadline(runtime, managedDeadline);
+        } else if (workerLossTest) {
+            assert(owner, "The test did not capture the runtime owner Worker");
+            await testWorkerLoss(runtime, owner, waitingForExit);
+        } else {
+            await testExports(runtime, heap, waitingForExit);
+        }
+        document.body.dataset.mainThreadExports = deadlineTest
+            ? "Reverse import inherited the parent deadline"
+            : workerLossTest ? "Worker loss closed pending interop" : "Concurrent managed Main exports passed";
     }
-    document.body.dataset.mainThreadExports = deadlineTest
-        ? "Reverse import inherited the parent deadline"
-        : workerLossTest ? "Worker loss closed pending interop" : "Concurrent managed Main exports passed";
     // The Window facade does not load the native runtime's exit logger.
     console.log("WASM EXIT 0");
 } catch (error) {
     document.body.dataset.mainThreadExports = error.stack ?? String(error);
     exit(1, error);
+}
+
+async function testDeferred(runtime, mainWaiting) {
+    const assembly = runtime.getConfig().mainAssemblyName;
+    const { GetEntryAddress } = (await runtime.getAssemblyExports(assembly)).MainThreadExportTest;
+    const entryAddress = (await GetEntryAddress(0)) >>> 2;
+    const main = runtime.runMain(undefined, ["MainThreadExportTest", "DeferredMainThreadExportTest"]);
+    await Promise.race([mainWaiting, main.then(() => { throw new Error("Main exited before an export released it"); })]);
+    const { RecordEntry, Release, ReleaseMain } = (await runtime.getAssemblyExports(assembly)).MainThreadExportTest;
+    const readEntries = () => Atomics.load(runtime.localHeapViewI32(), entryAddress);
+
+    const button = document.createElement("button");
+    button.id = "deferred-main-interop-click";
+    button.textContent = "Invoke managed exports";
+    await new Promise((resolve, reject) => {
+        button.addEventListener("click", event => {
+            run(event).then(resolve, reject);
+        }, { once: true });
+        document.body.append(button);
+    });
+
+    async function run(event) {
+        assert(event.isTrusted, "Expected a trusted click");
+        let settled = false;
+        const first = RecordEntry(1).finally(() => { settled = true; });
+        const second = RecordEntry(2);
+        const entered = runtime.INTERNAL.whenPendingManagedCallsStarted();
+        // Give the Worker a chance to enter if the calls were incorrectly published during dispatch.
+        const deadline = performance.now() + 100;
+        while (performance.now() < deadline)
+            assert(readEntries() === 0, "Managed code entered during the click");
+
+        await entered;
+        assert(readEntries() === 12 && !settled, "The marker must observe both FIFO entries, without waiting for completion");
+        assert(await second === 2, "The later call must finish first");
+        await Release(0);
+        assert(await first === 1, "The first call must retain its result");
+        await ReleaseMain(0);
+        assert(await main === 0, "Main failed");
+        const queued = rejects(RecordEntry(3), /exited/);
+        const marker = rejects(runtime.INTERNAL.whenPendingManagedCallsStarted(), /exited/);
+        stopRuntime(runtime);
+        await Promise.all([queued, marker]);
+    }
 }
 
 async function testExports(runtime, heap, waitingForExit) {

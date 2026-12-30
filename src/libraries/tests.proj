@@ -68,7 +68,7 @@
   </ItemGroup>
 
   <!-- Samples that require a multi-threaded runtime -->
-  <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' != 'true'" >
+  <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' != 'browser-threads-wasm'" >
     <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-threads\Wasm.Browser.Threads.Sample.csproj" />
   </ItemGroup>
 
@@ -538,7 +538,7 @@
     <SmokeTestProject Include="$(MSBuildThisFileDirectory)System.Numerics.Vectors\tests\System.Numerics.Vectors.Tests.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">
+  <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'">
     <!-- Don't want the default smoke tests - just verify that threading works -->
     <SmokeTestProject Remove="@(SmokeTestProject)" />
     <SmokeTestProject Include="$(WasmSamplesProjectRoot)browser\browser-threads\Wasm.Browser.Threads.Sample.csproj" />

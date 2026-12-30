@@ -18,7 +18,7 @@ being generated.
   Emscripten, and templates. The .NET SDK resolves runtime and Crossgen2 packages
   separately from the local package feed.
   The CI producer stages the single-threaded feed first, then builds `clr+libs`
-  with `WasmEnableThreads=true` and adds only the threaded runtime package.
+  with `/p:TargetRid=browser-threads-wasm` and adds only the threaded runtime package.
 
   Test classes are discovered from the built test assembly (see the
   `GenerateHelixJobsList` target in `Wasm.Build.Tests.csproj`). Test categories
@@ -34,9 +34,9 @@ being generated.
   later on a managed pthread, including rejection of a callback after expiry.
   It terminates the runtime owner Worker in a separate run and verifies that
   pending exports reject before their deadline and cannot be restarted.
-  The managed entry point binds and calls a scalar import before the Window
-  attaches the interop dispatcher. After attachment, the same binding still
-  works on managed Main but rejects calls from a pthread without a loader API.
+  The managed entry point binds and calls a scalar import. The same binding
+  works from an export on managed Main but rejects calls from a pthread without
+  a loader API.
   Culture-name lookup still works on that pthread.
   The fixture keeps a JavaScript object alive while collecting its managed
   proxy, then checks that the finalizer cleared its handle on managed Main.
@@ -146,15 +146,18 @@ Managed JSON parsing remains the consumer's responsibility.
 ## Worker-hosted CoreCLR threading
 
 `MainThreadExportTests` requires the matching
-`Microsoft.NETCore.App.Runtime.multithread.browser-wasm` package in the local
+`Microsoft.NETCore.App.Runtime.browser-threads-wasm` package in the local
 feed. The Linux and Windows Browser CI producers add it to the existing WBT
 feed alongside the single-threaded pack. Missing threaded packs fail these
 tests on CI; local runs without the pack skip them.
 `Prebuilt` uses the no-workload lane and publishes without trimming or
 native relinking. `RelinkedAndTrimmed` uses the workload lane and publishes
-with both enabled. The tests verify the app's restored package and deployed
+with both enabled. It needs the matching host Crossgen2 pack to generate
+native call helpers, even though threaded ReadyToRun is disabled.
+The tests verify the app's restored package and deployed
 native Wasm, then exercise concurrent async exports and closure in Chromium
-with cross-origin isolation enabled.
+with cross-origin isolation enabled. `Deferred` also checks trusted event
+dispatch, FIFO entry, and the entry marker before and during managed Main.
 
 ## How to add tests
 
