@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- Needs an explicit Main, the test starts itself with arguments -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <CLRTestPriority>1</CLRTestPriority>
     <OutputType>Exe</OutputType>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
     <Optimize>true</Optimize>
