@@ -226,19 +226,7 @@ public class R2RTestSuites
                     method => method.SignatureString.Contains(".DeferredCallArgumentOrder(", StringComparison.Ordinal));
                 ReadyToRunMethod callee = Assert.Single(methods,
                     method => method.SignatureString.Contains("+DeferredCallReceiver.Read(", StringComparison.Ordinal));
-                WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, caller);
-                uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
-                int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
-                Assert.True(functionIndex >= 0);
-                Span<byte> pattern = stackalloc byte[12];
-                int length = 0;
-                pattern[length++] = 0x41; // i32.const
-                length += DwarfHelper.WriteSLEB128(pattern[length..],
-                    checked(-(callee.EntryPointRuntimeFunctionId * 2 + 1)));
-                pattern[length++] = 0x10; // call
-                length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
-                Assert.True(body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0,
+                Assert.True(ContainsDirectCall(reader, caller, callee),
                     "The deferred call must generate its frame identity after argument evaluation and the receiver null check.");
             }
 
@@ -303,6 +291,68 @@ public class R2RTestSuites
                     Assert.DoesNotContain(fixups, fixup => fixup.Signature.FixupKind == ReadyToRunFixupKind.MethodEntry_ReadyToRun);
                     Assert.Single(fixups, fixup => fixup.Signature.FixupKind == ReadyToRunFixupKind.StringHandle);
                 }
+            }
+        }
+    }
+
+    // Matches the frame identity and call emitted for a same-image target.
+    private static bool ContainsDirectCall(ReadyToRunReader reader, ReadyToRunMethod caller, ReadyToRunMethod callee)
+    {
+        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+        WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, caller);
+        uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
+        int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
+        Assert.True(functionIndex >= 0);
+        Span<byte> pattern = stackalloc byte[12];
+        int length = 0;
+        pattern[length++] = 0x41; // i32.const
+        length += DwarfHelper.WriteSLEB128(pattern[length..], checked(-(callee.EntryPointRuntimeFunctionId * 2 + 1)));
+        pattern[length++] = 0x10; // call
+        length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
+        return body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0;
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WasmJitCreatedCallsAreDirect(bool disableDeferredWasmCalls)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmJitCreatedCallsAreDirect),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmJitCreatedCallsAreDirect),
+            [
+                new(nameof(WasmJitCreatedCallsAreDirect), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs =
+                    [
+                        "--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath,
+                        .. disableDeferredWasmCalls ? new[] { "--disable-deferred-wasm-calls" } : Array.Empty<string>(),
+                    ],
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        void Validate(ReadyToRunReader reader)
+        {
+            List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader);
+            foreach ((string callerName, string calleeName) in new[]
+            {
+                (".CopySpan(", "System.SpanHelpers.Memmove("),
+                (".CreateStaticDelegate(", "System.Delegate.DelegateConstruct("),
+            })
+            {
+                ReadyToRunMethod caller = Assert.Single(methods,
+                    method => method.SignatureString.Contains(callerName, StringComparison.Ordinal));
+                ReadyToRunMethod callee = Assert.Single(methods,
+                    method => method.SignatureString.Contains(calleeName, StringComparison.Ordinal));
+                Assert.Equal(!disableDeferredWasmCalls, ContainsDirectCall(reader, caller, callee));
             }
         }
     }
