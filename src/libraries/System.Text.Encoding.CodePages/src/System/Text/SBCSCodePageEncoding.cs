@@ -103,44 +103,35 @@ namespace System.Text
             // Read our data file and set mapBytesToUnicode and mapUnicodeToBytes appropriately
             // First table is just all 256 mappings
 
-            byte[] buffer = new byte[256 * sizeof(char)];
-            CodePagesEncodingData.Slice(m_firstDataWordOffset, buffer.Length).CopyTo(buffer);
+            ReadOnlySpan<byte> buffer = CodePageData.Slice(0, 256 * sizeof(char));
 
-            fixed (byte* pBuffer = &buffer[0])
+            for (int b = 0; b < 256; b++)
             {
-                for (int b = 0; b < 256; b++)
+                char c = (char)BinaryPrimitives.ReadUInt16LittleEndian(buffer.Slice(sizeof(char) * b));
+                // Don't want to force 0's to map Unicode wrong.  0 byte == 0 unicode already taken care of
+                if (c != 0 || b == 0)
                 {
-                    char c;
                     // SAFETY: To be audited
                     unsafe
                     {
-                        c = (char)ReadUInt16(pBuffer + 2 * b);
+                        mapBytesToUnicode[b] = c;
                     }
-                    // Don't want to force 0's to map Unicode wrong.  0 byte == 0 unicode already taken care of
-                    if (c != 0 || b == 0)
-                    {
-                        // SAFETY: To be audited
-                        unsafe
-                        {
-                            mapBytesToUnicode[b] = c;
-                        }
 
-                        if (c != UNKNOWN_CHAR)
-                        {
-                            // SAFETY: To be audited
-                            unsafe
-                            {
-                                mapUnicodeToBytes[c] = (byte)b;
-                            }
-                        }
-                    }
-                    else
+                    if (c != UNKNOWN_CHAR)
                     {
                         // SAFETY: To be audited
                         unsafe
                         {
-                            mapBytesToUnicode[b] = UNKNOWN_CHAR;
+                            mapUnicodeToBytes[c] = (byte)b;
                         }
+                    }
+                }
+                else
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        mapBytesToUnicode[b] = UNKNOWN_CHAR;
                     }
                 }
             }
@@ -173,8 +164,7 @@ namespace System.Text
                     // First check the SBCS->Unicode best fit table, which starts right after the
                     // 256 word data table.  This table looks like word, word where 1st word is byte and 2nd
                     // word is replacement for that word.  It ends when byte == 0.
-                    byte[] buffer = new byte[m_dataSize - 512];
-                    CodePagesEncodingData.Slice(m_firstDataWordOffset + 512, buffer.Length).CopyTo(buffer);
+                    ReadOnlySpan<byte> buffer = CodePageData.Slice(512);
 
                     fixed (byte* pBuffer = buffer)
                     {

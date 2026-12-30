@@ -203,8 +203,8 @@ namespace System.Text
 
         // Real variables
         protected CodePageHeader m_codePageHeader;
-        protected int m_firstDataWordOffset;
-        protected int m_dataSize;
+        private int m_firstDataWordOffset;
+        protected ReadOnlySpan<byte> CodePageData => CodePagesEncodingData.Slice(m_firstDataWordOffset);
 
         // Safe handle wrapper around section map view
         protected SafeAllocHHandle? safeNativeMemoryHandle;
@@ -261,19 +261,6 @@ namespace System.Text
                     // Found it!
                     ReadCodePageHeader(file, codePageIndex.Offset, out m_codePageHeader);
                     m_firstDataWordOffset = codePageIndex.Offset + sizeof(CodePageHeader);
-
-                    int nextCodePageOffset;
-                    if (i == codePagesCount - 1) // last codepage
-                    {
-                        nextCodePageOffset = file.Length;
-                    }
-                    else
-                    {
-                        // Read Next codepage data to get the offset and then calculate the size
-                        ReadCodePageIndex(file, i + 1, out CodePageIndex nextCodePageIndex);
-                        nextCodePageOffset = nextCodePageIndex.Offset;
-                    }
-                    m_dataSize = nextCodePageOffset - codePageIndex.Offset - sizeof(CodePageHeader);
 
                     return true;
                 }

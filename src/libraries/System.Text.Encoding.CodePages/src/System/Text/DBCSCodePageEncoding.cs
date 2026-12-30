@@ -137,8 +137,7 @@ namespace System.Text
 
             // Move to the beginning of the data section
 
-            byte[] buffer = new byte[m_dataSize];
-            CodePagesEncodingData.Slice(m_firstDataWordOffset, buffer.Length).CopyTo(buffer);
+            ReadOnlySpan<byte> buffer = CodePageData;
 
             fixed (byte* pBuffer = buffer)
             {
@@ -264,8 +263,7 @@ namespace System.Text
 
                     // First we have to advance past original character mapping table
                     // Move to the beginning of the data section
-                    byte[] buffer = new byte[m_dataSize];
-                    CodePagesEncodingData.Slice(m_firstDataWordOffset, buffer.Length).CopyTo(buffer);
+                    ReadOnlySpan<byte> buffer = CodePageData;
 
                     fixed (byte* pBuffer = buffer)
                     {
