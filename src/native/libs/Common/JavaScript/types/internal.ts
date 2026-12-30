@@ -78,6 +78,8 @@ export type LoaderConfigInternal = LoaderConfig & {
     asyncFlushOnExit?: boolean
     interopCleanupOnExit?: boolean
     devToolsInstrumentation?: boolean
+    // Keep in sync with JSHostImplementation.JSThreadBlockingMode.
+    jsThreadBlockingMode?: "PreventSynchronousJSExport" | "ThrowWhenBlockingWait" | "WarnWhenBlockingWait" | "DangerousAllowBlockingWait"
 };
 
 

@@ -4,10 +4,48 @@
 import { Module, dotnetBrowserUtilsExports } from "./cross-module";
 import { jsInteropState } from "./marshal";
 import { ENVIRONMENT_IS_WEB } from "./per-module";
-import { isRuntimeRunning } from "./utils";
+import { assertRuntimeRunning, isRuntimeRunning } from "./utils";
 
 let spreadTimersMaximum = 0;
 const pendingJsTimers: Set<number> = new Set();
+let managedCallChannel: MessageChannel | undefined;
+let pendingManagedCalls: { start: () => void, reject: (reason: Error) => void }[] = [];
+
+export function enqueueManagedCall<T>(invoke: () => T | PromiseLike<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        assertRuntimeRunning();
+        if (!managedCallChannel) {
+            managedCallChannel = new MessageChannel();
+            managedCallChannel.port1.onmessage = () => {
+                const calls = pendingManagedCalls;
+                pendingManagedCalls = [];
+                // Start calls in order without waiting for their results. Work queued by
+                // one of these calls runs in a later browser task.
+                for (const call of calls) {
+                    call.start();
+                }
+            };
+        }
+        if (pendingManagedCalls.length === 0) {
+            managedCallChannel.port2.postMessage(null);
+        }
+        pendingManagedCalls.push({
+            start: () => {
+                try {
+                    assertRuntimeRunning();
+                    resolve(invoke());
+                } catch (error) {
+                    reject(error);
+                }
+            },
+            reject,
+        });
+    });
+}
+
+export function whenPendingManagedCallsStarted(): Promise<void> {
+    return enqueueManagedCall(() => undefined);
+}
 
 export function initializeScheduling(): void {
     if (ENVIRONMENT_IS_WEB && globalThis.navigator) {
@@ -23,6 +61,18 @@ export function initializeScheduling(): void {
 }
 
 export function abortInteropTimers(): void {
+    if (managedCallChannel) {
+        managedCallChannel.port1.close();
+        managedCallChannel.port2.close();
+        managedCallChannel = undefined;
+        const calls = pendingManagedCalls;
+        pendingManagedCalls = [];
+        const error = new Error("The runtime stopped before the managed call could start.");
+        for (const call of calls) {
+            call.reject(error);
+        }
+    }
+
     for (const id of pendingJsTimers) {
         globalThis.clearTimeout(id);
         Module.runtimeKeepalivePop();

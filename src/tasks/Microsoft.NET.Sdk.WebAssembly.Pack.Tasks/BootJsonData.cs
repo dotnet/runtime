@@ -152,6 +152,9 @@ public class BootJsonData
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public bool? devToolsInstrumentation { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public string jsThreadBlockingMode { get; set; }
 }
 
 /// <summary>

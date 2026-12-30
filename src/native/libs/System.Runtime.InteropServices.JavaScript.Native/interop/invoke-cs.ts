@@ -16,6 +16,7 @@ import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
 import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
+import { enqueueManagedCall } from "./scheduling";
 
 type MainInteropExport = (argument: number, frame: MainInteropFrame) => unknown;
 export const mainInteropExports = new WeakMap<Function, MainInteropExport>();
@@ -27,7 +28,11 @@ export async function getAssemblyExports(assemblyName: string): Promise<any> {
     }
     const result = exportsByAssembly.get(assemblyName);
     if (!result) {
-        await bindAssemblyExports(assemblyName);
+        if (jsInteropState.deferManagedInterop) {
+            await enqueueManagedCall(() => exportsByAssembly.has(assemblyName) ? undefined : bindAssemblyExports(assemblyName));
+        } else {
+            await bindAssemblyExports(assemblyName);
+        }
     }
 
     return exportsByAssembly.get(assemblyName) || {};
@@ -102,6 +107,15 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
         } else {
             boundFn = bindFn(closure);
         }
+    }
+
+    if (jsInteropState.deferManagedInterop) {
+        const invoke = boundFn;
+        boundFn = isAsync
+            ? (...args: unknown[]) => enqueueManagedCall(() => invoke(...args))
+            : () => {
+                throw new Error(`The runtime does not support synchronous calls to [JSExport] ${fullyQualifiedName}. Return Task or Task<T> instead.`);
+            };
     }
 
     // this is just to make debugging easier.

@@ -666,6 +666,62 @@ try {
             testOutput(`interop measures: ${interopMeasures > 0 ? "yes" : "no"}`);
             exit(0);
             break;
+        case "DeferredInteropEvent": {
+            const { Call } = exports.DeferredInteropTest;
+            const parent = document.createElement("div");
+            const button = document.createElement("button");
+            button.id = "deferred-interop-click";
+            button.textContent = "Call .NET";
+            parent.append(button);
+
+            let clickEvent;
+            let observedDispatch;
+            setModuleImports("deferred-interop-test", {
+                recordStart: () => { observedDispatch = [clickEvent.isTrusted, clickEvent.eventPhase, clickEvent.defaultPrevented]; }
+            });
+            parent.addEventListener("click", event => event.preventDefault(), { once: true });
+            const result = await new Promise(resolve => {
+                button.addEventListener("click", event => {
+                    clickEvent = event;
+                    resolve(Call(0));
+                }, { once: true });
+                document.body.append(parent);
+            });
+            if (result !== 0 || !observedDispatch?.[0] || observedDispatch[1] !== Event.NONE || !observedDispatch[2]) {
+                throw new Error(`Managed entry did not follow trusted click dispatch: ${observedDispatch}`);
+            }
+            testOutput(`${testCase} passed`);
+            exit(0);
+            break;
+        }
+        case "DeferredInteropQueue": {
+            const { Call, Release } = exports.DeferredInteropTest;
+            const starts = [];
+            setModuleImports("deferred-interop-test", { recordStart: id => starts.push(id) });
+            let firstFinished = false;
+            const first = Call(1).then(result => {
+                firstFinished = true;
+                return result;
+            });
+            const second = Call(2);
+            if (starts.length !== 0) {
+                throw new Error(`Managed calls started inline: ${starts}`);
+            }
+            await INTERNAL.whenPendingManagedCallsStarted();
+            if (starts.join(",") !== "1,2") {
+                throw new Error(`Unexpected start order at the queue marker: ${starts}`);
+            }
+            if (await second !== 2 || firstFinished) {
+                throw new Error("The later managed call did not complete while the first was pending.");
+            }
+            await Release();
+            if (await first !== 1) {
+                throw new Error("The first managed call did not complete after release.");
+            }
+            testOutput(`${testCase} passed`);
+            exit(0);
+            break;
+        }
         case "LogProfilerTest":
             console.log("not ready yet")
             const myExports = await getAssemblyExports(config.mainAssemblyName);
