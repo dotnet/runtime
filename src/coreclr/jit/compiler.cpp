@@ -2088,6 +2088,9 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     opts.compDbgInfo = jitFlags->IsSet(JitFlags::JIT_FLAG_DEBUG_INFO);
     opts.compDbgEnC  = jitFlags->IsSet(JitFlags::JIT_FLAG_DEBUG_EnC);
 
+    // Inlinees also need this when folding expressions involving relocatable handles.
+    opts.compReloc = jitFlags->IsSet(JitFlags::JIT_FLAG_RELOC);
+
 #ifdef DEBUG
     opts.compJitAlignLoopAdaptive       = JitConfig.JitAlignLoopAdaptive() == 1;
     opts.compJitAlignLoopBoundary       = (unsigned short)JitConfig.JitAlignLoopBoundary();
@@ -2933,8 +2936,6 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 #endif
 
     //-------------------------------------------------------------------------
-
-    opts.compReloc = jitFlags->IsSet(JitFlags::JIT_FLAG_RELOC);
 
     bool enableFakeSplitting = false;
 

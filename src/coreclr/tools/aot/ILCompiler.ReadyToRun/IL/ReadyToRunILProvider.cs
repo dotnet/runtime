@@ -55,11 +55,22 @@ namespace Internal.IL
                 && method.Name == "CreateInstance"u8)
             {
                 TypeDesc type = method.Instantiation[0];
-                if (type.IsValueType && type.GetParameterlessConstructor() == null)
+                if (type.IsValueType)
                 {
+                    if (type.GetParameterlessConstructor() != null)
+                        return null;
+
                     // Replace the body with implementation that just returns "default"
                     MethodDesc createDefaultInstance = method.OwningType.GetKnownMethod("CreateDefaultInstance"u8, method.GetTypicalMethodDefinition().Signature);
                     return GetMethodIL(createDefaultInstance.MakeInstantiatedMethod(type));
+                }
+
+                if (!type.IsCanonicalSubtype(CanonicalFormKind.Any) && !type.IsDelegate && type.GetDefaultConstructor() != null)
+                {
+                    MethodDesc factory = method.OwningType.GetMethod("CreateInstanceForReferenceType"u8,
+                        method.GetTypicalMethodDefinition().Signature);
+                    if (factory != null && GetMethodIL(factory) is MethodIL body)
+                        return new InstantiatedMethodIL(method, body);
                 }
             }
 

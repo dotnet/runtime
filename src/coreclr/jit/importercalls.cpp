@@ -3755,8 +3755,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             // Intrinsics that we should always expand for NativeAOT. These are
             // required to be expanded due to ILScanner assumptions.
             case NI_Internal_Runtime_MethodTable_Of:
-            case NI_System_Activator_AllocatorOf:
-            case NI_System_Activator_DefaultConstructorOf:
+            case NI_System_Activator_GetDefaultConstructorPointer:
             case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsReferenceOrContainsReferences:
                 mustExpand = true;
                 break;
@@ -3995,42 +3994,14 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             }
 
             case NI_Internal_Runtime_MethodTable_Of:
-            case NI_System_Activator_AllocatorOf:
-            case NI_System_Activator_DefaultConstructorOf:
+            case NI_System_Activator_GetDefaultConstructorPointer:
             {
                 assert(IsTargetAbi(CORINFO_NATIVEAOT_ABI)); // Only NativeAOT supports it.
-                CORINFO_RESOLVED_TOKEN resolvedToken;
-                resolvedToken.tokenContext = impTokenLookupContextHandle;
-                resolvedToken.tokenScope   = info.compScopeHnd;
-                resolvedToken.token        = memberRef;
-                resolvedToken.tokenType    = CORINFO_TOKENKIND_Method;
+                assert(callType == TYP_I_IMPL);
 
                 CORINFO_GENERICHANDLE_RESULT embedInfo;
-                info.compCompHnd->expandRawHandleIntrinsic(&resolvedToken, info.compMethodHnd, &embedInfo);
-
-                GenTree* rawHandle =
-                    impLookupToTree(&embedInfo.lookup, gtTokenToIconFlags(memberRef), embedInfo.compileTimeHandle);
-                if (rawHandle == nullptr)
-                {
-                    return nullptr;
-                }
-
-                noway_assert(genTypeSize(rawHandle->TypeGet()) == genTypeSize(TYP_I_IMPL));
-
-                unsigned rawHandleSlot = lvaGrabTemp(true DEBUGARG("rawHandle"));
-                impStoreToTemp(rawHandleSlot, rawHandle, CHECK_SPILL_NONE);
-
-                GenTree*  lclVarAddr = gtNewLclVarAddrNode(rawHandleSlot);
-                var_types resultType = JITtype2varType(sig->retType);
-                if (resultType == TYP_STRUCT)
-                {
-                    retNode = gtNewBlkIndir(typGetObjLayout(sig->retTypeClass), lclVarAddr);
-                }
-                else
-                {
-                    retNode = gtNewIndir(resultType, lclVarAddr);
-                }
-                break;
+                info.compCompHnd->expandRawHandleIntrinsic(pResolvedToken, info.compMethodHnd, &embedInfo);
+                return impLookupToTree(&embedInfo.lookup, gtTokenToIconFlags(memberRef), embedInfo.compileTimeHandle);
             }
 
             case NI_System_Activator_CreateInstance_T:
@@ -4039,14 +4010,9 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 break;
             }
 
-            case NI_System_Activator_Allocate:
-            case NI_System_Activator_CallConstructor:
+            case NI_System_Activator_AllocatorOf:
+            case NI_System_Activator_DefaultConstructorOf:
             {
-                if (IsAot())
-                {
-                    break;
-                }
-
                 // The VM only returns a constructor for a known, directly
                 // allocatable T with a public parameterless constructor.
                 CORINFO_GENERICHANDLE_RESULT ctorHandle;
@@ -4057,9 +4023,8 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 }
 
                 CORINFO_CLASS_HANDLE type = getMethodInstantiationArgument(pResolvedToken->hMethod, 0);
-                if (ni == NI_System_Activator_Allocate)
+                if (ni == NI_System_Activator_AllocatorOf)
                 {
-                    // As for newobj, keep the allocation in a single-def temp.
                     unsigned tmp = lvaGrabTemp(true DEBUGARG("Activator allocation"));
                     if (compDonotInline())
                     {
@@ -4079,8 +4044,6 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 }
                 else
                 {
-                    // Keep the constructor in CoreLib's try block. Normal
-                    // inlining and empty try removal can eliminate the handler.
                     CORINFO_CALL_INFO ctorInfo = {};
                     ctorInfo.hMethod           = (CORINFO_METHOD_HANDLE)ctorHandle.compileTimeHandle;
                     ctorInfo.methodFlags       = info.compCompHnd->getMethodAttribs(ctorInfo.hMethod);
@@ -11855,17 +11818,9 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                 {
                     if (strcmp(className, "Activator") == 0)
                     {
-                        if (strcmp(methodName, "Allocate") == 0)
-                        {
-                            result = NI_System_Activator_Allocate;
-                        }
-                        else if (strcmp(methodName, "AllocatorOf") == 0)
+                        if (strcmp(methodName, "AllocatorOf") == 0)
                         {
                             result = NI_System_Activator_AllocatorOf;
-                        }
-                        else if (strcmp(methodName, "CallConstructor") == 0)
-                        {
-                            result = NI_System_Activator_CallConstructor;
                         }
                         else if (strcmp(methodName, "CreateInstance") == 0)
                         {
@@ -11879,6 +11834,10 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                         else if (strcmp(methodName, "DefaultConstructorOf") == 0)
                         {
                             result = NI_System_Activator_DefaultConstructorOf;
+                        }
+                        else if (strcmp(methodName, "GetDefaultConstructorPointer") == 0)
+                        {
+                            result = NI_System_Activator_GetDefaultConstructorPointer;
                         }
                     }
                     else if (strcmp(className, "ArgumentNullException") == 0)

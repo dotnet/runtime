@@ -167,20 +167,20 @@ namespace System
         // are wrapped in TargetInvocationException.
         private static T CreateInstanceForReferenceType<T>() where T : class
         {
-            object instance = Allocate<T>();
+            object instance = AllocatorOf<T>();
             InvokeConstructor<T>(instance, cache: null, wrapExceptions: true);
             return (T)instance;
         }
 
         [Intrinsic]
-        private static object Allocate<T>() where T : allows ref struct
+        private static object AllocatorOf<T>() where T : allows ref struct
         {
             var type = (RuntimeType)typeof(T);
             return type.GetOrCreateCacheEntry<RuntimeType.ActivatorCache>().CreateUninitializedObject(type)!;
         }
 
         [Intrinsic]
-        private static void CallConstructor<T>(object instance) where T : allows ref struct =>
+        private static void DefaultConstructorOf<T>(object instance) where T : allows ref struct =>
             ((RuntimeType)instance.GetType()).GetOrCreateCacheEntry<RuntimeType.ActivatorCache>().CallRefConstructor(instance);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -191,7 +191,7 @@ namespace System
             {
                 if (cache is null)
                 {
-                    CallConstructor<T>(instance!);
+                    DefaultConstructorOf<T>(instance!);
                 }
                 else
                 {

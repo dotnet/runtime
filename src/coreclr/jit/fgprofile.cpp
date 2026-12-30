@@ -2674,8 +2674,7 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
             case NI_System_Threading_Volatile_ReadBarrier:
             case NI_System_Threading_Volatile_WriteBarrier:
             case NI_System_StubHelpers_NextCallReturnAddress:
-            case NI_System_Activator_AllocatorOf:
-            case NI_System_Activator_DefaultConstructorOf:
+            case NI_System_Activator_GetDefaultConstructorPointer:
             case NI_Internal_Runtime_MethodTable_Of:
             case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsKnownConstant:
             case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsRuntimeAsync:

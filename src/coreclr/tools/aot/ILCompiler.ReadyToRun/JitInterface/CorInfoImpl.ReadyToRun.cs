@@ -1514,13 +1514,15 @@ namespace Internal.JitInterface
         {
             var method = HandleToObject(ftn);
 
+            // The token comes from the target method. Use its owning type so
+            // synthesized calls retain the target's generic instantiation.
             var entrypoint = _compilation.NodeFactory.MethodEntrypoint(
                 new MethodWithToken(
                     method,
                     _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(method, true, true),
                     null,
                     false,
-                    MethodBeingCompiled),
+                    genericContextObject: null),
                 false,
                 false,
                 false);
@@ -3522,8 +3524,9 @@ namespace Internal.JitInterface
 
         private void getMethodVTableOffset(CORINFO_METHOD_STRUCT_* method, ref uint offsetOfIndirection, ref uint offsetAfterIndirection, ref bool isRelative)
         { throw new NotImplementedException("getMethodVTableOffset"); }
+
         private void expandRawHandleIntrinsic(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_GENERICHANDLE_RESULT pResult)
-        { throw new NotImplementedException("expandRawHandleIntrinsic"); }
+            => ExpandActivatorIntrinsic(ref pResolvedToken, ref pResult);
 
         private byte[] _bbCounts;
         private bool _pgoTokenMissing;
