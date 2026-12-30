@@ -12,8 +12,6 @@ namespace System.Diagnostics.Tracing
     internal static partial class EventPipeInternal
     {
 #if FEATURE_PERFTRACING
-        internal static bool IsSupported() => true;
-
         //
         // These PInvokes are used by the configuration APIs to interact with EventPipe.
         //

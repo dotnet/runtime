@@ -16,8 +16,9 @@ test assemblies instead. The shipping WASI host is always relinked per applicati
 
 CoreLib's library-build ILLink pass runs before the host scans it. With
 `BrowserHostUseTrimmedCoreLib=true`, the Browser Production host reuses the
-original CoreLib compilation and runs ILLink with Production-specific
-substitutions before generating call helpers. The matching CoreLib and native
+original CoreLib compilation and runs ILLink with the Production feature switches
+(`EventSource.IsSupported` and `MetadataUpdater.IsSupported` disabled) before
+generating call helpers. The matching CoreLib and native
 prelink are staged together under `production-trimmed`.
 
 The generator lives in

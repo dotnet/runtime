@@ -69,11 +69,6 @@ namespace System.Reflection.Metadata
         /// Returns true if the apply assembly update is enabled and available.
         /// </summary>
         [FeatureSwitchDefinition("System.Reflection.Metadata.MetadataUpdater.IsSupported")]
-        public static bool IsSupported => SupportCache.Value;
-
-        private static class SupportCache
-        {
-            internal static readonly bool Value = IsApplyUpdateSupported();
-        }
+        public static bool IsSupported { get; } = IsApplyUpdateSupported();
     }
 }

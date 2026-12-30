@@ -41,7 +41,7 @@ namespace System.Diagnostics.Tracing
         private EventPipeEventDispatcher()
         {
             // Get the ID of the runtime provider so that it can be used as a filter when processing events.
-            if (EventPipeInternal.IsSupported())
+            if (EventSource.IsSupported)
             {
                 m_RuntimeProviderID = EventPipeInternal.GetProvider(NativeRuntimeEventSource.EventSourceName);
             }
@@ -49,7 +49,7 @@ namespace System.Diagnostics.Tracing
 
         internal void SendCommand(EventListener eventListener, EventCommand command, bool enable, EventLevel level, EventKeywords matchAnyKeywords)
         {
-            if (!EventPipeInternal.IsSupported())
+            if (!EventSource.IsSupported)
             {
                 return;
             }

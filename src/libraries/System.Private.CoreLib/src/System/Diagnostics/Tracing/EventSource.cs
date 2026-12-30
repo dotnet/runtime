@@ -766,7 +766,7 @@ namespace System.Diagnostics.Tracing
         {
             // If the EventSource is set to emit all events as TraceLogging events, skip this initialization.
             // Events will be defined when they are emitted for the first time.
-            if (!EventPipeInternal.IsSupported() || SelfDescribingEvents)
+            if (!IsSupported || SelfDescribingEvents)
             {
                 return;
             }
