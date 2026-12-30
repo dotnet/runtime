@@ -18,6 +18,7 @@ namespace System.Runtime.InteropServices.JavaScript
         private readonly Dictionary<nint, JSObjectReference> ThreadCsOwnedObjects = new();
         // we use this to maintain identity of GCHandle for a managed object
         private readonly Dictionary<object, nint> ThreadJsOwnedObjects = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<nint> ThreadJsOwnedPinnedHandles = new();
         // this is similar to GCHandle, but the GCVHandle is allocated on JS side and this keeps the C# proxy alive
         private readonly Dictionary<nint, PromiseHolder> ThreadJsOwnedHolders = new();
         // JSVHandle is like JSHandle, but it's not tracked and allocated by the JS side
@@ -381,7 +382,7 @@ namespace System.Runtime.InteropServices.JavaScript
         //  strong references, allowing the managed object to be collected.
         // This ensures that things like delegates and promises will never 'go away' while JS
         //  is expecting to be able to invoke or await them.
-        public IntPtr GetJSOwnedObjectGCHandle(object obj, GCHandleType handleType = GCHandleType.Normal)
+        public IntPtr GetJSOwnedObjectGCHandle(object obj)
         {
             if (obj == null)
             {
@@ -397,9 +398,22 @@ namespace System.Runtime.InteropServices.JavaScript
                     return gcHandle;
                 }
 
-                IntPtr result = (IntPtr)GCHandle.Alloc(obj, handleType);
+                IntPtr result = (IntPtr)GCHandle.Alloc(obj);
                 ThreadJsOwnedObjects[obj] = result;
                 return result;
+            }
+        }
+
+        // Different views of the same array have independent lifetimes on the JS side.
+        public nint CreateJSOwnedPinnedGCHandle(Array array)
+        {
+#if FEATURE_WASM_MANAGED_THREADS
+            lock (this)
+#endif
+            {
+                nint handle = (nint)GCHandle.Alloc(array, GCHandleType.Pinned);
+                ThreadJsOwnedPinnedHandles.Add(handle);
+                return handle;
             }
         }
 
@@ -494,6 +508,10 @@ namespace System.Runtime.InteropServices.JavaScript
                     {
                         throw new InvalidOperationException("ReleaseJSOwnedObjectByGCHandle expected in ThreadJsOwnedHolders");
                     }
+                }
+                else if (ThreadJsOwnedPinnedHandles.Remove(gcHandle))
+                {
+                    ((GCHandle)gcHandle).Free();
                 }
                 else
                 {
@@ -660,6 +678,10 @@ namespace System.Runtime.InteropServices.JavaScript
                         GCHandle gcHandle = (GCHandle)gch;
                         gcHandle.Free();
                     }
+                    foreach (nint gch in ThreadJsOwnedPinnedHandles)
+                    {
+                        ((GCHandle)gch).Free();
+                    }
                     // the callback can re-enter and release a holder, which would mutate the
                     // dictionary, so walk a snapshot and skip whatever it already took
                     List<PromiseHolder> holders = new(ThreadJsOwnedHolders.Values);
@@ -689,6 +711,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
                     ThreadCsOwnedObjects.Clear();
                     ThreadJsOwnedObjects.Clear();
+                    ThreadJsOwnedPinnedHandles.Clear();
                     ThreadJsOwnedHolders.Clear();
                     JSVHandleFreeList.Clear();
                     NextJSVHandle = IntPtr.Zero;

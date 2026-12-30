@@ -135,15 +135,26 @@ namespace System.Runtime.InteropServices.JavaScript
             unsafe
             {
                 JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
-                Unsafe.InitBlock(payload, 0, (uint)bytes);
-                for (int i = 0; i < slot.Length; i++)
+                try
                 {
-                    ref JSMarshalerArgument arg = ref payload[i];
-                    JSObject? val = value[i];
-                    arg.ToJS(val);
-                    value[i] = val;
+                    Unsafe.InitBlock(payload, 0, (uint)bytes);
+                    for (int i = 0; i < slot.Length; i++)
+                    {
+                        ref JSMarshalerArgument arg = ref payload[i];
+                        JSObject? val = value[i];
+                        arg.ToJS(val);
+                        value[i] = val;
+                    }
+                    slot.Value.IntPtrValue = (IntPtr)payload;
+                    payload = null;
                 }
-                slot.Value.IntPtrValue = (IntPtr)payload;
+                finally
+                {
+                    if (payload != null)
+                    {
+                        NativeMemory.Free(payload);
+                    }
+                }
             }
         }
     }

@@ -591,8 +591,15 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
 
-                // and resolve it with value
-                marshaler(ref arg_value, value);
+                try
+                {
+                    marshaler(ref arg_value, value);
+                }
+                catch (Exception ex)
+                {
+                    arg_value.ToJS(ex);
+                    arg_handle.slot.Kind = MarshalerKind.TaskRejected;
+                }
 
                 // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
                 holder.DisposeImpl(skipJsCleanup: true);

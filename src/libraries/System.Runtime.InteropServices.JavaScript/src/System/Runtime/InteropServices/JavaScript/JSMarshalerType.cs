@@ -200,7 +200,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// Marshal as instance of ArraySegment class on JavaScript side.
         /// </summary>
         /// <remarks>
-        /// ArraySegment will hold <see cref="GCHandleType.Pinned"/> to underlying array until disposed or garbage collected on JS side.
+        /// Each JavaScript view pins the underlying array until that view is disposed or garbage collected.
         /// </remarks>
         /// <param name="element">Metadata about the type of the array element.</param>
         /// <returns>The marshaler metadata.</returns>

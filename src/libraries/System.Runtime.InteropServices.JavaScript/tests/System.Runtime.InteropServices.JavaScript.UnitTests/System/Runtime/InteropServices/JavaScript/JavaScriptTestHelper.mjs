@@ -51,6 +51,15 @@ export function getArraySegmentByteLength(view) {
     }
 }
 
+export function disposeArraySegmentsIndependently(first, second) {
+    const getCount = () => App.runtime.INTERNAL.getProxyCounts()[2];
+    const before = getCount();
+    first.dispose();
+    const afterFirst = getCount();
+    second.dispose();
+    return afterFirst === before - 1 && getCount() === afterFirst - 1;
+}
+
 export function describeSegment(view) {
     if (view === null || view === undefined) {
         return "null";
