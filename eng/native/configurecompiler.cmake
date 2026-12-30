@@ -349,15 +349,10 @@ elseif(CLR_CMAKE_HOST_OPENBSD)
   # The PAL's hand-written asm lacks endbr64 landing pads, so disable branch-target CFI.
   add_linker_flag("-Wl,-z,nobtcfi")
 elseif(CLR_CMAKE_HOST_SUNOS)
-  # llvm's assembler crashes with noexecstack with solaris triplet;
-  # bug report with minimal repro at: https://github.com/llvm/llvm-project/issues/202953
-  if (CMAKE_C_COMPILER_ID MATCHES "GNU")
-    add_compile_options($<$<COMPILE_LANGUAGE:ASM>:-Wa,--noexecstack>)
-  endif()
-
+  add_compile_options($<$<COMPILE_LANGUAGE:ASM>:-Wa,--noexecstack>)
   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fstack-protector")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fstack-protector")
-  add_definitions(-D__EXTENSIONS__ -D_XPG4_2 -D_POSIX_PTHREAD_SEMANTICS -D_REENTRANT)
+  add_definitions(-D__EXTENSIONS__ -D_XOPEN_SOURCE=600 -D_POSIX_PTHREAD_SEMANTICS -D_REENTRANT)
 elseif(CLR_CMAKE_HOST_APPLE)
   # enable support for X/Open and POSIX APIs, like the <ucontext.h> header file
   add_definitions(-D_XOPEN_SOURCE)
@@ -372,6 +367,21 @@ elseif(CLR_CMAKE_HOST_APPLE)
     check_linker_flag(C "-Wl,-bind_at_load,-fatal_warnings" LINKER_SUPPORTS_BIND_AT_LOAD_FLAG)
     if(LINKER_SUPPORTS_BIND_AT_LOAD_FLAG)
       add_linker_flag("-Wl,-bind_at_load")
+    endif()
+
+    if(NOT CLR_CMAKE_ENABLE_SANITIZERS)
+      # CMake uses ThinLTO by default. Full LTO makes the libraries smaller.
+      set(CMAKE_C_COMPILE_OPTIONS_IPO -flto=full)
+      set(CMAKE_CXX_COMPILE_OPTIONS_IPO -flto=full)
+      set(CMAKE_C_LINK_OPTIONS_IPO -flto=full)
+      set(CMAKE_CXX_LINK_OPTIONS_IPO -flto=full)
+
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_DEBUG OFF)
+      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_CHECKED OFF)
+
+      # dsymutil reads the debug info from the object files, so keep the ones that LTO generates.
+      add_link_options("LINKER:-object_path_lto,${CMAKE_BINARY_DIR}/$<TARGET_PROPERTY:NAME>.lto.o")
     endif()
   endif()
 elseif(CLR_CMAKE_HOST_HAIKU)
