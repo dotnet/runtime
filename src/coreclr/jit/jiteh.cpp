@@ -2559,6 +2559,10 @@ bool Compiler::fgCreateFiltersForGenericExceptions()
             BasicBlock* handlerBb = eh->ebdHndBeg;
             BasicBlock* filterBb  = BasicBlock::New(this);
 
+            // The handler has no statements if it was found to be unreachable after inlining.
+            Statement* const handlerStmt = handlerBb->firstStmt();
+            const DebugInfo  debugInfo   = (handlerStmt != nullptr) ? handlerStmt->GetDebugInfo() : DebugInfo();
+
             // Now we need to spill CATCH_ARG (it should be the first thing evaluated)
             GenTree* arg = new (this, GT_CATCH_ARG) GenTree(GT_CATCH_ARG, TYP_REF);
             arg->SetHasOrderingSideEffect();
@@ -2566,7 +2570,7 @@ bool Compiler::fgCreateFiltersForGenericExceptions()
             lvaTable[tempNum].lvType = TYP_REF;
             GenTree* argStore        = gtNewTempStore(tempNum, arg);
             arg                      = gtNewLclvNode(tempNum, TYP_REF);
-            fgInsertStmtAtBeg(filterBb, gtNewStmt(argStore, handlerBb->firstStmt()->GetDebugInfo()));
+            fgInsertStmtAtBeg(filterBb, gtNewStmt(argStore, debugInfo));
 
             // Create "catchArg is TException" tree
             GenTree* runtimeLookup;
@@ -2587,7 +2591,7 @@ bool Compiler::fgCreateFiltersForGenericExceptions()
             fgInsertBBbefore(handlerBb, filterBb);
             FlowEdge* const newEdge = fgAddRefPred(handlerBb, filterBb);
             filterBb->SetKindAndTargetEdge(BBJ_EHFILTERRET, newEdge);
-            fgNewStmtAtEnd(filterBb, retFilt, handlerBb->firstStmt()->GetDebugInfo());
+            fgNewStmtAtEnd(filterBb, retFilt, debugInfo);
 
             filterBb->SetCatchType(BBCT_FILTER);
             filterBb->bbCodeOffs = handlerBb->bbCodeOffs;
