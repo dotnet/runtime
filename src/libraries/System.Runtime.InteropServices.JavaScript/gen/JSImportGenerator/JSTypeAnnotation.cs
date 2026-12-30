@@ -58,4 +58,4 @@ namespace Microsoft.Interop.JavaScript
 
     // JSType.Function<T...>: the annotations of the arguments and, for a Func, of the result as the last one.
     internal sealed record JSFunctionAnnotation(SequenceEqualImmutableArray<JSTypeAnnotation> Arguments) : JSTypeAnnotation(JSTypeFlags.Function, $"JSType.Function<{string.Join(", ", Arguments.Array.Select(static argument => argument.DisplayString))}>");
-}
+}
