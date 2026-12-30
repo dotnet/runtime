@@ -566,7 +566,14 @@ NESTED_ENTRY InterpreterStub, _TEXT, NoHandler
 #ifdef TARGET_APPLE
     mov x22, x0
 #endif
+#ifdef FEATURE_EMULATED_TLS
+    // Emulated TLS has no directly addressable t_CurrentThreadInfo symbol.
+    // The transition block above preserves the argument registers across this call.
+    bl C_FUNC(GetThreadHelper)
+    mov x20, x0
+#else
     INLINE_GETTHREAD x20 // thrashes x0 on Apple OSes (and possibly other arg registers on other Unixes)
+#endif
 #ifdef TARGET_APPLE
     mov x0, x22
 #endif
