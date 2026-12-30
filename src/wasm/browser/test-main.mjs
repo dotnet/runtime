@@ -235,19 +235,6 @@ function exitThreadedBrowser(code, reason) {
     console.log(`WASM EXIT ${code}`);
 }
 
-const App = {
-    invoke_js(js_code) {
-        const closedEval = function (Module, INTERNAL, code) {
-            return eval(code);
-        };
-        const res = closedEval(globalThis.App.runtime.Module, globalThis.App.runtime.INTERNAL, js_code);
-        return (res === undefined || res === null || typeof res === "string")
-            ? null
-            : res.toString();
-    }
-};
-globalThis.App = App; // Necessary as tests use it
-
 function configureRuntime(dotnet, runArgs) {
     dotnet
         .withVirtualWorkingDirectory(runArgs.workingDirectory)
@@ -305,9 +292,8 @@ async function run() {
 
         configureRuntime(dotnet, runArgs);
 
-        App.runtime = await dotnet.create();
-        App.runArgs = runArgs
-        if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && App.runtime.runtimeBuildInfo.wasmEnableThreads) {
+        const runtime = await dotnet.create();
+        if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && runtime.runtimeBuildInfo.wasmEnableThreads) {
             runtimeExit = exitThreadedBrowser;
         }
 
@@ -318,7 +304,7 @@ async function run() {
             console.log("Running at: " + globalThis.location.href);
         }
 
-        console.info("Initializing dotnet version " + App.runtime.runtimeBuildInfo.productVersion + " commit hash " + App.runtime.runtimeBuildInfo.gitHash);
+        console.info("Initializing dotnet version " + runtime.runtimeBuildInfo.productVersion + " commit hash " + runtime.runtimeBuildInfo.gitHash);
 
         if (runArgs.applicationArguments[0] == "--run") {
             // Run an exe
@@ -330,8 +316,8 @@ async function run() {
                 const main_assembly_name = runArgs.applicationArguments[1];
                 const app_args = runArgs.applicationArguments.slice(2);
                 const now = Date.now();
-                const result = await App.runtime.runMain(main_assembly_name, app_args);
-                console.log(`test-main.mjs exiting ${app_args.length > 1 ? main_assembly_name + " " + app_args[0] : main_assembly_name} after ${(Date.now() - now) / 60000} minutes with result ${result} and linear memory ${App.runtime.localHeapViewU8().length} bytes`);
+                const result = await runtime.runMain(main_assembly_name, app_args);
+                console.log(`test-main.mjs exiting ${app_args.length > 1 ? main_assembly_name + " " + app_args[0] : main_assembly_name} after ${(Date.now() - now) / 60000} minutes with result ${result} and linear memory ${runtime.localHeapViewU8().length} bytes`);
                 runtimeExit(result);
             } catch (error) {
                 if (error.name != "ExitStatus") {

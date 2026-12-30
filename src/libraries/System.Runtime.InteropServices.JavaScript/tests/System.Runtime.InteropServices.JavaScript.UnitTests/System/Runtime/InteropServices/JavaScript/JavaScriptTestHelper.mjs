@@ -707,6 +707,17 @@ export function isDevToolsInstrumentationEnabled() {
     return globalThis.getDotnetRuntime(0).getConfig().devToolsInstrumentation === true;
 }
 
+export function invokeJS(code) {
+    const { Module, INTERNAL } = globalThis.getDotnetRuntime(0);
+    const closedEval = function (Module, INTERNAL, code) {
+        return eval(code);
+    };
+    const result = closedEval(Module, INTERNAL, code);
+    return (result === undefined || result === null || typeof result === "string")
+        ? null
+        : result.toString();
+}
+
 export function createFunction(...parameters) {
     const body = parameters.pop();
     const parameterCount = parameters.length;
