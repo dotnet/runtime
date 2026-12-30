@@ -19,6 +19,7 @@
     <MergedWrapperProjectReference Include="FaultHandlers\CallOrder\CallOrder.ilproj" />
     <MergedWrapperProjectReference Include="FaultHandlers\Nesting\Nesting.ilproj" />
     <MergedWrapperProjectReference Include="FaultHandlers\Simple\Simple.ilproj" />
+    <MergedWrapperProjectReference Include="IL\CallSiteEH\CallSiteEH.ilproj" />
     <MergedWrapperProjectReference Include="IL\leave\leave1.ilproj" />
     <MergedWrapperProjectReference Include="IL\mutualrecur-tailcall\MutualRecur-TailCall.ilproj" />
     <MergedWrapperProjectReference Include="IL\PInvokeTail\PInvokeTail.ilproj" />
