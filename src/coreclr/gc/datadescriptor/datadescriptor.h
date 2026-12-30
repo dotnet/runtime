@@ -11,6 +11,7 @@
 #include "gchandletableimpl.h"
 #include "handletablepriv.h"
 #include "gceventstatus.h"
+#include <minipal/memorybarrierprocesswide.h>
 
 #ifdef SERVER_GC
 #define GC_NAMESPACE SVR
