@@ -2,8 +2,7 @@
 
   <PropertyGroup>
     <AssemblyName>Microsoft.Interop.LibraryImportGenerator</AssemblyName>
-    <!-- Plural so static graph builds reach the netstandard2.0 build pinned by SetTargetFramework in eng/generators.targets. -->
-    <TargetFrameworks>netstandard2.0</TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Microsoft.Interop</RootNamespace>
     <IsRoslynComponent>true</IsRoslynComponent>

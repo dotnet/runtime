@@ -7,6 +7,10 @@
     <InstallerName>dotnet-targeting-pack</InstallerName>
     <VSInsertionShortComponentName>NetCore.TargetingPack</VSInsertionShortComponentName>
     <PackageDescription>A set of .NET APIs that are included in the default .NET application model. Contains reference assemblies, documentation, and other design-time assets.</PackageDescription>
+    <!-- Negotiate project references against netstandard2.0: this selects the netstandard2.0 build of multi-targeting
+         generators and passes no TargetFramework to single-targeting ones, like library references do. This applies to
+         every project reference that negotiates a target framework, which are only the generators: sfx-src.proj skips it. -->
+    <ReferringTargetFrameworkForProjectReferences>netstandard2.0</ReferringTargetFrameworkForProjectReferences>
   </PropertyGroup>
 
   <Import Project="$(LibrariesProjectRoot)NetCoreAppLibraryProjectReferences.props" />
@@ -19,11 +23,11 @@
                       SkipGetTargetFrameworkProperties="true"
                       OutputItemType="_NetCoreAppLibrarySourceAssembly" />
     <ProjectReference Include="@(NetCoreAppLibraryGeneratorProject)"
+                      AdditionalProperties="BuildAllProjects=true"
                       GlobalPropertiesToRemove="RuntimeIdentifier"
                       OutputItemType="_NetCoreAppRefPackGeneratorFile"
                       ReferenceOutputAssembly="false"
-                      SetConfiguration="Configuration=$(LibrariesConfiguration)"
-                      SetTargetFramework="TargetFramework=netstandard2.0" />
+                      SetConfiguration="Configuration=$(LibrariesConfiguration)" />
   </ItemGroup>
 
   <Target Name="AddFrameworkFilesToPackage"

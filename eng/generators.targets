@@ -88,13 +88,32 @@
       <IsLibrariesGenerator Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(LibrariesProjectRoot)')) and
                                        $([System.String]::Copy('%(FullPath)').Contains('$([System.IO.Path]::DirectorySeparatorChar)gen$([System.IO.Path]::DirectorySeparatorChar)'))">true</IsLibrariesGenerator>
     </_LibrariesGeneratorProjectReference>
-    <!-- Static graph construction drops SetTargetFramework on references from single-targeted projects
-         (https://github.com/dotnet/msbuild/issues/15629). Pinned generators declare a plural TargetFrameworks so
-         the graph still reaches the netstandard2.0 build through their outer build. -->
-    <ProjectReference Update="@(_LibrariesGeneratorProjectReference->WithMetadataValue('IsLibrariesGenerator', 'true'))"
-                      SetConfiguration="Configuration=$(LibrariesConfiguration)"
-                      SetTargetFramework="TargetFramework=netstandard2.0" />
+    <!-- Don't pass a TargetFramework via SetTargetFramework: that would build single-targeting generators a second time,
+         concurrently, next to references that don't pass it. Generators that multi-target are pinned to netstandard2.0
+         where they're referenced, which is checked by ValidateLibrariesGeneratorTargetFramework below. -->
+    <ProjectReference Update="@(_LibrariesGeneratorProjectReference->WithMetadataValue('IsLibrariesGenerator', 'true'))">
+      <SetConfiguration>Configuration=$(LibrariesConfiguration)</SetConfiguration>
+      <OutputItemType Condition="'%(OutputItemType)' == '' and '%(PackAsAnalyzer)' == 'true'">_LibrariesGeneratorPackAsAnalyzerOutput</OutputItemType>
+    </ProjectReference>
   </ItemGroup>
+
+  <!-- Fail if a generator resolved to a build other than netstandard2.0. That happens when a reference to a
+       multi-targeting generator isn't pinned, so target framework negotiation selects its .NETCoreApp build. -->
+  <Target Name="ValidateLibrariesGeneratorTargetFramework"
+          AfterTargets="ResolveProjectReferences"
+          Condition="'@(Analyzer)' != '' or '@(_LibrariesGeneratorPackAsAnalyzerOutput)' != ''">
+    <ItemGroup>
+      <_LibrariesGeneratorOutput Include="@(Analyzer);@(_LibrariesGeneratorPackAsAnalyzerOutput)" />
+      <_LibrariesGeneratorWithUnsupportedTargetFramework Include="@(_LibrariesGeneratorOutput)"
+                                                         Condition="'%(_LibrariesGeneratorOutput.TargetFrameworkIdentifier)' != '' and
+                                                                    '%(_LibrariesGeneratorOutput.TargetFrameworkIdentifier)' != '.NETStandard' and
+                                                                    $([System.String]::Copy('%(_LibrariesGeneratorOutput.MSBuildSourceProjectFile)').StartsWith('$(LibrariesProjectRoot)')) and
+                                                                    $([System.String]::Copy('%(_LibrariesGeneratorOutput.MSBuildSourceProjectFile)').Contains('$([System.IO.Path]::DirectorySeparatorChar)gen$([System.IO.Path]::DirectorySeparatorChar)'))" />
+      <_LibrariesGeneratorOutput Remove="@(_LibrariesGeneratorOutput)" />
+    </ItemGroup>
+    <Error Condition="'@(_LibrariesGeneratorWithUnsupportedTargetFramework)' != ''"
+           Text="Generator '%(_LibrariesGeneratorWithUnsupportedTargetFramework.MSBuildSourceProjectFile)' resolved to its %(_LibrariesGeneratorWithUnsupportedTargetFramework.TargetFrameworkIdentifier) build. Generators must be built for netstandard2.0: add SetTargetFramework=&quot;TargetFramework=netstandard2.0&quot; to the ProjectReference of generators that multi-target." />
+  </Target>
 
   <Target Name="ConfigureGenerators"
           DependsOnTargets="ConfigureLibraryImportGenerator"
