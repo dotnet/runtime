@@ -34,7 +34,7 @@
     <EnableTargetingPackDownload>false</EnableTargetingPackDownload>
     <EnableRuntimePackDownload>false</EnableRuntimePackDownload>
     <GenerateErrorForMissingTargetingPacks>false</GenerateErrorForMissingTargetingPacks>
-    <RuntimeIdentifierGraphPath Condition="'$(RuntimeIdentifier)' == 'browser-wasm64'">$(MSBuildThisFileDirectory)../src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json</RuntimeIdentifierGraphPath>
+    <RuntimeIdentifierGraphPath Condition="'$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifier)' == 'browser-threads-wasm'">$(MSBuildThisFileDirectory)../src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json</RuntimeIdentifierGraphPath>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -65,6 +65,9 @@
     <KnownFrameworkReference Update="@(KnownFrameworkReference->WithMetadataValue('Identity', '$(LocalFrameworkOverrideName)')->WithMetadataValue('TargetFramework', '$(NetCoreAppCurrent)'))"
                              RuntimePackRuntimeIdentifiers="$(_LocalAppHostRuntimeIdentifiers);browser-wasm64"
                              Condition="'$(UseLocalTargetingRuntimePack)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm64'" />
+    <KnownFrameworkReference Update="@(KnownFrameworkReference->WithMetadataValue('Identity', '$(LocalFrameworkOverrideName)')->WithMetadataValue('TargetFramework', '$(NetCoreAppCurrent)'))"
+                             RuntimePackRuntimeIdentifiers="$(_LocalAppHostRuntimeIdentifiers);browser-threads-wasm"
+                             Condition="'$(UseLocalTargetingRuntimePack)' == 'true' and '$(RuntimeIdentifier)' == 'browser-threads-wasm'" />
     <KnownRuntimePack Include="$(LocalFrameworkOverrideName)"
                       TargetFramework="$(NetCoreAppCurrent)"
                       RuntimeFrameworkName="$(LocalFrameworkOverrideName)"
