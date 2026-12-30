@@ -4019,15 +4019,7 @@ namespace System
             // that it can be wrapped in TIE if needed.
 
             object? obj = cache.CreateUninitializedObject(this);
-            try
-            {
-                cache.CallRefConstructor(obj);
-            }
-            catch (Exception e) when (wrapExceptions)
-            {
-                throw new TargetInvocationException(e);
-            }
-
+            Activator.InvokeConstructor<object>(obj, cache, wrapExceptions);
             return obj;
         }
 
@@ -4047,15 +4039,7 @@ namespace System
 
             // We reuse ActivatorCache here to ensure that we aren't always creating two entries in the cache.
             object? obj = cache.CreateUninitializedObject(this);
-            try
-            {
-                cache.CallRefConstructor(obj);
-            }
-            catch (Exception e)
-            {
-                throw new TargetInvocationException(e);
-            }
-
+            Activator.InvokeConstructor<object>(obj, cache, wrapExceptions: true);
             return obj;
         }
 

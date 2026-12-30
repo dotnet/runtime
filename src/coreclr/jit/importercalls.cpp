@@ -4039,6 +4039,61 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 break;
             }
 
+            case NI_System_Activator_Allocate:
+            case NI_System_Activator_CallConstructor:
+            {
+                if (IsAot())
+                {
+                    break;
+                }
+
+                // The VM only returns a constructor for a known, directly
+                // allocatable T with a public parameterless constructor.
+                CORINFO_GENERICHANDLE_RESULT ctorHandle;
+                info.compCompHnd->expandRawHandleIntrinsic(pResolvedToken, info.compMethodHnd, &ctorHandle);
+                if (ctorHandle.compileTimeHandle == nullptr)
+                {
+                    break;
+                }
+
+                CORINFO_CLASS_HANDLE type = getMethodInstantiationArgument(pResolvedToken->hMethod, 0);
+                if (ni == NI_System_Activator_Allocate)
+                {
+                    // As for newobj, keep the allocation in a single-def temp.
+                    unsigned tmp = lvaGrabTemp(true DEBUGARG("Activator allocation"));
+                    if (compDonotInline())
+                    {
+                        return nullptr;
+                    }
+
+                    bool            hasSideEffects;
+                    CorInfoHelpFunc helper = info.compCompHnd->getNewHelper(type, &hasSideEffects);
+                    GenTree*        alloc =
+                        gtNewAllocObjNode(helper, hasSideEffects, type, TYP_REF, gtNewIconEmbClsHndNode(type));
+                    compCurBB->SetFlags(BBF_HAS_NEWOBJ);
+                    optMethodFlags |= OMF_HAS_NEWOBJ;
+                    impStoreToTemp(tmp, alloc, CHECK_SPILL_ALL);
+                    lvaGetDesc(tmp)->lvSingleDef = 1;
+                    lvaSetClass(tmp, type, true);
+                    retNode = gtNewLclvNode(tmp, TYP_REF);
+                }
+                else
+                {
+                    // Keep the constructor in CoreLib's try block. Normal
+                    // inlining and empty try removal can eliminate the handler.
+                    CORINFO_CALL_INFO ctorInfo = {};
+                    ctorInfo.hMethod           = (CORINFO_METHOD_HANDLE)ctorHandle.compileTimeHandle;
+                    ctorInfo.methodFlags       = info.compCompHnd->getMethodAttribs(ctorInfo.hMethod);
+                    GenTreeCall* ctor          = gtNewUserCallNode(ctorInfo.hMethod, TYP_VOID, impCurStmtDI);
+                    GenTree*     obj           = impPopStack().val;
+                    ctor->gtArgs.PushFront(this, NewCallArg::Primitive(obj).WellKnown(WellKnownArg::ThisPointer));
+                    ctor->gtFlags |= obj->gtFlags & GTF_ALL_EFFECT;
+                    impMarkInlineCandidate(ctor, MAKE_CLASSCONTEXT(type), &ctorInfo, compInlineContext);
+                    retNode = ctor;
+                }
+                break;
+            }
+
             case NI_System_Span_get_Item:
             case NI_System_ReadOnlySpan_get_Item:
             {
@@ -11800,9 +11855,17 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                 {
                     if (strcmp(className, "Activator") == 0)
                     {
-                        if (strcmp(methodName, "AllocatorOf") == 0)
+                        if (strcmp(methodName, "Allocate") == 0)
+                        {
+                            result = NI_System_Activator_Allocate;
+                        }
+                        else if (strcmp(methodName, "AllocatorOf") == 0)
                         {
                             result = NI_System_Activator_AllocatorOf;
+                        }
+                        else if (strcmp(methodName, "CallConstructor") == 0)
+                        {
+                            result = NI_System_Activator_CallConstructor;
                         }
                         else if (strcmp(methodName, "CreateInstance") == 0)
                         {

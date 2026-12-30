@@ -91,6 +91,7 @@
 DEFINE_CLASS(ACTIVATOR,             System,                 Activator)
 DEFINE_METHOD(ACTIVATOR,            CREATE_INSTANCE_OF_T,   CreateInstance, GM_RetT)
 DEFINE_METHOD(ACTIVATOR,            CREATE_DEFAULT_INSTANCE_OF_T,   CreateDefaultInstance,  NoSig)
+DEFINE_METHOD(ACTIVATOR,            CREATE_INSTANCE_FOR_REFERENCE_TYPE, CreateInstanceForReferenceType, NoSig)
 
 DEFINE_CLASS(ACCESS_VIOLATION_EXCEPTION, System,            AccessViolationException)
 DEFINE_FIELD(ACCESS_VIOLATION_EXCEPTION, IP,                _ip)
