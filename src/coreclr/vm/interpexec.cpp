@@ -1278,6 +1278,8 @@ void* DoGenericLookup(void* genericVarAsPtr, InterpGenericLookup* pLookup)
     return result;
 }
 
+static void DECLSPEC_NORETURN HandleInterpreterStackOverflow(InterpreterFrame* pInterpreterFrame);
+
 extern "C" ContinuationObject* AsyncHelpers_ResumeInterpreterContinuationWorker(ContinuationObject* cont, uint8_t* resultStorage, TransitionBlock* pTransitionBlock)
 {
     CONTRACTL
@@ -1317,11 +1319,20 @@ extern "C" ContinuationObject* AsyncHelpers_ResumeInterpreterContinuationWorker(
 
     // All the incoming args and locals should be zeroed out, except for the continuation argument
     InterpMethod *pMethod = pSuspendData->methodStartIP->Method;
-    memset(sp, 0, pMethod->allocaSize);
-    *(Object**)(sp + pSuspendData->continuationArgOffset) = OBJECTREFToObject(contRef);
 
     frames.interpMethodContextFrame.startIp = pSuspendData->methodStartIP;
     frames.interpMethodContextFrame.pStack = sp;
+
+    // Check the limit before writing to the frame, InterpExecMethod checks it too late for that
+    if (sp + pMethod->allocaSize > threadContext->pStackEnd)
+    {
+        frames.interpMethodContextFrame.ip = pSuspendData->methodStartIP->GetByteCodes();
+        HandleInterpreterStackOverflow(&frames.interpreterFrame);
+        UNREACHABLE();
+    }
+
+    memset(sp, 0, pMethod->allocaSize);
+    *(Object**)(sp + pSuspendData->continuationArgOffset) = OBJECTREFToObject(contRef);
 
     // Figure out the exact sizes to work with, since we may be copying into a Task<T>
     // and not only into another interpreter continuation
@@ -3709,6 +3720,13 @@ SWITCH_OPCODE:
                             _ASSERTE(pMethod->CheckIntegrity());
                             stack = pFrame->pStack;
                             ip = pFrame->startIp->GetByteCodes();
+
+                            if (UNLIKELY(stack + pMethod->allocaSize > pThreadContext->pStackEnd))
+                            {
+                                pFrame->ip = ip;
+                                HandleInterpreterStackOverflow(pInterpreterFrame);
+                                UNREACHABLE();
+                            }
                             pThreadContext->pStackPointer = stack + pMethod->allocaSize;
                             INTOP_NEXT;
                         }

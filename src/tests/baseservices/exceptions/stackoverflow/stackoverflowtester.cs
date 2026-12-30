@@ -246,6 +246,31 @@ namespace TestStackOverflow
         }
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/84911", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows), nameof(PlatformDetection.IsX86Process))]
+        [ActiveIssue("Specific to CoreCLR", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/110173", typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindows), nameof(PlatformDetection.IsX64Process))]
+        [SkipOnCoreClr("Fails in many GC stress jobs. See https://github.com/dotnet/runtime/issues/46279.", RuntimeTestModes.AnyGCStress)]
+        [Fact]
+        public static void TestStackOverflowDelegateMainThread()
+        {
+            TestStackOverflow("stackoverflow", ["delegate"], out List<string> lines);
+
+            if (!lines[lines.Count - 1].EndsWith(".Main(System.String[])"))
+            {
+                throw new Exception("Missing \"Main\" method frame at the last line");
+            }
+
+            if (!lines.Exists(elem => elem.EndsWith("at TestStackOverflow.Program.DelegateTest()")))
+            {
+                throw new Exception("Missing \"DelegateTest\" method frame");
+            }
+
+            if (!lines.Exists(elem => elem.EndsWith("at TestStackOverflow.Program.InfiniteDelegateRecursion(Int32)")))
+            {
+                throw new Exception("Missing \"InfiniteDelegateRecursion\" method frame");
+            }
+        }
+
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/84911", typeof(PlatformDetection), nameof(PlatformDetection.IsWindows), nameof(PlatformDetection.IsX86Process))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/110173", typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindows), nameof(PlatformDetection.IsX64Process))]
         [SkipOnCoreClr("Fails in many GC stress jobs. See https://github.com/dotnet/runtime/issues/46279.", RuntimeTestModes.AnyGCStress)]
         [Fact]
