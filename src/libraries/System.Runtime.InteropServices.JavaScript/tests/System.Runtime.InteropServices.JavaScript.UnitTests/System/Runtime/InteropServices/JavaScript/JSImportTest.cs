@@ -33,8 +33,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             using var globalThis = JSHost.GlobalThis;
             Assert.False(globalThis.HasProperty("App"));
+            Assert.True(globalThis.HasProperty("runtime0"));
             Assert.Equal("true", Utils.InvokeJS("""
-                Module === globalThis.getDotnetRuntime(0).Module && INTERNAL === globalThis.getDotnetRuntime(0).INTERNAL
+                Module === runtime0.Module && INTERNAL === runtime0.INTERNAL
                 """));
             Assert.Null(Utils.InvokeJS("'ignored'"));
         }

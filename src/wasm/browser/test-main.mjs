@@ -277,6 +277,7 @@ async function run() {
         configureRuntime(dotnet, runArgs);
 
         const runtime = await dotnet.create();
+        globalThis.runtime0 = runtime;
 
         // after console proxy was setup, see https://github.com/dotnet/runtime/issues/101169
         if (ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_WORKER && isFirefox) {
