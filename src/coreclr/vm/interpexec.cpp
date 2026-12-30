@@ -4989,7 +4989,10 @@ do                                                                      \
                             returnValueSize = sizeof(OBJECTREF);
                     }
 
-                    if (returnValueSize > 0)
+                    // Only clear a return value on the interpreter stack. Otherwise, pRetVal is the return buffer of a
+                    // compiled caller, which has to keep its old value in case this method throws after it is resumed.
+                    bool isOnInterpreterStack = (pThreadContext->pStackStart <= pFrame->pRetVal) && (pFrame->pRetVal < pThreadContext->pStackEnd);
+                    if (returnValueSize > 0 && isOnInterpreterStack)
                     {
                         if (returnValueSize > (int32_t)INTERP_STACK_SLOT_SIZE)
                         {
