@@ -1417,6 +1417,13 @@ PCODE CachedInterfaceDispatchResolveWorker(StubCallSite* pCallSite, OBJECTREF *p
     }
 #endif // _DEBUG
 
+    // Do not retain collectible receiver metadata, or a dynamic implementation
+    // whose owner can differ from the receiver's loader allocator, in a caller's
+    // interface dispatch cache because CID caches are not invalidated across
+    // other LoaderAllocators when a collectible AssemblyLoadContext unloads.
+    if (objectType->Collectible() || objectType->IsIDynamicInterfaceCastable())
+        patch = FALSE;
+
     if (patch && pCallSite != NULL)
     {
         DispatchCellInfo cellInfo = ((InterfaceDispatchCell*)pCallSite->GetIndirectCell())->GetDispatchCellInfo();
