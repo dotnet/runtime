@@ -230,13 +230,16 @@
 
     <PropertyGroup>
       <_CoreRootCrossgen2Dir>$([MSBuild]::NormalizeDirectory('$(CORE_ROOT)', 'crossgen2'))</_CoreRootCrossgen2Dir>
-      <_BuiltJitDir>$(CoreCLRArtifactsPath)</_BuiltJitDir>
-      <_BuiltJitDir Condition="'$(TargetArchitecture)' != '$(BuildArchitecture)' or '$(EnableNativeSanitizers)' != ''">$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', '$(BuildArchitecture)'))</_BuiltJitDir>
     </PropertyGroup>
 
+    <!-- The published crossgen2 runs on the target architecture. Cross builds also add the libraries for running on the
+         build architecture, and sanitized builds replace the published ones with those. -->
     <ItemGroup>
-      <_BuiltCrossgen2Library Include="$(_BuiltJitDir)$(HostLibPrefix)clrjit_*$(HostLibSuffix);
-                                       $(_BuiltJitDir)$(HostLibPrefix)jitinterface_*$(HostLibSuffix)" />
+      <_BuiltJitDir Include="$(CoreCLRArtifactsPath)" Condition="'$(EnableNativeSanitizers)' == ''" />
+      <_BuiltJitDir Include="$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', '$(BuildArchitecture)'))"
+                    Condition="'$(TargetArchitecture)' != '$(BuildArchitecture)' or '$(EnableNativeSanitizers)' != ''" />
+      <_BuiltCrossgen2Library Include="%(_BuiltJitDir.Identity)$(HostLibPrefix)clrjit_*$(HostLibSuffix);
+                                       %(_BuiltJitDir.Identity)$(HostLibPrefix)jitinterface_*$(HostLibSuffix)" />
       <_BuiltCrossgen2Library Remove="@(_BuiltCrossgen2Library)"
                               Condition="!Exists('$(_CoreRootCrossgen2Dir)%(Filename)%(Extension)')" />
     </ItemGroup>
@@ -247,7 +250,7 @@
           DependsOnTargets="_ComputeCrossgen2JitFiles"
           Inputs="@(_BuiltCrossgen2Library)"
           Outputs="@(_BuiltCrossgen2Library->'$(_CoreRootCrossgen2Dir)%(Filename)%(Extension)')">
-    <Warning Text="STALE crossgen2 JIT: @(_BuiltCrossgen2Library->'%(Filename)%(Extension)', ', ') in $(_CoreRootCrossgen2Dir) is older than build output in $(_BuiltJitDir). Build the `clr.jit+clr.tools` subsets, then run `src/tests/build.[cmd|sh] $(TargetArchitecture) $(Configuration) -generatelayoutonly`." />
+    <Warning Text="STALE crossgen2 JIT: $(_CoreRootCrossgen2Dir) has older copies of @(_BuiltCrossgen2Library, ', '). Build the `clr.jit+clr.tools` subsets, then run `src/tests/build.[cmd|sh] $(TargetArchitecture) $(Configuration) -os $(TargetOS) -generatelayoutonly`." />
   </Target>
 
   <!-- IL-CG2 R2R cache staleness (separate concern, runs independently) -->
