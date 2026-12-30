@@ -40,8 +40,7 @@ public static class McjInstructionSets
 
     private static bool RunProcess(string scenario, string profile)
     {
-        string corerun = Path.Combine(Environment.GetEnvironmentVariable("CORE_ROOT"), OperatingSystem.IsWindows() ? "corerun.exe" : "corerun");
-        ProcessStartInfo startInfo = new(corerun);
+        ProcessStartInfo startInfo = new(Environment.ProcessPath);
         // The project file compiles the library in this directory with ReadyToRun
         startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "r2r", "McjInstructionSets.dll"));
         startInfo.ArgumentList.Add(scenario);
@@ -54,10 +53,9 @@ public static class McjInstructionSets
         startInfo.Environment["DOTNET_MultiCoreJitMinNumCpus"] = "1";
         startInfo.Environment["DOTNET_MultiCoreJitProfileWriteDelay"] = "64";
 
-        using Process process = Process.Start(startInfo);
-        process.WaitForExit();
-        Console.WriteLine($"{scenario}: exit code {process.ExitCode}");
-        return process.ExitCode == Pass;
+        int exitCode = Process.Run(startInfo).ExitCode;
+        Console.WriteLine($"{scenario}: exit code {exitCode}");
+        return exitCode == Pass;
     }
 
     private static int RunScenario(string scenario, string profile)
