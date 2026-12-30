@@ -1028,16 +1028,31 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
             {
                 if (makeInlineObservations)
                 {
+                    if (codeAddr > codeEndp - sz)
+                    {
+                        goto TOO_FAR;
+                    }
+
                     int toSkip =
                         impBoxPatternMatch(nullptr, codeAddr + sz, codeEndp, BoxPatterns::MakeInlineObservation);
-                    if (toSkip > 0)
+                    if (toSkip >= 0)
                     {
-                        // toSkip > 0 means we most likely will hit a pattern (e.g. box+isinst+brtrue) that
-                        // will be folded into a const
-
+                        // For a foldable box, toSkip counts the IL bytes to skip after the box.
+                        // For box + brtrue, it is zero so the scan still records the branch target.
                         if (preciseScan)
                         {
                             codeAddr += toSkip;
+                        }
+                    }
+                    else if (resolveTokens && (TypeFromToken(getU4LittleEndian(codeAddr)) == mdtTypeSpec) &&
+                             compInlineResult->IsDiscretionaryCandidate())
+                    {
+                        // Only TypeSpec operands can depend on the generic context.
+                        impResolveToken(codeAddr, &resolvedToken, CORINFO_TOKENKIND_Box);
+                        if (!eeIsValueClass(resolvedToken.hClass))
+                        {
+                            // The importer treats a box of a reference type as a no-op.
+                            opcode = CEE_NOP;
                         }
                     }
                 }
@@ -2447,9 +2462,17 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
         // Note the opcode we just saw
         if (makeInlineObservations)
         {
-            InlineObservation obs =
-                typeIsNormed ? InlineObservation::CALLEE_OPCODE_NORMED : InlineObservation::CALLEE_OPCODE;
-            compInlineResult->NoteInt(obs, opcode);
+            if (opcode == CEE_NOP)
+            {
+                // Nops preserve the stack and contribute nothing to the inline cost.
+                handled = true;
+            }
+            else
+            {
+                InlineObservation obs =
+                    typeIsNormed ? InlineObservation::CALLEE_OPCODE_NORMED : InlineObservation::CALLEE_OPCODE;
+                compInlineResult->NoteInt(obs, opcode);
+            }
         }
 
         typeIsNormed = false;
