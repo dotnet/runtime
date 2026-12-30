@@ -32,7 +32,8 @@ Other useful flags (run `src/tests/build.sh -h` for the full list):
 | `-priority1` (`-Priority 1` on Windows) | Include priority 1 tests |
 | `-GenerateLayoutOnly` | Generate Core_Root layout only |
 
-**Generate Core_Root layout** (required before running individual tests):
+**Generate Core_Root layout** (required before running individual tests, and again after
+[rebuilding the runtime](runtime.md#rebuilding-after-an-edit), which doesn't update Core_Root):
 
 ```bash
 src/tests/build.sh -GenerateLayoutOnly x64 Release
