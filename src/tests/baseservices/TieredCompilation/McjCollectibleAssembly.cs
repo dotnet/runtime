@@ -56,8 +56,7 @@ public static class McjCollectibleAssembly
 
     private static bool RunProcess(string scenario, string profile, string prefix)
     {
-        string corerun = Path.Combine(Environment.GetEnvironmentVariable("CORE_ROOT"), OperatingSystem.IsWindows() ? "corerun.exe" : "corerun");
-        ProcessStartInfo startInfo = new(corerun);
+        ProcessStartInfo startInfo = new(Environment.ProcessPath);
         startInfo.ArgumentList.Add(typeof(McjCollectibleAssembly).Assembly.Location);
         startInfo.ArgumentList.Add(scenario);
         startInfo.ArgumentList.Add(profile);
