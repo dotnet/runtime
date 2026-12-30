@@ -2874,6 +2874,23 @@ BOOL AppDomain::RemoveAssemblyFromCache(Assembly* pAssembly)
     return m_AssemblyCache.RemoveAssembly(pAssembly);
 }
 
+BOOL AppDomain::RemoveBinderFromCache(AssemblyBinder* pBinder)
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_TRIGGERS;
+        MODE_ANY;
+        PRECONDITION(CheckPointer(pBinder));
+    }
+    CONTRACTL_END;
+
+    GCX_PREEMP();
+    DomainCacheCrstHolderForGCCoop holder(this);
+
+    return m_AssemblyCache.RemoveBinder(pBinder);
+}
+
 BOOL AppDomain::IsCached(AssemblySpec *pSpec)
 {
     WRAPPER_NO_CONTRACT;

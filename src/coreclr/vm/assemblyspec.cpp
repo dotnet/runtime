@@ -953,20 +953,35 @@ BOOL AssemblySpecBindingCache::StoreException(AssemblySpec *pSpec, Exception* pE
     }
     CONTRACTL_END;
 
+    AssemblyBinder* pBinderToSaveException = pSpec->GetBinder();
+    if (pBinderToSaveException == NULL)
+    {
+        pBinderToSaveException = pSpec->GetInitialBinder();
+    }
+
+    // Do not cache assembly load failure exceptions for collectible AssemblyLoadContexts in the
+    // process-wide AppDomain cache: StoreException allocates entries on the permanent AppDomain
+    // heap with GetAssembly() == NULL, so RemoveAssembly() on ALC unload cannot reclaim them.
+    if (pBinderToSaveException != NULL)
+    {
+        LoaderAllocator* pBinderLA = pBinderToSaveException->GetLoaderAllocator();
+        if (pBinderLA != NULL && pBinderLA->IsCollectible())
+        {
+            return TRUE;
+        }
+    }
+
     UPTR key = (UPTR)pSpec->Hash();
 
     AssemblyBinding *entry = LookupInternal(pSpec, TRUE);
     if (entry == (AssemblyBinding *) INVALIDENTRY)
     {
-        // TODO: Merge this with the failure lookup in the binder
-        //
-        // Since no entry was found for this assembly in any binding context, save the failure
-        // in the DefaultBinder context
-        AssemblyBinder* pBinderToSaveException = NULL;
-        pBinderToSaveException = pSpec->GetBinder();
-        if (pBinderToSaveException == NULL)
+        if (pBinderToSaveException != NULL)
         {
-            pBinderToSaveException = pSpec->GetInitialBinder();
+            if (pSpec->GetBinder() == NULL)
+            {
+                pSpec->SetBinder(pBinderToSaveException);
+            }
             key = key ^ (UPTR)pBinderToSaveException;
         }
     }
@@ -1037,6 +1052,41 @@ BOOL AssemblySpecBindingCache::RemoveAssembly(Assembly* pAssembly)
         else if (entry->GetParentAssembly() == pAssembly)
         {
             entry->ClearParentAssembly();
+        }
+        ++i;
+    }
+
+    return result;
+}
+
+BOOL AssemblySpecBindingCache::RemoveBinder(AssemblyBinder* pBinder)
+{
+    CONTRACTL
+    {
+        INSTANCE_CHECK;
+        NOTHROW;
+        GC_TRIGGERS;
+        MODE_ANY;
+        PRECONDITION(pBinder != NULL);
+    }
+    CONTRACTL_END;
+
+    BOOL result = FALSE;
+    PtrHashMap::PtrIterator i = m_map.begin();
+    while (!i.end())
+    {
+        AssemblyBinding* entry = (AssemblyBinding*)i.GetValue();
+        if (entry->GetBinder() == pBinder)
+        {
+            UPTR key = i.GetKey();
+            m_map.DeleteValue(key, entry);
+
+            if (m_pHeap == NULL)
+                delete entry;
+            else
+                entry->~AssemblyBinding();
+
+            result = TRUE;
         }
         ++i;
     }

@@ -561,6 +561,35 @@ namespace System.Runtime.Loader.Tests
             }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CreateAndFailMissingAssemblyLoads(CollectibleChecker checker, int index)
+        {
+            var alc = new ResourceAssemblyLoadContext(true);
+            checker.SetAssemblyLoadContext(index, alc);
+
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.Throws<FileNotFoundException>(() =>
+                    alc.LoadFromAssemblyName(new AssemblyName($"MissingCollectibleDependency_{index}_{i}")));
+            }
+
+            alc.Unload();
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
+        public static void Unload_CollectibleAfterRepeatedMissingAssemblyLoadFailures()
+        {
+            const int ContextCount = 8;
+            var checker = new CollectibleChecker(ContextCount);
+            for (int i = 0; i < ContextCount; i++)
+            {
+                CreateAndFailMissingAssemblyLoads(checker, i);
+            }
+
+            checker.GcAndCheck();
+        }
+
         private static WeakReference<AssemblyLoadContext> CreateCollectible(CollectibleChecker checker)
         {
             var expectedContext = new ResourceAssemblyLoadContext(true);

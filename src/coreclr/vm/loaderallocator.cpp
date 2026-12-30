@@ -511,6 +511,15 @@ LoaderAllocator * LoaderAllocator::GCLoaderAllocators_RemoveAssemblies(AppDomain
             assemblyIt++;
         }
 
+        if (pDomainLoaderAllocatorDestroyIterator->Id()->GetType() == LAT_Assembly)
+        {
+            AssemblyBinder* pBinder = static_cast<AssemblyLoaderAllocator*>(pDomainLoaderAllocatorDestroyIterator)->GetBinder();
+            if (pBinder != NULL)
+            {
+                pAppDomain->RemoveBinderFromCache(pBinder);
+            }
+        }
+
         pDomainLoaderAllocatorDestroyIterator = pDomainLoaderAllocatorDestroyIterator->m_pLoaderAllocatorDestroyNext;
     }
 
