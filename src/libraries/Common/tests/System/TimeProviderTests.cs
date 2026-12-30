@@ -138,7 +138,10 @@ namespace Tests.System
                                     }
                                 },
                             state,
-                            TimeSpan.FromMilliseconds(state.Period), TimeSpan.FromMilliseconds(state.Period));
+                            Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+            // Start the timer only after state.Timer is assigned, since the callback uses it.
+            state.Timer.Change(TimeSpan.FromMilliseconds(state.Period), TimeSpan.FromMilliseconds(state.Period));
 
             state.TokenSource.Token.WaitHandle.WaitOne(Timeout.InfiniteTimeSpan);
             state.TokenSource.Dispose();
