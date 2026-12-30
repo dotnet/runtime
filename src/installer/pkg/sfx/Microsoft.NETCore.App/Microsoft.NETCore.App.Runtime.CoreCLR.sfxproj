@@ -103,6 +103,12 @@
   <Import Project="Microsoft.NETCore.App.Runtime.props" />
   <Import Project="$(RepositoryEngineeringDir)WasmRuntimePack.targets" Condition="'$(TargetOS)' == 'browser'" />
 
+  <Target Name="RejectUnsupportedThreadedBrowserRuntimePack"
+          BeforeTargets="_CalculatePackageInformation"
+          Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'">
+    <Error Text="The browser-threads-wasm runtime pack cannot be built until CoreCLR Browser threading support is available." />
+  </Target>
+
   <Target Name="BuildBrowserHost"
           BeforeTargets="ResolveLibrariesNativeRuntimeFilesFromLocalBuild"
           Condition="'$(TargetOS)' == 'browser'">

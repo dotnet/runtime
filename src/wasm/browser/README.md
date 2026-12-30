@@ -74,6 +74,12 @@ entrypoint. These exclusions do not remove interpreter signature thunks.
 
 `build.sh clr+libs -os browser` in the repo top level directory.
 
+The portable RID `browser-threads-wasm` identifies the threaded wasm32 runtime
+and its native dependencies. It falls back to `browser`, not `browser-wasm`,
+so it cannot select single-threaded native assets. The runtime pack
+`Microsoft.NETCore.App.Runtime.browser-threads-wasm` is not produced until
+CoreCLR Browser threading is supported. The default remains `browser-wasm`.
+
 
 # Running tests
 
