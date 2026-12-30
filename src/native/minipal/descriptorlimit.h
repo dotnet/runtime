@@ -12,8 +12,9 @@ extern "C"
 #endif // __cplusplus
 
 /**
- * Raise the soft limit on open file descriptors of the current process to its hard limit (capped at
- * OPEN_MAX on Apple platforms). Does nothing on WebAssembly and on musl-based Linux.
+ * Raise the soft limit on open file descriptors of the current process to its hard limit. On Apple
+ * platforms it's capped at kern.maxfilesperproc, and a soft limit that is already higher is kept.
+ * Does nothing on WebAssembly and on musl-based Linux.
  *
  * @return false if the limit could not be queried or set, true otherwise.
  */

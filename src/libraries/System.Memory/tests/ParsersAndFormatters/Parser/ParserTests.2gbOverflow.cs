@@ -22,7 +22,7 @@ namespace System.Buffers.Text.Tests
         [Fact]
         [OuterLoop]
         [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.OSX)]
-        public static unsafe void TestParser2GiBOverflow()
+        public static void TestParser2GiBOverflow()
         {
             if (IntPtr.Size < 8)
                 return;
@@ -32,9 +32,13 @@ namespace System.Buffers.Text.Tests
 
             try
             {
-                Span<byte> span = new Span<byte>((void*)pMemory, TwoGiB);
-                span.Fill((byte)'0'); // Fill the full 2GB once; each case restores only the bytes it touches.
-                TwoGiBOverflowHelper<int>(TwoGiBOverflowInt32TestData, span);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> span = new Span<byte>((void*)pMemory, TwoGiB);
+                    span.Fill((byte)'0'); // Fill the full 2GB once; each case restores only the bytes it touches.
+                    TwoGiBOverflowHelper<int>(TwoGiBOverflowInt32TestData, span);
+                }
             }
             finally
             {

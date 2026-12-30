@@ -195,26 +195,30 @@ namespace System.SpanTests
                 return actualRangesNormalized;
             }
 
-            static unsafe Range GetNormalizedRangeFromSubSpan<T>(ReadOnlySpan<T> outer, ReadOnlySpan<T> inner)
+            static Range GetNormalizedRangeFromSubSpan<T>(ReadOnlySpan<T> outer, ReadOnlySpan<T> inner)
             {
                 // We can't use MemoryExtensions.Overlaps because it doesn't handle empty spans in the way we need.
 
-                ref T refOuter = ref MemoryMarshal.GetReference(outer);
-                ref T refInner = ref MemoryMarshal.GetReference(inner);
-
-                fixed (byte* pOuterStart = &Unsafe.As<T, byte>(ref refOuter))
-                fixed (byte* pInnerStart = &Unsafe.As<T, byte>(ref refInner))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    byte* pOuterEnd = pOuterStart + (uint)outer.Length * (nuint)sizeof(T);
-                    byte* pInnerEnd = pInnerStart + (uint)inner.Length * (nuint)sizeof(T);
+                    ref T refOuter = ref MemoryMarshal.GetReference(outer);
+                    ref T refInner = ref MemoryMarshal.GetReference(inner);
 
-                    Assert.True(pOuterStart <= pInnerStart && pInnerStart <= pOuterEnd, "Inner span begins outside outer span.");
-                    Assert.True(pOuterStart <= pInnerEnd && pInnerEnd <= pOuterEnd, "Inner span ends outside outer span.");
+                    fixed (byte* pOuterStart = &Unsafe.As<T, byte>(ref refOuter))
+                    fixed (byte* pInnerStart = &Unsafe.As<T, byte>(ref refInner))
+                    {
+                        byte* pOuterEnd = pOuterStart + (uint)outer.Length * (nuint)sizeof(T);
+                        byte* pInnerEnd = pInnerStart + (uint)inner.Length * (nuint)sizeof(T);
 
-                    nuint byteOffset = (nuint)(pInnerStart - pOuterStart);
-                    Assert.Equal((nuint)0, byteOffset % (nuint)sizeof(T)); // Unaligned elements; cannot compute offset
-                    nuint elementOffset = byteOffset / (nuint)sizeof(T);
-                    return checked((int)elementOffset)..checked((int)elementOffset + inner.Length);
+                        Assert.True(pOuterStart <= pInnerStart && pInnerStart <= pOuterEnd, "Inner span begins outside outer span.");
+                        Assert.True(pOuterStart <= pInnerEnd && pInnerEnd <= pOuterEnd, "Inner span ends outside outer span.");
+
+                        nuint byteOffset = (nuint)(pInnerStart - pOuterStart);
+                        Assert.Equal((nuint)0, byteOffset % (nuint)sizeof(T)); // Unaligned elements; cannot compute offset
+                        nuint elementOffset = byteOffset / (nuint)sizeof(T);
+                        return checked((int)elementOffset)..checked((int)elementOffset + inner.Length);
+                    }
                 }
             }
 
@@ -275,7 +279,11 @@ namespace System.SpanTests
             span[512] = newlineChar;
             boundedMem.MakeReadonly();
 
-            span = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(span), span.Length + 4096);
+            // SAFETY: To be audited
+            unsafe
+            {
+                span = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(span), span.Length + 4096);
+            }
 
             var enumerator = span.EnumerateLines().GetEnumerator();
             TestGI(enumerator);

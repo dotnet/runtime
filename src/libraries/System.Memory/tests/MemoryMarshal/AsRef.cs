@@ -13,24 +13,53 @@ namespace System.SpanTests
         public static void AsRef()
         {
             Span<byte> span = new byte[] { 0x11, 0x22, 0x22, 0x11 };
-            ref int asInt = ref MemoryMarshal.AsRef<int>(span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int asInt = ref MemoryMarshal.AsRef<int>(span);
 
-            Assert.Equal(0x11222211, asInt);
-            Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<int, byte>(ref asInt), ref MemoryMarshal.GetReference(span)));
+                Assert.Equal(0x11222211, asInt);
+                Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<int, byte>(ref asInt), ref MemoryMarshal.GetReference(span)));
+            }
 
             byte[] array = Array.CreateFilled<byte>(100, 0x42);
-            ref TestHelpers.TestStructExplicit asStruct = ref MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new Span<byte>(array));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref TestHelpers.TestStructExplicit asStruct = ref MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new Span<byte>(array));
 
-            Assert.Equal((uint)0x42424242, asStruct.UI1);
+                Assert.Equal((uint)0x42424242, asStruct.UI1);
+            }
         }
 
         [Fact]
         public static void AsRefFail()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => MemoryMarshal.AsRef<uint>(new Span<byte>(new byte[] { 1 })));
-            Assert.Throws<ArgumentOutOfRangeException>(() => MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new Span<byte>(new byte[] { 1 })));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<uint>(new Span<byte>(new byte[] { 1 }));
+                }
+            });
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new Span<byte>(new byte[] { 1 }));
+                }
+            });
 
-            Assert.Throws<ArgumentException>(() => MemoryMarshal.AsRef<TestHelpers.StructWithReferences>(new Span<byte>(new byte[100])));
+            Assert.Throws<ArgumentException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<TestHelpers.StructWithReferences>(new Span<byte>(new byte[100]));
+                }
+            });
         }
 
         [Fact]
@@ -40,8 +69,12 @@ namespace System.SpanTests
             // AsRef returns a mutable ref (not ref readonly). This is enabled by
             // [OverloadResolutionPriority(1)] on the Span<byte> overload.
             SpanConvertibleStruct s = new();
-            ref int value = ref MemoryMarshal.AsRef<int>(s);
-            value = 42;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int value = ref MemoryMarshal.AsRef<int>(s);
+                value = 42;
+            }
             Assert.Equal(42, s.Value);
         }
 
@@ -52,8 +85,14 @@ namespace System.SpanTests
 #pragma warning restore CS0649
             public int Value => _value;
 
-            public static implicit operator Span<byte>(in SpanConvertibleStruct s) =>
-                MemoryMarshal.CreateSpan(ref Unsafe.As<int, byte>(ref Unsafe.AsRef(in s._value)), sizeof(int));
+            public static implicit operator Span<byte>(in SpanConvertibleStruct s)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.CreateSpan(ref Unsafe.As<int, byte>(ref Unsafe.AsRef(in s._value)), sizeof(int));
+                }
+            }
         }
     }
 }

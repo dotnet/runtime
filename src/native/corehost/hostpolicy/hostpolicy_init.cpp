@@ -128,7 +128,8 @@ bool hostpolicy_init_t::init(const host_interface_t* input, hostpolicy_init_t* i
     {
         if (input->single_file_bundle_header_offset != 0)
         {
-            static bundle::runner_t bundle_runner(input->host_info_host_path, input->host_info_app_path, input->single_file_bundle_header_offset);
+            // Never destroyed: threads of the runtime can call bundle_probe until the process exits
+            static bundle::runner_t& bundle_runner = *new bundle::runner_t(input->host_info_host_path, input->host_info_app_path, input->single_file_bundle_header_offset);
             bundle::info_t::the_app = &bundle_runner;
         }
     }
