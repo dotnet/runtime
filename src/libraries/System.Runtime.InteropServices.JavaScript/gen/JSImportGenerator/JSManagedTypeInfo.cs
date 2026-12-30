@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -22,6 +21,12 @@ namespace Microsoft.Interop.JavaScript
         public KnownManagedType KnownType { get; }
 
         public string FullTypeName { get; }
+
+        private static bool IsType(ITypeSymbol type, string containingNamespace, string name)
+            => type.Name == name
+            && type.ContainingType is null
+            && type.ContainingNamespace?.ToDisplayString() == containingNamespace;
+
         // Describes the type of a symbol. Only a type that cannot be described, such as a struct, a tuple or a dictionary, is a JSInvalidTypeInfo.
         public static JSTypeInfo CreateJSTypeInfoForTypeSymbol(ITypeSymbol type)
         {
@@ -73,25 +78,25 @@ namespace Microsoft.Interop.JavaScript
                 // task
                 case ITypeSymbol when fullTypeName == Constants.TaskGlobal:
                     return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"), fullTypeName);
-                case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when fullTypeName.StartsWith(Constants.TaskGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when IsType(taskType, Constants.TasksNamespace, "Task"):
                     return new JSTaskTypeInfo(CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]), fullTypeName);
 
                 // span
-                case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when fullTypeName.StartsWith(Constants.SpanGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when IsType(spanType, Constants.SystemNamespace, "Span"):
                     return new JSSpanTypeInfo(CreateJSTypeInfoForTypeSymbol(spanType.TypeArguments[0]), fullTypeName);
 
                 // array segment
-                case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when fullTypeName.StartsWith(Constants.ArraySegmentGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when IsType(arraySegmentType, Constants.SystemNamespace, "ArraySegment"):
                     return new JSArraySegmentTypeInfo(CreateJSTypeInfoForTypeSymbol(arraySegmentType.TypeArguments[0]), fullTypeName);
 
                 // action
                 case ITypeSymbol when fullTypeName == Constants.ActionGlobal:
                     return new JSFunctionTypeInfo(true, ImmutableArray<JSTypeInfo>.Empty.ToSequenceEqual(), fullTypeName);
-                case INamedTypeSymbol actionType when fullTypeName.StartsWith(Constants.ActionGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol actionType when IsType(actionType, Constants.SystemNamespace, "Action"):
                     return new JSFunctionTypeInfo(true, actionType.TypeArguments.Select(CreateJSTypeInfoForTypeSymbol).ToSequenceEqualImmutableArray(), fullTypeName);
 
                 // function
-                case INamedTypeSymbol funcType when fullTypeName.StartsWith(Constants.FuncGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol funcType when IsType(funcType, Constants.SystemNamespace, "Func"):
                     return new JSFunctionTypeInfo(false, funcType.TypeArguments.Select(CreateJSTypeInfoForTypeSymbol).ToSequenceEqualImmutableArray(), fullTypeName);
                 default:
                     // JS Interop generator does not support the marshalling of structs
