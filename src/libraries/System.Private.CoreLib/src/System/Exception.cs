@@ -233,17 +233,11 @@ namespace System
         }
 
         [StackTraceHidden]
-        internal void SetCurrentStackTrace(Exception? source = null)
+        internal void SetCurrentStackTrace()
         {
             if (!CanSetRemoteStackTrace())
             {
                 return; // early-exit
-            }
-
-            if (source?._remoteStackTraceString is string existingTrace)
-            {
-                _remoteStackTraceString = existingTrace;
-                return;
             }
 
             // Store the current stack trace into the "remote" stack trace, which was originally introduced to support
@@ -253,6 +247,14 @@ namespace System
             new StackTrace(fNeedFileInfo: true).ToString(Diagnostics.StackTrace.TraceFormat.TrailingNewLine, sb);
             sb.AppendLine(SR.Exception_EndStackTraceFromPreviousThrow);
             _remoteStackTraceString = sb.ToString();
+        }
+
+        internal void CopyRemoteStackTraceFrom(Exception source)
+        {
+            if (CanSetRemoteStackTrace() && source._remoteStackTraceString is string existingTrace)
+            {
+                _remoteStackTraceString = existingTrace;
+            }
         }
 
         internal void SetRemoteStackTrace(string stackTrace)

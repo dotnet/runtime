@@ -4982,13 +4982,7 @@ namespace System.Threading.Tasks
         /// If the completed task is canceled or it has other exceptions, here we will add those
         /// into the passed in exception list (which will be lazily initialized here).
         /// </summary>
-        internal static void AddExceptionsForCompletedTask(ref List<Exception>? exceptions, Task t)
-        {
-            TaskCanceledException? sharedCanceledException = null;
-            AddExceptionsForCompletedTask(ref exceptions, t, ref sharedCanceledException);
-        }
-
-        internal static void AddExceptionsForCompletedTask(
+        private static void AddExceptionsForCompletedTask(
             ref List<Exception>? exceptions,
             Task t,
             ref TaskCanceledException? sharedCanceledException)
@@ -5024,7 +5018,7 @@ namespace System.Threading.Tasks
                 }
                 else
                 {
-                    tce.SetCurrentStackTrace(sharedCanceledException);
+                    tce.CopyRemoteStackTraceFrom(sharedCanceledException);
                 }
 
                 exceptions.Add(tce);
