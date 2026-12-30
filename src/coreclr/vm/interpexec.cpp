@@ -1294,17 +1294,23 @@ extern "C" ContinuationObject* AsyncHelpers_ResumeInterpreterContinuationWorker(
 
     // This construct ensures that the InterpreterFrame is always stored at a higher address than the
     // InterpMethodContextFrame. This is important for the stack walking code.
+    // The same holds for the GCFrame. If the method catches an exception, all GC frames below its
+    // InterpMethodContextFrame are popped.
     struct Frames
     {
         InterpMethodContextFrame interpMethodContextFrame = {0};
         InterpreterFrame interpreterFrame;
+        GCFrame resultStorageFrame;
 
-        Frames(TransitionBlock* pTransitionBlock)
-        : interpreterFrame(pTransitionBlock, &interpMethodContextFrame)
+        // resultStorage is an interior pointer into a managed continuation object, passed from DispatchContinuations
+        // in AsyncHelpers. We must report it to the GC so it gets updated if the object moves.
+        Frames(TransitionBlock* pTransitionBlock, uint8_t** pResultStorage)
+        : interpreterFrame(pTransitionBlock, &interpMethodContextFrame),
+          resultStorageFrame((OBJECTREF*)pResultStorage, 1, GC_CALL_INTERIOR)
         {
         }
     }
-    frames(pTransitionBlock);
+    frames(pTransitionBlock, &resultStorage);
 
     CONTINUATIONREF contRef = (CONTINUATIONREF)ObjectToOBJECTREF(cont);
     if (contRef == NULL)
@@ -1339,10 +1345,6 @@ extern "C" ContinuationObject* AsyncHelpers_ResumeInterpreterContinuationWorker(
 
     frames.interpMethodContextFrame.pRetVal = (int8_t*)returnValueLocation;
 
-    // resultStorage is an interior pointer into a managed continuation object, passed from DispatchContinuations
-    // in AsyncHelpers. We must report it to the GC so it gets updated if the object moves.
-    GCPROTECT_BEGININTERIOR(resultStorage);
-
     InterpExecMethod(&frames.interpreterFrame, &frames.interpMethodContextFrame, threadContext);
 
     if (frames.interpreterFrame.GetContinuation() == NULL)
@@ -1367,8 +1369,6 @@ extern "C" ContinuationObject* AsyncHelpers_ResumeInterpreterContinuationWorker(
             }
         }
     }
-
-    GCPROTECT_END();
 
     contRef = (CONTINUATIONREF)frames.interpreterFrame.GetContinuation();
     frames.interpreterFrame.Pop();
