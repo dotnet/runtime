@@ -10,10 +10,10 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>Assembly and manifest disassembly.</summary>
 internal sealed partial class Dasm
@@ -653,7 +653,8 @@ internal sealed partial class Dasm
 
         PrintLine($"{Indent}{KEYWORD(".module")} {ProperName(name)}");
         Guid mvid = _md.GetGuid(mod.Mvid);
-        PrintLine(COMMENT($"{Indent}// MVID: {{{mvid:D}}}"));
+        // "B" rather than "{{{mvid:D}}}", which .NET Framework's string.Format parses as the invalid format "D}".
+        PrintLine(COMMENT($"{Indent}// MVID: {mvid:B}"));
         DumpCustomAttributes(_signatureWriter, EntityHandle.ModuleDefinition);
         DumpPermissions(_signatureWriter, EntityHandle.ModuleDefinition);
     }
