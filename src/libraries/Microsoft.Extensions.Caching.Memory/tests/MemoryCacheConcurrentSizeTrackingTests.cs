@@ -194,9 +194,12 @@ namespace Microsoft.Extensions.Caching.Memory
         // prior decrement belongs to whoever actually removes the prior entry. Racing that
         // replacement against a remove of the same key must therefore never double-decrement:
         // after the storm the tracked size equals the exact sum of the surviving entries.
-        // Any over-admission from deciding against a prior entry that was concurrently removed
-        // is bounded by that prior entry's size and is cleaned up by compaction; the counter
-        // itself stays exact.
+        // The bound on any over-admission from deciding against a prior entry that was
+        // concurrently removed follows from the accounting itself: the counter commits
+        // sizeRead + entry.Size, and the prior size is decremented exactly once, by the path
+        // that actually removes it. That ownership is established by reasoning; this test
+        // guards the final tracked size, not the bound. Removing the charge-before-TryAdd
+        // makes it fail with a negative tracked size.
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         [OuterLoop]
         public void ConcurrentSmallerReplaceAndRemove_TracksSizeExactly()
