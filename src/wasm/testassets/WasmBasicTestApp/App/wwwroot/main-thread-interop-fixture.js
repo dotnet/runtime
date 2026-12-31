@@ -4,6 +4,12 @@
 const retainedObject = {};
 const proxyHandle = Symbol.for("wasm cs_owned_jsHandle");
 
+export async function roundTripOnMain(value) {
+    const runtime = globalThis.getDotnetRuntime(0);
+    const { MainThreadExportTest } = await runtime.getAssemblyExports("WasmBasicTestApp.dll");
+    return MainThreadExportTest.RoundTrip(value);
+}
+
 export function createProxy() {
     return retainedObject;
 }

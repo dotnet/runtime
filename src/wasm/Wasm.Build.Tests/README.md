@@ -40,7 +40,8 @@ being generated.
   workload relink also exercises synchronous calls and callbacks in Throw mode.
   The managed entry point binds and calls a scalar import. The same binding
   works from an export on managed Main but rejects calls from a pthread without
-  a loader API.
+  a loader API. A module imported on managed Main resolves the runtime in its
+  own JavaScript realm and calls an export without routing through Window.
   Culture-name lookup still works on that pthread.
   The fixture keeps a JavaScript object alive while collecting its managed
   proxy, then checks that the finalizer cleared its handle on managed Main.

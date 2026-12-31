@@ -10,6 +10,9 @@ using System.Threading.Tasks;
 
 public static partial class MainThreadExportTest
 {
+    private const string InteropFixtureModule = "main-thread-interop-fixture";
+    private const string InteropFixturePath = "../main-thread-interop-fixture.js";
+
     private static readonly TaskCompletionSource s_release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static readonly TaskCompletionSource s_untilExit = new();
 
@@ -101,11 +104,19 @@ public static partial class MainThreadExportTest
     [JSImport("globalThis.Math.abs")]
     private static partial int Abs(int value);
 
+    [JSImport("roundTripOnMain", InteropFixtureModule)]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    private static partial Task<int> RoundTripOnMain(int value);
+
     [JSExport]
     [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
     public static async Task<int> RealmLocalImport(int value)
     {
         AssertMain();
+        using JSObject module = await JSHost.ImportAsync(InteropFixtureModule, InteropFixturePath);
+        if (await RoundTripOnMain(value) != value + 1)
+            throw new InvalidOperationException("The realm-local fixture did not round-trip the managed export");
+
         int result = Abs(value);
         await Task.Run(() =>
         {
@@ -128,12 +139,10 @@ public static partial class MainThreadExportTest
         return result;
     }
 
-    private const string FinalizationModule = "main-thread-finalization";
-
-    [JSImport("createProxy", FinalizationModule)]
+    [JSImport("createProxy", InteropFixtureModule)]
     private static partial JSObject CreateProxy();
 
-    [JSImport("hasProxy", FinalizationModule)]
+    [JSImport("hasProxy", InteropFixtureModule)]
     private static partial bool HasProxy();
 
     [JSExport]
@@ -141,7 +150,7 @@ public static partial class MainThreadExportTest
     public static async Task<int> FinalizeProxy(int value)
     {
         AssertMain();
-        using JSObject module = await JSHost.ImportAsync(FinalizationModule, "../main-thread-finalization.js");
+        using JSObject module = await JSHost.ImportAsync(InteropFixtureModule, InteropFixturePath);
         CreateUnrootedProxy();
 
         await Task.Run(static () =>

@@ -181,7 +181,7 @@ async function testExports(runtime, heap, waitingForExit) {
     });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     const { MainThreadExportTest: { RoundTrip, Release, RealmLocalImport, FinalizeProxy } } = exports;
-    assert(await RealmLocalImport(-17) === 17, "The cached import must be callable only on managed Main");
+    assert(await RealmLocalImport(-17) === 17, "The fixture and cached import must run on managed Main");
     assert(await FinalizeProxy(18) === 18, "The finalizer must release its JS handle on managed Main");
     const { OnMain, OnPthread, Unscoped, CaptureDetached, ReleaseDetached, CaptureActive, FinishActive } =
         exports.CallScopedInteropTest;
