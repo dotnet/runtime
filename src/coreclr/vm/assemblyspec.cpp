@@ -976,13 +976,15 @@ BOOL AssemblySpecBindingCache::StoreException(AssemblySpec *pSpec, Exception* pE
     AssemblyBinding *entry = LookupInternal(pSpec, TRUE);
     if (entry == (AssemblyBinding *) INVALIDENTRY)
     {
-        if (pBinderToSaveException != NULL)
+        // TODO: Merge this with the failure lookup in the binder
+        //
+        // Since no entry was found for this assembly in any binding context, save the failure
+        // in the DefaultBinder context
+        AssemblyBinder* pBinderForKey = pSpec->GetBinder();
+        if (pBinderForKey == NULL)
         {
-            if (pSpec->GetBinder() == NULL)
-            {
-                pSpec->SetBinder(pBinderToSaveException);
-            }
-            key = key ^ (UPTR)pBinderToSaveException;
+            pBinderForKey = pSpec->GetInitialBinder();
+            key = key ^ (UPTR)pBinderForKey;
         }
     }
 
