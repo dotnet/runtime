@@ -24,9 +24,9 @@ namespace Microsoft.Interop.JavaScript
         public const string ThreadStaticGlobal = "global::System.ThreadStaticAttribute";
         public const string TaskGlobal = "global::System.Threading.Tasks.Task";
         public const string SpanGlobal = "global::System.Span";
-        public const string ArraySegmentGlobal = "global::System.ArraySegment";
-        public const string FuncGlobal = "global::System.Func";
         public const string ActionGlobal = "global::System.Action";
+        public const string SystemNamespace = "System";
+        public const string TasksNamespace = "System.Threading.Tasks";
         public const string ExceptionGlobal = "global::System.Exception";
         public const string OSArchitectureGlobal = "global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture";
         public const string ArchitectureWasmGlobal = "global::System.Runtime.InteropServices.Architecture.Wasm";

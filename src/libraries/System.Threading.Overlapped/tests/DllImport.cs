@@ -8,7 +8,7 @@ using System.Threading;
 internal static class DllImport
 {
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, BestFitMapping = false)]
-    internal static extern Win32Handle CreateFile(string lpFileName,
+    internal static extern unsafe Win32Handle CreateFile(string lpFileName,
        FileAccess dwDesiredAccess, FileShare dwShareMode,
        IntPtr securityAttrs, CreationDisposition dwCreationDisposition,
        FileAttributes dwFlagsAndAttributes, IntPtr hTemplateFile);
@@ -18,10 +18,10 @@ internal static class DllImport
 
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern bool CloseHandle(IntPtr handle);
+    internal static extern unsafe bool CloseHandle(IntPtr handle);
 
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
-    internal static extern bool GetHandleInformation(IntPtr handle, out int flags);
+    internal static extern unsafe bool GetHandleInformation(IntPtr handle, out int flags);
 
     internal const int ERROR_IO_PENDING = 0x000003E5;
 
