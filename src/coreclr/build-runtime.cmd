@@ -300,6 +300,9 @@ REM ============================================================================
 set __IntermediatesIncDir=%__IntermediatesDir%\src\inc
 set __IntermediatesEventingDir=%__ArtifactsIntermediatesDir%\Eventing\%__TargetArch%\%__BuildType%
 
+REM Python is only needed for pgocheck.py
+if %__EnforcePgo% NEQ 1 goto SkipLocatePython
+
 REM Find python and set it to the variable PYTHON
 set _C=-c "import sys; sys.stdout.write(sys.executable)"
 set __PythonLocation=
@@ -316,6 +319,8 @@ if NOT DEFINED PYTHON (
     echo %__ErrMsgPrefix%%__MsgPrefix%Error: Could not find a Python installation.
     goto ExitWithError
 )
+
+:SkipLocatePython
 
 set __CMakeTarget=
 set __BuildAllJitsCommunity=0
@@ -410,6 +415,20 @@ if %__BuildNative% EQU 1 (
 
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_CMAKE_TARGET_ARCH=%__TargetArch%" "-DCLR_CMAKE_TARGET_OS=%__TargetOS%"
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLI_CMAKE_FALLBACK_OS=%__HostFallbackOS%" "-DCLR_CMAKE_PGO_INSTRUMENT=%__PgoInstrument%" "-DCLR_CMAKE_OPTDATA_PATH=%__PgoOptDataPath%" "-DCLR_CMAKE_PGO_OPTIMIZE=%__PgoOptimize%"
+
+    REM Some components, such as eventing, generate sources with .NET while building. build.cmd passes its .NET host;
+    REM when this script is run directly, restore (or update) the repo's .NET SDK with dotnet.cmd and use it.
+    REM dotnet.cmd runs in a child cmd because it changes environment variables (e.g. Platform).
+    echo !__CMakeArgs! | findstr /i /c:"-DCLR_DOTNET_HOST_PATH=" >nul
+    if errorlevel 1 (
+        cmd /c ""%__RepoRootDir%\dotnet.cmd" --version" >nul
+        if errorlevel 1 (
+            echo %__ErrMsgPrefix%%__MsgPrefix%Error: Failed to restore the repo's .NET SDK.
+            exit /b 1
+        )
+        set /p __DotNetDir=<"%__RepoRootDir%\artifacts\toolset\sdk.txt"
+        set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_DOTNET_HOST_PATH=!__DotNetDir!\dotnet.exe"
+    )
 
     if "%__HostOS%" == "" (
         set "__HostOS=!__TargetOS!"

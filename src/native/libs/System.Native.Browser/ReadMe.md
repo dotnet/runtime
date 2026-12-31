@@ -18,3 +18,10 @@ JavaScript tools like `npm`, `tsc`, `rollup` are installed in `src/native/packag
 JS tools depend on `nodeJS` installation of Emscripten.
 Emscripten compilations is part of `/src/native/libs/CMakeLists.txt`
 Final static linking happens in `/src/native/corehost/browserhost/CMakeLists.txt`
+
+NativeAOT links `libSystem.Native.Browser.js` and `libSystem.Native.Browser.Utils.js` directly, see `/src/coreclr/nativeaot/BuildIntegration/Microsoft.NETCore.Native.Wasm.targets`.
+Applications built with the WebAssembly SDK are loaded by `dotnet.js` and also link `libSystem.Runtime.InteropServices.JavaScript.Native.js`,
+`libBrowserHost.js` and `libSystem.Native.Browser.extpost.js`, like CoreCLR's `dotnet.native.js`.
+Runtime tests run without the WebAssembly SDK using `src/tests/Common/NativeAotNodeTestHost.js`, the NativeAOT counterpart to `corerun`.
+`Microsoft.NETCore.Native.Browser.js` defines the CoreCLR-only symbols the PAL depends on.
+The JS libraries must therefore declare all their dependencies via `__deps` and not rely on host-specific `EXPORTED_RUNTIME_METHODS`.

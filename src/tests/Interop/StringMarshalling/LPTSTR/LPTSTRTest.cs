@@ -10,28 +10,24 @@ using Xunit;
 using static LPTStrTestNative;
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringBuilderTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 public partial class StringInStructTests
 {
 }
 
 
 [OuterLoop]
-[SkipOnMono("needs triage")]
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public class LPTStrTest
 {
@@ -74,6 +70,7 @@ public class LPTStrTest
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static void RunByValTStrTests()
     {
         Assert.True(MatchFuncNameAnsi(new ByValStringInStructAnsi { str = nameof(MatchFuncNameAnsi)}));

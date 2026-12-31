@@ -111,8 +111,7 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2383", TestRuntimes.Mono)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreClrInterpreter))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
         public void TestEmitCalliNonBlittable()
         {
             string input = "Test string!", result = "!gnirts tseT";
@@ -147,7 +146,7 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreClrInterpreter))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
         public void TestDynamicMethodEmitCalliNonBlittable()
         {
             string input = "Test string!", result = "!gnirts tseT";
@@ -175,7 +174,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void TestDynamicMethodEmitCalliFnPtrManaged()
         {
             Type fnPtrType = Type.MakeFunctionPointerSignatureType(typeof(int), [typeof(int), typeof(int)]);
@@ -194,7 +192,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/133123", TestPlatforms.Wasi, TargetFrameworkMonikers.Any, TestRuntimes.CoreCLR)]
         public void TestDynamicMethodEmitCalliFnPtrStdCall()
         {
@@ -228,7 +225,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public unsafe void TestDynamicMethodEmitCalli_NestedFunctionPointer()
         {
             // delegate*<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, int>
@@ -249,7 +245,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public unsafe void TestDynamicMethodEmitCalli_NestedFunctionPointer2()
         {
             // delegate*<delegate* unmanaged[Cdecl]<delegate*<delegate* unmanaged[Fastcall, SuppressGCTransition]<List<short>*>>>, delegate*<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, int>>
@@ -295,9 +290,9 @@ namespace System.Reflection.Emit.Tests
 
         private static string StringReverse(string a) => string.Join("", a.Reverse());
 
-        private unsafe static int ComplexSignature(delegate* unmanaged[Stdcall, MemberFunction]<short, bool> arg) => 5;
+        private static int ComplexSignature(delegate* unmanaged[Stdcall, MemberFunction]<short, bool> arg) => 5;
 
-        private unsafe static delegate*<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, int> EvenMoreComplexSignature(
+        private static delegate*<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, int> EvenMoreComplexSignature(
             delegate* unmanaged[Cdecl]<delegate*<delegate* unmanaged[Fastcall, SuppressGCTransition]<List<short>*>>> arg) => &ComplexSignature;
     }
 }

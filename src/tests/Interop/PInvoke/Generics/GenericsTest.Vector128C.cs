@@ -4,11 +4,14 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Versioning;
 using Xunit;
 
 unsafe partial class GenericsNative
 {
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<char> GetVector128C([MarshalAs(UnmanagedType.U2)]char e00, [MarshalAs(UnmanagedType.U2)]char e01, [MarshalAs(UnmanagedType.U2)]char e02, [MarshalAs(UnmanagedType.U2)]char e03, [MarshalAs(UnmanagedType.U2)]char e04, [MarshalAs(UnmanagedType.U2)]char e05, [MarshalAs(UnmanagedType.U2)]char e06, [MarshalAs(UnmanagedType.U2)]char e07);
 
     [DllImport(nameof(GenericsNative))]
@@ -24,15 +27,23 @@ unsafe partial class GenericsNative
     public static extern ref readonly Vector128<char> GetVector128CRef([MarshalAs(UnmanagedType.U2)]char e00, [MarshalAs(UnmanagedType.U2)]char e01, [MarshalAs(UnmanagedType.U2)]char e02, [MarshalAs(UnmanagedType.U2)]char e03, [MarshalAs(UnmanagedType.U2)]char e04, [MarshalAs(UnmanagedType.U2)]char e05, [MarshalAs(UnmanagedType.U2)]char e06, [MarshalAs(UnmanagedType.U2)]char e07);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<char> AddVector128C(Vector128<char> lhs, Vector128<char> rhs);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<char> AddVector128Cs(Vector128<char>* pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<char> AddVector128Cs([MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] Vector128<char>[] pValues, int count);
 
     [DllImport(nameof(GenericsNative))]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern Vector128<char> AddVector128Cs(in Vector128<char> pValues, int count);
 }
 

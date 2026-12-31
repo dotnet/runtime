@@ -367,7 +367,7 @@ void WaitLongerNoInstru (int i)
     {
         if  (g_num_processors > 1)
         {
-            YieldProcessor();           // indicate to the processor that we are spinning
+            minipal_yield_processor();           // indicate to the processor that we are spinning
             if  (i & 0x01f)
                 GCToOSInterface::YieldThread (0);
             else
@@ -453,7 +453,7 @@ enter_msl_status gc_heap::enter_spin_lock_msl_helper (GCSpinLock* msl)
                         if (VolatileLoad (&msl->lock) == lock_free || IsGCInProgress ())
                             break;
                         // give the HT neighbor a chance to run
-                        YieldProcessor ();
+                        minipal_yield_processor ();
                     }
                     if (VolatileLoad (&msl->lock) != lock_free && !IsGCInProgress ())
                     {
@@ -1243,9 +1243,9 @@ heap_segment* gc_heap::segment_standby_list;
 #endif //USE_REGIONS
 bool          gc_heap::use_large_pages_p = 0;
 bool          gc_heap::large_pages_emulation_mode_p = 0;
-#ifndef HOST_WASM
+#ifndef HOST_WASMARCH
 bool          gc_heap::never_decommit_p = 0;
-#endif // !HOST_WASM
+#endif // !HOST_WASMARCH
 #ifdef HEAP_BALANCE_INSTRUMENTATION
 size_t        gc_heap::last_gc_end_time_us = 0;
 #endif //HEAP_BALANCE_INSTRUMENTATION
@@ -3245,7 +3245,7 @@ retry:
                 {
                     if  (gc_done_event_lock < 0)
                         break;
-                    YieldProcessor();           // indicate to the processor that we are spinning
+                    minipal_yield_processor();           // indicate to the processor that we are spinning
                 }
                 if  (gc_done_event_lock >= 0)
                     GCToOSInterface::YieldThread(++dwSwitchCount);

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal sealed class PrimitiveJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerType elementMarshallerType) : BaseJSGenerator(info, context)
+    internal sealed class PrimitiveJSGenerator(TypePositionInfo info, StubCodeContext context, MarshalerKind elementMarshallerKind) : BaseJSGenerator(info, context)
     {
         // TODO order parameters in such way that affinity capturing parameters are emitted first
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
@@ -18,12 +18,12 @@ namespace Microsoft.Interop.JavaScript
 
             if (context.CurrentStage == StubIdentifierContext.Stage.UnmarshalCapture && marshalDirection is MarshalDirection.UnmanagedToManaged or MarshalDirection.Bidirectional)
             {
-                writer.WriteLine($"{js}.{GetToManagedMethod(elementMarshallerType)}(out {managed});");
+                writer.WriteLine($"{js}.{GetToManagedMethod(elementMarshallerKind)}(out {managed});");
             }
 
             if (context.CurrentStage == StubIdentifierContext.Stage.Marshal && marshalDirection is MarshalDirection.ManagedToUnmanaged or MarshalDirection.Bidirectional)
             {
-                writer.WriteLine($"{js}.{GetToJSMethod(elementMarshallerType)}({managed});");
+                writer.WriteLine($"{js}.{GetToJSMethod(elementMarshallerKind)}({managed});");
             }
         }
     }

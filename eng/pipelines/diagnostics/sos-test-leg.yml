@@ -20,7 +20,6 @@ parameters:
   condition: true
   shouldContinueOnError: false
   isOfficialBuild: false
-  runtimeFlavor: 'coreclr'
   helixQueueGroup: ''
   templatePath: 'templates'
   templateContext: ''

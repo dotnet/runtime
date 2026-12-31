@@ -284,6 +284,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -1584,8 +1588,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         //
         if (isPow2(node->GetElemSize()) && (node->GetElemSize() <= 32768))
         {
-            DWORD scale;
-            BitScanForward(&scale, node->GetElemSize());
+            uint32_t scale;
+            minipal_bit_scan_forward(&scale, node->GetElemSize());
 
 #ifdef TARGET_ARM64
             if (!index->TypeIs(TYP_I_IMPL))
@@ -1778,15 +1782,6 @@ void CodeGen::genCodeForIndir(GenTreeIndir* tree)
 {
     assert(tree->OperIs(GT_IND));
 
-#ifdef FEATURE_SIMD
-    // Handling of Vector3 type values loaded through indirection.
-    if (tree->TypeIs(TYP_SIMD12))
-    {
-        genLoadIndTypeSimd12(tree);
-        return;
-    }
-#endif // FEATURE_SIMD
-
     var_types   type      = tree->TypeGet();
     instruction ins       = ins_Load(type);
     regNumber   targetReg = tree->GetRegNum();
@@ -1809,7 +1804,17 @@ void CodeGen::genCodeForIndir(GenTreeIndir* tree)
     }
 #endif // TARGET_ARM64
 
-    GetEmitter()->emitInsLoadStoreOp(ins, attr, targetReg, tree);
+#ifdef FEATURE_SIMD
+    // Handling of Vector3 type values loaded through indirection.
+    if (tree->TypeIs(TYP_SIMD12))
+    {
+        genLoadIndTypeSimd12(tree);
+    }
+    else
+#endif // FEATURE_SIMD
+    {
+        GetEmitter()->emitInsLoadStoreOp(ins, attr, targetReg, tree);
+    }
 
     if (emitBarrier)
     {
@@ -3924,7 +3929,7 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
 
         if (m_compiler->info.compIsVarArgs)
         {
-            // Varargs save all int registers between saved registers and PSP.
+            // Varargs save all integer argument registers.
             preservedAreaSize += MAX_REG_ARG * REGSIZE_BYTES;
         }
 
@@ -4269,10 +4274,10 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         GenTree* memBase = lea->Base();
         GenTree* index   = lea->Index();
 
-        DWORD scale;
+        uint32_t scale;
 
         assert(isPow2(lea->gtScale));
-        BitScanForward(&scale, lea->gtScale);
+        minipal_bit_scan_forward(&scale, lea->gtScale);
 
         assert(scale <= 4);
 

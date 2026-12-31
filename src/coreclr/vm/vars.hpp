@@ -460,6 +460,9 @@ EXTERN bool g_fEEInit;
 //
 EXTERN Volatile<BOOL> g_fEEStarted;
 
+// Published after default-domain initialization completes, allowing debugger function evaluations.
+EXTERN Volatile<BOOL> g_fDefaultDomainInitialized;
+
 #ifdef FEATURE_COMINTEROP
 //
 // Global state variable indicating if COM has been started up.
@@ -478,7 +481,6 @@ GVAL_DECL(Volatile<DWORD>, g_fEEShutDown);
 #endif
 EXTERN DWORD g_fFastExitProcess;
 EXTERN BOOL g_fFatalErrorOccurredOnGCThread;
-GVAL_DECL(bool, g_fProcessDetach);
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_DECL(bool, g_metadataUpdatesApplied);
 #endif
@@ -495,7 +497,7 @@ inline bool IsAtProcessExit() noexcept
 {
     SUPPORTS_DAC;
 #if defined(DACCESS_COMPILE) || !defined(HOST_WINDOWS)
-    return g_fProcessDetach;
+    return false;
 #else
     // RtlDllShutdownInProgress provides more accurate information about whether the process is shutting down.
     // Use it if it is available to avoid shutdown deadlocks.

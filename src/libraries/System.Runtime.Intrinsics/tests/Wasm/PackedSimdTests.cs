@@ -18,7 +18,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
     public sealed class PackedSimdTests
     {
         // The CoreCLR interpreter does not implement PackedSimd; ReadyToRun code does.
-        public static bool IsSupported => PlatformDetection.IsMonoRuntime || PlatformDetection.IsReadyToRunCompiled;
+        public static bool IsSupported => PlatformDetection.IsReadyToRunCompiled;
 
         [Fact]
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(PackedSimd))]
@@ -516,7 +516,6 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         [Theory]
         [InlineData((byte)32)]
         [InlineData((byte)0xFF)]
-        [SkipOnMono("Mono masks out-of-range shuffle indices instead of throwing.")]
         public void ShuffleVariableIndicesOutOfRangeThrows(byte outOfRangeIndex)
         {
             Vector128<byte> indices = Vector128.Create((byte)0).WithElement(5, outOfRangeIndex);

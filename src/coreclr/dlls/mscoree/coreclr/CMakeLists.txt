@@ -41,7 +41,7 @@ endif (CLR_CMAKE_HOST_WIN32)
 
 add_definitions(-DFX_VER_INTERNALNAME_STR=CoreCLR.dll)
 
-if (NOT CLR_CMAKE_HOST_ARCH_WASM)
+if (NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
     add_library_clr(coreclr
         SHARED
         ${CLR_SOURCES}
@@ -57,15 +57,19 @@ if (NOT CLR_CMAKE_HOST_ARCH_WASM)
     set_property(TARGET coreclr APPEND_STRING PROPERTY LINK_DEPENDS ${EXPORTS_FILE})
     set(LIB_CORDBEE cordbee_wks)
     set(LIB_INTEROP interop)
-endif(NOT CLR_CMAKE_HOST_ARCH_WASM)
+endif(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
-if (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
     set(LIB_UNWINDER unwinder_wks)
-endif (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASM)
+endif (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 if (CLR_CMAKE_HOST_WIN32 AND CLR_CMAKE_TARGET_ARCH_ARM64)
     set(LIB_UNWINDER unwinder_wks)
 endif (CLR_CMAKE_HOST_WIN32 AND CLR_CMAKE_TARGET_ARCH_ARM64)
+
+if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
+    set(LIB_GLOBALIZATION System.Globalization.Native-Static)
+endif()
 
 # IMPORTANT! Please do not rearrange the order of the libraries. The linker on Linux is
 # order dependent and changing the order can result in undefined symbols in the shared
@@ -83,7 +87,7 @@ set(CORECLR_LIBRARIES
     corguids
     utilcode
     v3binder
-    System.Globalization.Native-Static
+    ${LIB_GLOBALIZATION}
     ${LIB_INTEROP}
     coreclrminipal
     gc_pal
@@ -120,11 +124,7 @@ if(CLR_CMAKE_TARGET_WIN32)
     )
 endif(CLR_CMAKE_TARGET_WIN32)
 
-if(CLR_CMAKE_TARGET_LINUX)
-    list(APPEND CORECLR_LIBRARIES
-        tracepointprovider
-    )
-elseif(CLR_CMAKE_TARGET_SUNOS)
+if(CLR_CMAKE_TARGET_SUNOS)
     list(APPEND CORECLR_LIBRARIES
         socket
     )
@@ -132,7 +132,7 @@ elseif(CLR_CMAKE_TARGET_HAIKU)
     list(APPEND CORECLR_LIBRARIES
         network
     )
-endif(CLR_CMAKE_TARGET_LINUX)
+endif(CLR_CMAKE_TARGET_SUNOS)
 
 if(FEATURE_PERFTRACING)
     list(APPEND CORECLR_LIBRARIES
@@ -140,13 +140,12 @@ if(FEATURE_PERFTRACING)
     )
 endif(FEATURE_PERFTRACING)
 
-if(FEATURE_EVENT_TRACE)
-    if(CLR_CMAKE_HOST_UNIX)
-        list(APPEND CORECLR_LIBRARIES
-            eventprovider # On Windows this library contains only macros
-        )
-    endif(CLR_CMAKE_HOST_UNIX)
-endif(FEATURE_EVENT_TRACE)
+if(CLR_CMAKE_HOST_UNIX AND FEATURE_EVENTSOURCE_XPLAT)
+    list(APPEND CORECLR_LIBRARIES
+        eventprovider
+        tracepointprovider
+    )
+endif()
 
 if (FEATURE_STATICALLY_LINKED)
     if (FEATURE_DYNAMIC_CODE_COMPILED)
@@ -163,7 +162,7 @@ elseif(FEATURE_INTERPRETER)
     set(CORECLR_STATIC_CLRINTERPRETER_STATIC clrinterpreter_objects dn-containers gcinfo)
 endif()
 
-if(CLR_CMAKE_HOST_ARCH_WASM)
+if(CLR_CMAKE_HOST_ARCH_WASMARCH)
     set(CEE_WKS_STATIC cee_wks)
 else()
     set(CEE_WKS_STATIC cee_wks_mergeable)
@@ -193,13 +192,6 @@ if(FEATURE_INPROC_CRASHREPORT AND NOT CLR_CROSS_COMPONENTS_BUILD)
     target_sources(coreclr_static PRIVATE $<TARGET_OBJECTS:inproccrashreport>)
 endif()
 
-if (TARGET cee_wks_gen)
-    add_library_clr(coreclr_gen_static
-        STATIC
-        $<TARGET_OBJECTS:cee_wks_gen>
-    )
-endif()
-
 if (CLR_CMAKE_HOST_ANDROID)
     target_link_libraries(coreclr PUBLIC log)
 endif()
@@ -209,7 +201,6 @@ if (CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_C
         PRIVATE
         coreclrminipal_objects
         coreclrpal_objects
-        eventprovider_objects
         gcinfo
         libunwind
         log
@@ -274,21 +265,15 @@ if(CLR_CMAKE_TARGET_WIN32)
 endif(CLR_CMAKE_TARGET_WIN32)
 
 # add the install targets
-if(NOT CLR_CMAKE_HOST_ARCH_WASM)
+if(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
     install_clr(TARGETS coreclr DESTINATIONS . sharedFramework COMPONENT runtime)
 else()
     install_clr(TARGETS coreclr_static DESTINATIONS . sharedFramework COMPONENT runtime)
-    if (TARGET coreclr_gen_static)
-        install_clr(TARGETS coreclr_gen_static DESTINATIONS . sharedFramework COMPONENT runtime)
-    endif()
-endif(NOT CLR_CMAKE_HOST_ARCH_WASM)
+endif(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
-if(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASM)
+if(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASMARCH)
     install_clr(TARGETS coreclr_static DESTINATIONS . COMPONENT runtime)
-    if (TARGET coreclr_gen_static)
-        install_clr(TARGETS coreclr_gen_static DESTINATIONS . COMPONENT runtime)
-    endif()
-endif(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASM)
+endif(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 # Enable profile guided optimization
 add_pgo(coreclr)

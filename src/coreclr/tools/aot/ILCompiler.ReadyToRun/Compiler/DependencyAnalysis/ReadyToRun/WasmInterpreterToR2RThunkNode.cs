@@ -111,8 +111,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Allocate frame space: sp -= FrameSize
             expressions.Add(Local.Get(localSavedSp));
-            expressions.Add(I32.Const(FrameSize));
-            expressions.Add(I32.Sub);
+            I32.SubConst(expressions, FrameSize);
             expressions.Add(Global.Set(WebCilObjectWriter.StackPointerGlobalIndex));
 
             // Write TERMINATE_R2R_STACK_WALK (1) into the framePointer at new SP
@@ -147,8 +146,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 {
                     // Byreference struct — pass a pointer into the incoming pArgs buffer
                     expressions.Add(Local.Get(LocalPArgs));
-                    expressions.Add(I32.Const(interpOffset));
-                    expressions.Add(I32.Add);
+                    I32.AddConst(expressions, interpOffset);
                 }
                 else
                 {

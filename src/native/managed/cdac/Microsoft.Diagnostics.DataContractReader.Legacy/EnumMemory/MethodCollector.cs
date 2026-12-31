@@ -13,6 +13,10 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy.EnumMemory;
 
 internal sealed class MethodCollector(CollectorTarget target)
 {
+    // Covers the native DAC's DacEnumCodeForStackwalk window around a call-site return IP so
+    // SOS source-line lookup (which queries IP - 1) and debugger stackwalkers can read the call instruction.
+    private const uint InstructionWindowRadius = 16;
+
     private readonly CollectorTarget _collectorTarget = target;
     private readonly HashSet<TargetPointer> _captured = [];
     private readonly HashSet<TargetPointer> _capturedCodeBlocks = [];
@@ -36,12 +40,14 @@ internal sealed class MethodCollector(CollectorTarget target)
     private void EnumerateInstructionPointer(TargetCodePointer instructionPointer)
     {
         ulong address = instructionPointer.ToAddress(_collectorTarget).Value;
-        uint size = (uint)_collectorTarget.Target.PointerSize;
         ulong maxAddress = _collectorTarget.Target.PointerSize == sizeof(uint) ? uint.MaxValue : ulong.MaxValue;
-        if (address > maxAddress - size)
+        if (address == 0 || address > maxAddress - InstructionWindowRadius)
             return;
 
-        _collectorTarget.Emitter.Add(address, size);
+        ulong start = address > InstructionWindowRadius ? address - InstructionWindowRadius : 1;
+        ulong end = address + InstructionWindowRadius;
+        // The window is heuristic and may straddle an unmapped page boundary; ignore non-cancel callback failures.
+        _collectorTarget.Emitter.Add(start, end - start, expectSuccess: false);
     }
 
     private void EnumerateCodeDependencies(TargetCodePointer instructionPointer)

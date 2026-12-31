@@ -16,10 +16,16 @@ using Internal.TypeSystem;
 
 namespace ILCompiler;
 
-internal readonly struct DeferredWasmMethodFinalizationInfo(int level, bool isEager = false)
+internal readonly struct DeferredWasmMethodFinalizationInfo
 {
-    public int Level { get; } = level;
-    public bool IsEager { get; } = isEager;
+    public DeferredWasmMethodFinalizationInfo(int level, bool isEager = false)
+    {
+        Level = level;
+        IsEager = isEager;
+    }
+
+    public int Level { get; }
+    public bool IsEager { get; }
 }
 
 // #DeferredWasmCallFinalization
@@ -73,6 +79,7 @@ internal sealed class DeferredWasmCallProcessor
 
     private NodeFactory NodeFactory => _compilation.NodeFactory;
     private Logger Logger => _compilation.Logger;
+    internal bool IsFinalizingEagerMethods => _finalizingEagerMethods;
 
     internal DeferredWasmCallProcessor(
         ReadyToRunCodegenCompilation compilation, DependencyAnalyzerBase<NodeFactory> dependencyGraph)
@@ -166,7 +173,9 @@ internal sealed class DeferredWasmCallProcessor
                 }
             }
 
-            DeferredWasmCallFinalizationPlan plan = DeferredWasmCallFinalizationPlan.Create(methods, NodeFactory);
+            DeferredWasmCallFinalizationPlan plan = DeferredWasmCallFinalizationPlan.Create(
+                methods, NodeFactory, (caller, call) =>
+                    DeferredWasmCallRewriter.IsEagerCallSafe(NodeFactory, call, _pendingMethods[caller].ActivationImports));
             FinalizePlan(plan);
             _policyFrozen = true;
             NodeFactory.CompleteDeferredImportPlacement();

@@ -19,40 +19,11 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include <type_traits>
 #include "iallocator.h"
 #include "hostallocator.h"
-#include "cycletimer.h"
+#include <minipal/mutex.h>
 #include "vartypesdef.h"
 
 // Needed for unreached()
 #include "error.h"
-
-#if defined(_MSC_VER)
-
-// Define wrappers over the non-underscore versions of the BitScan* APIs. The PAL defines these already.
-// We've #undef'ed the definitions in winnt.h for these names to avoid confusion.
-
-inline BOOLEAN BitScanForward(DWORD* Index, DWORD Mask)
-{
-    return ::_BitScanForward(Index, Mask);
-}
-
-inline BOOLEAN BitScanReverse(DWORD* Index, DWORD Mask)
-{
-    return ::_BitScanReverse(Index, Mask);
-}
-
-#if defined(HOST_64BIT)
-inline BOOLEAN BitScanForward64(DWORD* Index, DWORD64 Mask)
-{
-    return ::_BitScanForward64(Index, Mask);
-}
-
-inline BOOLEAN BitScanReverse64(DWORD* Index, DWORD64 Mask)
-{
-    return ::_BitScanReverse64(Index, Mask);
-}
-#endif // defined(HOST_64BIT)
-
-#endif // _MSC_VER
 
 template <typename T, int size>
 inline constexpr unsigned ArrLen(T (&)[size])
@@ -606,7 +577,6 @@ class HelperCallProperties
 private:
     bool              m_isPure[CORINFO_HELP_COUNT];
     ExceptionSetFlags m_exceptions[CORINFO_HELP_COUNT];
-    ExceptionSetFlags m_nativeAotExceptions[CORINFO_HELP_COUNT];
     bool              m_alwaysThrow[CORINFO_HELP_COUNT];
     bool              m_nonNullReturn[CORINFO_HELP_COUNT];
     bool              m_isAllocator[CORINFO_HELP_COUNT];
@@ -630,16 +600,16 @@ public:
         return m_isPure[helperId];
     }
 
-    bool NoThrow(CorInfoHelpFunc helperId, bool isNativeAot)
+    bool NoThrow(CorInfoHelpFunc helperId)
     {
-        return ThrownExceptions(helperId, isNativeAot) == ExceptionSetFlags::None;
+        return ThrownExceptions(helperId) == ExceptionSetFlags::None;
     }
 
-    ExceptionSetFlags ThrownExceptions(CorInfoHelpFunc helperId, bool isNativeAot)
+    ExceptionSetFlags ThrownExceptions(CorInfoHelpFunc helperId)
     {
         assert(helperId > CORINFO_HELP_UNDEF);
         assert(helperId < CORINFO_HELP_COUNT);
-        return isNativeAot ? m_nativeAotExceptions[helperId] : m_exceptions[helperId];
+        return m_exceptions[helperId];
     }
 
     bool AlwaysThrow(CorInfoHelpFunc helperId)
@@ -1016,16 +986,8 @@ public:
     static double UInt64BitsToDouble(uint64_t value);
 };
 
-// The CLR requires that critical section locks be initialized via its ClrCreateCriticalSection API...but
-// that can't be called until the CLR is initialized. If we have static data that we'd like to protect by a
-// lock, and we have a statically allocated lock to protect that data, there's an issue in how to initialize
-// that lock. We could insert an initialize call in the startup path, but one might prefer to keep the code
-// more local. For such situations, CritSecObject solves the initialization problem, via a level of
-// indirection. A pointer to the lock is initially null, and when we query for the lock pointer via "Val()".
-// If the lock has not yet been allocated, this allocates one (here a leaf lock), and uses a
-// CompareAndExchange-based lazy-initialization to update the field. If this fails, the allocated lock is
-// destroyed. This will work as long as the first locking attempt occurs after enough CLR initialization has
-// happened to make ClrCreateCriticalSection calls legal.
+// A lock for static data, allocated lazily on first use so it can be declared as a static without a startup
+// initialization call. Losing the lazy-initialization race destroys the lock that was allocated.
 
 class CritSecObject
 {
@@ -1035,24 +997,25 @@ public:
         m_pCs = nullptr;
     }
 
-    CRITSEC_COOKIE Val()
+    minipal_mutex* Val()
     {
         if (m_pCs == nullptr)
         {
             // CompareExchange-based lazy init.
-            CRITSEC_COOKIE newCs    = ClrCreateCriticalSection(CrstLeafLock, CRST_DEFAULT);
-            CRITSEC_COOKIE observed = InterlockedCompareExchangeT(&m_pCs, newCs, NULL);
+            minipal_mutex* newCs = (minipal_mutex*)malloc(sizeof(minipal_mutex));
+            minipal_mutex_init(newCs);
+            minipal_mutex* observed = InterlockedCompareExchangeT(&m_pCs, newCs, nullptr);
             if (observed != nullptr)
             {
-                ClrDeleteCriticalSection(newCs);
+                minipal_mutex_destroy(newCs);
+                free(newCs);
             }
         }
         return m_pCs;
     }
 
 private:
-    // CRITSEC_COOKIE is an opaque pointer type.
-    CRITSEC_COOKIE m_pCs;
+    minipal_mutex* m_pCs;
 
     // No copying or assignment allowed.
     CritSecObject(const CritSecObject&)            = delete;
@@ -1068,12 +1031,12 @@ public:
     CritSecHolder(CritSecObject& critSec)
         : m_CritSec(critSec)
     {
-        ClrEnterCriticalSection(m_CritSec.Val());
+        minipal_mutex_enter(m_CritSec.Val());
     }
 
     ~CritSecHolder()
     {
-        ClrLeaveCriticalSection(m_CritSec.Val());
+        minipal_mutex_leave(m_CritSec.Val());
     }
 
 private:
@@ -1101,6 +1064,19 @@ int64_t GetSigned64Magic(int64_t d, int* shift /*out*/);
 //
 // Profiling helpers
 //
+
+namespace CycleTimer
+{
+// Computes the number of cycles/sec for the current machine. The cycles are those counted by
+// GetThreadCyclesS; we assume that these are of equal duration, though that is not necessarily true.
+// If any OS interaction fails, returns 0.0.
+double CyclesPerSecond();
+
+// Attempts to query the cycle counter of the current thread. If successful, returns "true" and sets
+// *cycles to the cycle counter value. Otherwise, returns false. On Unix, the value is the CPU time of
+// the current thread in nanoseconds.
+bool GetThreadCyclesS(uint64_t* cycles);
+} // namespace CycleTimer
 
 double CachedCyclesPerSecond();
 

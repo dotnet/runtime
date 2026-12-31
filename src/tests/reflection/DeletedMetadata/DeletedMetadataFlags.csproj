@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Exercises CoreCLR's native metadata loader via Assembly.Load(byte[]) -->
+    <NativeAotIncompatible>true</NativeAotIncompatible>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DeletedMetadataFlags.cs" />
+  </ItemGroup>
+</Project>

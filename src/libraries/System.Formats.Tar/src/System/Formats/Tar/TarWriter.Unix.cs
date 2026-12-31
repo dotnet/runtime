@@ -22,7 +22,11 @@ namespace System.Formats.Tar
             Interop.Sys.FileStatus status = default;
             status.Mode = default;
             status.Dev = default;
-            Interop.CheckIo(Interop.Sys.LStat(fullPath, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.LStat(fullPath, out status));
+            }
 
             int fileType = status.Mode & Interop.Sys.FileTypes.S_IFMT;
 
@@ -68,6 +72,7 @@ namespace System.Formats.Tar
             {
                 uint major;
                 uint minor;
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Sys.GetDeviceIdentifiers((ulong)status.RDev, &major, &minor);

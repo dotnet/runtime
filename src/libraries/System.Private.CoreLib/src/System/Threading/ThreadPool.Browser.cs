@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 namespace System.Threading
 {
 #if FEATURE_WASM_MANAGED_THREADS
-#error when compiled with FEATURE_WASM_MANAGED_THREADS, we use PortableThreadPool.WorkerThread.Browser.Threads.Mono.cs
+#error when compiled with FEATURE_WASM_MANAGED_THREADS, use PortableThreadPool.Browser.Threads.cs
 #endif
     [System.Runtime.Versioning.UnsupportedOSPlatformAttribute("browser")]
     public sealed class RegisteredWaitHandle : MarshalByRefObject
@@ -85,11 +85,7 @@ namespace System.Threading
             if (_callbackQueued)
                 return;
             _callbackQueued = true;
-#if MONO
-            MainThreadScheduleBackgroundJob((void*)(delegate* unmanaged<void>)&BackgroundJobHandler);
-#else
             SystemJS_ScheduleBackgroundJob();
-#endif
         }
 
         internal static void NotifyWorkItemProgress()
@@ -123,16 +119,11 @@ namespace System.Threading
         }
 
 
-#if MONO
-        [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        internal static extern unsafe void MainThreadScheduleBackgroundJob(void* callback);
-#else
         [LibraryImport(RuntimeHelpers.QCall)]
         private static unsafe partial void SystemJS_ScheduleBackgroundJob();
-#endif
 
         [UnmanagedCallersOnly(EntryPoint = "SystemJS_ExecuteBackgroundJobCallback")]
-        // this callback will arrive on the bound thread, called from mono_background_exec
+        // This callback arrives on the bound thread through SystemJS_ExecuteBackgroundJobCallback.
         private static void BackgroundJobHandler()
         {
             try

@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 using TestLibrary;
 
@@ -17,9 +18,11 @@ public class ForeignThreadExceptionsTest
     public static extern void InvokeCallbackOnNewThread(MyCallback callback);
 
     [DllImport("ForeignThreadExceptionsNative")]
+    [SupportedOSPlatform("windows")]
     public static extern void InvokeCallbackAndCatchTwiceOnNewThread(MyCallback callback);
 
     [DllImport("ForeignThreadExceptionsNative")]
+    [SupportedOSPlatform("windows")]
     public static extern void ThrowException();
 
     public static void MethodThatThrows()
@@ -64,7 +67,7 @@ public class ForeignThreadExceptionsTest
             }
         });
 
-        if (OperatingSystem.IsWindows() && !TestLibrary.Utilities.IsNativeAot && !TestLibrary.Utilities.IsMonoRuntime)
+        if (OperatingSystem.IsWindows() && !TestLibrary.Utilities.IsNativeAot)
         {
             InvokeCallbackAndCatchTwiceOnNewThread(() => {
                 throw new Exception("Exception unhandled in any managed code");
@@ -86,10 +89,8 @@ public class ForeignThreadExceptionsTest
             Assert.Equal(2, finallyCallsCount);
         }
     }
-
-    [ActiveIssue("llvmfullaot: EH problem", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/64127", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-    [Fact]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static int TestEntryPoint()
     {
         try

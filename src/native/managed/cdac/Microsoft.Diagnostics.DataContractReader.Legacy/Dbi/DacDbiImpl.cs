@@ -250,6 +250,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             string path = loader.GetPath(handle);
             if (string.IsNullOrEmpty(path))
             {
+                // Match the native DAC: assign an empty name so callers can distinguish "no file name" from "not read".
+                hr = StringHolderAssignCopy(pStrFilename, string.Empty);
                 *pResult = Interop.BOOL.FALSE;
             }
             else
@@ -604,16 +606,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             pData->vmPEAssembly = loader.GetPEAssembly(handle).Value;
             bool isDynamic = loader.IsDynamic(handle);
             pData->fIsDynamic = isDynamic ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            string path = string.Empty;
             try
             {
-                path = loader.GetPath(handle);
+                string path = loader.GetPath(handle);
+                pData->fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             }
             catch (VirtualReadException)
             {
-
+                // In triage dumps, heap-allocated module path buffers for on-disk modules are omitted
+                // to avoid PII, while empty paths point to CoreCLR's static empty buffer and succeed.
+                pData->fInMemory = Interop.BOOL.FALSE;
             }
-            pData->fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             if (!isDynamic && loader.TryGetLoadedImageContents(handle, out TargetPointer baseAddress, out uint size, out uint _))
             {
                 pData->pPEBaseAddress = baseAddress.Value;

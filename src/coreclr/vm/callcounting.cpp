@@ -302,7 +302,7 @@ void CallCountingStub::StaticInitialize()
         // This should fail if the template is used on a platform which doesn't support the supported page size for templates
         ThrowHR(COR_E_EXECUTIONENGINE);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // CallCountingStub is not implemented on WASM
 #else
     _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode_End - (BYTE*)CallCountingStubCode) <= CallCountingStub::CodeSize);
@@ -879,7 +879,7 @@ void CallCountingManager::StopAndDeleteAllCallCountingStubs()
     // Call counting has been stopped above and call counting stubs will soon be deleted. Ensure that call counting stubs
     // will not be used after resuming the runtime. The following ensures that other threads will not use an old cached
     // entry point value that will not be valid. Do this here in case of exception later.
-    MemoryBarrier(); // flush writes from this thread first to guarantee ordering
+    minipal_memory_barrier(); // flush writes from this thread first to guarantee ordering
     minipal_memory_barrier_process_wide();
 
     // At this point, allocated call counting stubs won't be used anymore. Call counting stubs and corresponding infos may

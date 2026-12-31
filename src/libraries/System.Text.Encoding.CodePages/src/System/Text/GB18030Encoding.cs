@@ -751,12 +751,10 @@ namespace System.Text
                 byteCount *= EncoderFallback.MaxCharCount;
 
             // We could have 4 bytes for each char, no extra for surrogates because 18030 can do whole unicode range.
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            return (int)byteCount;
+            return 4 * (int)byteCount;
         }
 
         public override int GetMaxCharCount(int byteCount)

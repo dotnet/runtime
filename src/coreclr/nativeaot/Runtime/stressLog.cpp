@@ -28,7 +28,9 @@
 #include "threadstore.inl"
 #include "thread.inl"
 #include "volatile.h"
+#include "minipal/debugger.h"
 #include "minipal/time.h"
+#include "minipal/thread.h"
 
 #ifdef STRESS_LOG
 
@@ -317,7 +319,7 @@ void ThreadStressLog::LogMsg ( uint32_t facility, int cArgs, const char* format,
         // If you hit this break, and the NativeAOT image is not around 68GB,
         // there's either a bug or the string that was passed in is not a static string
         // in the module.
-        PalDebugBreak();
+        minipal_debugbreak();
         offs = 0;
     }
 
@@ -335,7 +337,7 @@ void ThreadStressLog::LogMsg ( uint32_t facility, int cArgs, const char* format,
         msg->args[i] = data;
     }
 
-    ASSERT(IsValid() && threadId == PalGetCurrentOSThreadId());
+    ASSERT(IsValid() && threadId == minipal_get_current_thread_id());
 }
 
 
@@ -343,7 +345,7 @@ void ThreadStressLog::Activate (Thread * pThread)
 {
     _ASSERTE(pThread != NULL);
     //there is no need to zero buffers because we could handle garbage contents
-    threadId = PalGetCurrentOSThreadId();
+    threadId = minipal_get_current_thread_id();
     isDead = FALSE;
     curWriteChunk = chunkListTail;
     curPtr = (StressMsg *)curWriteChunk->EndPtr ();
@@ -355,9 +357,6 @@ void ThreadStressLog::Activate (Thread * pThread)
 void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
 {
     _ASSERTE ( cArgs >= 0 && (size_t)cArgs <= StressMsg::maxArgCnt );
-
-    va_list Args;
-    va_start(Args, format);
 
     Thread *pThread = ThreadStore::RawGetCurrentThread();
     if (pThread == NULL)
@@ -371,7 +370,11 @@ void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
         if (msgs == 0)
             return;
     }
+
+    va_list Args;
+    va_start(Args, format);
     msgs->LogMsg (facility, cArgs, format, Args);
+    va_end(Args);
 }
 
 #ifdef _DEBUG

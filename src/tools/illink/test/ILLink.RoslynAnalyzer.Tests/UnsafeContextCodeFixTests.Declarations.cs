@@ -20,12 +20,14 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<byte> Wrap(Span<byte> span) => span;
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<byte> a, ReadOnlySpan<int> b) { }
 
                     void M(int length)
                     {
-                        Span<byte> buffer = {|CS9361:stackalloc byte[256]|};
-                        ReadOnlySpan<int> values = length < 100 ? {|CS9361:stackalloc int[100]|} : new int[length];
+                        Span<byte> buffer = {|CS9362:Wrap(stackalloc byte[256])|};
+                        ReadOnlySpan<int> values = length < 100 ? {|CS9362:Wrap(stackalloc int[100])|} : new int[length];
                         Use(buffer, values);
                     }
                 }
@@ -37,6 +39,8 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<byte> Wrap(Span<byte> span) => span;
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<byte> a, ReadOnlySpan<int> b) { }
 
                     void M(int length)
@@ -46,8 +50,8 @@ namespace ILLink.RoslynAnalyzer.Tests
                         // SAFETY: To be audited
                         unsafe
                         {
-                            buffer = stackalloc byte[256];
-                            values = length < 100 ? stackalloc int[100] : new int[length];
+                            buffer = Wrap(stackalloc byte[256]);
+                            values = length < 100 ? Wrap(stackalloc int[100]) : new int[length];
                         }
                         Use(buffer, values);
                     }
@@ -56,7 +60,7 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
-        public Task Stackalloc_RefStructBuilderArgument_UsesExpression()
+        public Task Stackalloc_RefStructBuilderArgument_UsesClosedBlock()
         {
             return VerifyAsync("""
                 using System;
@@ -66,7 +70,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 ref struct Builder
                 {
-                    public Builder(Span<char> buffer) { }
+                    public unsafe Builder(Span<char> buffer) { }
                     public void Append(char c) { }
                 }
 
@@ -74,7 +78,7 @@ namespace ILLink.RoslynAnalyzer.Tests
                 {
                     void M()
                     {
-                        var builder = new Builder({|CS9361:stackalloc char[256]|});
+                        var builder = {|CS9362:new Builder(stackalloc char[256])|};
                         builder.Append('a');
                         builder.Append('b');
                     }
@@ -87,7 +91,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 ref struct Builder
                 {
-                    public Builder(Span<char> buffer) { }
+                    public unsafe Builder(Span<char> buffer) { }
                     public void Append(char c) { }
                 }
 
@@ -95,9 +99,13 @@ namespace ILLink.RoslynAnalyzer.Tests
                 {
                     void M()
                     {
-                        var builder = new Builder(/* SAFETY: To be audited */ unsafe(stackalloc char[256]));
-                        builder.Append('a');
-                        builder.Append('b');
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var builder = new Builder(stackalloc char[256]);
+                            builder.Append('a');
+                            builder.Append('b');
+                        }
                     }
                 }
                 """);
@@ -115,6 +123,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<int> a) { }
 
                     void M(int length, bool b)
@@ -122,7 +131,7 @@ namespace ILLink.RoslynAnalyzer.Tests
                         scoped Span<int> outer;
                         if (b)
                         {
-                            Span<int> a = length < 100 ? {|CS9361:stackalloc int[100]|} : new int[length];
+                            Span<int> a = length < 100 ? {|CS9362:Wrap(stackalloc int[100])|} : new int[length];
                             outer = a;
                             Use(outer);
                         }
@@ -136,6 +145,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<int> a) { }
 
                     void M(int length, bool b)
@@ -146,7 +156,7 @@ namespace ILLink.RoslynAnalyzer.Tests
                             // SAFETY: To be audited
                             unsafe
                             {
-                                Span<int> a = length < 100 ? stackalloc int[100] : new int[length];
+                                Span<int> a = length < 100 ? Wrap(stackalloc int[100]) : new int[length];
                                 outer = a;
                             }
                             Use(outer);
@@ -157,9 +167,9 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
-        public Task Stackalloc_NestedScopeEscape_KeepsDeclaration()
+        public Task Stackalloc_NestedScopeEscape_GrowsBlockOverUses()
         {
-            // Neither a scoped split nor a proportionate closed block preserves `a`, so its declaration is kept.
+            // A scoped split would narrow `a`; grow the block over its uses instead.
             return VerifyAsync("""
                 using System;
                 using System.Runtime.CompilerServices;
@@ -168,6 +178,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<int> a) { }
 
                     void M(int length, bool b)
@@ -175,7 +186,7 @@ namespace ILLink.RoslynAnalyzer.Tests
                         scoped Span<int> outer;
                         if (b)
                         {
-                            Span<int> a = length < 100 ? {|CS9361:stackalloc int[100]|} : new int[length];
+                            Span<int> a = length < 100 ? {|CS9362:Wrap(stackalloc int[100])|} : new int[length];
                             outer = a;
                             Use(a);
                             Use(a);
@@ -190,6 +201,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                 class C
                 {
+                    static unsafe Span<int> Wrap(Span<int> span) => span;
                     static void Use(Span<int> a) { }
 
                     void M(int length, bool b)
@@ -197,10 +209,14 @@ namespace ILLink.RoslynAnalyzer.Tests
                         scoped Span<int> outer;
                         if (b)
                         {
-                            Span<int> a = length < 100 ? /* SAFETY: To be audited */ unsafe(stackalloc int[100]) : new int[length];
-                            outer = a;
-                            Use(a);
-                            Use(a);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Span<int> a = length < 100 ? Wrap(stackalloc int[100]) : new int[length];
+                                outer = a;
+                                Use(a);
+                                Use(a);
+                            }
                         }
                     }
                 }
@@ -275,7 +291,7 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
-        public Task RefLocal_SafeLaterUses_UsesRefExpression()
+        public Task RefLocal_SafeLaterUses_UsesClosedBlock()
         {
             return VerifyAsync("""
                 class C
@@ -304,9 +320,13 @@ namespace ILLink.RoslynAnalyzer.Tests
 
                     void M(Entry* entries, int i, int value, int next)
                     {
-                        ref Entry entry = ref /* SAFETY: To be audited */ unsafe(entries[i]);
-                        entry.Value = value;
-                        entry.Next = next;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ref Entry entry = ref entries[i];
+                            entry.Value = value;
+                            entry.Next = next;
+                        }
                     }
                 }
                 """);

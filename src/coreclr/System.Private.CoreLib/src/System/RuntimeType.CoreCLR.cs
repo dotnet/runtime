@@ -2376,7 +2376,7 @@ namespace System
             {
                 if (m_cache != IntPtr.Zero)
                 {
-                    object? cache = GCHandle.InternalGet(m_cache);
+                    object? cache = GCHandle.GetTarget(m_cache);
                     Debug.Assert(cache == null || cache is RuntimeTypeCache);
                     return Unsafe.As<RuntimeTypeCache>(cache);
                 }
@@ -2391,7 +2391,7 @@ namespace System
             {
                 if (m_cache != IntPtr.Zero)
                 {
-                    object? cache = GCHandle.InternalGet(m_cache);
+                    object? cache = GCHandle.GetTarget(m_cache);
                     if (cache != null)
                     {
                         Debug.Assert(cache is RuntimeTypeCache);
@@ -2414,11 +2414,11 @@ namespace System
                     th.FreeGCHandle(newgcHandle);
             }
 
-            RuntimeTypeCache? cache = (RuntimeTypeCache?)GCHandle.InternalGet(m_cache);
+            RuntimeTypeCache? cache = (RuntimeTypeCache?)GCHandle.GetTarget(m_cache);
             if (cache == null)
             {
                 cache = new RuntimeTypeCache(this);
-                RuntimeTypeCache? existingCache = (RuntimeTypeCache?)GCHandle.InternalCompareExchange(m_cache, cache, null);
+                RuntimeTypeCache? existingCache = (RuntimeTypeCache?)GCHandle.CompareExchangeTarget(m_cache, cache, null);
                 if (existingCache != null)
                     cache = existingCache;
             }
@@ -2436,7 +2436,7 @@ namespace System
             }
 
             // Set the GCHandle to null. The cache will be re-created next time it is needed.
-            GCHandle.InternalSet(m_cache, null);
+            GCHandle.SetTarget(m_cache, null);
         }
 
         private string? GetDefaultMemberName()
@@ -2625,6 +2625,41 @@ namespace System
         {
             RuntimeType[] candidates = Cache.GetInterfaceList(MemberListType.All, null);
             return new ReadOnlySpan<Type>(candidates).ToArray();
+        }
+
+        public override Type[] GetInterfacesWithSameMetadataDefinitionAs(Type interfaceType)
+        {
+            ArgumentNullException.ThrowIfNull(interfaceType);
+
+            // The interfaces of a runtime type are runtime types, so an interfaceType that isn't a RuntimeType never matches.
+            if (interfaceType is not RuntimeType)
+            {
+                return EmptyTypes;
+            }
+
+            // Any instantiation of a generic interface matches the same interfaces as its generic type definition.
+            if (interfaceType.IsConstructedGenericType)
+            {
+                interfaceType = interfaceType.GetGenericTypeDefinition();
+            }
+
+            // Filter the cached interface list directly instead of copying it via GetInterfaces. The interfaces are
+            // runtime types, so comparing generic type definitions by reference is equivalent to
+            // HasSameMetadataDefinitionAs and cheaper.
+            RuntimeType[] interfaces = Cache.GetInterfaceList(MemberListType.All, null);
+
+            // Usually a single interface matches, which ListBuilder handles without allocating backing storage.
+            // Don't size it for every interface: that would over-allocate when several interfaces match.
+            ListBuilder<Type> matches = default;
+            foreach (RuntimeType implementedInterface in interfaces)
+            {
+                if (ReferenceEquals(implementedInterface.IsGenericType ? implementedInterface.GetGenericTypeDefinition() : implementedInterface, interfaceType))
+                {
+                    matches.Add(implementedInterface);
+                }
+            }
+
+            return matches.ToArray();
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicNestedTypes)]

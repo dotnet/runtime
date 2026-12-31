@@ -318,11 +318,6 @@ public class OffsetLimit
         int want = ExpectedDecGt(a.Length - 1, limit.Length + 1, 1, a);
         Assert.Equal(want, got);
     }
-
-    [ActiveIssue(
-        "https://github.com/dotnet/runtime/issues/134014",
-        typeof(TestLibrary.PlatformDetection),
-        nameof(TestLibrary.PlatformDetection.IsMonoLLVMAOT))]
     [Theory]
     [InlineData(nameof(DecGtArrayLengthPlusMaxValue))]
     [InlineData(nameof(DecGeArrayLengthPlusMaxValue))]

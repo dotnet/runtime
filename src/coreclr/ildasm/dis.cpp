@@ -784,7 +784,8 @@ BOOL SourceLinesHelper(void *GUICookie, LineCodeDescr* pLCD, _Out_writes_(nSize)
     param.nSize = nSize;
     param.fRet = FALSE;
 
-    PAL_TRY(Param *, pParam, &param) {
+    Param *pParam = &param;
+    {
         GUID guidLang={0},guidLangVendor={0},guidDoc={0};
         CHAR zLang[MINIPAL_GUID_BUFFER_LEN],zVendor[MINIPAL_GUID_BUFFER_LEN],zDoc[MINIPAL_GUID_BUFFER_LEN];
         ULONG32 k;
@@ -819,11 +820,7 @@ BOOL SourceLinesHelper(void *GUICookie, LineCodeDescr* pLCD, _Out_writes_(nSize)
         ((ISymUnmanagedDocument*)(pParam->pLCD->FileToken))->GetURL(pParam->nSize,&k,pParam->pFileName);
         ulWasFileToken = pParam->pLCD->FileToken;
         pParam->fRet = TRUE;
-    } PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
-        sprintf_s(szString,SZSTRING_SIZE,RstrUTF(IDS_ERRORREOPENINGFILE),pLCD->FileToken);
-        printError(GUICookie, szString);
     }
-    PAL_ENDTRY
 
     return param.fRet;
 }

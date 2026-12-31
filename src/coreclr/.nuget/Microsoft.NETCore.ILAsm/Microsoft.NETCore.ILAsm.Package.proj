@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Microsoft.NETCore.ILAsm</PackageId>
+    <PackageDescription>The .NET IL Assembler.</PackageDescription>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <BeforePack>$(BeforePack);GenerateILAsmRuntimeDependencies</BeforePack>
+  </PropertyGroup>
+
+  <Import Project="..\package-rids.props" />
+
+  <ItemGroup>
+    <None Include="$(IntermediateOutputPath)runtime.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <UsingTask TaskName="GenerateRuntimeDependencies"
+             AssemblyFile="$(InstallerTasksAssemblyPath)"
+             Runtime="NET"
+             TaskFactory="TaskHostFactory" />
+
+  <Target Name="GenerateILAsmRuntimeDependencies">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <GenerateRuntimeDependencies RuntimeIdentifiers="@(BuildRID)"
+                              PackageId="$(PackageId)"
+                              PackageVersion="$(PackageVersion)"
+                              OutputPath="$(IntermediateOutputPath)runtime.json" />
+  </Target>
+</Project>

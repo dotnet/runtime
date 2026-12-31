@@ -429,8 +429,8 @@ namespace System.Reflection
 
             try
             {
-                RuntimeImports.RhRegisterForGCReporting(&regArgStorage);
-                RuntimeImports.RhRegisterForGCReporting(&regByRefStorage);
+                GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
 
                 Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
                 Span<bool> shouldCopyBack = stackalloc bool[argCount];
@@ -455,8 +455,8 @@ namespace System.Reflection
             }
             finally
             {
-                RuntimeImports.RhUnregisterForGCReporting(&regByRefStorage);
-                RuntimeImports.RhUnregisterForGCReporting(&regArgStorage);
+                GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
             }
         }
 
@@ -479,8 +479,8 @@ namespace System.Reflection
 
             try
             {
-                RuntimeImports.RhRegisterForGCReporting(&regArgStorage);
-                RuntimeImports.RhRegisterForGCReporting(&regByRefStorage);
+                GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
 
                 Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
                 Span<bool> shouldCopyBack = stackalloc bool[argCount];
@@ -498,8 +498,8 @@ namespace System.Reflection
             }
             finally
             {
-                RuntimeImports.RhUnregisterForGCReporting(&regByRefStorage);
-                RuntimeImports.RhUnregisterForGCReporting(&regArgStorage);
+                GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
             }
         }
 

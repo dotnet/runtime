@@ -54,6 +54,8 @@ NativeImage::NativeImage(AssemblyBinder *pAssemblyBinder, ReadyToRunLoadedImage 
 
     m_pAssemblyBinder = pAssemblyBinder;
     m_pImageLayout = pImageLayout;
+    m_pReadyToRunInfo = nullptr;
+    m_pManifestMetadata = nullptr;
     m_fileName = imageFileName;
     m_eagerFixupsHaveRun = false;
     m_readyToRunCodeDisabled = false;
@@ -209,16 +211,16 @@ namespace
             }
         }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // On WebAssembly the runtime only loads flat webcil composites, which do not expose a named
         // "RTR_HEADER" export the way PE R2R images do; obtain the R2R header from the decoder instead.
         // PE R2R images (which rely on the export) cannot be loaded on WASM, so the export path is never
         // taken here. A genuinely non-R2R image still fails validation below via the NULL header check.
         if (peLoadedImage->HasReadyToRunHeader())
             *header = peLoadedImage->GetReadyToRunHeader();
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
         *header = (READYTORUN_HEADER *)peLoadedImage->GetExport("RTR_HEADER");
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         if (*header == NULL)
         {
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);

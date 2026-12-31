@@ -128,7 +128,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/mono/mono/issues/14912", TestRuntimes.Mono)]
         [PerCompilationType(nameof(TestData))]
         public static void NewArrayBounds(Type arrayType, object size, Type sizeType, object defaultValue, bool useInterpreter)
         {
@@ -285,7 +284,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [Theory, ClassData(typeof(CompilationTypes))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14933", TestRuntimes.Mono)]
         public static void SingleNegativeBoundErrorMessage(bool useInterpreter)
         {
             string localizedMessage = null;
@@ -306,7 +304,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [Theory, ClassData(typeof(CompilationTypes))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14934", TestRuntimes.Mono)]
         public static void MultipleNegativeBoundErrorMessage(bool useInterpreter)
         {
             string localizedMessage = null;

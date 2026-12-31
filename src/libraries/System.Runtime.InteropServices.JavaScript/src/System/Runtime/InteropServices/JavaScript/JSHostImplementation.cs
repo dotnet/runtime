@@ -152,10 +152,10 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
             for (int i = 0; i < argsCount; i++)
             {
-                var type = signature.Sigs[i] = types[i + 1]._signatureType;
+                signature.Sigs[i] = types[i + 1]._signatureType;
             }
-            signature.IsAsync = types[0]._signatureType.Type == MarshalerType.Task;
-            signature.IsDiscardNoWait = types[0]._signatureType.Type == MarshalerType.DiscardNoWait;
+            signature.IsAsync = types[0]._signatureType.Kind == MarshalerKind.Task;
+            signature.IsDiscardNoWait = types[0]._signatureType.Kind == MarshalerKind.DiscardNoWait;
 
             signature.Header[0].ImportHandle = signature.ImportHandle;
             signature.Header[0].FunctionNameLength = functionNameBytes;
@@ -203,74 +203,6 @@ namespace System.Runtime.InteropServices.JavaScript
             AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(dllBytes));
         }
 
-        public static unsafe Task<int>? CallEntrypoint(IntPtr assemblyNamePtr, string?[]? args, bool waitForDebugger)
-        {
-            try
-            {
-                void* ptr;
-                Interop.Runtime.AssemblyGetEntryPoint(assemblyNamePtr, waitForDebugger ? 1 : 0, &ptr);
-                RuntimeMethodHandle methodHandle = GetMethodHandleFromIntPtr((IntPtr)ptr);
-                // this would not work for generic types. But Main() could not be generic, so we are fine.
-                MethodInfo? method = MethodBase.GetMethodFromHandle(methodHandle) as MethodInfo;
-                if (method == null)
-                {
-                    throw new InvalidOperationException(SR.CannotResolveManagedEntrypointHandle);
-                }
-
-                object[] argsToPass = System.Array.Empty<object>();
-                Task<int>? result = null;
-                var parameterInfos = method.GetParameters();
-                if (parameterInfos.Length > 0 && parameterInfos[0].ParameterType == typeof(string[]))
-                {
-                    argsToPass = new object[] { args ?? System.Array.Empty<string>() };
-                }
-                if (method.ReturnType == typeof(void))
-                {
-                    method.Invoke(null, argsToPass);
-#if FEATURE_WASM_MANAGED_THREADS
-                    result = Task.FromResult(0);
-#endif
-                }
-                else if (method.ReturnType == typeof(int))
-                {
-                    int intResult = (int)method.Invoke(null, argsToPass)!;
-                    result = Task.FromResult(intResult);
-                }
-                else if (method.ReturnType == typeof(Task))
-                {
-                    Task methodResult = (Task)method.Invoke(null, argsToPass)!;
-                    TaskCompletionSource<int> tcs = new TaskCompletionSource<int>();
-                    result = tcs.Task;
-                    methodResult.ContinueWith((t) =>
-                    {
-                        if (t.IsFaulted)
-                        {
-                            tcs.SetException(t.Exception!);
-                        }
-                        else
-                        {
-                            tcs.SetResult(0);
-                        }
-                    }, TaskScheduler.Default);
-                }
-                else if (method.ReturnType == typeof(Task<int>))
-                {
-                    result = (Task<int>)method.Invoke(null, argsToPass)!;
-                }
-                else
-                {
-                    throw new InvalidOperationException(SR.Format(SR.ReturnTypeNotSupportedForMain, method.ReturnType.FullName));
-                }
-                return result;
-            }
-            catch (Exception ex)
-            {
-                if (ex is TargetInvocationException refEx && refEx.InnerException != null)
-                    ex = refEx.InnerException;
-                return Task.FromException<int>(ex);
-            }
-        }
-
 #if FEATURE_WASM_MANAGED_THREADS
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "external_eventloop")]
         private static extern ref bool GetThreadExternalEventloop(Thread @this);
@@ -280,15 +212,6 @@ namespace System.Runtime.InteropServices.JavaScript
             GetThreadExternalEventloop(thread) = true;
         }
 #endif
-
-#if !DEBUG
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#endif
-        public static RuntimeMethodHandle GetMethodHandleFromIntPtr(IntPtr ptr)
-        {
-            var temp = new IntPtrAndHandle { ptr = ptr };
-            return temp.methodHandle;
-        }
 
         // The BCL implementations of IndexOf/LastIndexOf/Trim are vectorized & fast,
         //  but they pull in a bunch of code that is otherwise not necessarily

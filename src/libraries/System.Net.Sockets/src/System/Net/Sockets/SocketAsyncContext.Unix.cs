@@ -136,7 +136,7 @@ namespace System.Net.Sockets
             }
 #pragma warning restore CA1822
 
-            protected sealed override bool TryCompleteOperation(SafeHandle handle)
+            protected sealed override bool TryCompleteOperation()
                 => TryCompleteOperation(AssociatedContext);
 
             protected override void OnCompleted(OnCompletedResult result)

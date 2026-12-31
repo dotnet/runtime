@@ -2276,7 +2276,6 @@ public unsafe partial class EnumMemoryTests
         TargetPointer exceptionTable = new(0x2000);
         TargetPointer savedIp = new(0x8001);
         ulong expectedIp = codePointerFlags == CodePointerFlags.HasArm32ThumbBit ? 0x8000ul : 0x8001ul;
-        uint pointerSize = is64Bit ? 8u : 4u;
         Mock<IObject> objects = new();
         objects.Setup(o => o.GetSize(exception)).Returns(128);
         objects.Setup(o => o.GetMethodTableAddress(exception)).Returns(exceptionTable);
@@ -2306,8 +2305,8 @@ public unsafe partial class EnumMemoryTests
         CollectorTarget collectorTarget = new(target, mode, emitter);
         new ObjectCollector(collectorTarget, new MethodCollector(collectorTarget)).EnumerateObject(exception);
 
-        Assert.Contains((expectedIp, pointerSize), callback.Ranges);
-        Assert.Contains((expectedIp + 0x100, pointerSize), callback.Ranges);
+        Assert.Contains((expectedIp - 16, 32u), callback.Ranges);
+        Assert.Contains((expectedIp + 0x100 - 16, 32u), callback.Ranges);
         Assert.Equal(HResults.S_OK, emitter.Result);
     }
 
@@ -2331,17 +2330,18 @@ public unsafe partial class EnumMemoryTests
         methods.CaptureMethod(TargetPointer.Null, new TargetCodePointer(0x8000));
         methods.CaptureMethod(TargetPointer.Null, TargetCodePointer.Null);
 
-        Assert.Equal([(0x8000ul, 8u), (0x8100ul, 8u), (0x8000ul, 8u)], callback.Ranges);
+        Assert.Equal([(0x7ff0ul, 32u), (0x80f0ul, 32u), (0x7ff0ul, 32u)], callback.Ranges);
         Assert.Single(executionManager.Invocations, invocation => invocation.Method.Name == nameof(IExecutionManager.GetGCInfo));
     }
 
     [Theory]
-    [InlineData(false, 0x8000ul)]
-    [InlineData(true, 0x8000ul)]
-    [InlineData(false, 7ul)]
-    [InlineData(true, 7ul)]
-    [InlineData(false, 0xf0000000ul)]
-    public void MethodCollection_CapturesOnlyInstructionPointerBytes(bool is64Bit, ulong instructionPointer)
+    [InlineData(false, 0x8000ul, 0x7ff0ul, 32u)]
+    [InlineData(true, 0x8000ul, 0x7ff0ul, 32u)]
+    [InlineData(false, 7ul, 1ul, 22u)]
+    [InlineData(true, 7ul, 1ul, 22u)]
+    [InlineData(true, 1ul, 1ul, 16u)]
+    [InlineData(false, 0xf0000000ul, 0xffffffffeffffff0ul, 32u)]
+    public void MethodCollection_CapturesInstructionPointerWindow(bool is64Bit, ulong instructionPointer, ulong expectedStart, uint expectedSize)
     {
         TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = is64Bit })
             .AddMockContract(new Mock<IPlatformMetadata>().Object)
@@ -2352,15 +2352,16 @@ public unsafe partial class EnumMemoryTests
         MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
         new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, new TargetCodePointer(instructionPointer));
 
-        ulong expectedAddress = is64Bit ? instructionPointer : unchecked((ulong)(long)(int)instructionPointer);
-        Assert.Equal([(expectedAddress, is64Bit ? 8u : 4u)], callback.Ranges);
+        Assert.Equal([(expectedStart, expectedSize)], callback.Ranges);
         Assert.Equal(HResults.S_OK, emitter.Result);
     }
 
     [Theory]
     [InlineData(true, 0ul)]
     [InlineData(true, ulong.MaxValue)]
+    [InlineData(true, ulong.MaxValue - 15)]
     [InlineData(false, uint.MaxValue)]
+    [InlineData(false, uint.MaxValue - 15)]
     public void MethodCollection_InvalidInstructionPointerIsSkipped(bool is64Bit, ulong instructionPointer)
     {
         TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = is64Bit })
@@ -2372,6 +2373,22 @@ public unsafe partial class EnumMemoryTests
         new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, new TargetCodePointer(instructionPointer));
 
         Assert.Empty(callback.Ranges);
+        Assert.Equal(HResults.S_OK, emitter.Result);
+    }
+
+    [Fact]
+    public void MethodCollection_InstructionPointerCallbackFailureIsIgnored()
+    {
+        TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
+            .AddMockContract(new Mock<IPlatformMetadata>().Object)
+            .AddMockContract(new Mock<IExecutionManager>().Object)
+            .Build();
+        using RecordingCallback callback = new(supportsUpdates: false) { Result = HResults.E_FAIL };
+        MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
+
+        new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, new TargetCodePointer(0x8000));
+
+        Assert.Equal([(0x7ff0ul, 32u)], callback.Ranges);
         Assert.Equal(HResults.S_OK, emitter.Result);
     }
 

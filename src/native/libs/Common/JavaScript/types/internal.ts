@@ -64,6 +64,7 @@ export interface AssetEntryInternal extends AssetEntry {
     tableSize?: number
     payloadSize?: number
     isCompositeImage?: boolean
+    isBundle?: boolean
 }
 
 export type LoaderConfigInternal = LoaderConfig & {
@@ -75,6 +76,7 @@ export type LoaderConfigInternal = LoaderConfig & {
     forwardConsole?: boolean,
     asyncFlushOnExit?: boolean
     interopCleanupOnExit?: boolean
+    devToolsInstrumentation?: boolean
 };
 
 

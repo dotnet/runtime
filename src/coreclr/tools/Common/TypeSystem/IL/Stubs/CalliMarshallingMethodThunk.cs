@@ -57,11 +57,7 @@ namespace Internal.IL.Stubs
         {
             get
             {
-                if (_signature == null)
-                {
-                    _signature = CreateSignatureWithSecretStubArgument(_targetSignature, MethodSignatureFlags.Static);
-                }
-                return _signature;
+                return _signature ??= CreateSignatureWithSecretStubArgument(_targetSignature, MethodSignatureFlags.Static);
             }
         }
 

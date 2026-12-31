@@ -68,6 +68,99 @@ namespace System.Diagnostics.Tests
             Assert.Equal(1, p.Id);
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.FreeBSD)]
+        [OuterLoop("Exercises process enumeration while other processes are exiting")]
+        public async Task GetProcesses_AndKillTree_WhileProcessesExit()
+        {
+            using Process current = Process.GetCurrentProcess();
+            string processName = current.ProcessName;
+            using var stop = new CancellationTokenSource();
+            using var started = new ManualResetEventSlim();
+
+            Task churn = Task.Run(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < 1000 && !stop.IsCancellationRequested; i++)
+                    {
+                        using Process child = Process.Start("/bin/sh", "-c \"exit 0\"");
+                        started.Set();
+                        try
+                        {
+                            Assert.True(child.WaitForExit(WaitInMS));
+                            Assert.Equal(0, child.ExitCode);
+                        }
+                        finally
+                        {
+                            if (!child.HasExited)
+                            {
+                                child.Kill();
+                                Assert.True(child.WaitForExit(WaitInMS));
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    started.Set();
+                }
+            });
+
+            try
+            {
+                Assert.True(started.Wait(WaitInMS));
+
+                // Exercise both enumeration paths. A process disappearing between the
+                // PID list and the individual queries should not invalidate the snapshot.
+                for (int i = 0; i < 100; i++)
+                {
+                    Process[] processes = i % 2 == 0 ? Process.GetProcesses() : Process.GetProcessesByName(processName);
+                    try
+                    {
+                        Assert.Contains(processes, p => p.Id == current.Id);
+                    }
+                    finally
+                    {
+                        foreach (Process process in processes)
+                        {
+                            process.Dispose();
+                        }
+                    }
+
+                    if (i == 0)
+                    {
+                        // This also enumerates processes to check whether the target
+                        // is an ancestor of the caller. Only terminate our own child.
+                        //
+                        // Start the process directly to avoid registering it for deferred
+                        // test cleanup. We must terminate it before disposing it even if
+                        // process-tree termination throws.
+                        using Process target = Process.Start("/bin/sleep", "600");
+
+                        try
+                        {
+                            target.Kill(entireProcessTree: true);
+                            Assert.True(target.WaitForExit(WaitInMS));
+                        }
+                        finally
+                        {
+                            if (!target.HasExited)
+                            {
+                                target.Kill();
+                                Assert.True(target.WaitForExit(WaitInMS));
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                stop.Cancel();
+                await churn;
+            }
+        }
+
         [Fact]
         [PlatformSpecific(TestPlatforms.Linux)]
         public void ProcessStart_UseShellExecute_OnLinux_ThrowsIfNoProgramInstalled()
@@ -1329,6 +1422,72 @@ namespace System.Diagnostics.Tests
 
                 Assert.Equal(expected, actual);
             }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public void Threads_OtherProcess_AreEmptyWhenFirstAccessedAfterProcessExited()
+        {
+            Process p = CreateDefaultProcess();
+
+            // Read other information first so that the process information is cached without the threads being read.
+            // The value itself is not checked as it can be zero just after the process started on Linux 6.2+.
+            _ = p.WorkingSet64;
+
+            p.Kill();
+
+            // Wait for the exit without calling WaitForExit(), which would refresh the cached information.
+            Assert.True(SpinWait.SpinUntil(() => p.HasExited, WaitInMS));
+
+            // The process ID may have been recycled, so its threads must not be read after the process exited.
+            Assert.Empty(p.Threads.Cast<ProcessThread>());
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public void Threads_OtherProcess_AreEmptyWhenProcessIdentityChangedBeforeFirstAccess()
+        {
+            Process p = CreateDefaultProcess();
+
+            // Read other information first so that the process information is cached without the threads being read.
+            // The value itself is not checked as it can be zero just after the process started on Linux 6.2+.
+            _ = p.WorkingSet64;
+
+            // Simulate the process ID being reused by a different process, which has a different start time,
+            // after the process information was read but before the threads were. The process is still running,
+            // so the exit check alone does not detect this.
+            object processInfo = typeof(Process).GetField("_processInfo", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(p);
+            PropertyInfo startTime = processInfo.GetType().GetProperty("ProcStartTime", BindingFlags.NonPublic | BindingFlags.Instance);
+            startTime.SetValue(processInfo, (ulong)startTime.GetValue(processInfo) + 1);
+
+            Assert.False(p.HasExited);
+            Assert.Empty(p.Threads.Cast<ProcessThread>());
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public void Threads_AreAvailableAfterOtherProcessInformationWasRead()
+        {
+            using Process p = Process.GetCurrentProcess();
+
+            // Reading the memory properties must not require (or prevent) the thread list being read afterwards.
+            Assert.True(p.WorkingSet64 > 0);
+            Assert.NotEmpty(p.Threads.Cast<ProcessThread>());
+
+            p.Refresh();
+            Assert.NotEmpty(p.Threads.Cast<ProcessThread>());
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public void Threads_OtherProcess_AreAvailableAfterOtherProcessInformationWasRead()
+        {
+            Process p = CreateDefaultProcess();
+
+            // Reading the memory properties must not require (or prevent) the thread list being read afterwards.
+            // The value itself is not checked as it can be zero just after the process started on Linux 6.2+.
+            _ = p.WorkingSet64;
+            Assert.NotEmpty(p.Threads.Cast<ProcessThread>());
         }
     }
 }

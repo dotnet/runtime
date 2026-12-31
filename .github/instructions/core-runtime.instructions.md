@@ -11,6 +11,7 @@ Conventions for CoreCLR and native host changes. Also apply `conventions`, the l
 
 - **Prefer correct-by-construction designs.** Prefer designs that are correct by construction (e.g., scanning IL) over manually maintained parallel data structures. A missed optimization is better than silent bad codegen.
 - **Allocate on the correct loader allocator for collectibility.** When allocating runtime data structures for generic instantiations, use the correct loader allocator accounting for collectibility of type arguments.
+- **Check shared layouts.** For types mirrored in System.Private.CoreLib and the CoreCLR VM, use `DEFINE_CLASS_U` and `DEFINE_FIELD_U` in `src/coreclr/vm/corelib.h` to check layouts in debug builds. Do not use `static_assert`s with hard-coded offsets.
 
 ## Performance & Allocations
 

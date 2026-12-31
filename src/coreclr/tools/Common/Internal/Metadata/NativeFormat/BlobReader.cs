@@ -68,9 +68,13 @@ internal ref struct BlobReader(ReadOnlySpan<byte> blob)
     public Handle ReadTypeHandle()
     {
         uint value = ReadUnsigned();
-        Handle handle = new Handle((HandleType)(value & 0x7f), (int)(value >> 7));
-        Debug.Assert(handle.IsNil || handle.HandleType is
-            HandleType.TypeDefinition or HandleType.TypeReference or HandleType.TypeSpecification);
-        return handle;
+        HandleType type = (TypeDefOrRefOrSpecTag)(value & 3) switch
+        {
+            TypeDefOrRefOrSpecTag.TypeDefinition => HandleType.TypeDefinition,
+            TypeDefOrRefOrSpecTag.TypeReference => HandleType.TypeReference,
+            TypeDefOrRefOrSpecTag.TypeSpecification => HandleType.TypeSpecification,
+            _ => throw new BadImageFormatException(),
+        };
+        return new Handle(type, (int)(value >> 2));
     }
 }

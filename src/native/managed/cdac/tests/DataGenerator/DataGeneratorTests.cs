@@ -87,10 +87,10 @@ public class DataGeneratorTests
     }
 
     [Fact]
-    public void TryReadAllFieldsDeclaresGeneratedPropertyDependencies()
+    public void ReadAllFieldsDeclaresGeneratedPropertyDependencies()
     {
-        MethodInfo tryReadAllFields = typeof(TestNative).GetMethod(
-            "TryReadAllFields",
+        MethodInfo readAllFields = typeof(TestNative).GetMethod(
+            "ReadAllFields",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         Assert.Equal(
@@ -98,20 +98,31 @@ public class DataGeneratorTests
                 (FieldName: "A", NativeType: "uint32"),
                 (FieldName: "B", NativeType: "pointer"),
             ],
-            Dependencies(tryReadAllFields)
+            Dependencies(readAllFields)
                 .Select(attribute => (attribute.FieldName, attribute.NativeType)));
-        Assert.False(UsesTypeSize(tryReadAllFields));
+        Assert.False(UsesTypeSize(readAllFields));
     }
 
     [Fact]
-    public void TryReadAllFieldsWithCustomInitHasNoShortCircuitingDependencies()
+    public void ReadAllFieldsWithCustomInitHasNoShortCircuitingDependencies()
     {
-        MethodInfo tryReadAllFields = typeof(TestCustomInit).GetMethod(
-            "TryReadAllFields",
+        MethodInfo readAllFields = typeof(TestCustomInit).GetMethod(
+            "ReadAllFields",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-        Assert.Empty(Dependencies(tryReadAllFields));
-        Assert.False(UsesTypeSize(tryReadAllFields));
+        Assert.Empty(Dependencies(readAllFields));
+        Assert.False(UsesTypeSize(readAllFields));
+    }
+
+    [Fact]
+    public void ReadAllFields_UnmappedMemoryThrowsVirtualReadException()
+    {
+        TestTarget target = new TestTarget()
+            .AddNativeType("TestNative", size: 16, ("A", 0), ("B", 8))
+            .Allocate(InstanceAddr, 4, (0, U32(1u))); // B at offset 8 is unmapped
+
+        TestNative t = Materialize<TestNative>(target, InstanceAddr);
+        Assert.Throws<VirtualReadException>(() => t.ReadAllFields());
     }
 
     [Fact]
@@ -545,7 +556,7 @@ public class DataGeneratorTests
 
         TestOptional t = Materialize<TestOptional>(target, InstanceAddr);
 
-        Assert.True(t.TryReadAllFields());
+        t.ReadAllFields();
         Assert.Equal(5u, t.Required);
         Assert.Equal(nativeDescriptorPresent ? null : (uint?)9u, t.Optional);
         if (nativeDescriptorPresent)
@@ -645,7 +656,7 @@ public class DataGeneratorTests
 
         TestOptionalFieldAddr t = Materialize<TestOptionalFieldAddr>(target, InstanceAddr);
 
-        Assert.True(t.TryReadAllFields());
+        t.ReadAllFields();
         Assert.Equal(nativeDescriptorPresent ? null : (TargetPointer?)(InstanceAddr + 4), t.OptionalAddress);
         if (nativeDescriptorPresent)
         {

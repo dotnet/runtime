@@ -421,13 +421,13 @@ MethodDesc* ILStubCache::CreateR2RBackedILStub(
 
     pMD->SetStoredMethodSig((PCCOR_SIGNATURE)pSig, cbSig);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     PCODE pEntryPoint = pMD->GetTemporaryEntryPoint();
     PortableEntryPoint::SetActualCode(pEntryPoint, (void*)PCODEToPINSTR(r2rEntryPoint));
 #else
     // Set the native code directly - no precode needed since code already exists
     pMD->SetNativeCodeInterlocked(r2rEntryPoint);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     pChunk->DetermineAndSetIsEligibleForTieredCompilation();
 
@@ -744,7 +744,7 @@ ILStubCache::ILStubCacheTraits::count_t ILStubCache::ILStubCacheTraits::Hash(_In
 
     for (size_t i = 0; i < cb; i++)
     {
-        hash = _rotl(hash, 1) + key->m_rgbBlobData[i];
+        hash = minipal_rotate_left32(hash, 1) + key->m_rgbBlobData[i];
     }
 
     return hash;

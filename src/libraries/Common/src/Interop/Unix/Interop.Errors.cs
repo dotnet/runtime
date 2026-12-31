@@ -121,7 +121,11 @@ internal static partial class Interop
 
         internal ErrorInfo(int errno)
         {
-            _error = Interop.Sys.ConvertErrorPlatformToPal(errno);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _error = Interop.Sys.ConvertErrorPlatformToPal(errno);
+            }
             _rawErrno = errno;
         }
 
@@ -138,7 +142,14 @@ internal static partial class Interop
 
         internal int RawErrno
         {
-            get { return _rawErrno == -1 ? (_rawErrno = Interop.Sys.ConvertErrorPalToPlatform(_error)) : _rawErrno; }
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _rawErrno == -1 ? (_rawErrno = Interop.Sys.ConvertErrorPalToPlatform(_error)) : _rawErrno;
+                }
+            }
         }
 
         internal string GetErrorMessage()
@@ -156,7 +167,11 @@ internal static partial class Interop
     {
         internal static Error GetLastError()
         {
-            return ConvertErrorPlatformToPal(Marshal.GetLastPInvokeError());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ConvertErrorPlatformToPal(Marshal.GetLastPInvokeError());
+            }
         }
 
         internal static ErrorInfo GetLastErrorInfo()
@@ -164,11 +179,16 @@ internal static partial class Interop
             return new ErrorInfo(Marshal.GetLastPInvokeError());
         }
 
-        internal static unsafe string StrError(int platformErrno)
+        internal static string StrError(int platformErrno)
         {
             const int MaxBufferLength = 1024; // should be long enough for most any UNIX error
             byte* buffer = stackalloc byte[MaxBufferLength];
-            byte* message = StrErrorR(platformErrno, buffer, MaxBufferLength);
+            byte* message;
+            // SAFETY: To be audited
+            unsafe
+            {
+                message = StrErrorR(platformErrno, buffer, MaxBufferLength);
+            }
 
             if (message == null)
             {
@@ -180,7 +200,11 @@ internal static partial class Interop
                 message = buffer;
             }
 
-            return Utf8StringMarshaller.ConvertToManaged(message)!;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Utf8StringMarshaller.ConvertToManaged(message)!;
+            }
         }
 
 #if SERIAL_PORTS
@@ -195,11 +219,11 @@ internal static partial class Interop
 #else
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ConvertErrorPlatformToPal")]
         [SuppressGCTransition]
-        internal static partial Error ConvertErrorPlatformToPal(int platformErrno);
+        internal static unsafe partial Error ConvertErrorPlatformToPal(int platformErrno);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ConvertErrorPalToPlatform")]
         [SuppressGCTransition]
-        internal static partial int ConvertErrorPalToPlatform(Error error);
+        internal static unsafe partial int ConvertErrorPalToPlatform(Error error);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_StrErrorR")]
         private static unsafe partial byte* StrErrorR(int platformErrno, byte* buffer, int bufferSize);

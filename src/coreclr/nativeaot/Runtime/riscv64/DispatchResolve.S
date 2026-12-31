@@ -134,18 +134,10 @@ LOCAL_LABEL(ProbeMiss\@):
 
 LOCAL_LABEL(CacheMiss\@):
 .if \ReturnTarget
-        tail    C_FUNC(RhpCidResolve_Worker)
+        tail    C_FUNC(RhpCidResolve)
 .else
-        // Calling convention of the universal thunk is:
-        //  t0: target address for the thunk to call
-        //  t1: parameter of the thunk's target
-        PREPARE_EXTERNAL_VAR RhpCidResolve, t0
-        mv      t1, \DispatchCellReg
-        // The tail call is written out by hand because the "tail" pseudo-instruction
-        // expands through t1, which is carrying the thunk parameter set just above.
-1:
-        auipc   t2, %pcrel_hi(C_FUNC(RhpUniversalTransitionTailCall))
-        jalr    x0, t2, %pcrel_lo(1b)
+        // DispatchCellReg (t5) contains the indirection cell address
+        tail    C_FUNC(RhpInterfaceDispatchSlow)
 .endif
 
 LEAF_END \DispatchName, _TEXT
@@ -154,3 +146,25 @@ LEAF_END \DispatchName, _TEXT
 
         INTERFACE_DISPATCH RhpInterfaceDispatch, 0, t5
         INTERFACE_DISPATCH RhpDispatchResolve, 1, a1
+
+// t5: interface dispatch cell, arguments passed in registers and stack space as normal
+    NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        // NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        // a0 still contains 'this'
+        mv          a1, t5
+        call        C_FUNC(RhpCidResolve)
+
+ALTERNATE_ENTRY ReturnFromInterfaceDispatchSlow
+
+        // Move the result (the target address) to t2 so it doesn't get overridden when we restore the
+        // argument registers.
+        mv          t2, a0
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+
+        jr          t2
+
+    NESTED_END RhpInterfaceDispatchSlow, _TEXT

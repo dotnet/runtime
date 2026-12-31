@@ -190,10 +190,6 @@ bool g_fEEInit = false;
 
 #endif // #ifndef DACCESS_COMPILE
 
-// See comments at code:EEShutDown for details on how and why this gets set.  Use
-// code:IsAtProcessExit to read this.
-GVAL_IMPL(bool, g_fProcessDetach);
-
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_IMPL_INIT(bool, g_metadataUpdatesApplied, false);
 #endif

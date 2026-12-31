@@ -31,18 +31,22 @@ namespace System.Security.AccessControl.Tests
             rAcl.GetBinaryForm(binaryForm, 0);
 
             int errorCode;
-            if (0 == Utils.Win32AclLayer.InitializeAclNative
-                (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
+                if (0 == Utils.Win32AclLayer.InitializeAclNative
+                    (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else if (0 == Utils.Win32AclLayer.AddAccessAllowedAceExNative
+                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)AceFlags.None, (uint)1, sidBinaryForm))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else
+                    Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
             }
-            else if (0 == Utils.Win32AclLayer.AddAccessAllowedAceExNative
-                (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)AceFlags.None, (uint)1, sidBinaryForm))
-            {
-                errorCode = Marshal.GetLastPInvokeError();
-            }
-            else
-                Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
 
             //Case 2, a RawAcl with one AccessDenied Ace
             sid = new SecurityIdentifier(Utils.TranslateStringConstFormatSidToStandardFormatSid("BA"));
@@ -57,18 +61,22 @@ namespace System.Security.AccessControl.Tests
             verifierBinaryForm = new byte[rAcl.BinaryLength];
             rAcl.GetBinaryForm(binaryForm, 0);
 
-            if (0 == Utils.Win32AclLayer.InitializeAclNative
-                (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
+                if (0 == Utils.Win32AclLayer.InitializeAclNative
+                    (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else if (0 == Utils.Win32AclLayer.AddAccessDeniedAceExNative
+                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)31, (uint)1, sidBinaryForm))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else
+                    Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
             }
-            else if (0 == Utils.Win32AclLayer.AddAccessDeniedAceExNative
-                (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)31, (uint)1, sidBinaryForm))
-            {
-                errorCode = Marshal.GetLastPInvokeError();
-            }
-            else
-                Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
 
             //Case 3, a RawAcl with one Audit Ace
             sid = new SecurityIdentifier(Utils.TranslateStringConstFormatSidToStandardFormatSid("BA"));
@@ -83,18 +91,22 @@ namespace System.Security.AccessControl.Tests
             verifierBinaryForm = new byte[rAcl.BinaryLength];
             rAcl.GetBinaryForm(binaryForm, 0);
 
-            if (0 == Utils.Win32AclLayer.InitializeAclNative
-                (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
+                if (0 == Utils.Win32AclLayer.InitializeAclNative
+                    (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else if (0 == Utils.Win32AclLayer.AddAuditAccessAceExNative
+                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)223, (uint)1, sidBinaryForm, 1, 1))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else
+                    Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
             }
-            else if (0 == Utils.Win32AclLayer.AddAuditAccessAceExNative
-                (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)223, (uint)1, sidBinaryForm, 1, 1))
-            {
-                errorCode = Marshal.GetLastPInvokeError();
-            }
-            else
-                Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
         }
 
         [Fact]
@@ -171,13 +183,17 @@ namespace System.Security.AccessControl.Tests
             rAcl = new RawAcl(GenericAcl.AclRevision, 1);
             rAcl.GetBinaryForm(binaryForm, 0);
             int errorCode;
-            if (0 == Utils.Win32AclLayer.InitializeAclNative
-                (verifierBinaryForm, (uint)8, (uint)GenericAcl.AclRevision))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
+                if (0 == Utils.Win32AclLayer.InitializeAclNative
+                    (verifierBinaryForm, (uint)8, (uint)GenericAcl.AclRevision))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                }
+                else
+                    Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
             }
-            else
-                Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
             //Case 6, a RawAcl with huge number of AccessAllowed, AccessDenied, and AuditAce
             SecurityIdentifier sid = new SecurityIdentifier(Utils.TranslateStringConstFormatSidToStandardFormatSid("BA"));
 
@@ -200,44 +216,48 @@ namespace System.Security.AccessControl.Tests
             verifierBinaryForm = new byte[rAcl.BinaryLength];
             rAcl.GetBinaryForm(binaryForm, 0);
 
-            if (0 == Utils.Win32AclLayer.InitializeAclNative
-                (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
-            }
-            else
-            {
-                int i = 0;
-                for (i = 0; i < 780; i++)
+                if (0 == Utils.Win32AclLayer.InitializeAclNative
+                    (verifierBinaryForm, (uint)rAcl.BinaryLength, (uint)GenericAcl.AclRevision))
                 {
-                    if (0 == Utils.Win32AclLayer.AddAccessAllowedAceExNative
-                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)AceFlags.None, (uint)i, sidBinaryForm))
-                    {
-                        errorCode = Marshal.GetLastPInvokeError();
-                        break;
-                    }
-                    if (0 == Utils.Win32AclLayer.AddAuditAccessAceExNative
-                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)223, (uint)(i + 1), sidBinaryForm, 1, 1))
-                    {
-                        errorCode = Marshal.GetLastPInvokeError();
-                        break;
-                    }
-                    if (0 == Utils.Win32AclLayer.AddAccessDeniedAceExNative
-                    (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)31, (uint)(i + 2), sidBinaryForm))
-                    {
-                        errorCode = Marshal.GetLastPInvokeError();
-                        break;
-                    }
-                }
-                if (i == 780)
-                {
-                    //the loop finishes
-                    Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
+                    errorCode = Marshal.GetLastPInvokeError();
                 }
                 else
                 {
-                    Utils.PrintBinaryForm(binaryForm);
-                    Utils.PrintBinaryForm(verifierBinaryForm);
+                    int i = 0;
+                    for (i = 0; i < 780; i++)
+                    {
+                        if (0 == Utils.Win32AclLayer.AddAccessAllowedAceExNative
+                        (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)AceFlags.None, (uint)i, sidBinaryForm))
+                        {
+                            errorCode = Marshal.GetLastPInvokeError();
+                            break;
+                        }
+                        if (0 == Utils.Win32AclLayer.AddAuditAccessAceExNative
+                        (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)223, (uint)(i + 1), sidBinaryForm, 1, 1))
+                        {
+                            errorCode = Marshal.GetLastPInvokeError();
+                            break;
+                        }
+                        if (0 == Utils.Win32AclLayer.AddAccessDeniedAceExNative
+                        (verifierBinaryForm, (uint)GenericAcl.AclRevision, (uint)31, (uint)(i + 2), sidBinaryForm))
+                        {
+                            errorCode = Marshal.GetLastPInvokeError();
+                            break;
+                        }
+                    }
+                    if (i == 780)
+                    {
+                        //the loop finishes
+                        Assert.True(Utils.IsBinaryFormEqual(binaryForm, verifierBinaryForm));
+                    }
+                    else
+                    {
+                        Utils.PrintBinaryForm(binaryForm);
+                        Utils.PrintBinaryForm(verifierBinaryForm);
+                    }
                 }
             }
         }

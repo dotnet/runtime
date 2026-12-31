@@ -10,7 +10,6 @@ using Xunit;
 public unsafe class ResourceResolve
 {
     [Fact]
-    [SkipOnMono("AssemblyRef manifest resource is not supported")]
     public static void AssemblyRef()
     {
         string resourceName = "MyResource";

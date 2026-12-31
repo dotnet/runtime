@@ -92,7 +92,6 @@ public class Test_GetGCMemoryInfo
         return listByteArray;
     }
 
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/37950", TestRuntimes.Mono)]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/131766", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
     [SkipOnCoreClr("This test is not compatible with GC stress because it captures GC indices and asserts no ephemeral GC occurred between measurements.", RuntimeTestModes.AnyGCStress)]
     [Fact]

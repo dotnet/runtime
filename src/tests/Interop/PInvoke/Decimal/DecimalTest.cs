@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using Xunit;
 using TestLibrary;
 
-[SkipOnMono("needs triage")]
 [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
 public class DecimalTest
 {
@@ -15,6 +14,7 @@ public class DecimalTest
 
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/175", typeof(Utilities), nameof(Utilities.IsNativeAot))]
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsWasm))]
     public static void RunDecimalTests()
     {
         Assert.Equal((decimal)StartingIntValue, DecimalTestNative.CreateDecimalFromInt(StartingIntValue));
@@ -57,7 +57,12 @@ public class DecimalTest
 
         DecimalTestNative.GetLPDecimalForInt(NewIntValue, out var dec);
         Assert.Equal((decimal)NewIntValue, dec);
+    }
 
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsDynamicEntrypointSupported))]
+    [ActiveIssue("https://github.com/dotnet/runtimelab/issues/175", typeof(Utilities), nameof(Utilities.IsNativeAot))]
+    public static void RunLPDecimalCallbackTests()
+    {
         DecimalTestNative.PassThroughLPDecimalToCallback((decimal)NewIntValue, d => Assert.Equal((decimal)NewIntValue, d));
     }
 

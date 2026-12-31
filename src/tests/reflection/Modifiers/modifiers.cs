@@ -10,7 +10,6 @@ public class Program
 {
     // Modifiers on a generic parameter are read from the definition's signature, so they survive
     // substitution, while the arguments of a substituted type have no signature and no modifiers.
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static void SubstitutedGenericParameters()
     {
@@ -46,7 +45,20 @@ public class Program
             typeof(GenericModifiers).GetMethod(name).MakeGenericMethod(argument).GetParameters()[0].GetModifiedParameterType();
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
+    // Custom modifier types are resolved in the generic context of the member that declares them.
+    [Fact]
+    public static void ModifiersInstantiatedOverGenericParameters()
+    {
+        FieldInfo field = typeof(GenericModifierHolder<string>).GetField("Field");
+        Assert.Equal(new[] { typeof(GenericModifier<string>) }, field.GetRequiredCustomModifiers());
+        Assert.Equal(new[] { typeof(GenericModifier<string>) }, field.GetModifiedFieldType().GetRequiredCustomModifiers());
+
+        Type parameter = typeof(GenericModifiers).GetMethod("GenericModReqInArrayElement").MakeGenericMethod(typeof(object))
+            .GetParameters()[0].GetModifiedParameterType();
+        Assert.Same(typeof(int[]), parameter.UnderlyingSystemType);
+        Assert.Equal(new[] { typeof(GenericModifier<object>) }, parameter.GetElementType().GetRequiredCustomModifiers());
+    }
+
     [Fact]
     public static unsafe int TestEntryPoint()
     {

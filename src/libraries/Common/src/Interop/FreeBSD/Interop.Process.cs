@@ -113,7 +113,7 @@ internal static partial class Interop
         /// Returns a valid ProcessInfo struct for valid processes that the caller
         /// has permission to access; otherwise, returns null
         /// </returns>
-        public static unsafe ProcessInfo GetProcessInfoById(int pid)
+        public static unsafe ProcessInfo? GetProcessInfoById(int pid)
         {
             // Negative PIDs are invalid
             ArgumentOutOfRangeException.ThrowIfNegative(pid);
@@ -123,9 +123,14 @@ internal static partial class Interop
             kinfo_proc* kinfo = null;
             try
             {
-                kinfo = GetProcInfo(pid, true, out int count);
+                kinfo = GetProcInfo(pid, true, out int count, allowMissingProcess: true);
 
-                ArgumentOutOfRangeException.ThrowIfLessThan(count, 1, nameof(pid));
+                // The process may have exited between the time its PID was enumerated and now,
+                // in which case no entries are returned. Report it as not found rather than failing.
+                if (count < 1)
+                {
+                    return null;
+                }
 
                 var process = new ReadOnlySpan<kinfo_proc>(kinfo, count);
 

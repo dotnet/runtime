@@ -1442,11 +1442,15 @@ namespace System.Diagnostics
         }
 #pragma warning restore CA1822
 
-        private static unsafe long GetRandomNumber()
+        private static long GetRandomNumber()
         {
             // Use the first 8 bytes of the GUID as a random number.
             Guid g = Guid.NewGuid();
-            return *((long*)&g);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *((long*)&g);
+            }
         }
 
         private static bool ValidateSetCurrent(Activity? activity)
@@ -2026,7 +2030,7 @@ namespace System.Diagnostics
         /// <summary>
         /// Create a new TraceId with at random number in it (very likely to be unique)
         /// </summary>
-        public static unsafe ActivityTraceId CreateRandom()
+        public static ActivityTraceId CreateRandom()
         {
             Span<byte> span = stackalloc byte[sizeof(ulong) * 2];
             SetToRandomBytes(span);
@@ -2116,7 +2120,11 @@ namespace System.Diagnostics
                 span[1] = BinaryPrimitives.ReverseEndianness(span[1]);
             }
 
-            _hexString = Convert.ToHexStringLower(MemoryMarshal.AsBytes(span));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _hexString = Convert.ToHexStringLower(MemoryMarshal.AsBytes(span));
+            }
         }
 
         /// <summary>
@@ -2136,11 +2144,19 @@ namespace System.Diagnostics
             Debug.Assert(outBytes.Length == 16 || outBytes.Length == 8);
             RandomNumberGenerator r = RandomNumberGenerator.Current;
 
-            Unsafe.WriteUnaligned(ref outBytes[0], r.Next());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref outBytes[0], r.Next());
+            }
 
             if (outBytes.Length == 16)
             {
-                Unsafe.WriteUnaligned(ref outBytes[8], r.Next());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(ref outBytes[8], r.Next());
+                }
             }
         }
 
@@ -2203,11 +2219,15 @@ namespace System.Diagnostics
         /// <summary>
         /// Create a new SpanId with at random number in it (very likely to be unique)
         /// </summary>
-        public static unsafe ActivitySpanId CreateRandom()
+        public static ActivitySpanId CreateRandom()
         {
             ulong id;
-            ActivityTraceId.SetToRandomBytes(new Span<byte>(&id, sizeof(ulong)));
-            return new ActivitySpanId(Convert.ToHexStringLower(new ReadOnlySpan<byte>(&id, sizeof(ulong))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ActivityTraceId.SetToRandomBytes(new Span<byte>(&id, sizeof(ulong)));
+                return new ActivitySpanId(Convert.ToHexStringLower(new ReadOnlySpan<byte>(&id, sizeof(ulong))));
+            }
         }
         public static ActivitySpanId CreateFromBytes(ReadOnlySpan<byte> idData)
         {
@@ -2263,7 +2283,7 @@ namespace System.Diagnostics
             return ToHexString().GetHashCode();
         }
 
-        private unsafe ActivitySpanId(ReadOnlySpan<byte> idData)
+        private ActivitySpanId(ReadOnlySpan<byte> idData)
         {
             if (idData.Length != 16)
             {
@@ -2282,7 +2302,11 @@ namespace System.Diagnostics
                 id = BinaryPrimitives.ReverseEndianness(id);
             }
 
-            _hexString = Convert.ToHexStringLower(new ReadOnlySpan<byte>(&id, sizeof(ulong)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _hexString = Convert.ToHexStringLower(new ReadOnlySpan<byte>(&id, sizeof(ulong)));
+            }
         }
 
         /// <summary>

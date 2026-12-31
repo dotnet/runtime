@@ -24,7 +24,11 @@ namespace System.IO.Compression
         public BrotliEncoder(int quality, int window)
         {
             _disposed = false;
-            _state = Interop.Brotli.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _state = Interop.Brotli.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            }
             if (_state.IsInvalid)
                 throw new IOException(SR.BrotliEncoder_Create);
             SetQuality(quality);
@@ -39,7 +43,11 @@ namespace System.IO.Compression
         internal void InitializeEncoder()
         {
             EnsureNotDisposed();
-            _state = Interop.Brotli.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _state = Interop.Brotli.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            }
             if (_state.IsInvalid)
                 throw new IOException(SR.BrotliEncoder_Create);
         }
@@ -78,9 +86,13 @@ namespace System.IO.Compression
             {
                 throw new ArgumentOutOfRangeException(nameof(quality), SR.Format(SR.BrotliEncoder_Quality, quality, 0, BrotliUtils.Quality_Max));
             }
-            if (Interop.Brotli.BrotliEncoderSetParameter(_state, BrotliEncoderParameter.Quality, (uint)quality) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.Format(SR.BrotliEncoder_InvalidSetParameter, "Quality"));
+                if (Interop.Brotli.BrotliEncoderSetParameter(_state, BrotliEncoderParameter.Quality, (uint)quality) == Interop.BOOL.FALSE)
+                {
+                    throw new InvalidOperationException(SR.Format(SR.BrotliEncoder_InvalidSetParameter, "Quality"));
+                }
             }
         }
 
@@ -96,9 +108,13 @@ namespace System.IO.Compression
             {
                 throw new ArgumentOutOfRangeException(nameof(window), SR.Format(SR.BrotliEncoder_Window, window, BrotliUtils.WindowBits_Min, BrotliUtils.WindowBits_Max));
             }
-            if (Interop.Brotli.BrotliEncoderSetParameter(_state, BrotliEncoderParameter.LGWin, (uint)window) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.Format(SR.BrotliEncoder_InvalidSetParameter, "Window"));
+                if (Interop.Brotli.BrotliEncoderSetParameter(_state, BrotliEncoderParameter.LGWin, (uint)window) == Interop.BOOL.FALSE)
+                {
+                    throw new InvalidOperationException(SR.Format(SR.BrotliEncoder_InvalidSetParameter, "Window"));
+                }
             }
         }
 
@@ -111,7 +127,12 @@ namespace System.IO.Compression
         {
             ArgumentOutOfRangeException.ThrowIfNegative(inputSize);
 
-            nuint result = Interop.Brotli.BrotliEncoderMaxCompressedSize((nuint)inputSize);
+            nuint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Brotli.BrotliEncoderMaxCompressedSize((nuint)inputSize);
+            }
             if (result > int.MaxValue)
             {
                 throw new ArgumentOutOfRangeException(nameof(inputSize));
@@ -148,6 +169,7 @@ namespace System.IO.Compression
             bytesConsumed = 0;
             nuint availableOutput = (nuint)destination.Length;
             nuint availableInput = (nuint)source.Length;
+            // SAFETY: To be audited
             unsafe
             {
                 // We can freely cast between int and nuint (.NET size_t equivalent) for two reasons:
@@ -209,6 +231,7 @@ namespace System.IO.Compression
                 throw new ArgumentOutOfRangeException(nameof(window), SR.Format(SR.BrotliEncoder_Window, window, BrotliUtils.WindowBits_Min, BrotliUtils.WindowBits_Max));
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* inBytes = &MemoryMarshal.GetReference(source))

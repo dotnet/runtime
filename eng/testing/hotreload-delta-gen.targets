@@ -64,6 +64,8 @@
       -->
       <_HotReloadDeltaGeneratorArgs Condition="'$(Configuration)' != ''">$(_HotReloadDeltaGeneratorArgs) -p:Configuration=$(Configuration)</_HotReloadDeltaGeneratorArgs>
       <_HotReloadDeltaGeneratorArgs Condition="'$(RuntimeIdentifier)' != ''">$(_HotReloadDeltaGeneratorArgs) -p:RuntimeIdentifier=$(RuntimeIdentifier)</_HotReloadDeltaGeneratorArgs>
+      <_HotReloadDeltaGeneratorArgs Condition="'$(TargetOS)' != ''">$(_HotReloadDeltaGeneratorArgs) -p:TargetOS=$(TargetOS)</_HotReloadDeltaGeneratorArgs>
+      <_HotReloadDeltaGeneratorArgs Condition="'$(TargetArchitecture)' != ''">$(_HotReloadDeltaGeneratorArgs) -p:TargetArchitecture=$(TargetArchitecture)</_HotReloadDeltaGeneratorArgs>
       <!-- escape hatch for any extra arguments -->
       <_HotReloadDeltaGeneratorArgs Condition="'$(HotReloadDeltaGeneratorExtraArgs)' != ''">$(_HotReloadDeltaGeneratorArgs) $(HotReloadDeltaGeneratorExtraArgs)</_HotReloadDeltaGeneratorArgs>
     </PropertyGroup>

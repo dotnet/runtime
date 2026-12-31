@@ -585,7 +585,7 @@ void Frame::PopIfChained() noexcept
 }
 #endif // TARGET_UNIX && !DACCESS_COMPILE
 
-#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASM)
+#if (!defined(TARGET_X86) || defined(TARGET_UNIX)) && !defined(TARGET_WASMARCH)
 
 void Frame::UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, TADDR targetSP)
 {
@@ -644,12 +644,24 @@ void InlinedCallFrame::UpdateFloatingPointRegisters_Impl(const PREGDISPLAY pRD, 
         }
     }
 }
-#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASM
+#endif // (!TARGET_X86 || TARGET_UNIX) && !TARGET_WASMARCH
 
 //-----------------------------------------------------------------------
 #endif // #ifndef DACCESS_COMPILE
 
 #ifdef FEATURE_INTERPRETER
+BOOL FaultingExceptionFrame::IsInInterpreter()
+{
+    if ((m_Next != FRAME_TOP) && (m_Next->GetFrameIdentifier() == FrameIdentifier::InterpreterFrame))
+    {
+        PTR_InterpreterFrame pInterpreterFrame = (PTR_InterpreterFrame)m_Next;
+        // The context is in the interpreter when its SP matches the top method context frame
+        return dac_cast<TADDR>(pInterpreterFrame->GetTopInterpMethodContextFrame()) == ::GetSP(&m_ctx);
+    }
+
+    return FALSE;
+}
+
 BOOL InlinedCallFrame::IsInInterpreter()
 {
     PTR_InterpreterFrame pInterpreterFrame = NULL;

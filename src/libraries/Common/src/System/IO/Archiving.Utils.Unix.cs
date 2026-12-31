@@ -9,7 +9,7 @@ namespace System.IO
         internal static string SanitizeEntryFilePath(string entryPath, bool preserveDriveRoot = false) => entryPath.Replace('\0', '_');
 #pragma warning restore IDE0060
 
-        public static unsafe string EntryFromPath(ReadOnlySpan<char> path, bool appendPathSeparator = false)
+        public static string EntryFromPath(ReadOnlySpan<char> path, bool appendPathSeparator = false)
         {
             // Remove leading separators.
             int nonSlash = path.IndexOfAnyExcept('/');

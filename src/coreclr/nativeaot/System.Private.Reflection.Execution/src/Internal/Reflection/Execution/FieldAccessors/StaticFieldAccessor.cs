@@ -12,13 +12,10 @@ namespace Internal.Reflection.Execution.FieldAccessors
 {
     internal abstract class StaticFieldAccessor : FieldAccessor
     {
-        protected RuntimeTypeHandle FieldTypeHandle { get; }
-
         private IntPtr _cctorContext;
 
-        public StaticFieldAccessor(IntPtr cctorContext, RuntimeTypeHandle fieldTypeHandle)
+        public StaticFieldAccessor(IntPtr cctorContext)
         {
-            FieldTypeHandle = fieldTypeHandle;
             _cctorContext = cctorContext;
         }
 

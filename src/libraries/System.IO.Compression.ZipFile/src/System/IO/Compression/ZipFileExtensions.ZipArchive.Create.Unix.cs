@@ -19,7 +19,11 @@ namespace System.IO.Compression
             Debug.Assert((uint)entry.ExternalAttributes == DefaultFileExternalAttributes);
 
             Interop.Sys.FileStatus status;
-            Interop.CheckIo(Interop.Sys.FStat(fs.SafeFileHandle, out status), fs.Name);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.FStat(fs.SafeFileHandle, out status), fs.Name);
+            }
 
             entry.ExternalAttributes = status.Mode << 16;
         }
