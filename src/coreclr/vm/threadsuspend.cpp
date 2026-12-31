@@ -3989,7 +3989,11 @@ bool Thread::SysStartSuspendForDebug(AppDomain *pAppDomain)
 #endif // !DISABLE_THREADSUSPEND
         }
 
-        if (thread->m_fPreemptiveGCDisabled && str == STR_Success)
+        // Use one GC mode snapshot for both branches. The target thread can change modes
+        // between reads, which could otherwise leave it without either debug-suspension state.
+        const bool isPreemptiveGCDisabled = thread->m_fPreemptiveGCDisabled;
+
+        if (isPreemptiveGCDisabled && str == STR_Success)
         {
 #if !defined(DISABLE_THREADSUSPEND) && defined(FEATURE_HIJACK) && !defined(TARGET_UNIX)
             if (UseContextBasedThreadRedirection())
@@ -4050,7 +4054,7 @@ bool Thread::SysStartSuspendForDebug(AppDomain *pAppDomain)
                  "[0x%x] SUSPEND: gc disabled - will sync.\n",
                  thread->GetThreadId()));
         }
-        else if (!thread->m_fPreemptiveGCDisabled)
+        else if (!isPreemptiveGCDisabled)
         {
             // Mark threads that are outside the Runtime so that if
             // they attempt to re-enter they will trip.

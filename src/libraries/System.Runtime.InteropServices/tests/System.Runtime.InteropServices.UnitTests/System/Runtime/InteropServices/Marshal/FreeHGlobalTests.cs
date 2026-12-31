@@ -11,13 +11,21 @@ namespace System.Runtime.InteropServices.Tests
         public void FreeHGlobal_ValidPointer_Success()
         {
             IntPtr mem = Marshal.AllocHGlobal(10);
-            Marshal.FreeHGlobal(mem);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(mem);
+            }
         }
 
         [Fact]
         public void FreeHGlobal_Zero_Nop()
         {
-            Marshal.FreeHGlobal(IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(IntPtr.Zero);
+            }
         }
 
         [Fact]
@@ -26,7 +34,11 @@ namespace System.Runtime.InteropServices.Tests
         {
             // Windows Marshal has specific checks that do not free
             // anything if the ptr is less than 64K.
-            Marshal.FreeHGlobal((IntPtr)1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal((IntPtr)1);
+            }
         }
     }
 }

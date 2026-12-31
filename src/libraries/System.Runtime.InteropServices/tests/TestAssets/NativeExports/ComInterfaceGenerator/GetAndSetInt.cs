@@ -10,11 +10,11 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public static unsafe class GetAndSetInt
+    public static class GetAndSetInt
     {
         // Call from another assembly to get a ptr to make an RCW
         [UnmanagedCallersOnly(EntryPoint = "new_get_and_set_int")]
-        public static void* CreateComObject()
+        public static unsafe void* CreateComObject()
         {
             MyComWrapper cw = new();
             var myObject = new ImplementingObject();
@@ -25,31 +25,43 @@ namespace NativeExports.ComInterfaceGenerator
 
         class MyComWrapper : ComWrappers
         {
-            static void* _s_comInterface1VTable = null;
-            static void* s_comInterface1VTable
+            static unsafe void* _s_comInterface1VTable = null;
+            static unsafe void* s_comInterface1VTable
             {
                 get
                 {
-                    if (MyComWrapper._s_comInterface1VTable != null)
-                        return _s_comInterface1VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (MyComWrapper._s_comInterface1VTable != null)
+                            return _s_comInterface1VTable;
+                    }
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(GetAndSetInt), sizeof(void*) * 5);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, int*, int>)&ImplementingObject.ABI.GetInt;
-                    vtable[4] = (delegate* unmanaged<void*, int, int>)&ImplementingObject.ABI.SetInt;
-                    _s_comInterface1VTable = vtable;
-                    return _s_comInterface1VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, int*, int>)&ImplementingObject.ABI.GetInt;
+                        vtable[4] = (delegate* unmanaged<void*, int, int>)&ImplementingObject.ABI.SetInt;
+                        _s_comInterface1VTable = vtable;
+                        return _s_comInterface1VTable;
+                    }
                 }
             }
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is ImplementingObject)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ImplementingObject), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IGetAndSetInt.IID);
-                    comInterfaceEntry->Vtable = (nint)s_comInterface1VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IGetAndSetInt.IID);
+                        comInterfaceEntry->Vtable = (nint)s_comInterface1VTable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -79,11 +91,15 @@ namespace NativeExports.ComInterfaceGenerator
             {
 
                 [UnmanagedCallersOnly]
-                public static int GetInt(void* @this, int* value)
+                public static unsafe int GetInt(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IGetAndSetInt>((ComInterfaceDispatch*)@this).GetInt();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IGetAndSetInt>((ComInterfaceDispatch*)@this).GetInt();
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -93,7 +109,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetInt(void* @this, int newValue)
+                public static unsafe int SetInt(void* @this, int newValue)
                 {
                     try
                     {

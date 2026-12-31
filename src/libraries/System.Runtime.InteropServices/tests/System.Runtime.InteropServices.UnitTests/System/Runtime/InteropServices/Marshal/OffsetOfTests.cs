@@ -386,21 +386,21 @@ namespace System.Runtime.InteropServices.Tests
     public class MySystemTime
     {
         [FieldOffset(0)]
-        public ushort wYear;
+        public unsafe ushort wYear;
         [FieldOffset(2)]
-        public ushort wMonth;
+        public unsafe ushort wMonth;
         [FieldOffset(4)]
-        public ushort wDayOfWeek;
+        public unsafe ushort wDayOfWeek;
         [FieldOffset(6)]
-        public ushort wDay;
+        public unsafe ushort wDay;
         [FieldOffset(8)]
-        public ushort wHour;
+        public unsafe ushort wHour;
         [FieldOffset(10)]
-        public ushort wMinute;
+        public unsafe ushort wMinute;
         [FieldOffset(12)]
-        public ushort wSecond;
+        public unsafe ushort wSecond;
         [FieldOffset(14)]
-        public ushort wMilliseconds;
+        public unsafe ushort wMilliseconds;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -426,41 +426,41 @@ namespace System.Runtime.InteropServices.Tests
     internal struct ExplicitLayoutTest
     {
         [FieldOffset(0)]
-        public short m_short1; // 2 bytes
+        public unsafe short m_short1; // 2 bytes
         [FieldOffset(2)]
-        public short m_short2; // 2 bytes
+        public unsafe short m_short2; // 2 bytes
 
         [FieldOffset(4)]
-        public byte union1_byte1; // 1 byte
+        public unsafe byte union1_byte1; // 1 byte
         [FieldOffset(5)]
-        public byte union1_byte2; // 1 byte
+        public unsafe byte union1_byte2; // 1 byte
         [FieldOffset(6)]
-        public short union1_short1; // 2 bytes
+        public unsafe short union1_short1; // 2 bytes
         [FieldOffset(8)]
-        public int union1_int1; // 4 bytes
+        public unsafe int union1_int1; // 4 bytes
         [FieldOffset(12)]
-        public int union1_int2; // 4 bytes
+        public unsafe int union1_int2; // 4 bytes
         [FieldOffset(16)]
-        public double union1_double1; // 8 bytes
+        public unsafe double union1_double1; // 8 bytes
 
         [FieldOffset(4)]
-        public ushort union2_ushort1; // 2 bytes
+        public unsafe ushort union2_ushort1; // 2 bytes
         [FieldOffset(6)]
-        public ushort union2_ushort2; // 2 bytes
+        public unsafe ushort union2_ushort2; // 2 bytes
         [FieldOffset(8)]
-        public int union3_int1; // 4 bytes
+        public unsafe int union3_int1; // 4 bytes
         [FieldOffset(8)]
-        public decimal union3_decimal1; // 16 bytes
+        public unsafe decimal union3_decimal1; // 16 bytes
 
         [FieldOffset(24)]
-        public ushort m_ushort1; // 2 bytes
+        public unsafe ushort m_ushort1; // 2 bytes
                                  // 6 bytes of padding
 
         [FieldOffset(32)]
-        public decimal m_decimal1; // 16 bytes
+        public unsafe decimal m_decimal1; // 16 bytes
 
         [FieldOffset(48)]
-        public char m_char1; // 1 byte
+        public unsafe char m_char1; // 1 byte
                              // 7 bytes of padding
     }
 

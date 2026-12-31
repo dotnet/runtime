@@ -39,7 +39,12 @@ namespace System.Runtime.InteropServices.Tests
         {
             ClearCurrentIErrorInfo();
 
-            Exception ex = Assert.IsType<COMException>(Marshal.GetExceptionForHR(errorCode, errorInfo));
+            Exception ex;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ex = Assert.IsType<COMException>(Marshal.GetExceptionForHR(errorCode, errorInfo));
+            }
             Assert.Equal(errorCode, ex.HResult);
             Assert.Null(ex.InnerException);
             Assert.Null(ex.HelpLink);
@@ -87,7 +92,11 @@ namespace System.Runtime.InteropServices.Tests
         public void GetExceptionForHR_InvalidHR_ReturnsNull(int errorCode)
         {
             Assert.Null(Marshal.GetExceptionForHR(errorCode));
-            Assert.Null(Marshal.GetExceptionForHR(errorCode, IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.GetExceptionForHR(errorCode, IntPtr.Zero));
+            }
         }
 
         private static void ClearCurrentIErrorInfo()

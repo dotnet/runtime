@@ -249,6 +249,14 @@ namespace System
             _remoteStackTraceString = sb.ToString();
         }
 
+        internal void CopyRemoteStackTraceFrom(Exception source)
+        {
+            if (CanSetRemoteStackTrace())
+            {
+                _remoteStackTraceString = source._remoteStackTraceString;
+            }
+        }
+
         internal void SetRemoteStackTrace(string stackTrace)
         {
             if (!CanSetRemoteStackTrace())

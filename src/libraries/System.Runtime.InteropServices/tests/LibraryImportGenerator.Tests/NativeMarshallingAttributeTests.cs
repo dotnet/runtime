@@ -11,7 +11,7 @@ namespace LibraryImportGenerator.IntegrationTests
     partial class NativeExportsNE
     {
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "new_unique_marshalling")]
-        internal static partial IUniqueMarshalling GetUniqueMarshalling();
+        internal static unsafe partial IUniqueMarshalling GetUniqueMarshalling();
     }
 
     public class NativeMarshallingAttributeTests
@@ -21,8 +21,14 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             // When using NativeMarshalling with UniqueComInterfaceMarshaller,
             // calling GetUniqueMarshalling() twice returns different managed instances for the same COM object
-            var obj1 = NativeExportsNE.GetUniqueMarshalling();
-            var obj2 = NativeExportsNE.GetUniqueMarshalling();
+            IUniqueMarshalling obj1;
+            IUniqueMarshalling obj2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj1 = NativeExportsNE.GetUniqueMarshalling();
+                obj2 = NativeExportsNE.GetUniqueMarshalling();
+            }
 
             Assert.NotSame(obj1, obj2);
 

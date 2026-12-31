@@ -30,7 +30,12 @@ namespace System.Runtime.InteropServices.Tests
             MethodInfo targetMethod = typeof(GetFunctionPointerForDelegateTests).GetMethod(nameof(Method), BindingFlags.NonPublic | BindingFlags.Static);
             Delegate original = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(original);
-            Delegate d = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            Delegate d;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            }
             GC.KeepAlive(original);
 
             IntPtr pointer1 = Marshal.GetFunctionPointerForDelegate(d);
@@ -60,7 +65,12 @@ namespace System.Runtime.InteropServices.Tests
             MethodInfo targetMethod = typeof(GetFunctionPointerForDelegateTests).GetMethod(nameof(Method), BindingFlags.NonPublic | BindingFlags.Static);
             Delegate original = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(original);
-            NonGenericDelegate d = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            NonGenericDelegate d;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            }
             GC.KeepAlive(original);
 
             IntPtr pointer1 = Marshal.GetFunctionPointerForDelegate(d);
