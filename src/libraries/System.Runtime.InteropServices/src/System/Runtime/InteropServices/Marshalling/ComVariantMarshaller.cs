@@ -87,7 +87,7 @@ namespace System.Runtime.InteropServices.Marshalling
         }
 
 #pragma warning disable CA1416 // Validate platform compatibility
-        private static unsafe bool TryCreateOleVariantForInterfaceWrapper(object managed, out ComVariant variant)
+        private static bool TryCreateOleVariantForInterfaceWrapper(object managed, out ComVariant variant)
         {
             if (managed is UnknownWrapper uw)
             {
@@ -116,7 +116,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The unmanaged variant.</param>
         /// <returns>A managed object that represents the same value as <paramref name="unmanaged"/>.</returns>
         /// <exception cref="ArgumentException">The type of data stored in <paramref name="unmanaged"/> is not supported.</exception>
-        public static unsafe object? ConvertToManaged(ComVariant unmanaged)
+        public static object? ConvertToManaged(ComVariant unmanaged)
         {
 #pragma warning disable CS0618 // Type or member is obsolete
 #pragma warning disable CA1416 // Validate platform compatibility
@@ -166,41 +166,113 @@ namespace System.Runtime.InteropServices.Marshalling
                 case VarEnum.VT_DISPATCH:
                     return StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateObjectForComInstance(unmanaged.GetRawDataRef<nint>(), CreateObjectFlags.Unwrap);
                 case VarEnum.VT_BYREF | VarEnum.VT_VARIANT:
-                    return ConvertToManaged(*(ComVariant*)unmanaged.GetRawDataRef<nint>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ConvertToManaged(*(ComVariant*)unmanaged.GetRawDataRef<nint>());
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_I1:
-                    return *(sbyte*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(sbyte*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_UI1:
-                    return *(byte*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(byte*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_I2:
-                    return *(short*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(short*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_UI2:
-                    return *(ushort*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(ushort*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_I4:
-                    return *(int*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(int*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_UI4:
-                    return *(uint*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(uint*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_I8:
-                    return *(long*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(long*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_UI8:
-                    return *(ulong*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(ulong*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_R4:
-                    return *(float*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(float*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_R8:
-                    return *(double*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(double*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_DECIMAL:
-                    return *(decimal*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(decimal*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_BOOL:
-                    return *(short*)unmanaged.GetRawDataRef<nint>() != VARIANT_FALSE;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(short*)unmanaged.GetRawDataRef<nint>() != VARIANT_FALSE;
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_BSTR:
-                    return Marshal.PtrToStringBSTR(*(IntPtr*)unmanaged.GetRawDataRef<nint>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringBSTR(*(IntPtr*)unmanaged.GetRawDataRef<nint>());
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_DATE:
-                    return DateTime.FromOADate(*(double*)unmanaged.GetRawDataRef<nint>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return DateTime.FromOADate(*(double*)unmanaged.GetRawDataRef<nint>());
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_ERROR:
-                    return *(int*)unmanaged.GetRawDataRef<nint>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(int*)unmanaged.GetRawDataRef<nint>();
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_CY:
-                    return decimal.FromOACurrency(*(long*)unmanaged.GetRawDataRef<nint>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return decimal.FromOACurrency(*(long*)unmanaged.GetRawDataRef<nint>());
+                    }
                 case VarEnum.VT_BYREF | VarEnum.VT_UNKNOWN:
-                    return StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateObjectForComInstance(*(nint*)unmanaged.GetRawDataRef<nint>(), CreateObjectFlags.Unwrap);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateObjectForComInstance(*(nint*)unmanaged.GetRawDataRef<nint>(), CreateObjectFlags.Unwrap);
+                    }
                 default:
                     throw new ArgumentException(SR.ComVariantMarshaller_UnmanagedTypeNotSupported, nameof(unmanaged));
             }
@@ -240,7 +312,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             /// <returns>An <see cref="ComVariant"/> instance representing the marshaller's current state.</returns>
             /// <exception cref="ArgumentException">When the managed value must be propagated back to the unmanaged variant, but the managed value type cannot be converted to the variant's type.</exception>
-            public unsafe ComVariant ToUnmanaged()
+            public ComVariant ToUnmanaged()
             {
                 if (!_unmanaged.VarType.HasFlag(VarEnum.VT_BYREF))
                 {
@@ -254,16 +326,20 @@ namespace System.Runtime.InteropServices.Marshalling
                         or VarEnum.VT_DISPATCH
                         or VarEnum.VT_UNKNOWN)
                 {
-                    ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
-                    if ((_unmanaged.VarType & ~VarEnum.VT_BYREF) == VarEnum.VT_BSTR)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Marshal.FreeBSTR(storage);
+                        ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                        if ((_unmanaged.VarType & ~VarEnum.VT_BYREF) == VarEnum.VT_BSTR)
+                        {
+                            Marshal.FreeBSTR(storage);
+                        }
+                        else if (storage != IntPtr.Zero)
+                        {
+                            Marshal.Release(storage);
+                        }
+                        storage = default;
                     }
-                    else if (storage != IntPtr.Zero)
-                    {
-                        Marshal.Release(storage);
-                    }
-                    storage = default;
                     return _unmanaged;
                 }
 
@@ -273,79 +349,155 @@ namespace System.Runtime.InteropServices.Marshalling
                     case (VarEnum.VT_VARIANT, _):
                         {
                             ComVariant variant = ConvertToUnmanaged(_managed);
-                            ref ComVariant storage = ref *(ComVariant*)_unmanaged.GetRawDataRef<nint>();
-                            storage.Dispose();
-                            storage = variant;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ref ComVariant storage = ref *(ComVariant*)_unmanaged.GetRawDataRef<nint>();
+                                storage.Dispose();
+                                storage = variant;
+                            }
                             break;
                         }
                     case (VarEnum.VT_I1 or VarEnum.VT_UI1, sbyte s):
-                        *(sbyte*)_unmanaged.GetRawDataRef<nint>() = s;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(sbyte*)_unmanaged.GetRawDataRef<nint>() = s;
+                        }
                         break;
                     case (VarEnum.VT_I1 or VarEnum.VT_UI1, byte b):
-                        *(byte*)_unmanaged.GetRawDataRef<nint>() = b;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(byte*)_unmanaged.GetRawDataRef<nint>() = b;
+                        }
                         break;
                     case (VarEnum.VT_I2 or VarEnum.VT_UI2, short s):
-                        *(short*)_unmanaged.GetRawDataRef<nint>() = s;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(short*)_unmanaged.GetRawDataRef<nint>() = s;
+                        }
                         break;
                     case (VarEnum.VT_I2 or VarEnum.VT_UI2, ushort u):
-                        *(ushort*)_unmanaged.GetRawDataRef<nint>() = u;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(ushort*)_unmanaged.GetRawDataRef<nint>() = u;
+                        }
                         break;
                     case (VarEnum.VT_I4 or VarEnum.VT_INT or VarEnum.VT_UI4 or VarEnum.VT_UINT or VarEnum.VT_ERROR, int i):
-                        *(int*)_unmanaged.GetRawDataRef<nint>() = i;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(int*)_unmanaged.GetRawDataRef<nint>() = i;
+                        }
                         break;
                     case (VarEnum.VT_I4 or VarEnum.VT_INT or VarEnum.VT_UI4 or VarEnum.VT_UINT or VarEnum.VT_ERROR, uint u):
-                        *(uint*)_unmanaged.GetRawDataRef<nint>() = u;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(uint*)_unmanaged.GetRawDataRef<nint>() = u;
+                        }
                         break;
                     case (VarEnum.VT_I8 or VarEnum.VT_UI8, long l):
-                        *(long*)_unmanaged.GetRawDataRef<nint>() = l;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(long*)_unmanaged.GetRawDataRef<nint>() = l;
+                        }
                         break;
                     case (VarEnum.VT_I8 or VarEnum.VT_UI8, ulong ul):
-                        *(ulong*)_unmanaged.GetRawDataRef<nint>() = ul;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(ulong*)_unmanaged.GetRawDataRef<nint>() = ul;
+                        }
                         break;
                     case (VarEnum.VT_R4, float f):
-                        *(float*)_unmanaged.GetRawDataRef<nint>() = f;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(float*)_unmanaged.GetRawDataRef<nint>() = f;
+                        }
                         break;
                     case (VarEnum.VT_R8, double d):
-                        *(double*)_unmanaged.GetRawDataRef<nint>() = d;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(double*)_unmanaged.GetRawDataRef<nint>() = d;
+                        }
                         break;
                     case (VarEnum.VT_DECIMAL, decimal d):
-                        *(decimal*)_unmanaged.GetRawDataRef<nint>() = d;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(decimal*)_unmanaged.GetRawDataRef<nint>() = d;
+                        }
                         break;
                     case (VarEnum.VT_BOOL, bool b):
-                        *(short*)_unmanaged.GetRawDataRef<nint>() = b ? VARIANT_TRUE : VARIANT_FALSE;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(short*)_unmanaged.GetRawDataRef<nint>() = b ? VARIANT_TRUE : VARIANT_FALSE;
+                        }
                         break;
                     case (VarEnum.VT_BSTR, string str):
                         {
-                            ref IntPtr bstrStorage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
-                            Marshal.FreeBSTR(bstrStorage);
-                            bstrStorage = Marshal.StringToBSTR(str);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ref IntPtr bstrStorage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                                Marshal.FreeBSTR(bstrStorage);
+                                bstrStorage = Marshal.StringToBSTR(str);
+                            }
                             break;
                         }
                     case (VarEnum.VT_BSTR, BStrWrapper str):
                         {
-                            ref IntPtr bstrStorage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
-                            Marshal.FreeBSTR(bstrStorage);
-                            bstrStorage = Marshal.StringToBSTR(str.WrappedObject);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ref IntPtr bstrStorage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                                Marshal.FreeBSTR(bstrStorage);
+                                bstrStorage = Marshal.StringToBSTR(str.WrappedObject);
+                            }
                             break;
                         }
                     case (VarEnum.VT_DATE, DateTime dt):
-                        *(double*)_unmanaged.GetRawDataRef<nint>() = dt.ToOADate();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(double*)_unmanaged.GetRawDataRef<nint>() = dt.ToOADate();
+                        }
                         break;
                     case (VarEnum.VT_ERROR, ErrorWrapper error):
-                        *(int*)_unmanaged.GetRawDataRef<nint>() = error.ErrorCode;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(int*)_unmanaged.GetRawDataRef<nint>() = error.ErrorCode;
+                        }
                         break;
                     case (VarEnum.VT_CY, CurrencyWrapper cy):
-                        *(long*)_unmanaged.GetRawDataRef<nint>() = decimal.ToOACurrency(cy.WrappedObject);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(long*)_unmanaged.GetRawDataRef<nint>() = decimal.ToOACurrency(cy.WrappedObject);
+                        }
                         break;
                     case (VarEnum.VT_UNKNOWN, object unkObj):
                         {
                             IntPtr unknown = StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateComInterfaceForObject(unkObj, CreateComInterfaceFlags.None);
-                            ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
-                            if (storage != IntPtr.Zero)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                Marshal.Release(storage);
+                                ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                                if (storage != IntPtr.Zero)
+                                {
+                                    Marshal.Release(storage);
+                                }
+                                storage = unknown;
                             }
-                            storage = unknown;
                             break;
                         }
                     default:

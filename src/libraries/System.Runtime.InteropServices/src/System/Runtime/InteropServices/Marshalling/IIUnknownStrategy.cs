@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// IUnknown interaction strategy.
     /// </summary>
     [CLSCompliant(false)]
-    public unsafe interface IIUnknownStrategy
+    public interface IIUnknownStrategy
     {
         /// <summary>
         /// Create an instance pointer that represents the provided IUnknown instance.
@@ -23,7 +23,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// that can be used in the QueryInterface and Release methods to enable creating thread-local instance pointers to us
         /// through the IAgileReference APIs instead of directly calling QueryInterface on the IUnknown.
         /// </remarks>
-        public void* CreateInstancePointer(void* unknown);
+        public unsafe void* CreateInstancePointer(void* unknown);
 
         /// <summary>
         /// Perform a QueryInterface() for an IID on the unmanaged instance.
@@ -33,7 +33,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="ppObj">The resulting interface.</param>
         /// <returns>Returns an HRESULT represents the success of the operation.</returns>
         /// <seealso cref="Marshal.QueryInterface(nint, in Guid, out nint)"/>
-        public int QueryInterface(void* instancePtr, in Guid iid, out void* ppObj);
+        public unsafe int QueryInterface(void* instancePtr, in Guid iid, out void* ppObj);
 
         /// <summary>
         /// Perform a Release() call on the supplied unmanaged instance.
@@ -41,6 +41,6 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="instancePtr">A pointer representing the unmanaged instance.</param>
         /// <returns>The current reference count.</returns>
         /// <seealso cref="Marshal.Release(nint)"/>
-        public int Release(void* instancePtr);
+        public unsafe int Release(void* instancePtr);
     }
 }

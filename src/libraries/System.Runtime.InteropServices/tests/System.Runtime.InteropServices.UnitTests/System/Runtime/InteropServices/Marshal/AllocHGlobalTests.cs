@@ -19,17 +19,29 @@ namespace System.Runtime.InteropServices.Tests
             {
                 for (int i = 0; i < size; i++)
                 {
-                    Marshal.WriteByte(p + i, (byte)i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteByte(p + i, (byte)i);
+                    }
                 }
 
                 for (int i = 0; i < size; i++)
                 {
-                    Assert.Equal((byte)i, Marshal.ReadByte(p + i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((byte)i, Marshal.ReadByte(p + i));
+                    }
                 }
             }
             finally
             {
-                Marshal.FreeHGlobal(p);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(p);
+                }
             }
         }
 

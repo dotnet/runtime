@@ -42,11 +42,19 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Assert.NotEqual(IntPtr.Zero, ptr);
-                Assert.Equal(o, Marshal.GetUniqueObjectForIUnknown(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(o, Marshal.GetUniqueObjectForIUnknown(ptr));
+                }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -54,13 +62,27 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void GetUniqueObjectForIUnknown_Unix_ThrowsPlatformNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetUniqueObjectForIUnknown(IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetUniqueObjectForIUnknown(IntPtr.Zero);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetUniqueObjectForIUnknown_NullPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("unknown", () => Marshal.GetUniqueObjectForIUnknown(IntPtr.Zero));
+            AssertExtensions.Throws<ArgumentNullException>("unknown", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetUniqueObjectForIUnknown(IntPtr.Zero);
+                }
+            });
         }
 
         private static void NonGenericMethod(int i) { }

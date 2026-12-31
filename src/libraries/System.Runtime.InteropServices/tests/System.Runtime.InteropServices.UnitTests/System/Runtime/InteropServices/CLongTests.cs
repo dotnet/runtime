@@ -91,7 +91,7 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        public unsafe void Size()
+        public void Size()
         {
             int size = Has32BitStorage ? 4 : 8;
 #pragma warning disable xUnit2000 // The value under test here is the sizeof expression

@@ -9,10 +9,10 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class IDerivedPropertiesTests
+    public partial class IDerivedPropertiesTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_derived_properties")]
-        public static partial void* NewDerivedProperties();
+        public static unsafe partial void* NewDerivedProperties();
 
         private static (DerivedProperties Impl, IDerivedProperties Rcw) CreateRcwAroundCcw()
         {
@@ -21,12 +21,21 @@ namespace ComInterfaceGenerator.Tests
             var comPtr = cw.GetOrCreateComInterfaceForObject(impl, CreateComInterfaceFlags.None);
             try
             {
-                var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                object comObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                }
                 return (impl, (IDerivedProperties)comObject);
             }
             finally
             {
-                Marshal.Release(comPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(comPtr);
+                }
             }
         }
 
@@ -167,7 +176,7 @@ namespace ComInterfaceGenerator.Tests
         // -------------------------------------------------------------------------
 
         [Fact]
-        public unsafe void DerivedVtable_StartsWithBaseInterfaceLayout()
+        public void DerivedVtable_StartsWithBaseInterfaceLayout()
         {
             IIUnknownDerivedDetails baseInterfaceDetails =
                 StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy.GetIUnknownDerivedDetails(typeof(IProperties).TypeHandle);
@@ -177,10 +186,14 @@ namespace ComInterfaceGenerator.Tests
             int numBaseMethods = typeof(IProperties).GetMethods().Length;
             int numPointersToCompare = 3 + numBaseMethods;
 
-            var expected = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
-            var actual = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var expected = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+                var actual = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
 
-            Assert.True(expected.SequenceEqual(actual));
+                Assert.True(expected.SequenceEqual(actual));
+            }
         }
 
         // -------------------------------------------------------------------------
@@ -196,14 +209,27 @@ namespace ComInterfaceGenerator.Tests
         private static IDerivedProperties CreateRcwOverNativeShim()
         {
             var cw = new StrategyBasedComWrappers();
-            nint nativePtr = (nint)NewDerivedProperties();
+            nint nativePtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nativePtr = (nint)NewDerivedProperties();
+            }
             try
             {
-                return (IDerivedProperties)cw.GetOrCreateObjectForComInstance(nativePtr, CreateObjectFlags.None);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (IDerivedProperties)cw.GetOrCreateObjectForComInstance(nativePtr, CreateObjectFlags.None);
+                }
             }
             finally
             {
-                Marshal.Release(nativePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(nativePtr);
+                }
             }
         }
 
@@ -313,12 +339,21 @@ namespace ComInterfaceGenerator.Tests
             var comPtr = cw.GetOrCreateComInterfaceForObject(impl, CreateComInterfaceFlags.None);
             try
             {
-                var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                object comObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                }
                 return (impl, (IPropertyShadowingDerived)comObject);
             }
             finally
             {
-                Marshal.Release(comPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(comPtr);
+                }
             }
         }
 
@@ -379,7 +414,7 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void NewShadow_DerivedVtable_AppendsFreshSlotsForShadowedProperty()
+        public void NewShadow_DerivedVtable_AppendsFreshSlotsForShadowedProperty()
         {
             IIUnknownDerivedDetails baseInterfaceDetails =
                 StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy.GetIUnknownDerivedDetails(typeof(IPropertyShadowingBase).TypeHandle);
@@ -389,25 +424,42 @@ namespace ComInterfaceGenerator.Tests
             int numBaseAccessors = typeof(IPropertyShadowingBase).GetMethods().Length;
             int numBaseSlots = 3 + numBaseAccessors;
 
-            var baseVtable = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numBaseSlots);
-            var derivedInheritedRange = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numBaseSlots);
 
-            Assert.True(baseVtable.SequenceEqual(derivedInheritedRange));
+            PropertyShadowingImpl impl;
+            IPropertyShadowingDerived rcw;
+            void* thisPtr;
+            void** derivedVtable;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var baseVtable = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numBaseSlots);
+                var derivedInheritedRange = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numBaseSlots);
 
-            (PropertyShadowingImpl impl, IPropertyShadowingDerived rcw) = CreatePropertyShadowingRcwAroundCcw();
-            var (thisPtr, derivedVtable) = ((IUnmanagedVirtualMethodTableProvider)rcw).GetVirtualMethodTableInfoForKey(typeof(IPropertyShadowingDerived));
+                Assert.True(baseVtable.SequenceEqual(derivedInheritedRange));
+                (impl, rcw) = CreatePropertyShadowingRcwAroundCcw();
+                (thisPtr, derivedVtable) = ((IUnmanagedVirtualMethodTableProvider)rcw).GetVirtualMethodTableInfoForKey(typeof(IPropertyShadowingDerived));
+            }
 
             int derivedSetSlot = numBaseSlots + 1;
             int derivedGetSlot = numBaseSlots;
 
             int sentinel = 12345;
-            int hr = ((delegate* unmanaged[MemberFunction]<void*, int, int>)derivedVtable[derivedSetSlot])(thisPtr, sentinel);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = ((delegate* unmanaged[MemberFunction]<void*, int, int>)derivedVtable[derivedSetSlot])(thisPtr, sentinel);
+            }
             Assert.Equal(0, hr);
             Assert.Equal(sentinel, impl.DerivedShadowedSink);
             Assert.Equal(0, impl.BaseShadowedSink);
 
             int readBack;
-            hr = ((delegate* unmanaged[MemberFunction]<void*, int*, int>)derivedVtable[derivedGetSlot])(thisPtr, &readBack);
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = ((delegate* unmanaged[MemberFunction]<void*, int*, int>)derivedVtable[derivedGetSlot])(thisPtr, &readBack);
+            }
             Assert.Equal(0, hr);
             Assert.Equal(sentinel, readBack);
         }

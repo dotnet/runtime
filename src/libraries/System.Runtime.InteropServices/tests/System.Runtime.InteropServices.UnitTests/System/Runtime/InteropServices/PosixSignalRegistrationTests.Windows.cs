@@ -35,16 +35,20 @@ namespace System.Tests
             RemoteExecutor.Invoke(() =>
             {
                 PosixSignalRegistration r = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => { });
-                FreeConsole();
-                AllocConsole();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeConsole();
+                    AllocConsole();
+                }
                 r.Dispose(); // validate this doesn't throw even though the use of Free/AllocConsole likely removed our registration
             }).Dispose();
         }
 
         [DllImport("kernel32.dll")]
-        private static extern bool FreeConsole();
+        private static extern unsafe bool FreeConsole();
 
         [DllImport("kernel32.dll")]
-        private static extern bool AllocConsole();
+        private static extern unsafe bool AllocConsole();
     }
 }

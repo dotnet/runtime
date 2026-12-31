@@ -19,30 +19,30 @@ namespace LibraryImportGenerator.IntegrationTests
         public partial class Span
         {
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array")]
-            public static partial int Sum(Span<int> values, int numValues);
+            public static unsafe partial int Sum(Span<int> values, int numValues);
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array")]
-            public static partial int Sum(ReadOnlySpan<int> values, int numValues);
+            public static unsafe partial int Sum(ReadOnlySpan<int> values, int numValues);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array_ref")]
-            public static partial int SumInArray(in Span<int> values, int numValues);
+            public static unsafe partial int SumInArray(in Span<int> values, int numValues);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "duplicate_int_array")]
-            public static partial void Duplicate([MarshalUsing(CountElementName = "numValues")] ref Span<int> values, int numValues);
+            public static unsafe partial void Duplicate([MarshalUsing(CountElementName = "numValues")] ref Span<int> values, int numValues);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array")]
             [return: MarshalUsing(CountElementName = "numValues")]
-            public static partial Span<int> CreateRange(int start, int end, out int numValues);
+            public static unsafe partial Span<int> CreateRange(int start, int end, out int numValues);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array_out")]
-            public static partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(CountElementName = "numValues")] out Span<int> res);
+            public static unsafe partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(CountElementName = "numValues")] out Span<int> res);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_long_bytes")]
             [return: MarshalUsing(ConstantElementCount = sizeof(long))]
-            public static partial Span<byte> GetLongBytes(long l);
+            public static unsafe partial Span<byte> GetLongBytes(long l);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bool_struct_array")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool AndAllMembers(Span<BoolStruct> pArray, int length);
+            public static unsafe partial bool AndAllMembers(Span<BoolStruct> pArray, int length);
         }
     }
 
@@ -52,34 +52,54 @@ namespace LibraryImportGenerator.IntegrationTests
         public void BlittableElementSpanMarshalledToNativeAsExpected()
         {
             var list = new int[] { 1, 5, 79, 165, 32, 3 };
-            Assert.Equal(list.Sum(), NativeExportsNE.Span.Sum(list, list.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(list.Sum(), NativeExportsNE.Span.Sum(list, list.Length));
+            }
         }
 
         [Fact]
         public void DefaultBlittableElementSpanMarshalledToNativeAsExpected()
         {
-            Assert.Equal(-1, NativeExportsNE.Span.Sum(default, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(-1, NativeExportsNE.Span.Sum(default, 0));
+            }
         }
 
         [Fact]
         public void ZeroLengthSpanMarshalsAsNonNull()
         {
             Span<int> list = new int[0];
-            Assert.Equal(0, NativeExportsNE.Span.Sum(list, list.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, NativeExportsNE.Span.Sum(list, list.Length));
+            }
         }
 
         [Fact]
         public void ZeroLengthReadOnlySpanMarshalsAsNonNull()
         {
             ReadOnlySpan<int> list = new int[0];
-            Assert.Equal(0, NativeExportsNE.Span.Sum(list, list.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, NativeExportsNE.Span.Sum(list, list.Length));
+            }
         }
 
         [Fact]
         public void BlittableElementSpanInParameter()
         {
             var list = new int[] { 1, 5, 79, 165, 32, 3 };
-            Assert.Equal(list.Sum(), NativeExportsNE.Span.SumInArray(list, list.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(list.Sum(), NativeExportsNE.Span.SumInArray(list, list.Length));
+            }
         }
 
         [Fact]
@@ -87,7 +107,11 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             var list = new int[] { 1, 5, 79, 165, 32, 3 };
             Span<int> newSpan = list;
-            NativeExportsNE.Span.Duplicate(ref newSpan, list.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Span.Duplicate(ref newSpan, list.Length);
+            }
             Assert.Equal((IEnumerable<int>)list, newSpan.ToArray());
         }
 
@@ -98,20 +122,36 @@ namespace LibraryImportGenerator.IntegrationTests
             int end = 20;
 
             IEnumerable<int> expected = Enumerable.Range(start, end - start);
-            Assert.Equal(expected, NativeExportsNE.Collections.Stateless.CreateRange(start, end, out _));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, NativeExportsNE.Collections.Stateless.CreateRange(start, end, out _));
+            }
 
             Span<int> res;
-            NativeExportsNE.Span.CreateRange_Out(start, end, out _, out res);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Span.CreateRange_Out(start, end, out _, out res);
+            }
             Assert.Equal(expected, res.ToArray());
         }
 
         [Fact]
         public void NullBlittableElementSpanReturnedFromNative()
         {
-            Assert.Null(NativeExportsNE.Collections.Stateless.CreateRange(1, 0, out _));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(NativeExportsNE.Collections.Stateless.CreateRange(1, 0, out _));
+            }
 
             Span<int> res;
-            NativeExportsNE.Span.CreateRange_Out(1, 0, out _, out res);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Span.CreateRange_Out(1, 0, out _, out res);
+            }
             Assert.True(res.IsEmpty);
         }
 
@@ -142,7 +182,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 },
             };
 
-            Assert.Equal(result, NativeExportsNE.Span.AndAllMembers(boolValues, boolValues.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(result, NativeExportsNE.Span.AndAllMembers(boolValues, boolValues.Length));
+            }
         }
     }
 }

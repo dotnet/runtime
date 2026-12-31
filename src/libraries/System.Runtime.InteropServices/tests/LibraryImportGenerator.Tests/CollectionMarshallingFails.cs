@@ -15,34 +15,34 @@ namespace LibraryImportGenerator.IntegrationTests
         public partial class MarshallingFails
         {
             [LibraryImport("DoesNotExist", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial void Utf8StringSpan(ReadOnlySpan<string> s);
+            public static unsafe partial void Utf8StringSpan(ReadOnlySpan<string> s);
 
             [LibraryImport("DoesNotExist", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial void Utf8StringArray(string[] s);
+            public static unsafe partial void Utf8StringArray(string[] s);
 
             [LibraryImport("DoesNotExist", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial void MarshalSingleDimensionalArray(
+            public static unsafe partial void MarshalSingleDimensionalArray(
                 [MarshalUsing(typeof(BoolStructInMarshaller), ElementIndirectionDepth = 1)]
                 BoolStruct[] c);
 
             [LibraryImport("DoesNotExist", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial void MarshalMultidimensionalArray_CheckOuterArrayIsIndexTracked(
+            public static unsafe partial void MarshalMultidimensionalArray_CheckOuterArrayIsIndexTracked(
                 [MarshalUsing(typeof(BoolStructArrayMarshaller), ElementIndirectionDepth = 1)]
                 BoolStruct[][] c);
 
             [LibraryImport("DoesNotExist", StringMarshalling = StringMarshalling.Utf8)]
-            public static partial void MarshalMultidimensionalArray_CheckInnerArraysAreCleared(
+            public static unsafe partial void MarshalMultidimensionalArray_CheckInnerArraysAreCleared(
                 [MarshalUsing(typeof(BoolStructInMarshallerAllowNull), ElementIndirectionDepth = 2)]
                 BoolStruct[][] c);
 
             [LibraryImport("DoesNotExist")]
-            public static partial void MarshalArray_Ref(
+            public static unsafe partial void MarshalArray_Ref(
                 [MarshalUsing(typeof(BoolStructInMarshaller), ElementIndirectionDepth = 1)]
                 [MarshalUsing(ConstantElementCount = 10)]
                 ref BoolStruct[] c);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_out")]
-            public static partial void NegateBoolsOut(
+            public static unsafe partial void NegateBoolsOut(
                 [MarshalUsing(typeof(BoolStructInMarshaller), ElementIndirectionDepth = 1)]
                 BoolStruct[] boolStruct,
                 int numValues,
@@ -51,7 +51,7 @@ namespace LibraryImportGenerator.IntegrationTests
                 out BoolStruct[] pBoolStructOut);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_out_2d")]
-            public static partial void NegateBoolsOut2D(
+            public static unsafe partial void NegateBoolsOut2D(
                 [MarshalUsing(typeof(BoolStructInMarshaller), ElementIndirectionDepth = 2)]
                 BoolStruct[][] boolStruct,
                 int length,
@@ -64,7 +64,7 @@ namespace LibraryImportGenerator.IntegrationTests
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "fill_range_array")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool FillRangeArray(
+            public static unsafe partial bool FillRangeArray(
                 [MarshalUsing(typeof(FillRangeArrayMarshaller), ElementIndirectionDepth = 1)]
                 [Out]
                 IntStructWrapper[] array,
@@ -73,7 +73,7 @@ namespace LibraryImportGenerator.IntegrationTests
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "fill_range_array_2d")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool FillRangeArray2D(
+            public static unsafe partial bool FillRangeArray2D(
                 [MarshalUsing(typeof(FillRangeArrayMarshaller), ElementIndirectionDepth = 2)]
                 [MarshalUsing(CountElementName = nameof(widths), ElementIndirectionDepth = 1)]
                 [Out]
@@ -83,21 +83,21 @@ namespace LibraryImportGenerator.IntegrationTests
                 int start);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_ref")]
-            public static partial void NegateBoolsRef(
+            public static unsafe partial void NegateBoolsRef(
                 [MarshalUsing(typeof(BoolStructInMarshaller), ElementIndirectionDepth = 1)]
                 [MarshalUsing(CountElementName = nameof(numValues))]
                 ref BoolStruct[] boolStruct,
                 int numValues);
 
             [LibraryImport("DoesNotExist", EntryPoint = "negate_bool_struct_array_ref_2d")]
-            public static partial void NegateBoolsRef2D_LastElementMarshalling(
+            public static unsafe partial void NegateBoolsRef2D_LastElementMarshalling(
                 [MarshalUsing(typeof(BoolStructArrayMarshaller), ElementIndirectionDepth = 1)]
                 [MarshalUsing(CountElementName = nameof(length))]
                 ref BoolStruct[][] boolStruct,
                 int length);
 
             [LibraryImport("DoesNotExist", EntryPoint = "negate_bool_struct_array_ref_2d")]
-            public static partial void NegateBoolsRef2D_ClearMarshalling(
+            public static unsafe partial void NegateBoolsRef2D_ClearMarshalling(
                 [MarshalUsing(typeof(BoolStructInMarshallerAllowNull), ElementIndirectionDepth = 2)]
                 [MarshalUsing(CountElementName = nameof(widths), ElementIndirectionDepth = 1)]
                 [MarshalUsing(CountElementName = nameof(length))]
@@ -117,7 +117,11 @@ namespace LibraryImportGenerator.IntegrationTests
             try
             {
                 var a = new string[] { new string((char)0xaaaa, 1_000_000_000), "Hello" }; // Conversion of the very long string to utf8 is going to fail
-                NativeExportsNE.MarshallingFails.Utf8StringSpan(a);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.MarshallingFails.Utf8StringSpan(a);
+                }
             }
             catch (ArgumentException) { threw = true; }
             catch (OutOfMemoryException) { threw = true; }
@@ -127,7 +131,11 @@ namespace LibraryImportGenerator.IntegrationTests
             try
             {
                 var a = new string[] { new string((char)0xaaaa, 1_000_000_000), "Hello" }; // Conversion of the very long string to utf8 is going to fail
-                NativeExportsNE.MarshallingFails.Utf8StringArray(a);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.MarshallingFails.Utf8StringArray(a);
+                }
             }
             catch (ArgumentException) { threw = true; }
             catch (OutOfMemoryException) { threw = true; }
@@ -156,7 +164,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructInMarshaller.Marshaller.ExpectedFreedValues = Enumerable.Range(0, throwOn).Select(i => myBoolStructNative).ToArray();
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.MarshalSingleDimensionalArray(arr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.MarshalSingleDimensionalArray(arr);
+                    }
                 });
             }
         }
@@ -171,7 +183,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructArrayMarshaller.Marshaller.ExpectedFreeCount = throwOn;
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.MarshalMultidimensionalArray_CheckOuterArrayIsIndexTracked(arr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.MarshalMultidimensionalArray_CheckOuterArrayIsIndexTracked(arr);
+                    }
                 });
             }
         }
@@ -187,7 +203,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructInMarshallerAllowNull.Marshaller.ExpectedFreeCount = throwOn;
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.MarshalMultidimensionalArray_CheckInnerArraysAreCleared(arr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.MarshalMultidimensionalArray_CheckInnerArraysAreCleared(arr);
+                    }
                 });
                 BoolStructInMarshallerAllowNull.Marshaller.AssertAllHaveBeenCleaned();
             }
@@ -206,7 +226,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructOutMarshaller.Marshaller.ExpectedFreedValues = nativeNegated;
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsOut(arr, arr.Length, out var boolsOut);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsOut(arr, arr.Length, out var boolsOut);
+                    }
                 });
                 BoolStructInMarshaller.Marshaller.AssertAllHaveBeenCleaned();
                 BoolStructOutMarshaller.Marshaller.AssertAllHaveBeenCleaned();
@@ -215,7 +239,11 @@ namespace LibraryImportGenerator.IntegrationTests
             BoolStructOutMarshaller.Marshaller.UnmarshallingFailsIndex = -1;
             BoolStructInMarshaller.Marshaller.ExpectedFreedValues = nativeArr;
             BoolStructOutMarshaller.Marshaller.ExpectedFreedValues = nativeNegated;
-            NativeExportsNE.MarshallingFails.NegateBoolsOut(arr, arr.Length, out var boolsOut);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.MarshallingFails.NegateBoolsOut(arr, arr.Length, out var boolsOut);
+            }
             BoolStructInMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             BoolStructOutMarshaller.Marshaller.AssertAllHaveBeenCleaned();
         }
@@ -234,7 +262,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 //NegateBoolStructInMarshaller.Marshaller.ExpectedFreedValues = Enumerable.Range(0, 100).Select(_ => new BoolStructNative() { b1 = 0, b2 = 0, b3 = 0 }).ToArray();
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsOut2D(arr, arr.Length, widths, out BoolStruct[][] boolsOut);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsOut2D(arr, arr.Length, widths, out BoolStruct[][] boolsOut);
+                    }
                 });
                 // https://github.com/dotnet/runtime/issues/93423
                 //NegateBoolStructInMarshaller.Marshaller.AssertAllHaveBeenCleaned();
@@ -247,7 +279,11 @@ namespace LibraryImportGenerator.IntegrationTests
             // https://github.com/dotnet/runtime/issues/93423
             //NegateBoolStructInMarshaller.Marshaller.UnmarshallingFailsIndex = -1;
             //NegateBoolStructInMarshaller.Marshaller.ExpectedFreeCount = 100;
-            NativeExportsNE.MarshallingFails.NegateBoolsOut2D(arr, arr.Length, widths, out BoolStruct[][] boolsOut);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.MarshallingFails.NegateBoolsOut2D(arr, arr.Length, widths, out BoolStruct[][] boolsOut);
+            }
             // https://github.com/dotnet/runtime/issues/93423
             //NegateBoolStructInMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             BoolStructInMarshaller.Marshaller.Reset();
@@ -264,14 +300,24 @@ namespace LibraryImportGenerator.IntegrationTests
                 // FillRangeArray will fill 0-9
                 FillRangeArrayMarshaller.Marshaller.ExpectedFreedValues = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
                 Assert.Throws<ArgumentException>(() =>
-                    NativeExportsNE.MarshallingFails.FillRangeArray(arr, arr.Length, 0)
-                );
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return NativeExportsNE.MarshallingFails.FillRangeArray(arr, arr.Length, 0)
+    ;
+                    }
+                }                );
                 FillRangeArrayMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             }
             FillRangeArrayMarshaller.Marshaller.UnmarshallingFailsIndex = -1;
             // FillRangeArray will fill 0-9
             FillRangeArrayMarshaller.Marshaller.ExpectedFreedValues = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-            NativeExportsNE.MarshallingFails.FillRangeArray(arr, arr.Length, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.MarshallingFails.FillRangeArray(arr, arr.Length, 0);
+            }
             FillRangeArrayMarshaller.Marshaller.AssertAllHaveBeenCleaned();
         }
 
@@ -285,13 +331,23 @@ namespace LibraryImportGenerator.IntegrationTests
                 FillRangeArrayMarshaller.Marshaller.UnmarshallingFailsIndex = throwOn;
                 FillRangeArrayMarshaller.Marshaller.ExpectedFreedValues = Enumerable.Range(0, 100).ToArray();
                 Assert.Throws<ArgumentException>(() =>
-                    NativeExportsNE.MarshallingFails.FillRangeArray2D(arr, arr.Length, widths, 0)
-                );
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return NativeExportsNE.MarshallingFails.FillRangeArray2D(arr, arr.Length, widths, 0)
+    ;
+                    }
+                }                );
                 FillRangeArrayMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             }
             FillRangeArrayMarshaller.Marshaller.UnmarshallingFailsIndex = -1;
             FillRangeArrayMarshaller.Marshaller.ExpectedFreedValues = Enumerable.Range(0, 100).ToArray();
-            NativeExportsNE.MarshallingFails.FillRangeArray2D(arr, arr.Length, widths, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.MarshallingFails.FillRangeArray2D(arr, arr.Length, widths, 0);
+            }
             FillRangeArrayMarshaller.Marshaller.AssertAllHaveBeenCleaned();
         }
 
@@ -307,7 +363,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructInMarshaller.Marshaller.ExpectedFreedValues = Enumerable.Range(0, throwOn).Select(i => myBoolStructNative).ToArray();
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsRef(ref arr, arr.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsRef(ref arr, arr.Length);
+                    }
                 });
                 BoolStructInMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             }
@@ -323,7 +383,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructArrayMarshaller.Marshaller.ExpectedFreeCount = throwOn;
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsRef2D_LastElementMarshalling(ref arr, arr.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsRef2D_LastElementMarshalling(ref arr, arr.Length);
+                    }
                 });
                 BoolStructArrayMarshaller.Marshaller.AssertAllHaveBeenCleaned();
             }
@@ -341,7 +405,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructInMarshallerAllowNull.Marshaller.ExpectedFreeCount = throwOn - throwOn % 10;
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsRef2D_ClearMarshalling(ref arr, arr.Length, widths);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsRef2D_ClearMarshalling(ref arr, arr.Length, widths);
+                    }
                 });
                 BoolStructInMarshallerAllowNull.Marshaller.AssertAllHaveBeenCleaned();
             }
@@ -360,7 +428,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 BoolStructInMarshallerAllowNull.Marshaller.ExpectedFreeCount = throwOn + 10 - (throwOn % 10);
                 Assert.Throws<ArgumentException>(() =>
                 {
-                    NativeExportsNE.MarshallingFails.NegateBoolsRef2D_ClearMarshalling(ref arr, arr.Length, widths);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.MarshallingFails.NegateBoolsRef2D_ClearMarshalling(ref arr, arr.Length, widths);
+                    }
                 });
                 BoolStructInMarshallerAllowNull.Marshaller.AssertAllHaveBeenCleaned();
             }
