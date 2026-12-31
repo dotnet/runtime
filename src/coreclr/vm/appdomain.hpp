@@ -1071,8 +1071,7 @@ public:
     BOOL RemoveFileFromCache(PEAssembly *pPEAssembly);
 
     BOOL AddAssemblyToCache(AssemblySpec* pSpec, Assembly *pAssembly);
-    BOOL RemoveAssemblyFromCache(Assembly* pAssembly);
-    BOOL RemoveBinderFromCache(AssemblyBinder* pBinder);
+    BOOL RemoveLoaderAllocatorFromCache(LoaderAllocator* pLoaderAllocator);
 
     BOOL AddExceptionToCache(AssemblySpec* pSpec, Exception *ex);
     void AddUnmanagedImageToCache(LPCWSTR libraryName, NATIVE_LIBRARY_HANDLE hMod);

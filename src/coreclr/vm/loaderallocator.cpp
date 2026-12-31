@@ -503,22 +503,12 @@ LoaderAllocator * LoaderAllocator::GCLoaderAllocators_RemoveAssemblies(AppDomain
             if (!assemblyToRemove->IsDynamic())
             {
                 pAppDomain->RemoveFileFromCache(assemblyToRemove->GetPEAssembly());
-                AssemblySpec spec;
-                spec.InitializeSpec(assemblyToRemove->GetPEAssembly());
-                VERIFY(pAppDomain->RemoveAssemblyFromCache(assemblyToRemove));
             }
 
             assemblyIt++;
         }
 
-        if (pDomainLoaderAllocatorDestroyIterator->Id()->GetType() == LAT_Assembly)
-        {
-            AssemblyBinder* pBinder = static_cast<AssemblyLoaderAllocator*>(pDomainLoaderAllocatorDestroyIterator)->GetBinder();
-            if (pBinder != NULL)
-            {
-                pAppDomain->RemoveBinderFromCache(pBinder);
-            }
-        }
+        pAppDomain->RemoveLoaderAllocatorFromCache(pDomainLoaderAllocatorDestroyIterator);
 
         pDomainLoaderAllocatorDestroyIterator = pDomainLoaderAllocatorDestroyIterator->m_pLoaderAllocatorDestroyNext;
     }
@@ -594,6 +584,7 @@ void LoaderAllocator::GCLoaderAllocators(LoaderAllocator* pOriginalLoaderAllocat
 #ifdef ENABLE_LOG_LOADER_ALLOCATOR_CLEANUP
         minipal_log_print_info("LoaderAllocator::GCLoaderAllocators FORCED unload due to no Assembly LA %d(%p) %d\n", pOriginalLoaderAllocator->m_nLoaderAllocator, pOriginalLoaderAllocator, (int)pOriginalLoaderAllocator->m_cReferences.Load());
 #endif
+        pAppDomain->RemoveLoaderAllocatorFromCache(pOriginalLoaderAllocator);
         pOriginalLoaderAllocator->m_pLoaderAllocatorDestroyNext = pFirstDestroyedLoaderAllocator;
         pFirstDestroyedLoaderAllocator = pOriginalLoaderAllocator;
     }

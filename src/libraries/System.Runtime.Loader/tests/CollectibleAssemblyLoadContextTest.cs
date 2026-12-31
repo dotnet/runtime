@@ -561,30 +561,51 @@ namespace System.Runtime.Loader.Tests
             }
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void CreateAndFailMissingAssemblyLoads(CollectibleChecker checker, int index)
+        private sealed class FailingCollectibleLoadContext : AssemblyLoadContext
         {
-            var alc = new ResourceAssemblyLoadContext(true);
+            public int LoadCalls { get; private set; }
+
+            public FailingCollectibleLoadContext() : base(isCollectible: true)
+            {
+            }
+
+            protected override Assembly? Load(AssemblyName assemblyName)
+            {
+                LoadCalls++;
+                throw new BadImageFormatException($"Simulated corrupt assembly: {assemblyName.Name}");
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CreateAndFailCacheableAssemblyLoads(CollectibleChecker checker, int index)
+        {
+            var alc = new FailingCollectibleLoadContext();
             checker.SetAssemblyLoadContext(index, alc);
 
             for (int i = 0; i < 4; i++)
             {
-                Assert.Throws<FileNotFoundException>(() =>
-                    alc.LoadFromAssemblyName(new AssemblyName($"MissingCollectibleDependency_{index}_{i}")));
+                Assert.Throws<BadImageFormatException>(() =>
+                    alc.LoadFromAssemblyName(new AssemblyName($"CorruptCollectibleDependency_{index}_{i}")));
+            }
+
+            Assert.Equal(4, alc.LoadCalls);
+
+            using (var invalidPe = new MemoryStream(new byte[] { 0x4D, 0x5A, 0x00, 0x00 }))
+            {
+                Assert.Throws<BadImageFormatException>(() => alc.LoadFromStream(invalidPe));
             }
 
             alc.Unload();
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
-        public static void Unload_CollectibleAfterRepeatedMissingAssemblyLoadFailures()
+        public static void Unload_CollectibleAfterCacheableAssemblyLoadFailures()
         {
             const int ContextCount = 8;
             var checker = new CollectibleChecker(ContextCount);
             for (int i = 0; i < ContextCount; i++)
             {
-                CreateAndFailMissingAssemblyLoads(checker, i);
+                CreateAndFailCacheableAssemblyLoads(checker, i);
             }
 
             checker.GcAndCheck();

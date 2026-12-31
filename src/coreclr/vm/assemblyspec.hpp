@@ -16,6 +16,8 @@
 #include "assemblyspecbase.h"
 #include "holder.h"
 
+class LoaderAllocator;
+
 enum FileLoadLevel
 {
     // These states are tracked by FileLoadLock
@@ -356,8 +358,7 @@ class AssemblySpecBindingCache
 
     BOOL StoreException(AssemblySpec *pSpec, Exception* pEx);
 
-    BOOL RemoveAssembly(Assembly* pAssembly);
-    BOOL RemoveBinder(AssemblyBinder* pBinder);
+    BOOL RemoveLoaderAllocator(LoaderAllocator* pLoaderAllocator);
 
     DWORD Hash(AssemblySpec *pSpec)
     {
