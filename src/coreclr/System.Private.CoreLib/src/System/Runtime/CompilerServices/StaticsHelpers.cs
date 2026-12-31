@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace System.Runtime.CompilerServices
 {
@@ -220,7 +221,8 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetNonGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex;
+            // The index is published after the corresponding thread statics map entry.
+            int index = Volatile.Read(ref mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
@@ -230,7 +232,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex;
+            int index = Volatile.Read(ref mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
@@ -240,7 +242,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetDynamicNonGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_nonGCTlsIndex;
+            int index = Volatile.Read(ref threadStaticsInfo->_nonGCTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
@@ -250,7 +252,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetDynamicGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_gcTlsIndex;
+            int index = Volatile.Read(ref threadStaticsInfo->_gcTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
