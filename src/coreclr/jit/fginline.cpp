@@ -1414,6 +1414,8 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     inlineInfo.iciBlock                = compCurBB;
     inlineInfo.thisDereferencedFirst   = false;
     inlineInfo.inlineeHasCatchOrFilter = false;
+    inlineInfo.inlineeCatchCount       = 0;
+    inlineInfo.inlineeCallOffsets      = nullptr;
     inlineInfo.retExprClassHnd         = nullptr;
     inlineInfo.retExprClassHndIsExact  = false;
     inlineInfo.inlineResult            = inlineResult;
@@ -1856,6 +1858,8 @@ void Compiler::fgInsertInlineeBlocks(InlineInfo* pInlineInfo)
             EHblkDsc* const outermostEbd =
                 fgTryAddEHTableEntries(insertBeforeIndex, inlineeRegionCount, /* deferAdding */ false);
             assert(outermostEbd != nullptr);
+
+            Metrics.InlinedCatches += (int)pInlineInfo->inlineeCatchCount;
 
             // fgTryAddEHTableEntries has adjusted the indices of all root method blocks and EH clauses
             // to accommodate the new entries. No other changes to those are needed.

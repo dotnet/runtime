@@ -8,5 +8,6 @@
       <HasDisasmCheck>true</HasDisasmCheck>
     </Compile>
     <ProjectReference Include="InlineCatchLibrary.csproj" />
+    <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="0" />
   </ItemGroup>
 </Project>

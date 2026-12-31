@@ -342,6 +342,15 @@ void DefaultPolicy::NoteBool(InlineObservation obs, bool value)
                 propagate = true;
                 break;
 
+            case InlineObservation::CALLEE_HAS_CALL_IN_CATCH_TRY:
+                // A try protected by a catch that wraps a call is unlikely to
+                // benefit from inlining, and adds EH to the caller.
+                if (value && !m_IsForceInline)
+                {
+                    propagate = true;
+                }
+                break;
+
             case InlineObservation::CALLSITE_CONSTANT_ARG_FEEDS_TEST:
                 // We shouldn't see this for a prejit root since
                 // we don't know anything about callers.

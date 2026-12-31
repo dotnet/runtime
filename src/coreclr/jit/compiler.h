@@ -6957,6 +6957,8 @@ public:
     void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget);
 
     void fgFindBasicBlocks();
+    void fgNoteInlineeCall(IL_OFFSET offset);
+    bool fgInlineeHasCallInILRange(IL_OFFSET beginOffset, IL_OFFSET endOffset);
 
     bool fgCheckEHCanInsertAfterBlock(BasicBlock* blk, unsigned regionIndex, bool putInTryRegion);
 
