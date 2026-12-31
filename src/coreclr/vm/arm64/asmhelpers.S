@@ -567,8 +567,6 @@ NESTED_ENTRY InterpreterStub, _TEXT, NoHandler
     mov x22, x0
 #endif
 #ifdef FEATURE_EMULATED_TLS
-    // Emulated TLS has no directly addressable t_CurrentThreadInfo symbol.
-    // The transition block above preserves the argument registers across this call.
     bl C_FUNC(GetThreadHelper)
     mov x20, x0
 #else
