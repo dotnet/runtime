@@ -7,7 +7,7 @@ using Xunit;
 
 namespace System.Tests
 {
-    public static unsafe class WeakReferenceTests
+    public static class WeakReferenceTests
     {
         //
         // Helper method to create a weak reference that refers to a new object, without

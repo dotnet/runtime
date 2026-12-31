@@ -418,18 +418,26 @@ namespace System.Numerics
                     // The bytes parameter is in big-endian byte order.
                     // We need to read the limbs out in reverse.
 
-                    Span<byte> limbBytes = MemoryMarshal.AsBytes(val.AsSpan(0, wholeLimbCount));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Span<byte> limbBytes = MemoryMarshal.AsBytes(val.AsSpan(0, wholeLimbCount));
 
-                    // We need to slice off the remainder from the beginning.
-                    value.Slice(unalignedBytes).CopyTo(limbBytes);
+                        // We need to slice off the remainder from the beginning.
+                        value.Slice(unalignedBytes).CopyTo(limbBytes);
 
-                    limbBytes.Reverse();
+                        limbBytes.Reverse();
+                    }
                 }
                 else
                 {
                     // The bytes parameter is in little-endian byte order.
                     // We can just copy the bytes directly into the nuint array.
-                    value.Slice(0, wholeLimbCount * nint.Size).CopyTo(MemoryMarshal.AsBytes(val.AsSpan()));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value.Slice(0, wholeLimbCount * nint.Size).CopyTo(MemoryMarshal.AsBytes(val.AsSpan()));
+                    }
                 }
 
                 // In both of the above cases on big-endian architecture, we need to perform
@@ -832,12 +840,20 @@ namespace System.Numerics
 
         public static BigInteger Parse(ReadOnlySpan<char> value, NumberStyles style = NumberStyles.Integer, IFormatProvider? provider = null)
         {
-            return Number.ParseBigInteger(MemoryMarshal.Cast<char, Utf16Char>(value), style, NumberFormatInfo.GetInstance(provider));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.ParseBigInteger(MemoryMarshal.Cast<char, Utf16Char>(value), style, NumberFormatInfo.GetInstance(provider));
+            }
         }
 
         public static BigInteger Parse(ReadOnlySpan<byte> utf8Text, NumberStyles style = NumberStyles.Integer, IFormatProvider? provider = null)
         {
-            return Number.ParseBigInteger(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.ParseBigInteger(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider));
+            }
         }
 
         public static bool TryParse(ReadOnlySpan<char> value, out BigInteger result)
@@ -847,7 +863,11 @@ namespace System.Numerics
 
         public static bool TryParse(ReadOnlySpan<char> value, NumberStyles style, IFormatProvider? provider, out BigInteger result)
         {
-            return Number.TryParseBigInteger(MemoryMarshal.Cast<char, Utf16Char>(value), style, NumberFormatInfo.GetInstance(provider), out result, out _) == Number.ParsingStatus.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryParseBigInteger(MemoryMarshal.Cast<char, Utf16Char>(value), style, NumberFormatInfo.GetInstance(provider), out result, out _) == Number.ParsingStatus.OK;
+            }
         }
 
         public static bool TryParse(ReadOnlySpan<byte> utf8Text, out BigInteger result)
@@ -857,25 +877,41 @@ namespace System.Numerics
 
         public static bool TryParse(ReadOnlySpan<byte> utf8Text, NumberStyles style, IFormatProvider? provider, out BigInteger result)
         {
-            return Number.TryParseBigInteger(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider), out result, out _) == Number.ParsingStatus.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryParseBigInteger(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider), out result, out _) == Number.ParsingStatus.OK;
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(string, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial([NotNullWhen(true)] string? s, NumberStyles style, IFormatProvider? provider, out BigInteger result, out int charsConsumed)
         {
-            return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<char, Utf16Char>(s.AsSpan()), style, NumberFormatInfo.GetInstance(provider), out result, out charsConsumed) == Number.ParsingStatus.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<char, Utf16Char>(s.AsSpan()), style, NumberFormatInfo.GetInstance(provider), out result, out charsConsumed) == Number.ParsingStatus.OK;
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(ReadOnlySpan{byte}, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial(ReadOnlySpan<byte> utf8Text, NumberStyles style, IFormatProvider? provider, out BigInteger result, out int bytesConsumed)
         {
-            return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider), out result, out bytesConsumed) == Number.ParsingStatus.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, NumberFormatInfo.GetInstance(provider), out result, out bytesConsumed) == Number.ParsingStatus.OK;
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(ReadOnlySpan{char}, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out BigInteger result, out int charsConsumed)
         {
-            return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<char, Utf16Char>(s), style, NumberFormatInfo.GetInstance(provider), out result, out charsConsumed) == Number.ParsingStatus.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryParseBigIntegerPartial(MemoryMarshal.Cast<char, Utf16Char>(s), style, NumberFormatInfo.GetInstance(provider), out result, out charsConsumed) == Number.ParsingStatus.OK;
+            }
         }
 
         public static int Compare(BigInteger left, BigInteger right)
@@ -1681,7 +1717,11 @@ namespace System.Numerics
             }
 
             HashCode hash = default;
-            hash.AddBytes(MemoryMarshal.AsBytes(_bits.AsSpan()));
+            // SAFETY: To be audited
+            unsafe
+            {
+                hash.AddBytes(MemoryMarshal.AsBytes(_bits.AsSpan()));
+            }
             hash.Add(_sign);
             return hash.ToHashCode();
         }
@@ -2104,19 +2144,23 @@ namespace System.Numerics
             {
                 if (BitConverter.IsLittleEndian && sign > 0)
                 {
-                    ReadOnlySpan<byte> srcBytes = MemoryMarshal.AsBytes(bits.AsSpan(..^1));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> srcBytes = MemoryMarshal.AsBytes(bits.AsSpan(..^1));
 
-                    if (isBigEndian)
-                    {
-                        curByte = length - srcBytes.Length;
-                        Span<byte> destBytes = destination.Slice(curByte, srcBytes.Length);
-                        srcBytes.CopyTo(destBytes);
-                        destBytes.Reverse();
-                    }
-                    else
-                    {
-                        srcBytes.CopyTo(destination);
-                        curByte = srcBytes.Length;
+                        if (isBigEndian)
+                        {
+                            curByte = length - srcBytes.Length;
+                            Span<byte> destBytes = destination.Slice(curByte, srcBytes.Length);
+                            srcBytes.CopyTo(destBytes);
+                            destBytes.Reverse();
+                        }
+                        else
+                        {
+                            srcBytes.CopyTo(destination);
+                            curByte = srcBytes.Length;
+                        }
                     }
                 }
                 else
@@ -2321,12 +2365,20 @@ namespace System.Numerics
 
         public bool TryFormat(Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
         {
-            return Number.TryFormatBigInteger(this, format, NumberFormatInfo.GetInstance(provider), MemoryMarshal.Cast<char, Utf16Char>(destination), out charsWritten);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryFormatBigInteger(this, format, NumberFormatInfo.GetInstance(provider), MemoryMarshal.Cast<char, Utf16Char>(destination), out charsWritten);
+            }
         }
 
         public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
         {
-            return Number.TryFormatBigInteger(this, format, NumberFormatInfo.GetInstance(provider), MemoryMarshal.Cast<byte, Utf8Char>(utf8Destination), out bytesWritten);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Number.TryFormatBigInteger(this, format, NumberFormatInfo.GetInstance(provider), MemoryMarshal.Cast<byte, Utf8Char>(utf8Destination), out bytesWritten);
+            }
         }
 
         private static BigInteger Add(ReadOnlySpan<nuint> leftBits, int leftSign, ReadOnlySpan<nuint> rightBits, int rightSign)
@@ -4217,8 +4269,12 @@ namespace System.Numerics
                         if (!BitConverter.IsLittleEndian)
                             SwapHalvesWithinLimbs(zd);
 
-                        Span<uint> words = MemoryMarshal.Cast<nuint, uint>(zd).Slice(0, zWordCount);
-                        BigIntegerCalculator.SwapUpperAndLower(words, effectiveDigitShift);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Span<uint> words = MemoryMarshal.Cast<nuint, uint>(zd).Slice(0, zWordCount);
+                            BigIntegerCalculator.SwapUpperAndLower(words, effectiveDigitShift);
+                        }
 
                         if (!BitConverter.IsLittleEndian)
                             SwapHalvesWithinLimbs(zd);
@@ -4242,8 +4298,12 @@ namespace System.Numerics
                         if (!BitConverter.IsLittleEndian)
                             SwapHalvesWithinLimbs(zd);
 
-                        Span<uint> words = MemoryMarshal.Cast<nuint, uint>(zd).Slice(0, zWordCount);
-                        BigIntegerCalculator.SwapUpperAndLower(words, zWordCount - effectiveDigitShift);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Span<uint> words = MemoryMarshal.Cast<nuint, uint>(zd).Slice(0, zWordCount);
+                            BigIntegerCalculator.SwapUpperAndLower(words, zWordCount - effectiveDigitShift);
+                        }
 
                         if (!BitConverter.IsLittleEndian)
                             SwapHalvesWithinLimbs(zd);

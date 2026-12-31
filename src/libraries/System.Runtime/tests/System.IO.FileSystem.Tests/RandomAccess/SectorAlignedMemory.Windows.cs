@@ -22,23 +22,35 @@ namespace System.IO.Tests
             _length = length;
         }
 
-        public static unsafe SectorAlignedMemory<T> Allocate(int length)
+        public static SectorAlignedMemory<T> Allocate(int length)
         {
-            void* memory = VirtualAlloc(
-                IntPtr.Zero.ToPointer(),
-                new UIntPtr((uint)(Marshal.SizeOf<T>() * length)),
-                MemOptions.MEM_COMMIT | MemOptions.MEM_RESERVE,
-                PageOptions.PAGE_READWRITE);
+            // SAFETY: To be audited
+            unsafe
+            {
+                void* memory = VirtualAlloc(
+                    IntPtr.Zero.ToPointer(),
+                    new UIntPtr((uint)(Marshal.SizeOf<T>() * length)),
+                    MemOptions.MEM_COMMIT | MemOptions.MEM_RESERVE,
+                    PageOptions.PAGE_READWRITE);
 
-            return new SectorAlignedMemory<T>(memory, length);
+                return new SectorAlignedMemory<T>(memory, length);
+            }
         }
 
         public bool IsDisposed => _disposed;
 
-        public unsafe override Span<T> GetSpan() => new Span<T>((void*)_memory, _length);
+        public override Span<T> GetSpan()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<T>((void*)_memory, _length);
+            }
+        }
 
         public override MemoryHandle Pin(int elementIndex = 0)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Retain();
@@ -70,18 +82,22 @@ namespace System.IO.Tests
             Interlocked.Increment(ref _refCount);
         }
 
-        protected override unsafe void Dispose(bool disposing)
+        protected override void Dispose(bool disposing)
         {
             if (_disposed)
             {
                 return;
             }
 
-            VirtualAlloc(
-                _memory.ToPointer(),
-                new UIntPtr((uint)(Marshal.SizeOf<T>() * _length)),
-                MemOptions.MEM_FREE,
-                PageOptions.PAGE_READWRITE);
+            // SAFETY: To be audited
+            unsafe
+            {
+                VirtualAlloc(
+                    _memory.ToPointer(),
+                    new UIntPtr((uint)(Marshal.SizeOf<T>() * _length)),
+                    MemOptions.MEM_FREE,
+                    PageOptions.PAGE_READWRITE);
+            }
             _memory = IntPtr.Zero;
 
             _disposed = true;

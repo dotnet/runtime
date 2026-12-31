@@ -78,28 +78,44 @@ public static partial class OverlappedTests
         Assert.Equal(1, obj.OffsetLow);
     }
     [Fact]
-    public static unsafe void PackNegTest()
+    public static void PackNegTest()
     {
         var helper = new AsyncHelper();
         IOCompletionCallback callback = MyCallback(helper);
 
         Overlapped ov = new Overlapped();
-        NativeOverlapped* nativeOverlapped = ov.Pack(new IOCompletionCallback(callback), null);
+        NativeOverlapped* nativeOverlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            nativeOverlapped = ov.Pack(new IOCompletionCallback(callback), null);
+        }
 
         try
         {
             Assert.True(nativeOverlapped != null);
-            Assert.Throws<InvalidOperationException>(() => ov.Pack(new IOCompletionCallback(callback), null));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ov.Pack(new IOCompletionCallback(callback), null);
+                }
+            });
         }
         finally
         {
-            Overlapped.Free(nativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(nativeOverlapped);
+            }
         }
     }
 
 
     [Fact]
-    public static unsafe void PackNegTest1()
+    public static void PackNegTest1()
     {
 #pragma warning disable 618
         var helper = new AsyncHelper();
@@ -107,107 +123,180 @@ public static partial class OverlappedTests
 
         NativeOverlapped* nativeOverlapped;
         Overlapped ov = new Overlapped();
-        nativeOverlapped = ov.Pack(new IOCompletionCallback(callback));
+        // SAFETY: To be audited
+        unsafe
+        {
+            nativeOverlapped = ov.Pack(new IOCompletionCallback(callback));
+        }
 
         try
         {
             Assert.True(nativeOverlapped != null);
-            Assert.Throws<InvalidOperationException>(() => ov.Pack(new IOCompletionCallback(callback)));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ov.Pack(new IOCompletionCallback(callback));
+                }
+            });
         }
         finally
         {
-            Overlapped.Free(nativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(nativeOverlapped);
+            }
         }
 #pragma warning restore 618
     }
 
     [Fact]
-    public static unsafe void UnPackTest()
+    public static void UnPackTest()
     {
-        Assert.Throws<ArgumentNullException>(() => Overlapped.Unpack(null));
+        Assert.Throws<ArgumentNullException>(() =>
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Overlapped.Unpack(null);
+            }
+        });
 
         Overlapped ov = new Overlapped();
         var helper = new AsyncHelper();
         IOCompletionCallback callback = MyCallback(helper);
-        NativeOverlapped* nativeOverlapped = ov.Pack(new IOCompletionCallback(callback), null);
+        NativeOverlapped* nativeOverlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            nativeOverlapped = ov.Pack(new IOCompletionCallback(callback), null);
+        }
         try
         {
             Assert.True(null != nativeOverlapped);
 
-            Overlapped ov1 = Overlapped.Unpack(nativeOverlapped);
+            Overlapped ov1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ov1 = Overlapped.Unpack(nativeOverlapped);
+            }
             Assert.Same(ov, ov1);
         }
         finally
         {
-            Overlapped.Free(nativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(nativeOverlapped);
+            }
         }
     }
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPool.UnsafeQueueNativeOverlapped is not supported on Unix
-    public static unsafe void PackPosTest()
+    public static void PackPosTest()
     {
 #pragma warning disable 618
         Overlapped ov = new Overlapped();
         var helper = new AsyncHelper();
         IOCompletionCallback callback = MyCallback(helper);
 
-        NativeOverlapped* nativeOverlapped = ov.Pack(callback);
+        NativeOverlapped* nativeOverlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            nativeOverlapped = ov.Pack(callback);
+        }
         try
         {
             Assert.True(nativeOverlapped != null);
 
-            Assert.True(ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped));
+            }
 
             Assert.True(helper.Wait());
             GC.KeepAlive(helper);
         }
         finally
         {
-            Overlapped.Free(nativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(nativeOverlapped);
+            }
         }
 #pragma warning restore 618
     }
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPool.UnsafeQueueNativeOverlapped is not supported on Unix
-    public static unsafe void PackPosTest1()
+    public static void PackPosTest1()
     {
         Overlapped ov = new Overlapped();
         var helper = new AsyncHelper();
         IOCompletionCallback callback = MyCallback(helper);
 
-        NativeOverlapped* nativeOverlapped = ov.Pack(callback, null);
+        NativeOverlapped* nativeOverlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            nativeOverlapped = ov.Pack(callback, null);
+        }
         try
         {
             Assert.True(nativeOverlapped != null);
 
-            Assert.True(ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped));
+            }
 
             Assert.True(helper.Wait());
             GC.KeepAlive(helper);
         }
         finally
         {
-            Overlapped.Free(nativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(nativeOverlapped);
+            }
         }
     }
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPool.UnsafeQueueNativeOverlapped is not supported on Unix
-    public static unsafe void UnsafeQueueNativeOverlappedNegTest()
+    public static void UnsafeQueueNativeOverlappedNegTest()
     {
-        AssertExtensions.Throws<ArgumentNullException>("overlapped", () => ThreadPool.UnsafeQueueNativeOverlapped(null));
+        AssertExtensions.Throws<ArgumentNullException>("overlapped", () =>
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadPool.UnsafeQueueNativeOverlapped(null);
+            }
+        });
     }
 
-    internal static unsafe IOCompletionCallback MyCallback(AsyncHelper helper)
+    internal static IOCompletionCallback MyCallback(AsyncHelper helper)
     {
         IOCompletionCallback del = delegate (uint param1, uint param2, NativeOverlapped* overlapped)
         {
 
             Overlapped ov = new Overlapped();
-            NativeOverlapped* nativeOverlapped2 = ov.Pack(helper.Callback, null);
-            ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeOverlapped* nativeOverlapped2 = ov.Pack(helper.Callback, null);
+                ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped2);
+            }
         };
 
         return del;
@@ -236,7 +325,11 @@ internal class AsyncHelper
         }
         finally
         {
-            Overlapped.Free(_overlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Overlapped.Free(_overlapped);
+            }
         }
     }
 }

@@ -9,9 +9,9 @@ namespace System.IO.Tests
     public abstract partial class FileSystemTest
     {
         [LibraryImport("libc", SetLastError = true)]
-        protected static partial int geteuid();
+        protected static unsafe partial int geteuid();
 
         [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        protected static partial int mkfifo(string path, int mode);
+        protected static unsafe partial int mkfifo(string path, int mode);
     }
 }

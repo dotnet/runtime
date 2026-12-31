@@ -1577,7 +1577,11 @@ namespace System.Xml.Schema
 
         public override void InitValidation(ValidationState context)
         {
-            context.CurrentState.State = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.CurrentState.State = 0;
+            }
             context.HasMatched = _transitionTable[0][_symbols.Count] > 0;
         }
 
@@ -1587,12 +1591,21 @@ namespace System.Xml.Schema
         public override object? ValidateElement(XmlQualifiedName name, ValidationState context, out int errorCode)
         {
             int symbol = _symbols[name];
-            int state = _transitionTable[context.CurrentState.State][symbol];
+            int state;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state = _transitionTable[context.CurrentState.State][symbol];
+            }
             errorCode = 0;
             if (state != -1)
             {
-                context.CurrentState.State = state;
-                context.HasMatched = _transitionTable[context.CurrentState.State][_symbols.Count] > 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context.CurrentState.State = state;
+                    context.HasMatched = _transitionTable[context.CurrentState.State][_symbols.Count] > 0;
+                }
                 return _symbols.GetParticle(symbol); // OK
             }
             if (IsOpen && context.HasMatched)
@@ -1617,7 +1630,12 @@ namespace System.Xml.Schema
         public override ArrayList? ExpectedElements(ValidationState context, bool isRequiredOnly)
         {
             ArrayList? names = null;
-            int[] transition = _transitionTable[context.CurrentState.State];
+            int[] transition;
+            // SAFETY: To be audited
+            unsafe
+            {
+                transition = _transitionTable[context.CurrentState.State];
+            }
             if (transition != null)
             {
                 for (int i = 0; i < transition.Length - 1; i++)
@@ -1653,7 +1671,12 @@ namespace System.Xml.Schema
         public override ArrayList ExpectedParticles(ValidationState context, bool isRequiredOnly, XmlSchemaSet schemaSet)
         {
             ArrayList particles = new ArrayList();
-            int[] transition = _transitionTable[context.CurrentState.State];
+            int[] transition;
+            // SAFETY: To be audited
+            unsafe
+            {
+                transition = _transitionTable[context.CurrentState.State];
+            }
             if (transition != null)
             {
                 for (int i = 0; i < transition.Length - 1; i++)
@@ -1701,7 +1724,11 @@ namespace System.Xml.Schema
         {
             context.CurPos[0] = _firstpos.Clone();
             context.CurPos[1] = new BitSet(_firstpos.Count);
-            context.CurrentState.CurPosIndex = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.CurrentState.CurPosIndex = 0;
+            }
         }
 
         /// <summary>
@@ -1709,8 +1736,14 @@ namespace System.Xml.Schema
         /// </summary>
         public override object? ValidateElement(XmlQualifiedName name, ValidationState context, out int errorCode)
         {
-            BitSet curpos = context.CurPos[context.CurrentState.CurPosIndex];
-            int next = (context.CurrentState.CurPosIndex + 1) % 2;
+            BitSet curpos;
+            int next;
+            // SAFETY: To be audited
+            unsafe
+            {
+                curpos = context.CurPos[context.CurrentState.CurPosIndex];
+                next = (context.CurrentState.CurPosIndex + 1) % 2;
+            }
             BitSet nextpos = context.CurPos[next];
             nextpos.Clear();
             int symbol = _symbols[name];
@@ -1728,7 +1761,11 @@ namespace System.Xml.Schema
             }
             if (!nextpos.IsEmpty)
             {
-                context.CurrentState.CurPosIndex = next;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context.CurrentState.CurPosIndex = next;
+                }
                 return particle;
             }
             if (IsOpen && curpos[_endMarkerPos])
@@ -1761,9 +1798,13 @@ namespace System.Xml.Schema
 
         public override bool CompleteValidation(ValidationState context)
         {
-            if (!context.CurPos[context.CurrentState.CurPosIndex][_endMarkerPos])
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (!context.CurPos[context.CurrentState.CurPosIndex][_endMarkerPos])
+                {
+                    return false;
+                }
             }
             return true;
         }
@@ -1771,7 +1812,12 @@ namespace System.Xml.Schema
         public override ArrayList? ExpectedElements(ValidationState context, bool isRequiredOnly)
         {
             ArrayList? names = null;
-            BitSet curpos = context.CurPos[context.CurrentState.CurPosIndex];
+            BitSet curpos;
+            // SAFETY: To be audited
+            unsafe
+            {
+                curpos = context.CurPos[context.CurrentState.CurPosIndex];
+            }
             for (int pos = curpos.NextSet(-1); pos != -1; pos = curpos.NextSet(pos))
             {
                 names ??= new ArrayList();
@@ -1799,7 +1845,12 @@ namespace System.Xml.Schema
         public override ArrayList ExpectedParticles(ValidationState context, bool isRequiredOnly, XmlSchemaSet schemaSet)
         {
             ArrayList particles = new ArrayList();
-            BitSet curpos = context.CurPos[context.CurrentState.CurPosIndex];
+            BitSet curpos;
+            // SAFETY: To be audited
+            unsafe
+            {
+                curpos = context.CurPos[context.CurrentState.CurPosIndex];
+            }
             for (int pos = curpos.NextSet(-1); pos != -1; pos = curpos.NextSet(pos))
             {
                 XmlSchemaParticle? p = (XmlSchemaParticle?)_positions[pos].particle;
@@ -1862,7 +1913,11 @@ namespace System.Xml.Schema
 
             rposInfo.rangeCounters = new decimal[_minMaxNodesCount];
             runningPositions.Add(rposInfo);
-            context.CurrentState.NumberOfRunningPos = 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.CurrentState.NumberOfRunningPos = 1;
+            }
             context.HasMatched = rposInfo.curpos.Get(_endMarkerPos);
         }
 
@@ -1872,7 +1927,12 @@ namespace System.Xml.Schema
             int symbol = _symbols[name];
             bool hasSeenFinalPosition = false;
             List<RangePositionInfo>? runningPositions = context.RunningPositions;
-            int matchCount = context.CurrentState.NumberOfRunningPos;
+            int matchCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                matchCount = context.CurrentState.NumberOfRunningPos;
+            }
             int k = 0;
             RangePositionInfo rposInfo;
 
@@ -2019,7 +2079,11 @@ namespace System.Xml.Schema
                 }
 
                 context.HasMatched = hasSeenFinalPosition;
-                context.CurrentState.NumberOfRunningPos = matchCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context.CurrentState.NumberOfRunningPos = matchCount;
+                }
                 return _positions[pos].particle;
             } //matchcount > 0
 
@@ -2041,10 +2105,14 @@ namespace System.Xml.Schema
             {
                 List<RangePositionInfo> runningPositions = context.RunningPositions;
                 expectedPos = new BitSet(_positions.Count);
-                for (int i = context.CurrentState.NumberOfRunningPos - 1; i >= 0; i--)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(runningPositions[i].curpos != null);
-                    expectedPos.Or(runningPositions[i].curpos);
+                    for (int i = context.CurrentState.NumberOfRunningPos - 1; i >= 0; i--)
+                    {
+                        Debug.Assert(runningPositions[i].curpos != null);
+                        expectedPos.Or(runningPositions[i].curpos);
+                    }
                 }
                 for (int pos = expectedPos.NextSet(-1); pos != -1; pos = expectedPos.NextSet(pos))
                 {
@@ -2084,10 +2152,14 @@ namespace System.Xml.Schema
             {
                 List<RangePositionInfo> runningPositions = context.RunningPositions;
                 expectedPos = new BitSet(_positions.Count);
-                for (int i = context.CurrentState.NumberOfRunningPos - 1; i >= 0; i--)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(runningPositions[i].curpos != null);
-                    expectedPos.Or(runningPositions[i].curpos);
+                    for (int i = context.CurrentState.NumberOfRunningPos - 1; i >= 0; i--)
+                    {
+                        Debug.Assert(runningPositions[i].curpos != null);
+                        expectedPos.Or(runningPositions[i].curpos);
+                    }
                 }
                 for (int pos = expectedPos.NextSet(-1); pos != -1; pos = expectedPos.NextSet(pos))
                 {
@@ -2148,7 +2220,11 @@ namespace System.Xml.Schema
         {
             Debug.Assert(_elements.Count > 0);
             context.AllElementsSet = new BitSet(_elements.Count);
-            context.CurrentState.AllElementsRequired = -1; // no elements at all
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.CurrentState.AllElementsRequired = -1; // no elements at all
+            }
         }
 
         public override object? ValidateElement(XmlQualifiedName name, ValidationState context, out int errorCode)
@@ -2167,15 +2243,23 @@ namespace System.Xml.Schema
                 return null;
             }
 
-            if (context.CurrentState.AllElementsRequired == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                context.CurrentState.AllElementsRequired = 0;
+                if (context.CurrentState.AllElementsRequired == -1)
+                {
+                    context.CurrentState.AllElementsRequired = 0;
+                }
             }
 
             context.AllElementsSet.Set(index);
             if (_isRequired[index])
             {
-                context.CurrentState.AllElementsRequired++;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context.CurrentState.AllElementsRequired++;
+                }
             }
 
             return _particles[index];
@@ -2183,9 +2267,13 @@ namespace System.Xml.Schema
 
         public override bool CompleteValidation(ValidationState context)
         {
-            if (context.CurrentState.AllElementsRequired == _countRequired || IsEmptiable && context.CurrentState.AllElementsRequired == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                return true;
+                if (context.CurrentState.AllElementsRequired == _countRequired || IsEmptiable && context.CurrentState.AllElementsRequired == -1)
+                {
+                    return true;
+                }
             }
 
             return false;
