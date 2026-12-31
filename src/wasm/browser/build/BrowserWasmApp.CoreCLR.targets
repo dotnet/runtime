@@ -700,7 +700,7 @@
   <Target Name="_CoreCLRResolveLinkLibraries"
           DependsOnTargets="_WasmResolveLinkJsLibraries">
     <Warning Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true' and '$(IsBrowserWasmProject)' == 'true' and
-                        '$(RuntimeIdentifier)' == 'browser-wasm' and '$(EnableDiagnostics)' != '' and
+                        '$(EnableDiagnostics)' != '' and
                         '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and '$(TargetFrameworkVersion)' != '' and
                         $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0'))"
              Text="EnableDiagnostics is deprecated for Browser CoreCLR. Use EventSourceSupport instead." />

@@ -1109,7 +1109,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_ResolveWasmPublishConfiguration"
     DependsOnTargets="_ResolveWasmConfiguration"
     Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
-    <ItemGroup Condition="'$(_WasmPublishEnableDiagnostics)' == 'true'">
+    <ItemGroup Condition="'$(_WasmPublishEnableDiagnostics)' == 'true' and '$(DiagnosticPorts)' != ''">
       <_WasmPublishDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" />
     </ItemGroup>
   </Target>

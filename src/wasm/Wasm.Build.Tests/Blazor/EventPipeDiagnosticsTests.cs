@@ -46,7 +46,6 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     {
         const Configuration Config = Configuration.Release;
         string extraProperties = $"""
-            <EnableDiagnostics>false</EnableDiagnostics>
             <EventSourceSupport>{(eventSourceSupport ? "true" : "false")}</EventSourceSupport>
             <MetricsSupport>{(metricsSupport ? "true" : "false")}</MetricsSupport>
             <PublishTrimmed>true</PublishTrimmed>
