@@ -477,6 +477,12 @@ namespace System
         }
 
         [DoesNotReturn]
+        internal static void ThrowTargetInvocationException(Exception innerException)
+        {
+            throw new TargetInvocationException(innerException);
+        }
+
+        [DoesNotReturn]
         internal static void ThrowAggregateException(List<Exception> exceptions)
         {
             throw new AggregateException(exceptions);
