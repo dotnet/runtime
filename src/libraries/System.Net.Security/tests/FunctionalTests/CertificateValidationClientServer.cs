@@ -137,16 +137,18 @@ namespace System.Net.Security.Tests
         // This documents that divergence: the handshake fails even when the callback accepts.
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.OSX)]
-        [InlineData(true)]
-        [InlineData(false)]
-        public async Task NetworkFramework_MissingClientCertificate_FailsHandshake(bool acceptMissingCertificate)
+        [InlineData(SslProtocols.Tls12, true)]
+        [InlineData(SslProtocols.Tls12, false)]
+        [InlineData(SslProtocols.Tls13, true)]
+        [InlineData(SslProtocols.Tls13, false)]
+        public async Task NetworkFramework_MissingClientCertificate_FailsHandshake(SslProtocols protocol, bool acceptMissingCertificate)
         {
             var psi = new ProcessStartInfo
             {
                 Environment = { { "DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK", "1" } }
             };
 
-            await RemoteExecutor.Invoke(static async (string acceptMissingCertificateString) =>
+            await RemoteExecutor.Invoke(static async (string protocolString, string acceptMissingCertificateString) =>
             {
                 bool acceptMissingCertificate = bool.Parse(acceptMissingCertificateString);
                 bool validationCallbackInvoked = false;
@@ -154,10 +156,13 @@ namespace System.Net.Security.Tests
                 using (client)
                 using (server)
                 using (X509Certificate2 serverCertificate = Configuration.Certificates.GetServerCertificate())
+                using (CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout))
                 {
                     var clientOptions = new SslClientAuthenticationOptions
                     {
                         TargetHost = "localhost",
+                        // Pin only the client: explicitly selecting TLS 1.2 on the server would use SecureTransport.
+                        EnabledSslProtocols = Enum.Parse<SslProtocols>(protocolString),
                         RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate,
                     };
                     var serverOptions = new SslServerAuthenticationOptions
@@ -171,17 +176,17 @@ namespace System.Net.Security.Tests
                         },
                     };
 
-                    Task clientTask = client.AuthenticateAsClientAsync(clientOptions);
+                    Task clientTask = client.AuthenticateAsClientAsync(clientOptions, cts.Token);
 
                     // The verdict of the callback is irrelevant here - Network.framework has already
                     // aborted the handshake by the time managed validation would run.
                     await Assert.ThrowsAsync<AuthenticationException>(
-                        () => server.AuthenticateAsServerAsync(serverOptions));
+                        () => server.AuthenticateAsServerAsync(serverOptions, cts.Token));
                     Assert.False(validationCallbackInvoked);
 
                     await clientTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
-            }, acceptMissingCertificate.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
+            }, protocol.ToString(), acceptMissingCertificate.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
         }
 
         public enum ClientCertSource

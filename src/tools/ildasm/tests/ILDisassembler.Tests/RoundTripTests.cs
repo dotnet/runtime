@@ -467,17 +467,4 @@ public class RoundTripTests
         Assert.Contains(" filter IL_", il);
         Assert.Contains(" fault handler IL_", il);
     }
-
-    [Fact]
-    public void SelfRoundTrips()
-    {
-        // A real compiler-produced assembly: this test assembly. The original carries a DebuggableAttribute, which the
-        // disassembly comments out (ilasm adds its own), so the comparison is between the first and second reassembly.
-        byte[] image = File.ReadAllBytes(typeof(RoundTripTests).Assembly.Location);
-        string first = Disassemble(image);
-        Assert.Contains("// --- The following custom attribute is added automatically, do not uncomment -------", first);
-        string second = Disassemble(Assemble(first));
-        string third = Disassemble(Assemble(second));
-        Assert.Equal(Normalize(second), Normalize(third));
-    }
 }

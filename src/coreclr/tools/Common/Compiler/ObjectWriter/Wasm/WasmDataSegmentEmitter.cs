@@ -18,13 +18,16 @@ namespace ILCompiler.ObjectWriter
         private int _alignment = 1;
         private int _memoryOffset;
         private int _paddingBytesCount;
+        private readonly bool _is64Bit;
 
         public WasmDataSegmentEmitter(
             Stream contents,
             Utf8String name,
-            int sectionIndex)
+            int sectionIndex,
+            bool is64Bit)
             : base(contents, name, sectionIndex)
         {
+            _is64Bit = is64Bit;
         }
 
         public int FileAlignment => 1;
@@ -72,7 +75,9 @@ namespace ILCompiler.ObjectWriter
 
         private WasmInstructionGroup GetMemoryOffsetInitExpr()
         {
-            return new WasmInstructionGroup([I32.PaddedConst(_memoryOffset)]);
+            return _is64Bit
+                ? new WasmInstructionGroup([I64.Const(_memoryOffset)])
+                : new WasmInstructionGroup([I32.PaddedConst(_memoryOffset)]);
         }
 
         public int GetMemoryAddressOfOffset(int offsetInSegment)

@@ -31,7 +31,7 @@ namespace System.Numerics.Tensors
         {
             public static TTo Invoke(TFrom x) => TFrom.ConvertToIntegerNative<TTo>(x);
 
-            public static unsafe bool Vectorizable =>
+            public static bool Vectorizable =>
                 sizeof(TFrom) == sizeof(TTo);
 
             public static Vector128<TTo> Invoke(Vector128<TFrom> x)

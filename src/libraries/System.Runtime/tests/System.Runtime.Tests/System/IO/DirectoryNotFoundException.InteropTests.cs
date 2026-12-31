@@ -15,7 +15,12 @@ namespace System.IO.Tests
         [InlineData(HResults.CTL_E_PATHNOTFOUND)]
         public static void From_HR(int hr)
         {
-            DirectoryNotFoundException exception = Assert.IsAssignableFrom<DirectoryNotFoundException>(Marshal.GetExceptionForHR(hr, new IntPtr(-1)));
+            DirectoryNotFoundException exception;
+            // SAFETY: To be audited
+            unsafe
+            {
+                exception = Assert.IsAssignableFrom<DirectoryNotFoundException>(Marshal.GetExceptionForHR(hr, new IntPtr(-1)));
+            }
 
             // Don't validate the message.  Currently .NET Native does not produce HR-specific messages
             ExceptionHelpers.ValidateExceptionProperties(exception, hResult: hr, validateMessage: false);

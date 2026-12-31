@@ -59,24 +59,26 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
         [InlineData(AiaResponseKind.Cert, false)]
         public static void AiaAcceptsCertTypesAndIgnoresNonCertTypes(AiaResponseKind aiaResponseKind, bool mustIgnore)
         {
-            CertificateAuthority.BuildPrivatePki(
-                PkiOptions.AllRevocation,
-                out RevocationResponder responder,
-                out CertificateAuthority root,
-                out CertificateAuthority intermediate,
-                out X509Certificate2 endEntity,
-                pkiOptionsInSubject: false,
-                testName: Guid.NewGuid().ToString());
-
-            using (responder)
-            using (root)
-            using (intermediate)
-            using (endEntity)
-            using (X509Certificate2 rootCert = root.CloneIssuerCert())
+            // trustd applies OCSP timeout backoff by host, so each retry needs a fresh responder hostname.
+            RetryHelper.Execute(() =>
             {
-                responder.AiaResponseKind = aiaResponseKind;
+                CertificateAuthority.BuildPrivatePki(
+                    PkiOptions.AllRevocation,
+                    out RevocationResponder responder,
+                    out CertificateAuthority root,
+                    out CertificateAuthority intermediate,
+                    out X509Certificate2 endEntity,
+                    pkiOptionsInSubject: false,
+                    testName: Guid.NewGuid().ToString());
 
-                RetryHelper.Execute(() => {
+                using (responder)
+                using (root)
+                using (intermediate)
+                using (endEntity)
+                using (X509Certificate2 rootCert = root.CloneIssuerCert())
+                {
+                    responder.AiaResponseKind = aiaResponseKind;
+
                     using (ChainHolder holder = new ChainHolder())
                     {
                         X509Chain chain = holder.Chain;
@@ -85,33 +87,36 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
                         chain.ChainPolicy.VerificationTime = endEntity.NotBefore.AddMinutes(1);
                         chain.ChainPolicy.UrlRetrievalTimeout = DynamicRevocationTests.s_urlRetrievalLimit;
 
-                        Assert.NotEqual(mustIgnore, chain.Build(endEntity));
+                        bool chainBuilt = chain.Build(endEntity);
+                        Assert.True(chainBuilt != mustIgnore, $"Chain status: {chain.AllStatusFlags()}");
                     }
-                });
-            }
+                }
+            });
         }
 
         [Fact]
         [SkipOnPlatform(PlatformSupport.MobileAppleCrypto, "CA store is not available")]
         public static void DisableAiaOptionWorks()
         {
-            CertificateAuthority.BuildPrivatePki(
-                PkiOptions.AllRevocation,
-                out RevocationResponder responder,
-                out CertificateAuthority root,
-                out CertificateAuthority intermediate,
-                out X509Certificate2 endEntity,
-                pkiOptionsInSubject: false,
-                testName: nameof(DisableAiaOptionWorks));
-
-            using (responder)
-            using (root)
-            using (intermediate)
-            using (endEntity)
-            using (X509Certificate2 rootCert = root.CloneIssuerCert())
-            using (X509Certificate2 intermediateCert = intermediate.CloneIssuerCert())
+            // trustd applies OCSP timeout backoff by host, so each retry needs a fresh responder hostname.
+            RetryHelper.Execute(() =>
             {
-                RetryHelper.Execute(() => {
+                CertificateAuthority.BuildPrivatePki(
+                    PkiOptions.AllRevocation,
+                    out RevocationResponder responder,
+                    out CertificateAuthority root,
+                    out CertificateAuthority intermediate,
+                    out X509Certificate2 endEntity,
+                    pkiOptionsInSubject: false,
+                    testName: nameof(DisableAiaOptionWorks));
+
+                using (responder)
+                using (root)
+                using (intermediate)
+                using (endEntity)
+                using (X509Certificate2 rootCert = root.CloneIssuerCert())
+                using (X509Certificate2 intermediateCert = intermediate.CloneIssuerCert())
+                {
                     using (ChainHolder holder = new ChainHolder())
                     using (var cuCaStore = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser))
                     {
@@ -171,14 +176,16 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
 
                         chain.ChainPolicy.DisableCertificateDownloads = false;
                         chain.ChainPolicy.ExtraStore.Clear();
-                        Assert.True(chain.Build(endEntity), "Chain build with no intermediate, AIA enabled");
+                        Assert.True(
+                            chain.Build(endEntity),
+                            $"Chain build with no intermediate, AIA enabled. Chain status: {chain.AllStatusFlags()}");
                         Assert.Equal(3, chain.ChainElements.Count);
                         Assert.Equal(X509ChainStatusFlags.NoError, chain.AllStatusFlags());
 
                         cuCaStore.Remove(intermediateCert);
                     }
-                });
-            }
+                }
+            });
         }
 
         [PlatformSpecific(TestPlatforms.Linux)]

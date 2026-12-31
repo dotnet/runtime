@@ -395,6 +395,7 @@ namespace IDynamicInterfaceCastableTests
         }
 
         [Fact]
+        [ActiveIssue("Shared generic IDynamicInterfaceCastable implementations are not supported on NativeAOT WebAssembly", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsWasmNativeAot))]
         public static void ValidateGenericInterface()
         {
             Console.WriteLine($"Running {nameof(ValidateGenericInterface)}");

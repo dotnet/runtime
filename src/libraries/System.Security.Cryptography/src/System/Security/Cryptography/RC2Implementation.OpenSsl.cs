@@ -43,12 +43,17 @@ namespace System.Security.Cryptography
 
         private static IntPtr GetAlgorithm(CipherMode cipherMode)
         {
-            IntPtr algorithm = cipherMode switch
+            IntPtr algorithm;
+            // SAFETY: To be audited
+            unsafe
             {
-                CipherMode.CBC => Interop.Crypto.EvpRC2Cbc(),
-                CipherMode.ECB => Interop.Crypto.EvpRC2Ecb(),
-                _ => throw new NotSupportedException(),
-            };
+                algorithm = cipherMode switch
+                {
+                    CipherMode.CBC => Interop.Crypto.EvpRC2Cbc(),
+                    CipherMode.ECB => Interop.Crypto.EvpRC2Ecb(),
+                    _ => throw new NotSupportedException(),
+                };
+            }
 
             if (algorithm == IntPtr.Zero)
             {

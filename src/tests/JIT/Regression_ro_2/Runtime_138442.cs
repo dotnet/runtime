@@ -155,7 +155,7 @@ public class Runtime_138442
     }
 
     [Fact]
-    [SkipOnCoreClr("Requires optimized code", RuntimeTestModes.AnyJitStress)]
+    [SkipOnCoreClr("Requires optimized code; GC stress allocates on the current thread", RuntimeTestModes.AnyJitStress | RuntimeTestModes.AnyGCStress)]
     public static void TestNoAllocation()
     {
         int?[] values = new int?[100];

@@ -14101,6 +14101,35 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         }
         break;
 
+    case READYTORUN_FIXUP_PgoInstrumentationData:
+        {
+#ifdef FEATURE_R2R_PGO
+            SigTypeContext typeContext;
+            ZapSig::Context context(pInfoModule, currentModule, ZapSig::NormalTokens);
+            PCCOR_SIGNATURE afterMethod;
+            MethodDesc* method = ZapSig::DecodeMethod(pInfoModule, pBlob, &typeContext, &context,
+                nullptr, nullptr, nullptr, &afterMethod);
+            ReadyToRunLoadedImage* image = currentModule->GetReadyToRunInfo()->GetImage();
+            TADDR indexAddress = reinterpret_cast<TADDR>(afterMethod);
+            if (indexAddress < image->GetBase() || indexAddress - image->GetBase() >= image->GetVirtualSize())
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            UINT32 schemaIndex;
+            SigPointer signature(afterMethod, static_cast<DWORD>(image->GetVirtualSize() - (indexAddress - image->GetBase())));
+            if (FAILED(signature.GetData(&schemaIndex)))
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            if (method->IsDynamicMethod() || method->IsILStub() || !method->MayHaveILHeader() || method->GetILHeader() == nullptr)
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            if (g_fEEStarted)
+                method->EnsureActive();
+            method = method->GetOrdinaryVariant();
+            result = reinterpret_cast<size_t>(PgoManager::allocPgoInstrumentationFromR2RSchema(currentModule, method, schemaIndex));
+#else
+            // Reject the instrumented code so the method falls back to non-R2R execution.
+            return FALSE;
+#endif
+        }
+        break;
+
     case READYTORUN_FIXUP_DeclaringTypeHandle:
         {
             // The signature describes a method; the value of the fixup is the type which declares that method.
@@ -14603,7 +14632,10 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
 
             if ((flags & READYTORUN_VIRTUAL_OVERRIDE_VirtualFunctionOverridden) != 0)
             {
-                pImplMethodCompiler = ZapSig::DecodeMethod(currentModule, pInfoModule, updatedSignature);
+                // A static implementation can use its declaring type as the generic context.
+                // Keep the exact owner even when the method body is shared.
+                pImplMethodCompiler = ZapSig::DecodeMethod(pInfoModule, updatedSignature, &typeContext, &zapSigContext,
+                    NULL, NULL, NULL, NULL, pDeclMethod->IsStatic() /* actualOwnerRequired */);
             }
 
             MethodDesc *pImplMethodRuntime;
@@ -14671,8 +14703,9 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                 }
             }
 
-            // Strip off method instantiation for comparison if the method is generic virtual or generic DIM.
-            if (pDeclMethod->HasMethodInstantiation() || pDeclMethod->IsInterface())
+            // StripMethodInstantiation also canonicalizes the declaring type. For static
+            // interface calls this could hide a change from e.g. IDefault<string> to IDefault<object>.
+            if (!pDeclMethod->IsStatic() && (pDeclMethod->HasMethodInstantiation() || pDeclMethod->IsInterface()))
             {
                 if (pImplMethodRuntime != NULL)
                 {
@@ -14900,7 +14933,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         return FALSE;
     }
 
-    MemoryBarrier();
+    minipal_memory_barrier();
     *entry = result;
 
     return TRUE;
@@ -15530,6 +15563,8 @@ uint32_t CEEInfo::getExpectedTargetArchitecture()
     return CORINFO_ARCH_RISCV64;
 #elif defined(TARGET_WASM)
     return CORINFO_ARCH_WASM32;
+#elif defined(TARGET_WASM64)
+    return CORINFO_ARCH_WASM64;
 #else
     PORTABILITY_ASSERT("NYI: CEEInfo::getExpectedTargetArchitecture");
     return -1;

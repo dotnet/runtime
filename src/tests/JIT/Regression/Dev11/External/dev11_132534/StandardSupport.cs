@@ -161,7 +161,7 @@ namespace dev11_132534
     public static class App
     {
         [OuterLoop]
-        [Fact]
+        [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsJmpInstructionSupported))]
         public static int TestEntryPoint()
         {
             int iret = 100;

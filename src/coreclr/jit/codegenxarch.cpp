@@ -1996,6 +1996,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -2278,7 +2282,7 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
     regNumber dst       = lclNode->GetRegNum();
     GenTree*  op1       = lclNode->gtGetOp1();
     GenTree*  actualOp1 = op1->gtSkipReloadOrCopy();
-    unsigned  regCount  = actualOp1->GetMultiRegCount(m_compiler);
+    unsigned  regCount  = actualOp1->GetMultiRegCount();
     assert(op1->IsMultiRegNode());
     genConsumeRegs(op1);
 
@@ -4971,7 +4975,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
 #if defined(FEATURE_SIMD) && defined(TARGET_X86)
         // Loading of TYP_SIMD12 (i.e. Vector3) variable
@@ -11548,15 +11552,16 @@ bool CodeGenInterface::genCodeIndirAddrNeedsReloc(size_t addr)
     }
 
 #ifdef TARGET_AMD64
-    // See if the code indir addr can be encoded as 32-bit displacement relative to zero.
-    // We don't need a relocation in that case.
-    if (genCodeIndirAddrCanBeEncodedAsZeroRelOffset(addr))
+    // Prefer the pc-relative encoding, which needs a relocation, even if the addr also fits
+    // in 32 bits. The emitter doesn't allow the zero-relative encoding for such an addr.
+    if (genCodeIndirAddrCanBeEncodedAsPCRelOffset(addr))
     {
-        return false;
+        return true;
     }
 
-    // Else we need a relocation.
-    return true;
+    // Otherwise, we need a relocation unless the code indir addr can be encoded as
+    // 32-bit displacement relative to zero.
+    return !genCodeIndirAddrCanBeEncodedAsZeroRelOffset(addr);
 #else  // TARGET_X86
     // On x86 there is no need to record or ask for relocations during jitting,
     // because all addrs fit within 32-bits.

@@ -813,9 +813,12 @@ RELEASE_CONFIG_INTEGER(JitProfileCasts, "JitProfileCasts", 1)   // Profile castc
 RELEASE_CONFIG_INTEGER(JitConsumeProfileForCasts, "JitConsumeProfileForCasts", 1) // Consume profile data (if any)
                                                                                   // for castclass/isinst
 
-RELEASE_CONFIG_INTEGER(JitClassProfiling, "JitClassProfiling", 1)         // Profile virtual and interface calls
-RELEASE_CONFIG_INTEGER(JitDelegateProfiling, "JitDelegateProfiling", 1)   // Profile resolved delegate call targets
-RELEASE_CONFIG_INTEGER(JitVTableProfiling, "JitVTableProfiling", 0)       // Profile resolved vtable call targets
+RELEASE_CONFIG_INTEGER(JitClassProfiling, "JitClassProfiling", 1)       // Profile virtual and interface calls
+RELEASE_CONFIG_INTEGER(JitDelegateProfiling, "JitDelegateProfiling", 1) // Profile resolved delegate call targets
+RELEASE_CONFIG_INTEGER(JitVTableProfiling, "JitVTableProfiling", 0)     // Profile resolved vtable call targets
+RELEASE_CONFIG_INTEGER(JitGenericVirtualProfiling, "JitGenericVirtualProfiling", 1) // Profile resolved generic virtual
+                                                                                    // call targets
+
 RELEASE_CONFIG_INTEGER(JitEdgeProfiling, "JitEdgeProfiling", 1)           // Profile edges instead of blocks
 RELEASE_CONFIG_INTEGER(JitCollect64BitCounts, "JitCollect64BitCounts", 0) // Collect counts as 64-bit values.
 
@@ -926,6 +929,9 @@ RELEASE_CONFIG_INTEGER(JitWasmFunclets, "JitWasmFunclets", 1)
 // Method filter for WASM performance instrumentation profiler. Uses standard MethodSet pattern format.
 // Same key as the interpreter's InterpConfig.WasmPerformanceInstrumentation so both engines share it.
 RELEASE_CONFIG_METHODSET(WasmPerformanceInstrumentation, "WasmPerformanceInstrumentation")
+RELEASE_CONFIG_INTEGER(JitWasmEnableNewRegAlloc, "JitWasmEnableNewRegAlloc", 1)
+CONFIG_STRING(JitWasmDisableNewRegAllocRange, "JitWasmDisableNewRegAllocRange")
+CONFIG_STRING(JitWasmNewRegAllocRange, "JitWasmNewRegAllocRange")
 #endif // defined(TARGET_WASMARCH)
 
 // Allow to enregister locals with struct type.

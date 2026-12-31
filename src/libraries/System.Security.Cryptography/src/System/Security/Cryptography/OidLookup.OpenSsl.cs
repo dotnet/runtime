@@ -16,10 +16,15 @@ namespace System.Security.Cryptography
             return true;
         }
 
-        private static unsafe string? NativeOidToFriendlyName(string oid, OidGroup oidGroup, bool fallBackToAllGroups)
+        private static string? NativeOidToFriendlyName(string oid, OidGroup oidGroup, bool fallBackToAllGroups)
         {
             byte* friendlyNamePtr = null;
-            int result = Interop.Crypto.LookupFriendlyNameByOid(oid, ref friendlyNamePtr);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Crypto.LookupFriendlyNameByOid(oid, ref friendlyNamePtr);
+            }
 
             switch (result)
             {

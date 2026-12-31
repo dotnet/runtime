@@ -23,28 +23,30 @@
 
 namespace
 {
+    // Threads of the runtime can call into hostpolicy until the process exits, so the objects here are never destroyed.
+
     // Initialization information set through corehost_load. All other entry points assume this has already
     // been set and use it to perform the requested operation. Note that this being initialized does not
     // indicate that the runtime is loaded or that the runtime will be loaded (e.g. host commands).
-    std::mutex g_init_lock;
+    std::mutex& g_init_lock = *new std::mutex();
     bool g_init_done;
-    hostpolicy_init_t g_init;
+    hostpolicy_init_t& g_init = *new hostpolicy_init_t();
 
     // hostpolicy tracks the context used to load and initialize coreclr. This is the first context that
     // is successfully created and used to load the runtime. There can only be one hostpolicy context.
-    std::mutex g_context_lock;
+    std::mutex& g_context_lock = *new std::mutex();
 
     // Tracks the hostpolicy context. This is the one and only hostpolicy context. It represents the information
     // that hostpolicy will use or has already used to load and initialize coreclr. It will be set once a context
     // is initialized and updated to hold coreclr once the runtime is loaded.
-    std::shared_ptr<hostpolicy_context_t> g_context;
+    std::shared_ptr<hostpolicy_context_t>& g_context = *new std::shared_ptr<hostpolicy_context_t>();
 
     // Tracks whether the hostpolicy context is initializing (from start of creation of the first context
     // to loading coreclr). It will be false before initialization starts and after it succeeds or fails.
     // Attempts to get/create a context should block if the first context is initializing (i.e. this is true).
     // The condition variable is used to block on and signal changes to this state.
     std::atomic<bool> g_context_initializing(false);
-    std::condition_variable g_context_initializing_cv;
+    std::condition_variable& g_context_initializing_cv = *new std::condition_variable();
 
     int HOSTPOLICY_CALLTYPE create_coreclr()
     {
@@ -909,8 +911,9 @@ namespace
         {
             // The RID graph still has to come from the actual root framework, so get the deps file
             // for the app's root framework and read in the graph.
-            static deps_json_t::rid_fallback_graph_t root_rid_fallback_graph =
-                deps_json_t::get_rid_fallback_graph(get_root_deps_file(init));
+            // Never destroyed, like the objects at the top of this file
+            static deps_json_t::rid_fallback_graph_t& root_rid_fallback_graph =
+                *new deps_json_t::rid_fallback_graph_t(deps_json_t::get_rid_fallback_graph(get_root_deps_file(init)));
             return { read_fallback_graph, &root_rid_fallback_graph };
         }
         else

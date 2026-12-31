@@ -444,7 +444,7 @@ ASMCONSTANTS_C_ASSERT(STRING_BASE_SIZE == OBJECT_BASESIZE + sizeof(DWORD) + size
 #define               SZARRAY_BASE_SIZE 0x18
 ASMCONSTANTS_C_ASSERT(SZARRAY_BASE_SIZE == OBJECT_BASESIZE + sizeof(DWORD) + sizeof(DWORD));
 
-// For JIT_PInvokeBegin and JIT_PInvokeEnd helpers
+// For JIT_PInvokeBegin helper
 #define               OFFSETOF__InlinedCallFrame__m_Datum 0x10
 ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_Datum
                     == offsetof(InlinedCallFrame, m_Datum));

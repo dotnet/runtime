@@ -285,11 +285,15 @@ namespace System.Collections.Immutable.Tests
                 .Push(3);
 
             ref readonly int safeRef = ref stack.PeekRef();
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(3, stack.PeekRef());
+                Assert.Equal(3, stack.PeekRef());
 
-            unsafeRef = 4;
+                unsafeRef = 4;
+            }
 
             Assert.Equal(4, stack.PeekRef());
         }

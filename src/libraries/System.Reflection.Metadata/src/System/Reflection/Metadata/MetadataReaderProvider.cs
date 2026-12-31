@@ -54,7 +54,14 @@ namespace System.Reflection.Metadata
         /// The caller is responsible for keeping the memory alive and unmodified throughout the lifetime of the <see cref="MetadataReaderProvider"/>.
         /// The content of the blob is not read during the construction of the <see cref="MetadataReaderProvider"/>
         /// </remarks>
-        public static unsafe MetadataReaderProvider FromPortablePdbImage(byte* start, int size) => FromMetadataImage(start, size);
+        public static unsafe MetadataReaderProvider FromPortablePdbImage(byte* start, int size)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return FromMetadataImage(start, size);
+            }
+        }
 
         /// <summary>
         /// Creates a metadata provider over an image stored in memory.
@@ -80,7 +87,11 @@ namespace System.Reflection.Metadata
                 throw new ArgumentOutOfRangeException(nameof(size));
             }
 
-            return new MetadataReaderProvider(new ExternalMemoryBlockProvider(start, size));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MetadataReaderProvider(new ExternalMemoryBlockProvider(start, size));
+            }
         }
 
         /// <summary>
@@ -240,7 +251,7 @@ namespace System.Reflection.Metadata
         /// <exception cref="PlatformNotSupportedException">The current platform is big-endian.</exception>
         /// <exception cref="IOException">IO error while reading from the underlying stream.</exception>
         /// <exception cref="ObjectDisposedException">Provider has been disposed.</exception>
-        public unsafe MetadataReader GetMetadataReader(MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder? utf8Decoder = null)
+        public MetadataReader GetMetadataReader(MetadataReaderOptions options = MetadataReaderOptions.Default, MetadataStringDecoder? utf8Decoder = null)
         {
             var cachedReader = _lazyMetadataReader;
 
@@ -263,7 +274,12 @@ namespace System.Reflection.Metadata
                 }
 
                 AbstractMemoryBlock metadata = GetMetadataBlock();
-                var newReader = new MetadataReader(metadata.Pointer, metadata.Size, options, utf8Decoder, memoryOwner: this);
+                MetadataReader? newReader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newReader = new MetadataReader(metadata.Pointer, metadata.Size, options, utf8Decoder, memoryOwner: this);
+                }
                 _lazyMetadataReader = newReader;
                 return newReader;
             }

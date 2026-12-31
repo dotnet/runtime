@@ -19,6 +19,7 @@ namespace ILCompiler
     {
         private readonly MetadataRuntimeInterfacesAlgorithm _metadataRuntimeInterfacesAlgorithm = new MetadataRuntimeInterfacesAlgorithm();
         private readonly AsyncAwareVirtualMethodResolutionAlgorithm _virtualMethodAlgorithm;
+        private readonly bool _targetIsSingleThreaded;
 
         private MetadataStringDecoder _metadataStringDecoder;
 

@@ -4,8 +4,6 @@
 #include <unixasmmacros.inc>
 #include "AsmOffsets.inc"
 
-.global RhpTrapThreads
-
 //
 // RhpPInvoke
 //
@@ -32,19 +30,3 @@ NESTED_ENTRY RhpPInvoke, _TEXT, NoHandler
         sd    t2, OFFSETOF__Thread__m_pTransitionFrame(a1)
         ret
 NESTED_END RhpPInvoke, _TEXT
-
-LEAF_ENTRY RhpPInvokeReturn, _TEXT
-        ld    t0, OFFSETOF__PInvokeTransitionFrame__m_pThread(a0)
-        mv    t1, zero
-        sd    t1, OFFSETOF__Thread__m_pTransitionFrame(t0)
-
-        PREPARE_EXTERNAL_VAR_INDIRECT_W RhpTrapThreads, t0
-
-        bnez    t0, 0f  // If TrapThreadsFlags_None is non-zero, branch
-        ret
-
-0:
-        // Passing transition frame pointer in a0
-        tail    RhpWaitForGC2
-
-LEAF_END RhpPInvokeReturn, _TEXT

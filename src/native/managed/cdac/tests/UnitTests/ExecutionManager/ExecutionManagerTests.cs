@@ -511,7 +511,7 @@ public class ExecutionManagerTests
     }
 
     [Fact]
-    public void ReadyToRunInfo_WasmMissingOptionalFields_TryReadAllFields()
+    public void ReadyToRunInfo_WasmMissingOptionalFields_ReadAllFields()
     {
         MockTarget.Architecture wasmArch = new() { IsLittleEndian = true, Is64Bit = false };
         MockExecutionManagerBuilder emBuilder = new(
@@ -529,7 +529,7 @@ public class ExecutionManagerTests
 
         Data.ReadyToRunInfo data =
             target.ProcessedData.GetOrAdd<Data.ReadyToRunInfo>(r2rInfo.Address);
-        Assert.True(data.TryReadAllFields());
+        data.ReadAllFields();
 
         Assert.Null(data.NumHotColdMap);
         Assert.Null(data.DelayLoadMethodCallThunks);

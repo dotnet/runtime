@@ -288,10 +288,9 @@ extern "C" BOOL QCALLTYPE Signature_AreEqual(
     PCCOR_SIGNATURE sig2, INT32 cSig2, QCall::TypeHandle handle2,
     QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
+extern "C" void QCALLTYPE Signature_ResolveCustomModifier(
     QCall::ObjectHandleOnStack sigObj,
-    INT32 offset,
-    BOOL fRequired,
+    INT32 token,
     QCall::ObjectHandleOnStack result,
     QCallExceptionStatus* qcallError);
 
@@ -320,8 +319,6 @@ public:
         return ((REFLECTCLASSBASEREF)_returnTypeORfieldType)->GetType();
     }
 
-    PCCOR_SIGNATURE GetCorSig() { LIMITED_METHOD_CONTRACT; return _sig; }
-    DWORD GetCorSigSize() { LIMITED_METHOD_CONTRACT; return _csig; }
     Module* GetModule() { WRAPPER_NO_CONTRACT; return GetDeclaringType().GetModule(); }
 
     TypeHandle GetArgumentAt(INT32 position)
@@ -465,13 +462,6 @@ private:
     INT32 _nSizeOfArgStack;
     MethodDesc* _pMethod;
 };
-
-extern "C"
-{
-    FCDECL3(INT32, Signature_GetParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 parameterIndex);
-    FCDECL4(INT32, Signature_GetTypeParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset, INT32 index);
-    FCDECL3(INT32, Signature_GetCallingConventionFromFunctionPointerAtOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset);
-}
 
 typedef DPTR(SignatureNative) PTR_SignatureNative;
 

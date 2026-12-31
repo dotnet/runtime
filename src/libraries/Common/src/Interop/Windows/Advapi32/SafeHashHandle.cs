@@ -50,7 +50,12 @@ namespace System.Security.Cryptography
 
         protected override bool ReleaseHandle()
         {
-            bool successfullyFreed = Interop.Advapi32.CryptDestroyHash(handle);
+            bool successfullyFreed;
+            // SAFETY: To be audited
+            unsafe
+            {
+                successfullyFreed = Interop.Advapi32.CryptDestroyHash(handle);
+            }
             Debug.Assert(successfullyFreed);
 
             SafeProvHandle? parent = _parent;

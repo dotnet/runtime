@@ -119,14 +119,22 @@ namespace System.IO.Ports.Tests
         {
             char[] buffer = new char[1024];
 
-            dataSize = QueryDosDevice(name, buffer, buffer.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                dataSize = QueryDosDevice(name, buffer, buffer.Length);
+            }
             while (dataSize <= 0)
             {
                 int lastError = Marshal.GetLastWin32Error();
                 if (lastError == ERROR_INSUFFICIENT_BUFFER || lastError == ERROR_MORE_DATA)
                 {
                     buffer = new char[buffer.Length * 2];
-                    dataSize = QueryDosDevice(null, buffer, buffer.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dataSize = QueryDosDevice(null, buffer, buffer.Length);
+                    }
                 }
                 else if (lastError == ERROR_ACCESS_DENIED) // Access denied eg for "MSSECFLTSYS" - just skip
                 {
@@ -146,6 +154,6 @@ namespace System.IO.Ports.Tests
         public const int ERROR_MORE_DATA = 234;
 
         [DllImport("Kernel32.dll", SetLastError = true, EntryPoint = "QueryDosDeviceW", CharSet = CharSet.Unicode)]
-        private static extern int QueryDosDevice(string lpDeviceName, char[] lpTargetPath, int ucchMax);
+        private static extern unsafe int QueryDosDevice(string lpDeviceName, char[] lpTargetPath, int ucchMax);
     }
 }

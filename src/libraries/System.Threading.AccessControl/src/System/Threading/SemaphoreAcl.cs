@@ -24,7 +24,7 @@ namespace System.Threading
         /// <paramref name="maximumCount" /> is not a positive number.</exception>
         /// <exception cref="ArgumentException"><paramref name="initialCount" /> is greater than <paramref name="maximumCount" />.</exception>
         /// <exception cref="WaitHandleCannotBeOpenedException">A semaphore handle with the system-wide name '<paramref name="name" />' cannot be created. A semaphore handle of a different type might have the same name.</exception>
-        public static unsafe Semaphore Create(int initialCount, int maximumCount, string? name, out bool createdNew, SemaphoreSecurity? semaphoreSecurity)
+        public static Semaphore Create(int initialCount, int maximumCount, string? name, out bool createdNew, SemaphoreSecurity? semaphoreSecurity)
         {
             if (semaphoreSecurity == null)
             {
@@ -48,16 +48,21 @@ namespace System.Threading
 
             fixed (byte* pSecurityDescriptor = semaphoreSecurity.GetSecurityDescriptorBinaryForm())
             {
-                Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
 
-                SafeWaitHandle handle = Interop.Kernel32.CreateSemaphoreEx(
-                    (IntPtr)(&secAttrs),
-                    initialCount,
-                    maximumCount,
-                    name,
-                    0, // This parameter is reserved and must be 0.
-                    (uint)SemaphoreRights.FullControl // Equivalent to SEMAPHORE_ALL_ACCESS
-                );
+                SafeWaitHandle handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                    handle = Interop.Kernel32.CreateSemaphoreEx(
+                        (IntPtr)(&secAttrs),
+                        initialCount,
+                        maximumCount,
+                        name,
+                        0, // This parameter is reserved and must be 0.
+                        (uint)SemaphoreRights.FullControl // Equivalent to SEMAPHORE_ALL_ACCESS
+                    );
+                }
 
                 int errorCode = Marshal.GetLastPInvokeError();
 
@@ -136,7 +141,12 @@ namespace System.Threading
             }
 
             result = null;
-            SafeWaitHandle handle = Interop.Kernel32.OpenSemaphore((uint)rights, false, name);
+            SafeWaitHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.OpenSemaphore((uint)rights, false, name);
+            }
 
             int errorCode = Marshal.GetLastPInvokeError();
             if (handle.IsInvalid)

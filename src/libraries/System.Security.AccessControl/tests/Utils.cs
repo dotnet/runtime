@@ -364,26 +364,26 @@ namespace System.Security.AccessControl.Tests
             internal const int ERROR_NOT_ENOUGH_MEMORY = 0x8;
             internal const int VER_PLATFORM_WIN32_NT = 2;
             [DllImport("Advapi32.dll", EntryPoint = "InitializeAcl", CharSet = CharSet.Unicode, SetLastError = true)]
-            internal static extern int InitializeAclNative(
+            internal static extern unsafe int InitializeAclNative(
             byte[] acl,
             uint aclLength,
             uint aclRevision);
             [DllImport("Advapi32.dll", EntryPoint = "AddAccessAllowedAceEx", CharSet = CharSet.Unicode, SetLastError = true)]
-            internal static extern int AddAccessAllowedAceExNative(
+            internal static extern unsafe int AddAccessAllowedAceExNative(
             byte[] acl,
             uint aclRevision,
             uint aceFlags,
             uint accessMask,
             byte[] sid);
             [DllImport("Advapi32.dll", EntryPoint = "AddAccessDeniedAceEx", CharSet = CharSet.Unicode, SetLastError = true)]
-            internal static extern int AddAccessDeniedAceExNative(
+            internal static extern unsafe int AddAccessDeniedAceExNative(
             byte[] acl,
             uint aclRevision,
             uint aceFlags,
             uint accessMask,
             byte[] sid);
             [DllImport("Advapi32.dll", EntryPoint = "AddAuditAccessAceEx", CharSet = CharSet.Unicode, SetLastError = true)]
-            internal static extern int AddAuditAccessAceExNative(
+            internal static extern unsafe int AddAuditAccessAceExNative(
             byte[] acl,
             uint aclRevision,
             uint aceFlags,

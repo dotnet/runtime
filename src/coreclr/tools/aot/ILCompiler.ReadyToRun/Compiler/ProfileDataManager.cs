@@ -274,7 +274,7 @@ namespace ILCompiler
             return PickSample(implementers, rand);
         }
 
-        private List<TypeSystemEntityOrUnknown> PickSample<T>(IList<T> list, Random rand) where T : TypeSystemEntity
+        private static List<TypeSystemEntityOrUnknown> PickSample<T>(IList<T> list, Random rand) where T : TypeSystemEntity
         {
             const int sampleSize = 3;
             List<TypeSystemEntityOrUnknown> result = new(sampleSize);

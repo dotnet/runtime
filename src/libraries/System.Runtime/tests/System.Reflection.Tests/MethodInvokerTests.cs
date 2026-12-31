@@ -416,7 +416,7 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void Args_Pointer()
+        public void Args_Pointer()
         {
             int i = 7;
             MethodInvoker invoker = MethodInvoker.Create(typeof(TestClass).GetMethod(nameof(TestClass.Args_ByPointer)));
@@ -430,12 +430,17 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void Args_SystemPointer()
+        public void Args_SystemPointer()
         {
             int i = 7;
             MethodInvoker invoker = MethodInvoker.Create(typeof(TestClass).GetMethod(nameof(TestClass.Args_BySystemPointer)));
 
-            object pointer = Pointer.Box(&i, typeof(int).MakePointerType());
+            object pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pointer = Pointer.Box(&i, typeof(int).MakePointerType());
+            }
             invoker.Invoke(obj: null, pointer);
             Assert.Equal(8, i);
 
@@ -596,13 +601,21 @@ namespace System.Reflection.Tests
 
             public static unsafe void Args_ByPointer(int* arg)
             {
-                *arg = (*arg) +1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *arg = (*arg) +1;
+                }
             }
 
-            public static unsafe void Args_BySystemPointer(Pointer arg)
+            public static void Args_BySystemPointer(Pointer arg)
             {
-                int* p = (int*)Pointer.Unbox(arg);
-                *p = (*p) + 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int* p = (int*)Pointer.Unbox(arg);
+                    *p = (*p) + 1;
+                }
             }
 
             public static int TypeMissing(int i = 42)

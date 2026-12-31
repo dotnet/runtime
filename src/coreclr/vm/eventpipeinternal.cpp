@@ -9,7 +9,6 @@
 #include "pal.h"
 #endif // TARGET_UNIX
 
-#include <minipal/guid.h>
 #include <minipal/time.h>
 
 #ifdef FEATURE_PERFTRACING
@@ -164,64 +163,6 @@ extern "C" void QCALLTYPE EventPipeInternal_DeleteProvider(INT_PTR provHandle, Q
     }
 
     END_QCALL;
-}
-
-extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(uint32_t controlCode, GUID *pActivityId, QCallExceptionStatus* qcallError)
-{
-
-    QCALL_CONTRACT;
-
-    int retVal = 0;
-
-    BEGIN_QCALL;
-
-    Thread *pThread = GetThreadNULLOk();
-    if (pThread == NULL || pActivityId == NULL)
-    {
-        retVal = 1;
-    }
-    else
-    {
-        ActivityControlCode activityControlCode = (ActivityControlCode)controlCode;
-        GUID currentActivityId;
-        switch (activityControlCode)
-        {
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_GET_ID:
-
-            *pActivityId = *pThread->GetActivityId();
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_SET_ID:
-
-            pThread->SetActivityId(pActivityId);
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_CREATE_ID:
-
-            minipal_guid_v4_create(pActivityId);
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_GET_SET_ID:
-
-            currentActivityId = *pThread->GetActivityId();
-            pThread->SetActivityId(pActivityId);
-            *pActivityId = currentActivityId;
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_CREATE_SET_ID:
-
-            *pActivityId = *pThread->GetActivityId();
-            minipal_guid_v4_create(&currentActivityId);
-            pThread->SetActivityId(&currentActivityId);
-            break;
-
-        default:
-            retVal = 1;
-        }
-    }
-
-    END_QCALL;
-    return retVal;
 }
 
 extern "C" void QCALLTYPE EventPipeInternal_WriteEventData(

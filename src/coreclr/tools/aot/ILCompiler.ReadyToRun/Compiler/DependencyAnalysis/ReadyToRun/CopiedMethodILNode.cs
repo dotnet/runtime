@@ -72,7 +72,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return new ObjectData(bodyBytes, Array.Empty<Relocation>(), 4, new ISymbolDefinitionNode[] { this });
         }
 
-        private static bool MayNeedILAtRuntime(NodeFactory factory, MethodDesc method)
+        private static bool MayNeedILAtRuntime(NodeFactory factory, EcmaMethod method)
         {
             if (method.HasInstantiation || method.OwningType.HasInstantiation)
             {

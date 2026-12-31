@@ -140,19 +140,28 @@ namespace System.Diagnostics
             return provider?.GetMetadataReader();
         }
 
-        private static unsafe MetadataReaderProvider? TryOpenReaderForInMemoryPdb(IntPtr inMemoryPdbAddress, int inMemoryPdbSize)
+        private static MetadataReaderProvider? TryOpenReaderForInMemoryPdb(IntPtr inMemoryPdbAddress, int inMemoryPdbSize)
         {
             Debug.Assert(inMemoryPdbAddress != IntPtr.Zero);
 
             // quick check to avoid throwing exceptions below in common cases:
             const uint ManagedMetadataSignature = 0x424A5342;
-            if (inMemoryPdbSize < sizeof(uint) || *(uint*)inMemoryPdbAddress != ManagedMetadataSignature)
+            // SAFETY: To be audited
+            unsafe
             {
-                // not a Portable PDB
-                return null;
+                if (inMemoryPdbSize < sizeof(uint) || *(uint*)inMemoryPdbAddress != ManagedMetadataSignature)
+                {
+                    // not a Portable PDB
+                    return null;
+                }
             }
 
-            var provider = MetadataReaderProvider.FromMetadataImage((byte*)inMemoryPdbAddress, inMemoryPdbSize);
+            MetadataReaderProvider? provider;
+            // SAFETY: To be audited
+            unsafe
+            {
+                provider = MetadataReaderProvider.FromMetadataImage((byte*)inMemoryPdbAddress, inMemoryPdbSize);
+            }
             try
             {
                 // may throw if the metadata is invalid
@@ -166,11 +175,15 @@ namespace System.Diagnostics
             }
         }
 
-        private static unsafe PEReader? TryGetPEReader(string assemblyPath, IntPtr loadedPeAddress, int loadedPeSize, bool isFileLayout)
+        private static PEReader? TryGetPEReader(string assemblyPath, IntPtr loadedPeAddress, int loadedPeSize, bool isFileLayout)
         {
             if (loadedPeAddress != IntPtr.Zero && loadedPeSize > 0)
             {
-                return new PEReader((byte*)loadedPeAddress, loadedPeSize, isLoadedImage: !isFileLayout);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new PEReader((byte*)loadedPeAddress, loadedPeSize, isLoadedImage: !isFileLayout);
+                }
             }
 
             Stream? peStream = TryOpenFile(assemblyPath);

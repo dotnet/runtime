@@ -3,6 +3,8 @@
 
 #include "pal_ecc.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t AppleCryptoNative_EccGenerateKey(int32_t keySizeBits,
                                          SecKeyRef* pPublicKey,
                                          SecKeyRef* pPrivateKey,

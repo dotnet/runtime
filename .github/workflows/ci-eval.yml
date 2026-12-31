@@ -214,7 +214,7 @@ jobs:
               core.setOutput('run', 'false');
               core.setOutput('reason',
                 `Refusing to run: the PR head \`${headRepo || 'unknown'}\` is a fork. ` +
-                `This eval checks out and runs untrusted PR content with a Copilot token, ` +
+                `This eval uses PR workflow content with a Copilot token, ` +
                 `so it is restricted to branches on \`${base}\`.`);
               return;
             }
@@ -240,6 +240,9 @@ jobs:
           for spec in $SPECS; do
             cp "$spec" "$RUNNER_TEMP/trusted-evals/$(basename "$spec")"
           done
+          if test -f .github/workflows/evals/.vally.yaml; then
+            cp .github/workflows/evals/.vally.yaml "$RUNNER_TEMP/trusted-evals/.vally.yaml"
+          fi
           if test -f .github/workflows/evals/search-kbe-issues.cjs; then
             cp .github/workflows/evals/search-kbe-issues.cjs \
               "$RUNNER_TEMP/trusted-evals/search-kbe-issues.cjs"
@@ -271,45 +274,81 @@ jobs:
             --registry=https://registry.npmjs.org --replace-registry-host=never
           echo "$RUNNER_TEMP/trusted-evals-tooling/node_modules/.bin" >> "$GITHUB_PATH"
 
-      - name: Check out the PR head
+      - name: Fetch and verify the PR head
         if: steps.guard.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr checkout ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          EXPECTED_HEAD_SHA: ${{ steps.guard.outputs.head_sha }}
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags --depth=1 origin "refs/pull/$PR_NUMBER/head"
+          if [[ "$(git rev-parse --verify FETCH_HEAD)" != "$EXPECTED_HEAD_SHA" ]]; then
+            echo "::error::The PR head changed after the guard check. Run the eval command again."
+            exit 1
+          fi
 
-      - name: Restore the trusted eval inputs
+      - name: Stage isolated eval inputs
         if: steps.guard.outputs.run == 'true'
         env:
           SPECS: ${{ steps.sel.outputs.specs }}
+          EXPECTED_HEAD_SHA: ${{ steps.guard.outputs.head_sha }}
         run: |
+          tree="$RUNNER_TEMP/eval-tree"
+          evals="$tree/.github/workflows/evals"
+          mkdir -- "$tree"
+          mkdir -p -- "$evals" "$tree/.github/workflows/shared"
+          # Stop Vally's config search from both --skill-dir and --eval-spec.
+          printf '{}\n' > "$tree/.vally.yaml"
+          if [ -f "$RUNNER_TEMP/trusted-evals/.vally.yaml" ]; then
+            cp -- "$RUNNER_TEMP/trusted-evals/.vally.yaml" "$evals/.vally.yaml"
+          else
+            printf '{}\n' > "$evals/.vally.yaml"
+          fi
           for spec in $SPECS; do
-            rm -f -- "$spec"
-            cp -- "$RUNNER_TEMP/trusted-evals/$(basename "$spec")" "$spec"
+            cp -- "$RUNNER_TEMP/trusted-evals/$(basename "$spec")" "$tree/$spec"
+          done
+          for helper in search-kbe-issues.cjs kbe-candidate-reads-grader.mjs kbe-search.test.mjs; do
+            if [ -f "$RUNNER_TEMP/trusted-evals/$helper" ]; then
+              cp -- "$RUNNER_TEMP/trusted-evals/$helper" "$evals/$helper"
+            fi
           done
           if [ -f "$RUNNER_TEMP/trusted-evals/filter-scanner-kbes.sh" ]; then
-            mkdir -p .github/workflows/shared
             cp -- "$RUNNER_TEMP/trusted-evals/filter-scanner-kbes.sh" \
-              .github/workflows/shared/filter-scanner-kbes.sh
+              "$tree/.github/workflows/shared/filter-scanner-kbes.sh"
           fi
-          rm -f -- .github/workflows/evals/search-kbe-issues.cjs
-          rm -f -- .github/workflows/evals/kbe-candidate-reads-grader.mjs
-          rm -f -- .github/workflows/evals/kbe-search.test.mjs
+          for file in ci-failure-scan.md ci-failure-scan.lock.yml \
+                      ci-failure-fix.md ci-failure-fix.lock.yml \
+                      ci-failure-scan-feedback.md ci-failure-scan-feedback.lock.yml \
+                      shared/create-kbe.instructions.md; do
+            path=".github/workflows/$file"
+            entry=$(git ls-tree "$EXPECTED_HEAD_SHA" -- "$path")
+            case "$entry" in
+              '100644 blob '*|'100755 blob '*) ;;
+              *)
+                echo "::error::Expected a regular file at $path in the verified PR commit."
+                exit 1
+                ;;
+            esac
+            git cat-file blob "$EXPECTED_HEAD_SHA:$path" > "$tree/$path"
+          done
 
       - name: Test the KBE search support
         if: steps.guard.outputs.run == 'true'
+        working-directory: ${{ runner.temp }}/eval-tree
         env:
           SPECS: ${{ steps.sel.outputs.specs }}
+          KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT: '1'
         run: |
           scan_spec=.github/workflows/evals/ci-failure-scan.eval.yaml
           if [[ " $SPECS " == *" $scan_spec "* ]] &&
-             test -f "$RUNNER_TEMP/trusted-evals/kbe-search.test.mjs"; then
-            cp -- .github/workflows/ci-failure-scan.md \
-              "$RUNNER_TEMP/ci-failure-scan.md"
-            node --test "$RUNNER_TEMP/trusted-evals/kbe-search.test.mjs"
+             test -f .github/workflows/evals/kbe-search.test.mjs; then
+            node --test --test-reporter=tap .github/workflows/evals/kbe-search.test.mjs
           fi
 
       - name: Lint the selected spec(s)
         if: steps.guard.outputs.run == 'true'
+        working-directory: ${{ runner.temp }}/eval-tree
         env:
           SPECS: ${{ steps.sel.outputs.specs }}
         run: |
@@ -326,6 +365,7 @@ jobs:
       - name: Run the eval(s)
         if: steps.guard.outputs.run == 'true'
         id: run
+        working-directory: ${{ runner.temp }}/eval-tree
         env:
           COPILOT_GITHUB_TOKEN: >-
             ${{
@@ -361,7 +401,7 @@ jobs:
                test -f "$RUNNER_TEMP/trusted-evals/kbe-candidate-reads-grader.mjs"; then
               grader_args+=(--grader-plugin "$RUNNER_TEMP/trusted-evals/kbe-candidate-reads-grader.mjs")
             fi
-            if vally eval --eval-spec "$spec" --skill-dir .github/workflows \
+            if vally eval --eval-spec "$spec" --skill-dir .github/workflows --require-pass \
                  --workspace "$workdir/ws-$name" --output-dir "$workdir/out-$name" \
                  "${grader_args[@]}" > "$workdir/log-$name.txt" 2>&1; then
               echo "✅ passed" >> "$report"

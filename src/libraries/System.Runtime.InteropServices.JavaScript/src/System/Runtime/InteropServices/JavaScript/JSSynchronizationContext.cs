@@ -44,7 +44,7 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         // this need to be called from JSWebWorker or UI thread
-        public static unsafe JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
+        public static JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
         {
             var ctx = new JSSynchronizationContext(isMainThread, cancellationToken);
             ctx.previousSynchronizationContext = SynchronizationContext.Current;
@@ -176,11 +176,15 @@ namespace System.Runtime.InteropServices.JavaScript
             awaiter.UnsafeOnCompleted(_ScheduleJSPump);
         }
 
-        private unsafe void ScheduleJSPump()
+        private void ScheduleJSPump()
         {
             // While we COULD pump here, we don't want to. We want the pump to happen on the next event loop turn.
             // Otherwise we could get a chain where a pump generates a new work item and that makes us pump again, forever.
-            ScheduleSynchronizationContext(ProxyContext.NativeTID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScheduleSynchronizationContext(ProxyContext.NativeTID);
+            }
         }
 
         public override void Post(SendOrPostCallback d, object? state)

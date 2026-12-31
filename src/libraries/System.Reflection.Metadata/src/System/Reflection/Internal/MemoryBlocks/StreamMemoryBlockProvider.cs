@@ -66,14 +66,18 @@ namespace System.Reflection.Internal
         }
 
         /// <exception cref="IOException">Error reading from the stream.</exception>
-        internal static unsafe NativeHeapMemoryBlock ReadMemoryBlockNoLock(Stream stream, long start, int size)
+        internal static NativeHeapMemoryBlock ReadMemoryBlockNoLock(Stream stream, long start, int size)
         {
             var block = new NativeHeapMemoryBlock(size);
             bool fault = true;
             try
             {
                 stream.Seek(start, SeekOrigin.Begin);
-                stream.ReadExactly(block.Pointer, size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    stream.ReadExactly(block.Pointer, size);
+                }
 
                 fault = false;
             }

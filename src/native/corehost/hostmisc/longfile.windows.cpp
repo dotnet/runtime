@@ -11,10 +11,10 @@
 const pal::char_t LongFile::DirectorySeparatorChar = _X('\\');
 const pal::char_t LongFile::AltDirectorySeparatorChar = _X('/');
 const pal::char_t LongFile::VolumeSeparatorChar = _X(':');
-const pal::string_t LongFile::ExtendedPrefix = _X("\\\\?\\");
-const pal::string_t LongFile::DevicePathPrefix = _X("\\\\.\\");
-const pal::string_t LongFile::UNCExtendedPathPrefix = _X("\\\\?\\UNC\\");
-const pal::string_t LongFile::UNCPathPrefix = _X("\\\\");
+const std::wstring_view LongFile::ExtendedPrefix = _X("\\\\?\\");
+const std::wstring_view LongFile::DevicePathPrefix = _X("\\\\.\\");
+const std::wstring_view LongFile::UNCExtendedPathPrefix = _X("\\\\?\\UNC\\");
+const std::wstring_view LongFile::UNCPathPrefix = _X("\\\\");
 
 bool LongFile::IsNormalized(const pal::string_t& path)
 {

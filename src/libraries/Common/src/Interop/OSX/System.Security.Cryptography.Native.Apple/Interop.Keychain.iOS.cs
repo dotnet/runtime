@@ -16,26 +16,31 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainEnumerateCerts(
+        private static unsafe partial int AppleCryptoNative_SecKeychainEnumerateCerts(
             out SafeCFArrayHandle matches);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainEnumerateIdentities(
+        private static unsafe partial int AppleCryptoNative_SecKeychainEnumerateIdentities(
             out SafeCFArrayHandle matches);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509StoreAddCertificate(
+        private static unsafe partial int AppleCryptoNative_X509StoreAddCertificate(
             SafeHandle certOrIdentity);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509StoreRemoveCertificate(
+        private static unsafe partial int AppleCryptoNative_X509StoreRemoveCertificate(
             SafeHandle certOrIdentity,
             [MarshalAs(UnmanagedType.Bool)] bool isReadOnlyMode);
 
         internal static SafeCFArrayHandle KeychainEnumerateCerts()
         {
             SafeCFArrayHandle matches;
-            int osStatus = AppleCryptoNative_SecKeychainEnumerateCerts(out matches);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainEnumerateCerts(out matches);
+            }
 
             if (osStatus == 0)
             {
@@ -49,7 +54,12 @@ internal static partial class Interop
         internal static SafeCFArrayHandle KeychainEnumerateIdentities()
         {
             SafeCFArrayHandle matches;
-            int osStatus = AppleCryptoNative_SecKeychainEnumerateIdentities(out matches);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainEnumerateIdentities(out matches);
+            }
 
             if (osStatus == 0)
             {
@@ -62,7 +72,12 @@ internal static partial class Interop
 
         internal static void X509StoreAddCertificate(SafeHandle certOrIdentity)
         {
-            int osStatus = AppleCryptoNative_X509StoreAddCertificate(certOrIdentity);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_X509StoreAddCertificate(certOrIdentity);
+            }
 
             if (osStatus != 0)
             {
@@ -74,7 +89,12 @@ internal static partial class Interop
         {
             const int errSecItemNotFound = -25300;
 
-            int osStatus = AppleCryptoNative_X509StoreRemoveCertificate(certOrIdentity, isReadOnlyMode);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_X509StoreRemoveCertificate(certOrIdentity, isReadOnlyMode);
+            }
 
             if (osStatus == 0 && isReadOnlyMode)
             {

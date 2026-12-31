@@ -32,7 +32,9 @@
 #pragma warning(disable:4061)
 
 #if !defined(FEATURE_PORTABLE_HELPERS) // @TODO: these are (currently) only implemented in assembly helpers
+#if !defined(TARGET_X86)
 EXTERN_C CODE_LOCATION ReturnFromInterfaceDispatchSlow;
+#endif
 #if defined(TARGET_WINDOWS) && (defined(TARGET_AMD64) || defined(TARGET_ARM64))
 EXTERN_C CODE_LOCATION ReturnFromInterfaceDispatchSlowGuarded;
 #endif
@@ -1365,6 +1367,9 @@ void StackFrameIterator::UnwindFuncletInvokeThunk()
     ASSERT(m_pInstance->IsManaged(m_ControlPC) && "unwind from funclet invoke stub failed");
 }
 
+// x86 resolves interface calls with RhpDispatchResolve and has no RhpInterfaceDispatchSlow
+#if !defined(TARGET_X86)
+
 // For a given target architecture, the layout of this structure must precisely match the
 // stack frame layout used by the associated architecture-specific RhpInterfaceDispatchSlow
 // implementation.
@@ -1486,33 +1491,6 @@ public:
         pRegisterSet->pR1 = GET_POINTER_TO_FIELD(m_intArgRegs[1]);
         pRegisterSet->pR2 = GET_POINTER_TO_FIELD(m_intArgRegs[2]);
         pRegisterSet->pR3 = GET_POINTER_TO_FIELD(m_intArgRegs[3]);
-    }
-
-#elif defined(TARGET_X86)
-
-    // Conservative GC reporting must be applied to everything between the base of the
-    // IntArgRegs and the top of the StackPassedArgs.
-private:
-    uintptr_t m_intArgRegs[2];             // ChildSP+000 CallerSP-014 (0x8 bytes)     (edx,ecx)
-    uintptr_t m_dispatchCell;              // ChildSP+008 CallerSP-00C (0x4 bytes)
-    uintptr_t m_pushedEBP;                 // ChildSP+00C CallerSP-008 (0x4 bytes)
-    uintptr_t m_callerRetaddr;             // ChildSP+010 CallerSP-004 (0x4 bytes)
-    uintptr_t m_stackPassedArgs[1];        // ChildSP+014 CallerSP+000 (unknown size)
-
-public:
-    PTR_uintptr_t get_CallerSP() { return GET_POINTER_TO_FIELD(m_stackPassedArgs[0]); }
-    PTR_uintptr_t get_AddressOfPushedCallerIP() { return GET_POINTER_TO_FIELD(m_callerRetaddr); }
-    PTR_uintptr_t get_LowerBoundForConservativeReporting() { return GET_POINTER_TO_FIELD(m_intArgRegs[0]); }
-
-    void UnwindNonVolatileRegisters(REGDISPLAY * pRegisterSet)
-    {
-        pRegisterSet->pRbp = GET_POINTER_TO_FIELD(m_pushedEBP);
-    }
-
-    void UnwindVolatileArgRegisters(REGDISPLAY * pRegisterSet)
-    {
-        pRegisterSet->pRdx = GET_POINTER_TO_FIELD(m_intArgRegs[0]);
-        pRegisterSet->pRcx = GET_POINTER_TO_FIELD(m_intArgRegs[1]);
     }
 
 #elif defined(TARGET_ARM64)
@@ -1687,14 +1665,6 @@ public:
 typedef DPTR(InterfaceDispatchSlowStackFrame) PTR_InterfaceDispatchSlowStackFrame;
 
 // NOTE: This function always publishes a non-NULL conservative stack range lower bound.
-//
-// NOTE: In x86 cases, the unwound callsite often uses a calling convention that expects some amount
-// of stack-passed argument space to be callee-popped before control returns (or unwinds) to the
-// callsite.  Since the callsite signature (and thus the amount of callee-popped space) is unknown,
-// the recovered SP does not account for the callee-popped space is therefore "wrong" for the
-// purposes of unwind.  This implies that any x86 function which calls into RhpInterfaceDispatchSlow
-// must have a frame pointer to ensure that the incorrect SP value is ignored and does not break the
-// unwind.
 void StackFrameIterator::UnwindInterfaceDispatchSlowThunk()
 {
     ASSERT((m_dwFlags & MethodStateCalculated) == 0);
@@ -1731,6 +1701,8 @@ void StackFrameIterator::UnwindInterfaceDispatchSlowThunk()
     m_pConservativeStackRangeLowerBound = pLowerBound;
 #endif // defined(FEATURE_PORTABLE_HELPERS)
 }
+
+#endif // !TARGET_X86
 
 #ifdef TARGET_AMD64
 #define STACK_ALIGN_SIZE 16
@@ -2128,12 +2100,14 @@ void StackFrameIterator::UnwindNonEHThunkSequence()
     {
         ASSERT(m_pConservativeStackRangeLowerBound == NULL);
 
+#if !defined(TARGET_X86)
         if (category == InInterfaceDispatchSlowThunk)
         {
             UnwindInterfaceDispatchSlowThunk();
             ASSERT(m_pConservativeStackRangeLowerBound != NULL);
         }
         else
+#endif
         {
             FAILFAST_OR_DAC_FAIL_UNCONDITIONALLY("Unexpected thunk encountered when unwinding a non-EH thunk sequence.");
         }
@@ -2427,6 +2401,7 @@ StackFrameIterator::ReturnAddressCategory StackFrameIterator::CategorizeUnadjust
     return InManagedCode;
 #else // defined(FEATURE_PORTABLE_HELPERS)
 
+#if !defined(TARGET_X86)
     if (EQUALS_RETURN_ADDRESS(returnAddress, ReturnFromInterfaceDispatchSlow)
 #if defined(TARGET_WINDOWS) && (defined(TARGET_AMD64) || defined(TARGET_ARM64))
         || EQUALS_RETURN_ADDRESS(returnAddress, ReturnFromInterfaceDispatchSlowGuarded)
@@ -2435,6 +2410,7 @@ StackFrameIterator::ReturnAddressCategory StackFrameIterator::CategorizeUnadjust
     {
         return InInterfaceDispatchSlowThunk;
     }
+#endif
 
     if (EQUALS_RETURN_ADDRESS(returnAddress, RhpThrowImpl2) ||
         EQUALS_RETURN_ADDRESS(returnAddress, RhpThrowHwEx2) ||

@@ -168,6 +168,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
+        public int GetWasmTableSlotCount(MethodWithGCInfo method)
+        {
+            int count = method.FrameInfos.Length;
+            for (int frame = 0; frame < method.FrameInfos.Length; frame++)
+            {
+                count = checked(count + GetWasmPaddingAfter(method, frame, out _));
+            }
+
+            return count;
+        }
+
         public int GetWasmPaddingAfter(MethodWithGCInfo method, int frame, out int ordinal)
         {
             GetIndex(method);
@@ -185,7 +196,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public uint GetWasmVirtualIP(MethodWithGCInfo lookupMethod, int lookupFrameIndex)
         {
-            bool isWasm = _nodeFactory.Target.Architecture == TargetArchitecture.Wasm32;
+            bool isWasm = _nodeFactory.Target.IsWasm;
 
             if (!isWasm)
             {
@@ -384,6 +395,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public override int ClassCode => (int)ObjectNodeOrder.RuntimeFunctionsTableNode;
 
         internal int SentinelSizeAdjustment =>
-            _nodeFactory.Target.Architecture == TargetArchitecture.Wasm32 ? -8 : -4;
+            _nodeFactory.Target.IsWasm ? -8 : -4;
     }
 }

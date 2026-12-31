@@ -8,8 +8,9 @@ internal static partial class Interop
 {
     internal static partial class Kernel32
     {
+        // SAFETY: Suspends the current thread; any timeout is valid.
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void Sleep(uint milliseconds);
+        internal static safe partial void Sleep(uint milliseconds);
     }
 }

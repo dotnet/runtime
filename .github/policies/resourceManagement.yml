@@ -125,25 +125,11 @@ configuration:
         - labelAdded:
             label: area-AssemblyLoader
         - labelAdded:
-            label: area-AssemblyLoader-mono
-        - labelAdded:
             label: area-CodeGen-coreclr
-        - labelAdded:
-            label: area-Codegen-Interpreter-mono
         - labelAdded:
             label: area-CodeGen-Interpreter-coreclr
         - labelAdded:
-            label: area-Codegen-JIT-Mono
-        - labelAdded:
-            label: area-CodeGen-LLVM-Mono
-        - labelAdded:
-            label: area-Codegen-Intrinsics-mono
-        - labelAdded:
-            label: area-CodeGen-meta-Mono
-        - labelAdded:
             label: area-System.DateTime
-        - labelAdded:
-            label: area-Debugger-mono
         - labelAdded:
             label: area-DependencyModel
         - labelAdded:
@@ -171,8 +157,6 @@ configuration:
         - labelAdded:
             label: area-GC-coreclr
         - labelAdded:
-            label: area-GC-mono
-        - labelAdded:
             label: area-Host
         - labelAdded:
             label: area-ILTools-coreclr
@@ -182,8 +166,6 @@ configuration:
             label: area-Infrastructure
         - labelAdded:
             label: area-Infrastructure-libraries
-        - labelAdded:
-            label: area-Infrastructure-mono
         - labelAdded:
             label: area-Interop-coreclr
         - labelAdded:
@@ -350,39 +332,12 @@ configuration:
             assignMentionees: False
       - if:
         - hasLabel:
-            label: area-AssemblyLoader-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - agocke
-            - elinor-fung
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
             label: area-CodeGen-coreclr
         then:
         - mentionUsers:
             mentionees:
             - JulieLeeMSFT
             - jakobbotsch
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-Codegen-Interpreter-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - vitek-karas
-            - BrzVlad
-            - kotlarmilos
             replyTemplate: >-
               Tagging subscribers to this area: ${mentionees}
 
@@ -404,76 +359,11 @@ configuration:
             assignMentionees: False
       - if:
         - hasLabel:
-            label: area-Codegen-JIT-Mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - steveisok
-            - vitek-karas
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-CodeGen-LLVM-Mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - steveisok
-            - vitek-karas
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-Codegen-Intrinsics-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - steveisok
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-CodeGen-meta-Mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - steveisok
-            - vitek-karas
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
             label: area-System.DateTime
         then:
         - mentionUsers:
             mentionees:
             - dotnet/area-system-datetime
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-Debugger-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - steveisok
-            - thaystg
-            - dotnet/dotnet-diag
             replyTemplate: >-
               Tagging subscribers to this area: ${mentionees}
 
@@ -643,18 +533,6 @@ configuration:
             assignMentionees: False
       - if:
         - hasLabel:
-            label: area-GC-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - brzvlad
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
             label: area-ILTools-coreclr
         then:
         - mentionUsers:
@@ -698,20 +576,6 @@ configuration:
         - mentionUsers:
             mentionees:
             - dotnet/area-infrastructure-libraries
-            replyTemplate: >-
-              Tagging subscribers to this area: ${mentionees}
-
-              See info in [area-owners.md](https://github.com/dotnet/runtime/blob/main/docs/area-owners.md) if you want to be subscribed.
-            assignMentionees: False
-      - if:
-        - hasLabel:
-            label: area-Infrastructure-mono
-        then:
-        - mentionUsers:
-            mentionees:
-            - akoeplinger
-            - matouskozak
-            - simonrozsival
             replyTemplate: >-
               Tagging subscribers to this area: ${mentionees}
 

@@ -33,12 +33,16 @@ internal static partial class Interop
             public uint enableProxy;
             public uint enableDns;
 
-            private static unsafe string CreateString(ReadOnlySpan<byte> buffer)
+            private static string CreateString(ReadOnlySpan<byte> buffer)
             {
                 int terminator = buffer.IndexOf((byte)0);
                 fixed (byte* ptr = buffer)
                 {
-                    return Marshal.PtrToStringAnsi((IntPtr)ptr, (terminator >= 0) ? terminator : buffer.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringAnsi((IntPtr)ptr, (terminator >= 0) ? terminator : buffer.Length);
+                    }
                 }
             }
 

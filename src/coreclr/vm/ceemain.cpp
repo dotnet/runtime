@@ -170,6 +170,10 @@
 #include "minipal/random.h"
 #include <minipal.h>
 
+#ifdef TARGET_UNIX
+#include "processdescriptor.h"
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
 #endif
@@ -201,7 +205,7 @@
 
 #include "perfmap.h"
 
-#include "diagnosticserveradapter.h"
+#include <eventpipe/eventpipe-interface.h>
 #include "eventpipeadapter.h"
 
 #ifndef TARGET_UNIX
@@ -413,6 +417,10 @@ typedef BOOL(WINAPI* PSETXSTATEFEATURESMASK)(PCONTEXT Context, DWORD64 FeatureMa
 PSETXSTATEFEATURESMASK g_pfnSetXStateFeaturesMask = NULL;
 #endif // TARGET_ARM64
 
+// See comments at code:EEShutDown for details on how and why this gets set.  Use
+// code:IsAtProcessExit to read this.
+static bool g_fProcessDetach;
+
 static BOOLEAN WINAPI RtlDllShutdownInProgressFallback()
 {
     return g_fProcessDetach;
@@ -609,7 +617,7 @@ void EESocketCleanupHelper(bool isExecutingOnAltStack)
 
     // Close the diagnostic server socket.
 #ifdef FEATURE_PERFTRACING
-    DiagnosticServerAdapter::Shutdown();
+    DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
 }
 #endif // TARGET_UNIX
@@ -748,9 +756,15 @@ void EEStartupHelper()
         InitThreadStateKey();
 #endif
 
+#ifdef TARGET_UNIX
+        // The diagnostic server and debugger transport create IPC files in the application group container, if any.
+        // Fail before registering the socket cleanup callback, which requires an initialized diagnostic server.
+        IfFailGo(HRESULT_FROM_WIN32(ProcessDescriptor::InitializeApplicationGroupId()));
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.
-        EventPipeAdapter::Initialize();
+        EventPipe_Initialize();
 #endif // FEATURE_PERFTRACING
 
 #ifdef TARGET_UNIX
@@ -782,8 +796,8 @@ void EEStartupHelper()
 #endif
 
 #ifdef FEATURE_PERFTRACING
-        DiagnosticServerAdapter::Initialize();
-        DiagnosticServerAdapter::PauseForDiagnosticsMonitor();
+        DiagnosticServer_Initialize();
+        DiagnosticServer_PauseForDiagnosticsMonitor();
 #endif // FEATURE_PERFTRACING
 
 #ifdef FEATURE_GDBJIT
@@ -1008,7 +1022,7 @@ void EEStartupHelper()
         // Finish setting up rest of EventPipe - specifically enable SampleProfiler if it was requested at startup.
         // SampleProfiler needs to cooperate with the GC which hasn't fully finished setting up in the first part of the
         // EventPipe initialization, so this is done after the GC has been fully initialized.
-        EventPipeAdapter::FinishInitialize();
+        EventPipe_FinishInitialize();
 #endif // FEATURE_PERFTRACING
 #ifdef FEATURE_GCGENANALYSIS
         GenAnalysis::Initialize();
@@ -1274,8 +1288,8 @@ void STDMETHODCALLTYPE EEShutDownHelper(BOOL fIsDllUnloading)
         ETW::EnumerationLog::ProcessShutdown();
 
 #ifdef FEATURE_PERFTRACING
-        EventPipeAdapter::Shutdown();
-        DiagnosticServerAdapter::Shutdown();
+        EventPipe_Shutdown();
+        DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
     }
 
@@ -1679,7 +1693,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifdef TARGET_WINDOWS
                 g_fProcessDetach = TRUE;
+#endif // TARGET_WINDOWS
 
                 if (g_fEEStarted)
                 {

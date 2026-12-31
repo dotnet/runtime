@@ -1201,9 +1201,7 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_TypeInCollectibleALC()
     {
         ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: false, out var weakRef);
@@ -1217,9 +1215,7 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_CollectionTypeInCollectibleALC()
     {
         ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: true, makeGenericList: false, out var weakRef);
@@ -1233,9 +1229,7 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_GenericListOfTypeInCollectibleALC()
     {
         ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: true, out var weakRef);
@@ -1249,9 +1243,7 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_NullableRootOfTypeInCollectibleALC()
     {
         SerializeNullableRootsAndUnload(out var weakRef);
@@ -1268,7 +1260,7 @@ public static partial class DataContractSerializerTests
     private static void SerializeNullableRootsAndUnload(out WeakReference wref)
     {
         var fullPath = Path.GetFullPath("SerializableAssembly.dll");
-        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
         wref = new WeakReference(alc);
 
         var type = alc.LoadFromAssemblyPath(fullPath).GetType("SerializationTypes.DCStruct");
@@ -1285,13 +1277,11 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_InvalidKnownTypeInCollectibleALC()
     {
         var fullPath = typeof(Invalid_Class_KnownType_Missing_Method).Assembly.Location;
-        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
 
         var type = alc.LoadFromAssemblyPath(fullPath).GetType(typeof(Invalid_Class_KnownType_Missing_Method).FullName);
         Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
@@ -1308,7 +1298,7 @@ public static partial class DataContractSerializerTests
     private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, bool makeGenericList, out WeakReference wref)
     {
         var fullPath = Path.GetFullPath(assemblyfile);
-        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
         object obj;
         wref = new WeakReference(alc);
 

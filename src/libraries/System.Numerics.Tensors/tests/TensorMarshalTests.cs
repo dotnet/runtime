@@ -60,7 +60,11 @@ namespace System.Numerics.Tensors.Tests
 
             data = Array.Empty<int>();
             tensorSpan = data;
-            Assert.True(Unsafe.AreSame(ref MemoryMarshal.GetArrayDataReference(data), ref TensorMarshal.GetReference(tensorSpan)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.AreSame(ref MemoryMarshal.GetArrayDataReference(data), ref TensorMarshal.GetReference(tensorSpan)));
+            }
 
             tensorSpan = TensorSpan<int>.Empty;
             Assert.True(Unsafe.IsNullRef(ref TensorMarshal.GetReference(tensorSpan)));
@@ -75,7 +79,11 @@ namespace System.Numerics.Tensors.Tests
 
             data = Array.Empty<int>();
             tensorSpan = data;
-            Assert.True(Unsafe.AreSame(ref MemoryMarshal.GetArrayDataReference(data), in TensorMarshal.GetReference(tensorSpan)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.AreSame(ref MemoryMarshal.GetArrayDataReference(data), in TensorMarshal.GetReference(tensorSpan)));
+            }
 
             tensorSpan = TensorSpan<int>.Empty;
             Assert.True(Unsafe.IsNullRef(in TensorMarshal.GetReference(tensorSpan)));

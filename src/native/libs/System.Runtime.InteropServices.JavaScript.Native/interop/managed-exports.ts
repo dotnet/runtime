@@ -5,8 +5,8 @@ import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFn
 
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
 import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
-import { marshalExceptionToCs, marshalStringToCs } from "./marshal-to-cs";
-import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
+import { marshalStringToCs, marshalThrownToCs } from "./marshal-to-cs";
+import { bindPreCreatedTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalVoidToJs, nullableStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
 import { MarshalerKind } from "./types";
 
@@ -24,7 +24,8 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
         dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
 
         const res = getArg(args, 1);
-        return marshalStringToJs(res)!;
+        // a stack trace can be null
+        return nullableStringToJs(res)!;
     } catch (error: any) {
         // unexpected exception here would be invalid runtime
         if (!error || typeof error.status !== "number") {
@@ -110,7 +111,7 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
     }
 }
 
-export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, resConverter?: MarshalerToCs) {
+export function completeTask(holderGcHandle: GCHandle, isRejected: boolean, payload: any, resConverter: MarshalerToCs) {
     assertRuntimeRunning();
     const sp = Module.stackSave();
     try {
@@ -120,18 +121,18 @@ export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, 
         setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, holderGcHandle);
         const arg2 = getArg(args, 3);
-        if (!error) {
+        if (!isRejected) {
             try {
                 setArgKind(arg2, MarshalerKind.None);
                 const arg3 = getArg(args, 4);
-                dotnetAssert.check(resConverter, "resConverter missing");
-                resConverter(arg3, data);
+                resConverter(arg3, payload);
             } catch (e) {
-                error = e;
+                isRejected = true;
+                payload = e;
             }
         }
-        if (error) {
-            marshalExceptionToCs(arg2, error);
+        if (isRejected) {
+            marshalThrownToCs(arg2, payload);
         }
         try {
             dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
@@ -158,7 +159,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, MarshalerKind.TaskPreCreated);
+        let promise: Promise<any> | null = bindPreCreatedTaskToJs(marshalVoidToJs)(res);
 
         try {
             dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
@@ -177,7 +178,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         }
 
         // in case the C# side returned synchronously
-        promise = endMarshalTaskToJs(args, marshalInt32ToJs, promise);
+        promise = endMarshalTaskToJs(args, promise);
 
         if (promise === null || promise === undefined) {
             promise = Promise.resolve();

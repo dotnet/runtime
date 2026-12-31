@@ -126,7 +126,7 @@ in a source-glob runner's directory.
 
 1. Add any other projects as a dependency, if needed.
     * Managed reference: `<ProjectReference Include="../ManagedDll.csproj" />`
-    * CMake reference: `<CMakeProjectReference Include="../NativeDll/CMakeLists.txt" />`
+    * CMake reference: `<NativeProjectReference Include="../NativeDll/CMakeLists.txt" />`
 1. Build the test.
 1. Follow the steps to re-run a failed test to validate the new test.
 

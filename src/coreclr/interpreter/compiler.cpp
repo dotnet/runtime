@@ -1870,27 +1870,41 @@ void InterpCompiler::BuildEHInfo()
 
     INTERP_DUMP("EH info:\n");
 
-    unsigned int nativeEHCount = 0;
+    // The runtime expects the clauses of a try region with multiple catch / filter handlers to be contiguous. In the IL,
+    // the clauses of a try that is nested in one of these handlers can be between them, so move each clause next to the
+    // previous clause of the same try region. The order of other clauses doesn't change.
+    TArray<CORINFO_EH_CLAUSE, MemPoolAllocator> clauses(GetMemPoolAllocator(IMK_EHClause));
     for (unsigned int i = 0; i < getEHcount(m_methodInfo); i++)
     {
         CORINFO_EH_CLAUSE clause;
-
         getEHinfo(m_methodInfo, i, &clause);
-        if (m_ppOffsetToBB[clause.TryOffset] != NULL)
+
+        if (m_ppOffsetToBB[clause.TryOffset] == NULL)
         {
-            nativeEHCount++;
+            INTERP_DUMP("  Unreachable try region at IL offset %x\n", clause.TryOffset);
+            continue;
         }
+
+        int32_t index = clauses.GetSize();
+        for (int32_t j = clauses.GetSize() - 1; j >= 0; j--)
+        {
+            const CORINFO_EH_CLAUSE& other = clauses.GetUnderlyingArray()[j];
+            if ((other.TryOffset == clause.TryOffset) && (other.TryLength == clause.TryLength))
+            {
+                index = j + 1;
+                break;
+            }
+        }
+        clauses.InsertAt(index, clause);
     }
 
-    if (nativeEHCount == 0)
+    if (clauses.GetSize() == 0)
     {
         INTERP_DUMP("  None\n");
         return;
     }
 
-    m_compHnd->setEHcount(nativeEHCount);
-
-    unsigned int nativeEHIndex = 0;
+    m_compHnd->setEHcount(clauses.GetSize());
 
 #ifdef DEBUG
     INTERP_DUMP("   BB overlapping EH clause counts:\n");
@@ -1903,18 +1917,10 @@ void InterpCompiler::BuildEHInfo()
     }
 #endif
 
-    for (unsigned int i = 0; i < getEHcount(m_methodInfo); i++)
+    for (int32_t i = 0; i < clauses.GetSize(); i++)
     {
-        CORINFO_EH_CLAUSE clause;
+        CORINFO_EH_CLAUSE clause = clauses.Get(i);
         CORINFO_EH_CLAUSE nativeClause;
-
-        getEHinfo(m_methodInfo, i, &clause);
-
-        if (m_ppOffsetToBB[clause.TryOffset] == NULL)
-        {
-            INTERP_DUMP("  Unreachable try region at IL offset %x\n", clause.TryOffset);
-            continue;
-        }
 
         int32_t tryStartNativeOffset;
         int32_t tryEndNativeOffset;
@@ -1953,7 +1959,7 @@ void InterpCompiler::BuildEHInfo()
         lastTryILOffset = clause.TryOffset;
         lastTryILLength = clause.TryLength;
 
-        m_compHnd->setEHinfo(nativeEHIndex++, &nativeClause);
+        m_compHnd->setEHinfo(i, &nativeClause);
 
         INTERP_DUMP("  try [IR_%04x(%x), IR_%04x(%x)) ", tryStartNativeOffset, clause.TryOffset, tryEndNativeOffset, clause.TryOffset + clause.TryLength);
         if (clause.Flags == CORINFO_EH_CLAUSE_FILTER)
@@ -3028,6 +3034,16 @@ void InterpCompiler::EmitBranchToBB(InterpOpcode opcode, InterpBasicBlock *pTarg
     m_pLastNewIns->info.pTargetBB = pTargetBB;
 }
 
+// Emit a loop safepoint and, when enabled, a profiler sampling point
+void InterpCompiler::EmitLoopSafepoint()
+{
+    AddIns(INTOP_SAFEPOINT);
+#ifdef PERFTRACING_DISABLE_THREADS
+    if (m_emitSamplingProfiler)
+        AddIns(INTOP_PROF_SAMPLEPOINT);
+#endif // PERFTRACING_DISABLE_THREADS
+}
+
 // ilOffset represents relative branch offset
 void InterpCompiler::EmitBranch(InterpOpcode opcode, int32_t ilOffset)
 {
@@ -3037,13 +3053,7 @@ void InterpCompiler::EmitBranch(InterpOpcode opcode, int32_t ilOffset)
 
     // Back edge, including a branch to itself, emit safepoint
     if (ilOffset <= 0)
-    {
-        AddIns(INTOP_SAFEPOINT);
-#ifdef PERFTRACING_DISABLE_THREADS
-        if (m_emitSamplingProfiler)
-            AddIns(INTOP_PROF_SAMPLEPOINT);
-#endif // PERFTRACING_DISABLE_THREADS
-    }
+        EmitLoopSafepoint();
 
     InterpBasicBlock *pTargetBB = m_ppOffsetToBB[target];
     if (pTargetBB == NULL)
@@ -3248,8 +3258,11 @@ void InterpCompiler::EmitLeave(int32_t ilOffset, int32_t target)
 
     // Mark a backward leave target as a loop head here, while pTargetBB is still the real IL block: below it
     // may be redirected to a finally call island, which shares its IL offset with another block.
-    if (target < ilOffset && pTargetBB != NULL)
+    if (target <= ilOffset && pTargetBB != NULL)
         pTargetBB->isBackwardBranchTarget = true;
+
+    if (target <= ilOffset)
+        EmitLoopSafepoint();
 
     m_pStackPointer = m_pStackBase;
 
@@ -5016,6 +5029,10 @@ void InterpCompiler::EmitLdftn(CORINFO_RESOLVED_TOKEN* pResolvedToken, bool isVi
             EmitPushLdvirtftn(thisVar, pResolvedToken, &callInfo);
             return;
         }
+
+        // A direct lookup still needs ldvirtftn's null check on the receiver.
+        AddIns(INTOP_NULLCHECK);
+        m_pLastNewIns->SetSVar(thisVar);
     }
 
     // Fall through to non-virtual case
@@ -10489,6 +10506,7 @@ retry_emit:
 
                 InterpBasicBlock **targetBBTable = getAllocator(IMK_SwitchTable).allocate<InterpBasicBlock*>(n);
                 uint32_t *targetOffsets = getAllocator(IMK_SwitchTable).allocate<uint32_t>(n);
+                bool hasBackwardTarget = false;
 
                 for (uint32_t i = 0; i < n; i++)
                 {
@@ -10499,7 +10517,10 @@ retry_emit:
                     // Offsets are relative to the instruction after the switch, so a negative one is a
                     // backward branch, i.e. a loop head.
                     if (offset < 0)
+                    {
                         targetBB->isBackwardBranchTarget = true;
+                        hasBackwardTarget = true;
+                    }
                     targetOffsets[i] = target;
                     targetBBTable[i] = targetBB;
                     m_ip += 4;
@@ -10526,6 +10547,9 @@ retry_emit:
                         LinkBBs(m_pCBB, targetBB);
                     }
                 }
+
+                if (hasBackwardTarget)
+                    EmitLoopSafepoint();
 
 #ifdef TARGET_64BIT
                 if (m_pStackPointer->GetStackType() == StackTypeI)

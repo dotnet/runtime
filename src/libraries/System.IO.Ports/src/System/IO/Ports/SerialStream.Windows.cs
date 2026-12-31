@@ -60,7 +60,7 @@ namespace System.IO.Ports
         private readonly byte[] _tempBuf;                 // used to avoid multiple array allocations in ReadByte()
 
         // called whenever any async i/o operation completes.
-        private static readonly unsafe IOCompletionCallback s_IOCallback = new IOCompletionCallback(AsyncFSCallback);
+        private static readonly IOCompletionCallback s_IOCallback = /* SAFETY: To be audited */ unsafe(new IOCompletionCallback(AsyncFSCallback));
 
         // ----- new get-set properties -----------------*
 
@@ -93,10 +93,14 @@ namespace System.IO.Ports
                     int baudRateOld = (int)_dcb.BaudRate;
                     _dcb.BaudRate = (uint)value;
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _dcb.BaudRate = (uint)baudRateOld;
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _dcb.BaudRate = (uint)baudRateOld;
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -109,14 +113,22 @@ namespace System.IO.Ports
             {
                 if (value)
                 {
-                    if (!Interop.Kernel32.SetCommBreak(_handle!))
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.SetCommBreak(_handle!))
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                     _inBreak = true;
                 }
                 else
                 {
-                    if (!Interop.Kernel32.ClearCommBreak(_handle!))
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.ClearCommBreak(_handle!))
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                     _inBreak = false;
                 }
             }
@@ -132,10 +144,14 @@ namespace System.IO.Ports
                     byte byteSizeOld = _dcb.ByteSize;
                     _dcb.ByteSize = (byte)value;
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _dcb.ByteSize = byteSizeOld;
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _dcb.ByteSize = byteSizeOld;
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -151,10 +167,14 @@ namespace System.IO.Ports
                     int fNullOld = fNullFlag;
                     SetDcbFlag(Interop.Kernel32.DCBFlags.FNULL, value ? 1 : 0);
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FNULL, fNullOld);
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FNULL, fNullOld);
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -174,15 +194,23 @@ namespace System.IO.Ports
                 int fDtrControlOld = GetDcbFlag(Interop.Kernel32.DCBFlags.FDTRCONTROL);
 
                 SetDcbFlag(Interop.Kernel32.DCBFlags.FDTRCONTROL, value ? Interop.Kernel32.DCBDTRFlowControl.DTR_CONTROL_ENABLE : Interop.Kernel32.DCBDTRFlowControl.DTR_CONTROL_DISABLE);
-                if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    SetDcbFlag(Interop.Kernel32.DCBFlags.FDTRCONTROL, fDtrControlOld);
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    {
+                        SetDcbFlag(Interop.Kernel32.DCBFlags.FDTRCONTROL, fDtrControlOld);
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
 
                 // then set the actual pin
-                if (!Interop.Kernel32.EscapeCommFunction(_handle!, value ? Interop.Kernel32.CommFunctions.SETDTR : Interop.Kernel32.CommFunctions.CLRDTR))
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.EscapeCommFunction(_handle!, value ? Interop.Kernel32.CommFunctions.SETDTR : Interop.Kernel32.CommFunctions.CLRDTR))
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
             }
         }
 
@@ -224,14 +252,18 @@ namespace System.IO.Ports
                         SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, Interop.Kernel32.DCBRTSFlowControl.RTS_CONTROL_DISABLE);
                     }
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _handshake = handshakeOld;
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FINX, fInOutXOld);
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FOUTX, fInOutXOld);
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FOUTXCTSFLOW, fOutxCtsFlowOld);
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, fRtsControlOld);
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _handshake = handshakeOld;
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FINX, fInOutXOld);
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FOUTX, fInOutXOld);
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FOUTXCTSFLOW, fOutxCtsFlowOld);
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, fRtsControlOld);
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
 
                 }
@@ -271,15 +303,19 @@ namespace System.IO.Ports
                         SetDcbFlag(Interop.Kernel32.DCBFlags.FERRORCHAR, 0);
                         _dcb.ErrorChar = (byte)'\0';
                     }
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _dcb.Parity = parityOld;
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FPARITY, fParityOld);
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _dcb.Parity = parityOld;
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FPARITY, fParityOld);
 
-                        _dcb.ErrorChar = ErrorCharOld;
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FERRORCHAR, fErrorCharOld);
+                            _dcb.ErrorChar = ErrorCharOld;
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FERRORCHAR, fErrorCharOld);
 
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -310,12 +346,16 @@ namespace System.IO.Ports
                         _dcb.ErrorChar = (byte)'\0';
                     }
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _parityReplace = parityReplaceOld;
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FERRORCHAR, fErrorCharOld);
-                        _dcb.ErrorChar = errorCharOld;
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _parityReplace = parityReplaceOld;
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FERRORCHAR, fErrorCharOld);
+                            _dcb.ErrorChar = errorCharOld;
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -376,12 +416,16 @@ namespace System.IO.Ports
                     _commTimeouts.ReadIntervalTimeout = Interop.Kernel32.MAXDWORD;
                 }
 
-                if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _commTimeouts.ReadTotalTimeoutConstant = oldReadConstant;
-                    _commTimeouts.ReadTotalTimeoutMultiplier = oldReadMultiplier;
-                    _commTimeouts.ReadIntervalTimeout = oldReadInterval;
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                    if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                    {
+                        _commTimeouts.ReadTotalTimeoutConstant = oldReadConstant;
+                        _commTimeouts.ReadTotalTimeoutMultiplier = oldReadMultiplier;
+                        _commTimeouts.ReadIntervalTimeout = oldReadInterval;
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
             }
         }
@@ -411,16 +455,24 @@ namespace System.IO.Ports
                     else
                         SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, Interop.Kernel32.DCBRTSFlowControl.RTS_CONTROL_DISABLE);
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, fRtsControlOld);
-                        // set it back to the old value on a failure
-                        _rtsEnable = !_rtsEnable;
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            SetDcbFlag(Interop.Kernel32.DCBFlags.FRTSCONTROL, fRtsControlOld);
+                            // set it back to the old value on a failure
+                            _rtsEnable = !_rtsEnable;
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
 
-                    if (!Interop.Kernel32.EscapeCommFunction(_handle!, value ? Interop.Kernel32.CommFunctions.SETRTS : Interop.Kernel32.CommFunctions.CLRRTS))
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.EscapeCommFunction(_handle!, value ? Interop.Kernel32.CommFunctions.SETRTS : Interop.Kernel32.CommFunctions.CLRRTS))
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
             }
         }
@@ -451,10 +503,14 @@ namespace System.IO.Ports
                     byte stopBitsOld = _dcb.StopBits;
                     _dcb.StopBits = nativeValue;
 
-                    if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _dcb.StopBits = stopBitsOld;
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                        {
+                            _dcb.StopBits = stopBitsOld;
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
             }
@@ -478,10 +534,14 @@ namespace System.IO.Ports
                 int oldWriteConstant = _commTimeouts.WriteTotalTimeoutConstant;
                 _commTimeouts.WriteTotalTimeoutConstant = ((value == SerialPort.InfiniteTimeout) ? 0 : value);
 
-                if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _commTimeouts.WriteTotalTimeoutConstant = oldWriteConstant;
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                    if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                    {
+                        _commTimeouts.WriteTotalTimeoutConstant = oldWriteConstant;
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
             }
         }
@@ -494,8 +554,12 @@ namespace System.IO.Ports
             get
             {
                 int pinStatus = 0;
-                if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
 
                 return (Interop.Kernel32.CommModemState.MS_RLSD_ON & pinStatus) != 0;
             }
@@ -506,8 +570,12 @@ namespace System.IO.Ports
             get
             {
                 int pinStatus = 0;
-                if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
                 return (Interop.Kernel32.CommModemState.MS_CTS_ON & pinStatus) != 0;
             }
 
@@ -518,8 +586,12 @@ namespace System.IO.Ports
             get
             {
                 int pinStatus = 0;
-                if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
 
                 return (Interop.Kernel32.CommModemState.MS_DSR_ON & pinStatus) != 0;
             }
@@ -533,9 +605,13 @@ namespace System.IO.Ports
             get
             {
                 int errorCode = 0; // "ref" arguments need to have values, as opposed to "out" arguments
-                if (!Interop.Kernel32.ClearCommError(_handle!, ref errorCode, ref _comStat))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                    if (!Interop.Kernel32.ClearCommError(_handle!, ref errorCode, ref _comStat))
+                    {
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
                 return (int)_comStat.cbInQue;
             }
@@ -548,8 +624,12 @@ namespace System.IO.Ports
             get
             {
                 int errorCode = 0; // "ref" arguments need to be set before method invocation, as opposed to "out" arguments
-                if (!Interop.Kernel32.ClearCommError(_handle!, ref errorCode, ref _comStat))
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.ClearCommError(_handle!, ref errorCode, ref _comStat))
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
                 return (int)_comStat.cbOutQue;
 
             }
@@ -588,7 +668,12 @@ namespace System.IO.Ports
 
             try
             {
-                int fileType = Interop.Kernel32.GetFileType(tempHandle);
+                int fileType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fileType = Interop.Kernel32.GetFileType(tempHandle);
+                }
 
                 // Allowing FILE_TYPE_UNKNOWN for legitimate serial device such as USB to serial adapter device
                 if ((fileType != Interop.Kernel32.FileTypes.FILE_TYPE_CHAR) && (fileType != Interop.Kernel32.FileTypes.FILE_TYPE_UNKNOWN))
@@ -614,16 +699,20 @@ namespace System.IO.Ports
                 _commProp = default;
                 int pinStatus = 0;
 
-                if (!Interop.Kernel32.GetCommProperties(_handle!, ref _commProp)
-                    || !Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // If the portName they have passed in is a FILE_TYPE_CHAR but not a serial port,
-                    // for example "LPT1", this API will fail.  For this reason we handle the error message specially.
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    if ((errorCode == Interop.Errors.ERROR_INVALID_PARAMETER) || (errorCode == Interop.Errors.ERROR_INVALID_HANDLE))
-                        throw new ArgumentException(SR.Arg_InvalidSerialPortExtended, nameof(portName));
-                    else
-                        throw Win32Marshal.GetExceptionForWin32Error(errorCode, string.Empty);
+                    if (!Interop.Kernel32.GetCommProperties(_handle!, ref _commProp)
+                        || !Interop.Kernel32.GetCommModemStatus(_handle!, ref pinStatus))
+                    {
+                        // If the portName they have passed in is a FILE_TYPE_CHAR but not a serial port,
+                        // for example "LPT1", this API will fail.  For this reason we handle the error message specially.
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        if ((errorCode == Interop.Errors.ERROR_INVALID_PARAMETER) || (errorCode == Interop.Errors.ERROR_INVALID_HANDLE))
+                            throw new ArgumentException(SR.Arg_InvalidSerialPortExtended, nameof(portName));
+                        else
+                            throw Win32Marshal.GetExceptionForWin32Error(errorCode, string.Empty);
+                    }
                 }
 
                 int maxBaud = ConvertMaxBaudBitMaskToBaudRate(_commProp.dwMaxBaud);
@@ -676,9 +765,13 @@ namespace System.IO.Ports
                 _commTimeouts.WriteTotalTimeoutConstant = ((writeTimeout == SerialPort.InfiniteTimeout) ? 0 : writeTimeout);
 
                 // set unmanaged timeout structure
-                if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                    if (!Interop.Kernel32.SetCommTimeouts(_handle!, ref _commTimeouts))
+                    {
+                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                    }
                 }
 
                 if (_isAsync)
@@ -687,7 +780,11 @@ namespace System.IO.Ports
                 }
 
                 // monitor all events except TXEMPTY
-                Interop.Kernel32.SetCommMask(_handle!, Interop.Kernel32.CommEvents.ALL_EVENTS);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SetCommMask(_handle!, Interop.Kernel32.CommEvents.ALL_EVENTS);
+                }
 
                 // prep. for starting event cycle.
                 _eventRunner = new EventLoopRunner(this);
@@ -720,30 +817,38 @@ namespace System.IO.Ports
                     bool skipSPAccess = false;
 
                     // turn off all events and signal WaitCommEvent
-                    Interop.Kernel32.SetCommMask(_handle!, 0);
-                    if (!Interop.Kernel32.EscapeCommFunction(_handle!, Interop.Kernel32.CommFunctions.CLRDTR))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        int hr = Marshal.GetLastPInvokeError();
-
-                        // access denied can happen if USB is yanked out. If that happens, we
-                        // want to at least allow finalize to succeed and clean up everything
-                        // we can. To achieve this, we need to avoid further attempts to access
-                        // the SerialPort.  A customer also reported seeing ERROR_BAD_COMMAND here.
-                        // Do not throw an exception on the finalizer thread - that's just rude,
-                        // since apps can't catch it and we may tear down the app.
-                        const int ERROR_DEVICE_REMOVED = 1617;
-                        if ((hr == Interop.Errors.ERROR_ACCESS_DENIED || hr == Interop.Errors.ERROR_BAD_COMMAND || hr == ERROR_DEVICE_REMOVED) && !disposing)
+                        Interop.Kernel32.SetCommMask(_handle!, 0);
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.EscapeCommFunction(_handle!, Interop.Kernel32.CommFunctions.CLRDTR))
                         {
-                            skipSPAccess = true;
-                        }
-                        else
-                        {
-                            // should not happen
-                            Debug.Fail($"Unexpected error code from EscapeCommFunction in SerialPort.Dispose(bool)  Error code: 0x{(uint)hr:x}");
+                            int hr = Marshal.GetLastPInvokeError();
 
-                            // Do not throw an exception from the finalizer here.
-                            if (disposing)
-                                throw Win32Marshal.GetExceptionForLastWin32Error();
+                            // access denied can happen if USB is yanked out. If that happens, we
+                            // want to at least allow finalize to succeed and clean up everything
+                            // we can. To achieve this, we need to avoid further attempts to access
+                            // the SerialPort.  A customer also reported seeing ERROR_BAD_COMMAND here.
+                            // Do not throw an exception on the finalizer thread - that's just rude,
+                            // since apps can't catch it and we may tear down the app.
+                            const int ERROR_DEVICE_REMOVED = 1617;
+                            if ((hr == Interop.Errors.ERROR_ACCESS_DENIED || hr == Interop.Errors.ERROR_BAD_COMMAND || hr == ERROR_DEVICE_REMOVED) && !disposing)
+                            {
+                                skipSPAccess = true;
+                            }
+                            else
+                            {
+                                // should not happen
+                                Debug.Fail($"Unexpected error code from EscapeCommFunction in SerialPort.Dispose(bool)  Error code: 0x{(uint)hr:x}");
+
+                                // Do not throw an exception from the finalizer here.
+                                if (disposing)
+                                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                            }
                         }
                     }
 
@@ -843,21 +948,29 @@ namespace System.IO.Ports
         internal void DiscardInBuffer()
         {
 
-            if (!Interop.Kernel32.PurgeComm(_handle!, Interop.Kernel32.PurgeFlags.PURGE_RXCLEAR | Interop.Kernel32.PurgeFlags.PURGE_RXABORT))
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Kernel32.PurgeComm(_handle!, Interop.Kernel32.PurgeFlags.PURGE_RXCLEAR | Interop.Kernel32.PurgeFlags.PURGE_RXABORT))
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+            }
         }
 
         // Uses Win32 method to dump out the xmit buffer; analogous to MSComm's "OutBufferCount = 0"
         internal void DiscardOutBuffer()
         {
-            if (!Interop.Kernel32.PurgeComm(_handle!, Interop.Kernel32.PurgeFlags.PURGE_TXCLEAR | Interop.Kernel32.PurgeFlags.PURGE_TXABORT))
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Kernel32.PurgeComm(_handle!, Interop.Kernel32.PurgeFlags.PURGE_TXCLEAR | Interop.Kernel32.PurgeFlags.PURGE_TXABORT))
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+            }
         }
 
         // Async companion to BeginRead.
         // Note, assumed IAsyncResult argument is of derived type SerialStreamAsyncResult,
         // and throws an exception if untrue.
-        public override unsafe int EndRead(IAsyncResult asyncResult)
+        public override int EndRead(IAsyncResult asyncResult)
         {
             if (!_isAsync)
                 return base.EndRead(asyncResult);
@@ -909,13 +1022,22 @@ namespace System.IO.Ports
             }
 
             // Free memory, GC handles.
-            NativeOverlapped* overlappedPtr = afsar._overlapped;
+            NativeOverlapped* overlappedPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlappedPtr = afsar._overlapped;
+            }
             if (overlappedPtr != null)
             {
                 // Legacy behavior as indicated by tests (e.g.: System.IO.Ports.Tests.SerialStream_EndRead.EndReadAfterClose)
                 // expects to be able to call EndRead after Close/Dispose - even if disposed _threadPoolBinding can free the
                 // native overlapped.
-                _threadPoolBinding!.FreeNativeOverlapped(overlappedPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _threadPoolBinding!.FreeNativeOverlapped(overlappedPtr);
+                }
             }
 
             // Check for non-timeout errors during the read.
@@ -932,7 +1054,7 @@ namespace System.IO.Ports
         // Note, assumed IAsyncResult argument is of derived type SerialStreamAsyncResult,
         // and throws an exception if untrue.
         // Also fails if called in port's break state.
-        public override unsafe void EndWrite(IAsyncResult asyncResult)
+        public override void EndWrite(IAsyncResult asyncResult)
         {
             if (!_isAsync)
             {
@@ -973,13 +1095,22 @@ namespace System.IO.Ports
             }
 
             // Free memory, GC handles.
-            NativeOverlapped* overlappedPtr = afsar._overlapped;
+            NativeOverlapped* overlappedPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlappedPtr = afsar._overlapped;
+            }
             if (overlappedPtr != null)
             {
                 // Legacy behavior as indicated by tests (e.g.: System.IO.Ports.Tests.SerialStream_EndWrite.EndWriteAfterSerialStreamClose)
                 // expects to be able to call EndWrite after Close/Dispose - even if disposed _threadPoolBinding can free the
                 // native overlapped.
-                _threadPoolBinding!.FreeNativeOverlapped(overlappedPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _threadPoolBinding!.FreeNativeOverlapped(overlappedPtr);
+                }
             }
 
             // Now check for any error during the write.
@@ -996,7 +1127,11 @@ namespace System.IO.Ports
         public override void Flush()
         {
             if (_handle == null) throw new ObjectDisposedException(SR.Port_not_open);
-            Interop.Kernel32.FlushFileBuffers(_handle!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.FlushFileBuffers(_handle!);
+            }
         }
 
         // Blocking read operation, returning the number of bytes read from the stream.
@@ -1006,7 +1141,7 @@ namespace System.IO.Ports
             return Read(array, offset, count, ReadTimeout);
         }
 
-        internal unsafe int Read(byte[] array, int offset, int count, int timeout)
+        internal int Read(byte[] array, int offset, int count, int timeout)
         {
             CheckReadWriteArguments(array, offset, count);
 
@@ -1022,7 +1157,11 @@ namespace System.IO.Ports
             }
             else
             {
-                numBytes = ReadFileNative(array, offset, count, null, out _);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = ReadFileNative(array, offset, count, null, out _);
+                }
                 if (numBytes == -1)
                 {
                     throw Win32Marshal.GetExceptionForLastWin32Error();
@@ -1035,7 +1174,7 @@ namespace System.IO.Ports
             return numBytes;
         }
 
-        internal unsafe int ReadByte(int _/*timeout*/)
+        internal int ReadByte(int _/*timeout*/)
         {
             if (_handle == null) InternalResources.FileNotOpen();
 
@@ -1047,7 +1186,11 @@ namespace System.IO.Ports
             }
             else
             {
-                numBytes = ReadFileNative(_tempBuf, 0, 1, null, out _);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = ReadFileNative(_tempBuf, 0, 1, null, out _);
+                }
                 if (numBytes == -1)
                 {
                     throw Win32Marshal.GetExceptionForLastWin32Error();
@@ -1064,11 +1207,15 @@ namespace System.IO.Ports
         {
             if (_handle == null) InternalResources.FileNotOpen();
 
-            if (!Interop.Kernel32.SetupComm(_handle!, readBufferSize, writeBufferSize))
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Kernel32.SetupComm(_handle!, readBufferSize, writeBufferSize))
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+            }
         }
 
-        internal unsafe void Write(byte[] array, int offset, int count, int timeout)
+        internal void Write(byte[] array, int offset, int count, int timeout)
         {
             CheckWriteArguments(array, offset, count);
 
@@ -1089,7 +1236,11 @@ namespace System.IO.Ports
             else
             {
                 int hr;
-                numBytes = WriteFileNative(array, offset, count, null, out hr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = WriteFileNative(array, offset, count, null, out hr);
+                }
                 if (numBytes == -1)
                 {
                     // This is how writes timeout on Win9x.
@@ -1105,7 +1256,7 @@ namespace System.IO.Ports
         }
 
         // use default timeout as argument to WriteByte override with timeout arg
-        public override unsafe void WriteByte(byte value)
+        public override void WriteByte(byte value)
         {
             if (_inBreak)
                 throw new InvalidOperationException(SR.In_Break_State);
@@ -1126,7 +1277,11 @@ namespace System.IO.Ports
             }
             else
             {
-                numBytes = WriteFileNative(_tempBuf, 0, 1, null, out _);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numBytes = WriteFileNative(_tempBuf, 0, 1, null, out _);
+                }
                 if (numBytes == -1)
                 {
                     // This is how writes timeout on Win9x.
@@ -1149,12 +1304,16 @@ namespace System.IO.Ports
         // Initializes unmananged DCB struct, to be called after opening communications resource.
         // assumes we have already: baudRate, parity, dataBits, stopBits
         // should only be called in SerialStream(...)
-        private unsafe void InitializeDCB(int baudRate, Parity parity, int dataBits, StopBits stopBits, bool discardNull)
+        private void InitializeDCB(int baudRate, Parity parity, int dataBits, StopBits stopBits, bool discardNull)
         {
             // first get the current dcb structure setup
-            if (!Interop.Kernel32.GetCommState(_handle!, ref _dcb))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+                if (!Interop.Kernel32.GetCommState(_handle!, ref _dcb))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
             }
             _dcb.DCBlength = (uint)sizeof(Interop.Kernel32.DCB);
 
@@ -1245,9 +1404,13 @@ namespace System.IO.Ports
             _dcb.EvtChar = Interop.Kernel32.DCB.EOFCHAR;
 
             // set DCB structure
-            if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error();
+                if (!Interop.Kernel32.SetCommState(_handle!, ref _dcb))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error();
+                }
             }
         }
 
@@ -1344,20 +1507,26 @@ namespace System.IO.Ports
 
         // ----SUBSECTION: internal methods supporting public read/write methods-------*
 
-        private unsafe SerialStreamAsyncResult BeginReadCore(byte[] array, int offset, int numBytes, AsyncCallback? userCallback, object? stateObject)
+        private SerialStreamAsyncResult BeginReadCore(byte[] array, int offset, int numBytes, AsyncCallback? userCallback, object? stateObject)
         {
             // Create and store async stream class library specific data in the
             // async result
             ManualResetEvent waitHandle = new ManualResetEvent(false);
             SerialStreamAsyncResult asyncResult = new SerialStreamAsyncResult(userCallback, stateObject, isWrite: false, waitHandle);
 
-            NativeOverlapped* intOverlapped = _threadPoolBinding!.AllocateNativeOverlapped(s_IOCallback, asyncResult, array);
-
-            asyncResult._overlapped = intOverlapped;
 
             // queue an async ReadFile operation and pass in a packed overlapped
             //int r = ReadFile(_handle, array, numBytes, null, intOverlapped);
-            int r = ReadFileNative(array, offset, numBytes, intOverlapped, out int hr);
+            int hr;
+            int r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeOverlapped* intOverlapped = _threadPoolBinding!.AllocateNativeOverlapped(s_IOCallback, asyncResult, array);
+
+                asyncResult._overlapped = intOverlapped;
+                r = ReadFileNative(array, offset, numBytes, intOverlapped, out hr);
+            }
 
             // ReadFile, the OS version, will return 0 on failure.  But
             // my ReadFileNative wrapper returns -1.  My wrapper will return
@@ -1383,19 +1552,25 @@ namespace System.IO.Ports
             return asyncResult;
         }
 
-        private unsafe SerialStreamAsyncResult BeginWriteCore(byte[] array, int offset, int numBytes, AsyncCallback? userCallback, object? stateObject)
+        private SerialStreamAsyncResult BeginWriteCore(byte[] array, int offset, int numBytes, AsyncCallback? userCallback, object? stateObject)
         {
             // Create and store async stream class library specific data in the
             // async result
             ManualResetEvent waitHandle = new ManualResetEvent(false);
             SerialStreamAsyncResult asyncResult = new SerialStreamAsyncResult(userCallback, stateObject, isWrite: true, waitHandle);
 
-            NativeOverlapped* intOverlapped = _threadPoolBinding!.AllocateNativeOverlapped(s_IOCallback, asyncResult, array);
-
-            asyncResult._overlapped = intOverlapped;
 
             // queue an async WriteFile operation and pass in a packed overlapped
-            int r = WriteFileNative(array, offset, numBytes, intOverlapped, out int hr);
+            int hr;
+            int r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeOverlapped* intOverlapped = _threadPoolBinding!.AllocateNativeOverlapped(s_IOCallback, asyncResult, array);
+
+                asyncResult._overlapped = intOverlapped;
+                r = WriteFileNative(array, offset, numBytes, intOverlapped, out hr);
+            }
 
             // WriteFile, the OS version, will return 0 on failure.  But
             // my WriteFileNative wrapper returns -1.  My wrapper will return
@@ -1443,9 +1618,21 @@ namespace System.IO.Ports
             fixed (byte* p = bytes)
             {
                 if (_isAsync)
-                    r = Interop.Kernel32.ReadFile(_handle!, p + offset, count, IntPtr.Zero, overlapped);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.ReadFile(_handle!, p + offset, count, IntPtr.Zero, overlapped);
+                    }
+                }
                 else
-                    r = Interop.Kernel32.ReadFile(_handle!, p + offset, count, out numBytesRead, IntPtr.Zero);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.ReadFile(_handle!, p + offset, count, out numBytesRead, IntPtr.Zero);
+                    }
+                }
             }
 
             if (r == 0)
@@ -1492,9 +1679,21 @@ namespace System.IO.Ports
             fixed (byte* p = bytes)
             {
                 if (_isAsync)
-                    r = Interop.Kernel32.WriteFile(_handle!, p + offset, count, IntPtr.Zero, overlapped);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.WriteFile(_handle!, p + offset, count, IntPtr.Zero, overlapped);
+                    }
+                }
                 else
-                    r = Interop.Kernel32.WriteFile(_handle!, p + offset, count, out numBytesWritten, IntPtr.Zero);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.WriteFile(_handle!, p + offset, count, out numBytesWritten, IntPtr.Zero);
+                    }
+                }
             }
 
             if (r == 0)
@@ -1524,8 +1723,13 @@ namespace System.IO.Ports
         private static unsafe void AsyncFSCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
         {
             // Extract async the result from overlapped structure
-            SerialStreamAsyncResult asyncResult =
-                (SerialStreamAsyncResult)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped)!;
+            SerialStreamAsyncResult asyncResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                asyncResult =
+                    (SerialStreamAsyncResult)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped)!;
+            }
 
             asyncResult._numBytes = (int)numBytes;
             asyncResult._errorCode = (int)errorCode;
@@ -1573,7 +1777,7 @@ namespace System.IO.Ports
             private readonly string portName;
 #endif
 
-            internal unsafe EventLoopRunner(SerialStream stream)
+            internal EventLoopRunner(SerialStream stream)
             {
                 handle = stream._handle!;
                 threadPoolBinding = stream._threadPoolBinding!;
@@ -1582,7 +1786,11 @@ namespace System.IO.Ports
                 callErrorEvents = new WaitCallback(CallErrorEvents);
                 callReceiveEvents = new WaitCallback(CallReceiveEvents);
                 callPinEvents = new WaitCallback(CallPinEvents);
-                freeNativeOverlappedCallback = new IOCompletionCallback(FreeNativeOverlappedCallback);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    freeNativeOverlappedCallback = new IOCompletionCallback(FreeNativeOverlappedCallback);
+                }
                 isAsync = stream._isAsync;
 #if DEBUG
                 portName = stream._portName;
@@ -1598,7 +1806,7 @@ namespace System.IO.Ports
             }
 
             // This is the blocking method that waits for an event to occur.  It wraps the SDK's WaitCommEvent function.
-            internal unsafe void WaitForCommEvent()
+            internal void WaitForCommEvent()
             {
                 int unused = 0;
                 bool doCleanup = false;
@@ -1612,55 +1820,63 @@ namespace System.IO.Ports
                         asyncResult._numBytes = 2;
 
                         waitCommEventWaitHandle.Reset();
-                        intOverlapped = threadPoolBinding.AllocateNativeOverlapped(freeNativeOverlappedCallback, asyncResult, null);
-                        intOverlapped->EventHandle = waitCommEventWaitHandle.SafeWaitHandle.DangerousGetHandle();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            intOverlapped = threadPoolBinding.AllocateNativeOverlapped(freeNativeOverlappedCallback, asyncResult, null);
+                            intOverlapped->EventHandle = waitCommEventWaitHandle.SafeWaitHandle.DangerousGetHandle();
+                        }
                     }
 
                     fixed (int* eventsOccurredPtr = &eventsOccurred)
                     {
-                        if (!Interop.Kernel32.WaitCommEvent(handle, eventsOccurredPtr, intOverlapped))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            int hr = Marshal.GetLastPInvokeError();
-
-                            // When a device is disconnected unexpectedly from a serial port, there appear to be
-                            // at least three error codes Windows or drivers may return.
-                            const int ERROR_DEVICE_REMOVED = 1617;
-                            if (hr == Interop.Errors.ERROR_ACCESS_DENIED || hr == Interop.Errors.ERROR_BAD_COMMAND || hr == ERROR_DEVICE_REMOVED)
+                            if (!Interop.Kernel32.WaitCommEvent(handle, eventsOccurredPtr, intOverlapped))
                             {
-                                doCleanup = true;
-                                break;
-                            }
-                            if (hr == Interop.Errors.ERROR_IO_PENDING)
-                            {
-                                Debug.Assert(isAsync, "The port is not open for async, so we should not get ERROR_IO_PENDING from WaitCommEvent");
-                                int error;
+                                int hr = Marshal.GetLastPInvokeError();
 
-                                // if we get IO pending, MSDN says we should wait on the WaitHandle, then call GetOverlappedResult
-                                // to get the results of WaitCommEvent.
-                                bool success = waitCommEventWaitHandle.WaitOne();
-                                Debug.Assert(success, $"waitCommEventWaitHandle.WaitOne() returned error {Marshal.GetLastPInvokeError()}");
-
-                                do
+                                // When a device is disconnected unexpectedly from a serial port, there appear to be
+                                // at least three error codes Windows or drivers may return.
+                                const int ERROR_DEVICE_REMOVED = 1617;
+                                if (hr == Interop.Errors.ERROR_ACCESS_DENIED || hr == Interop.Errors.ERROR_BAD_COMMAND || hr == ERROR_DEVICE_REMOVED)
                                 {
-                                    // NOTE: GetOverlappedResult will modify the original pointer passed into WaitCommEvent.
-                                    success = Interop.Kernel32.GetOverlappedResult(handle, intOverlapped, ref unused, false);
-                                    error = Marshal.GetLastPInvokeError();
+                                    doCleanup = true;
+                                    break;
                                 }
-                                while (error == Interop.Errors.ERROR_IO_INCOMPLETE && !ShutdownLoop && !success);
-
-                                if (!success)
+                                if (hr == Interop.Errors.ERROR_IO_PENDING)
                                 {
-                                    // Ignore ERROR_IO_INCOMPLETE and ERROR_INVALID_PARAMETER, because there's a chance we'll get
-                                    // one of those while shutting down
-                                    if (!((error == Interop.Errors.ERROR_IO_INCOMPLETE || error == Interop.Errors.ERROR_INVALID_PARAMETER) && ShutdownLoop))
-                                        Debug.Fail("GetOverlappedResult returned error, we might leak intOverlapped memory" + error.ToString(CultureInfo.InvariantCulture));
+                                    Debug.Assert(isAsync, "The port is not open for async, so we should not get ERROR_IO_PENDING from WaitCommEvent");
+                                    int error;
+
+                                    // if we get IO pending, MSDN says we should wait on the WaitHandle, then call GetOverlappedResult
+                                    // to get the results of WaitCommEvent.
+                                    bool success = waitCommEventWaitHandle.WaitOne();
+                                    Debug.Assert(success, $"waitCommEventWaitHandle.WaitOne() returned error {Marshal.GetLastPInvokeError()}");
+
+                                    do
+                                    {
+                                        // NOTE: GetOverlappedResult will modify the original pointer passed into WaitCommEvent.
+                                        success = Interop.Kernel32.GetOverlappedResult(handle, intOverlapped, ref unused, false);
+                                        error = Marshal.GetLastPInvokeError();
+                                    }
+                                    while (error == Interop.Errors.ERROR_IO_INCOMPLETE && !ShutdownLoop && !success);
+
+                                    if (!success)
+                                    {
+                                        // Ignore ERROR_IO_INCOMPLETE and ERROR_INVALID_PARAMETER, because there's a chance we'll get
+                                        // one of those while shutting down
+                                        if (!((error == Interop.Errors.ERROR_IO_INCOMPLETE || error == Interop.Errors.ERROR_INVALID_PARAMETER) && ShutdownLoop))
+                                            Debug.Fail("GetOverlappedResult returned error, we might leak intOverlapped memory" + error.ToString(CultureInfo.InvariantCulture));
+                                    }
                                 }
-                            }
-                            else if (hr != Interop.Errors.ERROR_INVALID_PARAMETER)
-                            {
-                                // ignore ERROR_INVALID_PARAMETER errors.  WaitCommError seems to return this
-                                // when SetCommMask is changed while it's blocking (like we do in Dispose())
-                                Debug.Fail("WaitCommEvent returned error " + hr);
+                                else if (hr != Interop.Errors.ERROR_INVALID_PARAMETER)
+                                {
+                                    // ignore ERROR_INVALID_PARAMETER errors.  WaitCommError seems to return this
+                                    // when SetCommMask is changed while it's blocking (like we do in Dispose())
+                                    Debug.Fail("WaitCommEvent returned error " + hr);
+                                }
                             }
                         }
                     }
@@ -1671,7 +1887,13 @@ namespace System.IO.Ports
                     if (isAsync)
                     {
                         if (Interlocked.Decrement(ref asyncResult!._numBytes) == 0)
-                            threadPoolBinding.FreeNativeOverlapped(intOverlapped);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                threadPoolBinding.FreeNativeOverlapped(intOverlapped);
+                            }
+                        }
                     }
                 } // while (!ShutdownLoop)
 
@@ -1679,18 +1901,33 @@ namespace System.IO.Ports
                 {
                     // the rest will be handled in Dispose()
                     endEventLoop = true;
-                    threadPoolBinding.FreeNativeOverlapped(intOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        threadPoolBinding.FreeNativeOverlapped(intOverlapped);
+                    }
                 }
             }
 
             private unsafe void FreeNativeOverlappedCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
             {
                 // Extract the async result from overlapped structure
-                SerialStreamAsyncResult asyncResult =
-                    (SerialStreamAsyncResult)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped)!;
+                SerialStreamAsyncResult asyncResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    asyncResult =
+                        (SerialStreamAsyncResult)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped)!;
+                }
 
                 if (Interlocked.Decrement(ref asyncResult._numBytes) == 0)
-                    threadPoolBinding.FreeNativeOverlapped(pOverlapped);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        threadPoolBinding.FreeNativeOverlapped(pOverlapped);
+                    }
+                }
             }
 
             private void CallEvents(int nativeEvents)
@@ -1701,23 +1938,27 @@ namespace System.IO.Ports
                 if ((nativeEvents & (Interop.Kernel32.CommEvents.EV_ERR | Interop.Kernel32.CommEvents.EV_RXCHAR)) != 0)
                 {
                     int errors = 0;
-                    if (!Interop.Kernel32.ClearCommError(handle, ref errors, IntPtr.Zero))
+                    // SAFETY: To be audited
+                    unsafe
                     {
+                        if (!Interop.Kernel32.ClearCommError(handle, ref errors, IntPtr.Zero))
+                        {
 
-                        //throw Win32Marshal.GetExceptionForLastWin32Error();
+                            //throw Win32Marshal.GetExceptionForLastWin32Error();
 
-                        // We don't want to throw an exception from the background thread which is un-catchable and hence tear down the process.
-                        // At present we don't have a first class event that we can raise for this class of fatal errors. One possibility is
-                        // to overload SeralErrors event to include another enum (perhaps CE_IOE) that we can use for this purpose.
-                        // In the absence of that, it is better to eat this error silently than tearing down the process (lesser of the evil).
-                        // This uncleared comm error will most likely blow up when the device is accessed by other APIs (such as Read) on the
-                        // main thread and hence become known. It is bit roundabout but acceptable.
-                        //
-                        // Shutdown the event runner loop (probably bit drastic but we did come across a fatal error).
-                        // Defer actual dispose chores until finalization though.
-                        endEventLoop = true;
-                        Thread.MemoryBarrier();
-                        return;
+                            // We don't want to throw an exception from the background thread which is un-catchable and hence tear down the process.
+                            // At present we don't have a first class event that we can raise for this class of fatal errors. One possibility is
+                            // to overload SeralErrors event to include another enum (perhaps CE_IOE) that we can use for this purpose.
+                            // In the absence of that, it is better to eat this error silently than tearing down the process (lesser of the evil).
+                            // This uncleared comm error will most likely blow up when the device is accessed by other APIs (such as Read) on the
+                            // main thread and hence become known. It is bit roundabout but acceptable.
+                            //
+                            // Shutdown the event runner loop (probably bit drastic but we did come across a fatal error).
+                            // Defer actual dispose chores until finalization though.
+                            endEventLoop = true;
+                            Thread.MemoryBarrier();
+                            return;
+                        }
                     }
 
                     errors &= ErrorEvents;
@@ -1810,7 +2051,7 @@ namespace System.IO.Ports
         // This is an internal object implementing IAsyncResult with fields
         // for all of the relevant data necessary to complete the IO operation.
         // This is used by AsyncFSCallback and all async methods.
-        internal sealed unsafe class SerialStreamAsyncResult : IAsyncResult
+        internal sealed class SerialStreamAsyncResult : IAsyncResult
         {
             // User code callback
             internal readonly AsyncCallback? _userCallback;
@@ -1823,7 +2064,7 @@ namespace System.IO.Ports
             internal int _EndXxxCalled;   // Whether we've called EndXxx already.
             internal int _numBytes;     // number of bytes read OR written
             internal int _errorCode;
-            internal NativeOverlapped* _overlapped;
+            internal unsafe NativeOverlapped* _overlapped;
 
             internal SerialStreamAsyncResult(AsyncCallback? userCallback, object? userStateObject, bool isWrite, ManualResetEvent waitHandle)
             {

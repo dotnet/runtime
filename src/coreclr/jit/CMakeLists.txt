@@ -1,6 +1,6 @@
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-if (NOT CLR_CMAKE_HOST_ARCH_ARMV6 AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
+if (NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 include_directories("./jitstd")
 include_directories("../inc")
@@ -44,9 +44,6 @@ function(create_standalone_jit)
   elseif((TARGETDETAILS_ARCH STREQUAL "arm") OR (TARGETDETAILS_ARCH STREQUAL "armel"))
     set(JIT_ARCH_SOURCES ${JIT_ARM_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_ARM_HEADERS})
-  elseif((TARGETDETAILS_ARCH STREQUAL "armv6") OR (TARGETDETAILS_ARCH STREQUAL "armv6l"))
-    set(JIT_ARCH_SOURCES ${JIT_ARMV6_SOURCES})
-    set(JIT_ARCH_HEADERS ${JIT_ARMV6_HEADERS})
   elseif(TARGETDETAILS_ARCH STREQUAL "x86")
     set(JIT_ARCH_SOURCES ${JIT_I386_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_I386_HEADERS})
@@ -65,7 +62,7 @@ function(create_standalone_jit)
   elseif(TARGETDETAILS_ARCH STREQUAL "riscv64")
     set(JIT_ARCH_SOURCES ${JIT_RISCV64_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_RISCV64_HEADERS})
-  elseif(TARGETDETAILS_ARCH STREQUAL "wasm")
+  elseif(TARGETDETAILS_ARCH STREQUAL "wasm" OR TARGETDETAILS_ARCH STREQUAL "wasm64")
     set(JIT_ARCH_SOURCES ${JIT_WASM_SOURCES})
     set(JIT_ARCH_HEADERS ${JIT_WASM_HEADERS})
   else()
@@ -86,9 +83,11 @@ function(create_standalone_jit)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_MASKED_HW_INTRINSICS)
   endif ()
 
-  if (TARGETDETAILS_ARCH STREQUAL "wasm")
+  if (TARGETDETAILS_ARCH STREQUAL "wasm" OR TARGETDETAILS_ARCH STREQUAL "wasm64")
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_SIMD)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_HW_INTRINSICS)
+    # Standalone Wasm JITs must support Browser profiling regardless of the configured host OS.
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_R2R_PGO)
   endif ()
 endfunction()
 
@@ -275,10 +274,6 @@ set( JIT_ARM64_SOURCES
   unwindarm64.cpp
   hwintrinsicarm64.cpp
   hwintrinsiccodegenarm64.cpp
-)
-
-set( JIT_ARMV6_SOURCES
-  # Not supported as JIT target
 )
 
 set( JIT_S390X_SOURCES
@@ -481,10 +476,6 @@ set( JIT_ARM_HEADERS
   targetarm.h
 )
 
-set ( JIT_ARMV6_HEADERS
-  # Not supported as JIT target
-)
-
 set ( JIT_S390X_HEADERS
   # Not supported as JIT target
 )
@@ -538,8 +529,6 @@ convert_to_absolute_path(JIT_I386_SOURCES ${JIT_I386_SOURCES})
 convert_to_absolute_path(JIT_I386_HEADERS ${JIT_I386_HEADERS})
 convert_to_absolute_path(JIT_ARM64_SOURCES ${JIT_ARM64_SOURCES})
 convert_to_absolute_path(JIT_ARM64_HEADERS ${JIT_ARM64_HEADERS})
-convert_to_absolute_path(JIT_ARMV6_SOURCES ${JIT_ARMV6_SOURCES})
-convert_to_absolute_path(JIT_ARMV6_HEADERS ${JIT_ARMV6_HEADERS})
 convert_to_absolute_path(JIT_S390X_SOURCES ${JIT_S390X_SOURCES})
 convert_to_absolute_path(JIT_S390X_HEADERS ${JIT_S390X_HEADERS})
 convert_to_absolute_path(JIT_LOONGARCH64_SOURCES ${JIT_LOONGARCH64_SOURCES})
@@ -555,9 +544,6 @@ if(CLR_CMAKE_TARGET_ARCH_AMD64)
 elseif(CLR_CMAKE_TARGET_ARCH_ARM)
   set(JIT_ARCH_SOURCES ${JIT_ARM_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_ARM_HEADERS})
-elseif(CLR_CMAKE_TARGET_ARCH_ARMV6)
-  set(JIT_ARCH_SOURCES ${JIT_ARMV6_SOURCES})
-  set(JIT_ARCH_HEADERS ${JIT_ARMV6_HEADERS})
 elseif(CLR_CMAKE_TARGET_ARCH_I386)
   set(JIT_ARCH_SOURCES ${JIT_I386_SOURCES})
   set(JIT_ARCH_HEADERS ${JIT_I386_HEADERS})
@@ -609,7 +595,6 @@ endif()
 add_custom_target(jit_exports DEPENDS ${JIT_EXPORTS_FILE})
 
 set(JIT_LINK_LIBRARIES
-   utilcodestaticnohost
    minipal
 )
 
@@ -620,7 +605,6 @@ set(JIT_ARCH_LINK_LIBRARIES
 if(CLR_CMAKE_HOST_UNIX)
     list(APPEND JIT_LINK_LIBRARIES
        mscorrc
-       coreclrpal
        coreclrminipal
     )
 else()
@@ -746,7 +730,7 @@ if (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 endif (CLR_CMAKE_TARGET_ARCH_ARM64 OR CLR_CMAKE_TARGET_ARCH_AMD64)
 
 if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
-  create_standalone_jit(TARGET clrjit_universal_wasm_${ARCH_HOST_NAME} OS universal ARCH wasm)
+  create_standalone_jit(TARGET clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME} OS universal ARCH ${ARCH_TARGET_NAME})
 endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)
 
 if (CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
@@ -762,7 +746,7 @@ else()
 endif (CLR_CMAKE_TARGET_ARCH_RISCV64)
 
 if (CLR_CMAKE_TARGET_UNIX)
-    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL armv6 AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT ARCH_TARGET_NAME STREQUAL wasm)
+    if (NOT ARCH_TARGET_NAME STREQUAL s390x AND NOT ARCH_TARGET_NAME STREQUAL ppc64le AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
       if(CLR_CMAKE_TARGET_ARCH_ARM OR CLR_CMAKE_TARGET_ARCH_ARM64)
         set(AOT_COMPILER_JIT clrjit_universal_${ARCH_TARGET_NAME}_${ARCH_HOST_NAME})
       else()

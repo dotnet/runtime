@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Xunit;
 using System.IO.Pipes;
 using System.Linq;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.IO.Tests
 {
@@ -228,31 +229,36 @@ namespace System.IO.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.iOS & ~TestPlatforms.tvOS)]
         public async Task ReadAllBytesAsync_NonSeekableFileStream_InUnix()
         {
-            string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // A fifo would create a non-seekable file that can be opened by path,
+            // but macOS kqueue doesn't reliably report EOF for a fifo (https://github.com/dotnet/runtime/issues/139100).
+            // Use an anonymous pipe instead, with its read end opened by path via /dev/fd/<n>.
+            SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle);
 
             var contentBytes = new byte[] { 1, 2, 3 };
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-            Task readTask = Task.Factory.StartNew(async () =>
+            try
             {
-                byte[] readBytes = await File.ReadAllBytesAsync(fifoPath, cts.Token);
-                Assert.Equal<byte>(contentBytes, readBytes);
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
-            .Unwrap().WaitAsync(cts.Token);
-
-            Task writeTask = Task.Factory.StartNew(() =>
-            {
-                using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
-                foreach (byte content in contentBytes)
+                Task writeTask = Task.Run(() =>
                 {
-                    fs.WriteByte(content);
-                }
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
-            .WaitAsync(cts.Token);
+                    using var fs = new FileStream(writeHandle, FileAccess.Write);
+                    foreach (byte content in contentBytes)
+                    {
+                        fs.WriteByte(content);
+                    }
+                });
 
-            await new Task[] { readTask, writeTask }.WhenAllOrAnyFailed();
+                byte[] readBytes = await File.ReadAllBytesAsync($"/dev/fd/{readHandle.DangerousGetHandle()}", cts.Token);
+                Assert.Equal<byte>(contentBytes, readBytes);
+
+                await writeTask;
+            }
+            finally
+            {
+                readHandle.Dispose();
+                writeHandle.Dispose();
+            }
         }
     }
 }

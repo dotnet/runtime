@@ -286,6 +286,9 @@ void StackLevelSetter::SetThrowHelperBlocks(GenTree* node, BasicBlock* block)
         case GT_INDEX_ADDR:
             if (node->AsIndexAddr()->IsBoundsChecked())
             {
+#if defined(TARGET_WASMARCH)
+                SetThrowHelperBlock(SCK_NULL_CHECK, block);
+#endif
                 SetThrowHelperBlock(SCK_RNGCHK_FAIL, block);
             }
             break;

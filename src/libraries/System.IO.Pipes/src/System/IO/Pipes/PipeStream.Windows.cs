@@ -233,9 +233,13 @@ namespace System.IO.Pipes
         private protected static void ValidateHandleIsPipe(SafePipeHandle safePipeHandle)
         {
             // Check that this handle is infact a handle to a pipe.
-            if (Interop.Kernel32.GetFileType(safePipeHandle) != Interop.Kernel32.FileTypes.FILE_TYPE_PIPE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new IOException(SR.IO_InvalidPipeHandle);
+                if (Interop.Kernel32.GetFileType(safePipeHandle) != Interop.Kernel32.FileTypes.FILE_TYPE_PIPE)
+                {
+                    throw new IOException(SR.IO_InvalidPipeHandle);
+                }
             }
         }
 
@@ -291,7 +295,7 @@ namespace System.IO.Pipes
             Interlocked.Exchange(ref _reusableWriteValueTaskSource, null)?.Dispose();
         }
 
-        private unsafe int ReadCore(Span<byte> buffer)
+        private int ReadCore(Span<byte> buffer)
         {
             DebugAssertHandleValid(_handle!);
             Debug.Assert(!_isAsync);
@@ -301,36 +305,40 @@ namespace System.IO.Pipes
                 return 0;
             }
 
-            fixed (byte* p = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                int bytesRead = 0;
-                if (Interop.Kernel32.ReadFile(_handle!, p, buffer.Length, out bytesRead, IntPtr.Zero) != 0)
+                fixed (byte* p = &MemoryMarshal.GetReference(buffer))
                 {
-                    _isMessageComplete = true;
-                    return bytesRead;
-                }
-                else
-                {
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    _isMessageComplete = errorCode != Interop.Errors.ERROR_MORE_DATA;
-                    switch (errorCode)
+                    int bytesRead = 0;
+                    if (Interop.Kernel32.ReadFile(_handle!, p, buffer.Length, out bytesRead, IntPtr.Zero) != 0)
                     {
-                        case Interop.Errors.ERROR_MORE_DATA:
-                            return bytesRead;
+                        _isMessageComplete = true;
+                        return bytesRead;
+                    }
+                    else
+                    {
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        _isMessageComplete = errorCode != Interop.Errors.ERROR_MORE_DATA;
+                        switch (errorCode)
+                        {
+                            case Interop.Errors.ERROR_MORE_DATA:
+                                return bytesRead;
 
-                        case Interop.Errors.ERROR_BROKEN_PIPE:
-                        case Interop.Errors.ERROR_PIPE_NOT_CONNECTED:
-                            State = PipeState.Broken;
-                            return 0;
+                            case Interop.Errors.ERROR_BROKEN_PIPE:
+                            case Interop.Errors.ERROR_PIPE_NOT_CONNECTED:
+                                State = PipeState.Broken;
+                                return 0;
 
-                        default:
-                            throw Win32Marshal.GetExceptionForWin32Error(errorCode, string.Empty);
+                            default:
+                                throw Win32Marshal.GetExceptionForWin32Error(errorCode, string.Empty);
+                        }
                     }
                 }
             }
         }
 
-        private unsafe ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
+        private ValueTask<int> ReadAsyncCore(Memory<byte> buffer, CancellationToken cancellationToken)
         {
             Debug.Assert(_isAsync);
 
@@ -339,39 +347,47 @@ namespace System.IO.Pipes
             try
             {
                 vts.PrepareForOperation(buffer);
-                Debug.Assert(vts._memoryHandle.Pointer != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(vts._memoryHandle.Pointer != null);
+                }
 
                 // Queue an async ReadFile operation.
-                if (Interop.Kernel32.ReadFile(_handle!, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, vts._overlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    switch (errorCode)
+                    if (Interop.Kernel32.ReadFile(_handle!, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, vts._overlapped) == 0)
                     {
-                        case Interop.Errors.ERROR_IO_PENDING:
-                            // Common case: IO was initiated, completion will be handled by callback.
-                            // Register for cancellation now that the operation has been initiated.
-                            vts.RegisterForCancellation(cancellationToken);
-                            break;
+                        // The operation failed, or it's pending.
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        switch (errorCode)
+                        {
+                            case Interop.Errors.ERROR_IO_PENDING:
+                                // Common case: IO was initiated, completion will be handled by callback.
+                                // Register for cancellation now that the operation has been initiated.
+                                vts.RegisterForCancellation(cancellationToken);
+                                break;
 
-                        case Interop.Errors.ERROR_MORE_DATA:
-                            // The operation is completing asynchronously but there's nothing to cancel.
-                            break;
+                            case Interop.Errors.ERROR_MORE_DATA:
+                                // The operation is completing asynchronously but there's nothing to cancel.
+                                break;
 
-                        // One side has closed its handle or server disconnected.
-                        // Set the state to Broken and do some cleanup work
-                        case Interop.Errors.ERROR_BROKEN_PIPE:
-                        case Interop.Errors.ERROR_PIPE_NOT_CONNECTED:
-                            State = PipeState.Broken;
-                            vts._overlapped->InternalLow = IntPtr.Zero;
-                            vts.Dispose();
-                            UpdateMessageCompletion(true);
-                            return new ValueTask<int>(0);
+                            // One side has closed its handle or server disconnected.
+                            // Set the state to Broken and do some cleanup work
+                            case Interop.Errors.ERROR_BROKEN_PIPE:
+                            case Interop.Errors.ERROR_PIPE_NOT_CONNECTED:
+                                State = PipeState.Broken;
+                                vts._overlapped->InternalLow = IntPtr.Zero;
+                                vts.Dispose();
+                                UpdateMessageCompletion(true);
+                                return new ValueTask<int>(0);
 
-                        default:
-                            // Error. Callback will not be called.
-                            vts.Dispose();
-                            return ValueTask.FromException<int>(Win32Marshal.GetExceptionForWin32Error(errorCode));
+                            default:
+                                // Error. Callback will not be called.
+                                vts.Dispose();
+                                return ValueTask.FromException<int>(Win32Marshal.GetExceptionForWin32Error(errorCode));
+                        }
                     }
                 }
             }
@@ -385,7 +401,7 @@ namespace System.IO.Pipes
             return new ValueTask<int>(vts, vts.Version);
         }
 
-        private unsafe void WriteCore(ReadOnlySpan<byte> buffer)
+        private void WriteCore(ReadOnlySpan<byte> buffer)
         {
             DebugAssertHandleValid(_handle!);
             Debug.Assert(!_isAsync);
@@ -395,17 +411,21 @@ namespace System.IO.Pipes
                 return;
             }
 
-            fixed (byte* p = &MemoryMarshal.GetReference(buffer))
+            // SAFETY: To be audited
+            unsafe
             {
-                int bytesWritten = 0;
-                if (Interop.Kernel32.WriteFile(_handle!, p, buffer.Length, out bytesWritten, IntPtr.Zero) == 0)
+                fixed (byte* p = &MemoryMarshal.GetReference(buffer))
                 {
-                    throw WinIOError(Marshal.GetLastPInvokeError());
+                    int bytesWritten = 0;
+                    if (Interop.Kernel32.WriteFile(_handle!, p, buffer.Length, out bytesWritten, IntPtr.Zero) == 0)
+                    {
+                        throw WinIOError(Marshal.GetLastPInvokeError());
+                    }
                 }
             }
         }
 
-        private unsafe ValueTask WriteAsyncCore(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+        private ValueTask WriteAsyncCore(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
         {
             Debug.Assert(_isAsync);
 
@@ -414,25 +434,33 @@ namespace System.IO.Pipes
             try
             {
                 vts.PrepareForOperation(buffer);
-                Debug.Assert(vts._memoryHandle.Pointer != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(vts._memoryHandle.Pointer != null);
+                }
 
                 // Queue an async WriteFile operation.
-                if (Interop.Kernel32.WriteFile(_handle!, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, vts._overlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    switch (errorCode)
+                    if (Interop.Kernel32.WriteFile(_handle!, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, vts._overlapped) == 0)
                     {
-                        case Interop.Errors.ERROR_IO_PENDING:
-                            // Common case: IO was initiated, completion will be handled by callback.
-                            // Register for cancellation now that the operation has been initiated.
-                            vts.RegisterForCancellation(cancellationToken);
-                            break;
+                        // The operation failed, or it's pending.
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        switch (errorCode)
+                        {
+                            case Interop.Errors.ERROR_IO_PENDING:
+                                // Common case: IO was initiated, completion will be handled by callback.
+                                // Register for cancellation now that the operation has been initiated.
+                                vts.RegisterForCancellation(cancellationToken);
+                                break;
 
-                        default:
-                            // Error. Callback will not be invoked.
-                            vts.Dispose();
-                            return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(WinIOError(errorCode)));
+                            default:
+                                // Error. Callback will not be invoked.
+                                vts.Dispose();
+                                return ValueTask.FromException(ExceptionDispatchInfo.SetCurrentStackTrace(WinIOError(errorCode)));
+                        }
                     }
                 }
             }
@@ -458,15 +486,19 @@ namespace System.IO.Pipes
             }
 
             // Block until other end of the pipe has read everything.
-            if (!Interop.Kernel32.FlushFileBuffers(_handle!))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw WinIOError(Marshal.GetLastPInvokeError());
+                if (!Interop.Kernel32.FlushFileBuffers(_handle!))
+                {
+                    throw WinIOError(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
         // Gets the transmission mode for the pipe.  This is virtual so that subclassing types can
         // override this in cases where only one mode is legal (such as anonymous pipes)
-        public virtual unsafe PipeTransmissionMode TransmissionMode
+        public virtual PipeTransmissionMode TransmissionMode
         {
             get
             {
@@ -475,9 +507,13 @@ namespace System.IO.Pipes
                 if (_isFromExistingHandle)
                 {
                     uint pipeFlags;
-                    if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, &pipeFlags, null, null, null))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw WinIOError(Marshal.GetLastPInvokeError());
+                        if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, &pipeFlags, null, null, null))
+                        {
+                            throw WinIOError(Marshal.GetLastPInvokeError());
+                        }
                     }
                     if ((pipeFlags & Interop.Kernel32.PipeOptions.PIPE_TYPE_MESSAGE) != 0)
                     {
@@ -497,7 +533,7 @@ namespace System.IO.Pipes
 
         // Gets the buffer size in the inbound direction for the pipe. This checks if pipe has read
         // access. If that passes, call to GetNamedPipeInfo will succeed.
-        public virtual unsafe int InBufferSize
+        public virtual int InBufferSize
         {
             get
             {
@@ -508,9 +544,13 @@ namespace System.IO.Pipes
                 }
 
                 uint inBufferSize;
-                if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, null, null, &inBufferSize, null))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw WinIOError(Marshal.GetLastPInvokeError());
+                    if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, null, null, &inBufferSize, null))
+                    {
+                        throw WinIOError(Marshal.GetLastPInvokeError());
+                    }
                 }
 
                 return (int)inBufferSize;
@@ -521,7 +561,7 @@ namespace System.IO.Pipes
         // if it's an outbound only pipe because GetNamedPipeInfo requires read access to the pipe.
         // However, returning cached is good fallback, especially if user specified a value in
         // the ctor.
-        public virtual unsafe int OutBufferSize
+        public virtual int OutBufferSize
         {
             get
             {
@@ -534,13 +574,17 @@ namespace System.IO.Pipes
                 uint outBufferSize;
 
                 // Use cached value if direction is out; otherwise get fresh version
-                if (_pipeDirection == PipeDirection.Out)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    outBufferSize = _outBufferSize;
-                }
-                else if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, null, &outBufferSize, null, null))
-                {
-                    throw WinIOError(Marshal.GetLastPInvokeError());
+                    if (_pipeDirection == PipeDirection.Out)
+                    {
+                        outBufferSize = _outBufferSize;
+                    }
+                    else if (!Interop.Kernel32.GetNamedPipeInfo(_handle!, null, &outBufferSize, null, null))
+                    {
+                        throw WinIOError(Marshal.GetLastPInvokeError());
+                    }
                 }
 
                 return (int)outBufferSize;
@@ -571,6 +615,7 @@ namespace System.IO.Pipes
                     throw new ArgumentOutOfRangeException(nameof(value), SR.ArgumentOutOfRange_TransmissionModeByteOrMsg);
                 }
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     int pipeReadType = (int)value << 1;
@@ -589,7 +634,7 @@ namespace System.IO.Pipes
         internal static Interop.Kernel32.SECURITY_ATTRIBUTES GetSecAttrs(HandleInheritability inheritability) =>
             Interop.Kernel32.SECURITY_ATTRIBUTES.Create((inheritability & HandleInheritability.Inheritable) != 0);
 
-        internal static unsafe Interop.Kernel32.SECURITY_ATTRIBUTES GetSecAttrs(HandleInheritability inheritability, PipeSecurity? pipeSecurity, ref GCHandle pinningHandle)
+        internal static Interop.Kernel32.SECURITY_ATTRIBUTES GetSecAttrs(HandleInheritability inheritability, PipeSecurity? pipeSecurity, ref GCHandle pinningHandle)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = GetSecAttrs(inheritability);
 
@@ -599,7 +644,11 @@ namespace System.IO.Pipes
                 pinningHandle = GCHandle.Alloc(securityDescriptor, GCHandleType.Pinned);
                 fixed (byte* pSecurityDescriptor = securityDescriptor)
                 {
-                    secAttrs.lpSecurityDescriptor = pSecurityDescriptor;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        secAttrs.lpSecurityDescriptor = pSecurityDescriptor;
+                    }
                 }
             }
 
@@ -611,12 +660,16 @@ namespace System.IO.Pipes
         /// <summary>
         /// Determine pipe read mode from Win32
         /// </summary>
-        private unsafe void UpdateReadMode()
+        private void UpdateReadMode()
         {
             uint flags;
-            if (!Interop.Kernel32.GetNamedPipeHandleStateW(SafePipeHandle, &flags, null, null, null, null, 0))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw WinIOError(Marshal.GetLastPInvokeError());
+                if (!Interop.Kernel32.GetNamedPipeHandleStateW(SafePipeHandle, &flags, null, null, null, null, 0))
+                {
+                    throw WinIOError(Marshal.GetLastPInvokeError());
+                }
             }
 
             if ((flags & Interop.Kernel32.PipeOptions.PIPE_READMODE_MESSAGE) != 0)

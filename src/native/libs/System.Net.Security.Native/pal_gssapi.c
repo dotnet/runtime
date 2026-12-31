@@ -9,6 +9,7 @@
 
 #if HAVE_GSSFW_HEADERS
 #include <GSS/GSS.h>
+PAL_AUTOLINK_FRAMEWORK("GSS");
 #else
 #if HAVE_HEIMDAL_HEADERS
 #include <gssapi/gssapi.h>

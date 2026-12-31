@@ -2789,9 +2789,17 @@ namespace System.Tests
             SYSTEMTIME st;
             SYSTEMTIME st1;
 
-            GetSystemTime(out st);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemTime(out st);
+            }
             DateTime dt = DateTime.UtcNow;
-            GetSystemTime(out st1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemTime(out st1);
+            }
 
             DateTime systemDateTimeNow1 = new DateTime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMillisecond, DateTimeKind.Utc);
             DateTime systemDateTimeNow2 = new DateTime(st1.wYear, st1.wMonth, st1.wDay, st1.wHour, st1.wMinute, st1.wSecond, st1.wMillisecond, DateTimeKind.Utc);
@@ -2846,7 +2854,7 @@ namespace System.Tests
         }
 
         [DllImport("Kernel32.dll")]
-        internal static extern void GetSystemTime(out SYSTEMTIME lpSystemTime);
+        internal static extern unsafe void GetSystemTime(out SYSTEMTIME lpSystemTime);
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct SYSTEMTIME

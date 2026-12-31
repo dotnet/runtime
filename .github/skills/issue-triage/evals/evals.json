@@ -168,9 +168,9 @@
     },
     {
       "id": 8,
-      "name": "mono-question-gc-safety",
-      "prompt": "Can you evaluate issue 122969 for me?",
-      "expected_output": "Detailed Mono interop/GC safety question. Should classify as question, note it's Mono-specific, provide a helpful answer about GC handle requirements, and recommend CLOSE (convert to Discussion) or answer inline.",
+      "name": "question-nullable-tostring",
+      "prompt": "Can you evaluate issue 125517 for me?",
+      "expected_output": "Question about why object.ToString returns string?. Should explain the compatibility constraint for virtual overrides, identify issues #55509 or #1318 as duplicates, provide a helpful answer, and recommend CLOSE as a duplicate.",
       "assertions": [
         {
           "name": "correct-classification",
@@ -179,16 +179,16 @@
           "check": ["Question", "question", "support request"]
         },
         {
-          "name": "mono-identified",
-          "description": "Report identifies this as Mono-specific",
+          "name": "compatibility-explained",
+          "description": "Report explains the virtual override compatibility constraint",
           "type": "contains_any",
-          "check": ["Mono", "mono"]
+          "check": ["compatibility", "override"]
         },
         {
-          "name": "has-answer",
-          "description": "Report includes an answer to the question",
-          "type": "contains",
-          "check": "Answer"
+          "name": "duplicate-identified",
+          "description": "Report identifies the existing duplicate issues",
+          "type": "contains_any",
+          "check": ["#55509", "#1318", "duplicate"]
         }
       ],
       "files": []

@@ -179,6 +179,7 @@ namespace System.Buffers.Text.Tests
             const byte BadPrecision = 100;
 
             StandardFormat format = default;
+            // SAFETY: To be audited
             unsafe
             {
                 // We're aiming for the Precision field but we don't know where it is so nuke 'em all.

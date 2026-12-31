@@ -4,6 +4,8 @@
 #include "pal_x509.h"
 #include "pal_utilities.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t
 AppleCryptoNative_X509DemuxAndRetainHandle(CFTypeRef handle, SecCertificateRef* pCertOut, SecIdentityRef* pIdentityOut)
 {

@@ -19,10 +19,14 @@ namespace System.Text.Encodings.Web.Tests
             return mi.MethodHandle.GetFunctionPointer();
         }
 
-        public static unsafe ref readonly AllowedBmpCodePointsBitmap GetAllowedBmpCodePointsBitmap(this TextEncoderSettings settings)
+        public static ref readonly AllowedBmpCodePointsBitmap GetAllowedBmpCodePointsBitmap(this TextEncoderSettings settings)
         {
             IntPtr getBitmapFnPtr = _lazyGetBitmapFnPtr.Value;
-            return ref ((delegate* managed<TextEncoderSettings, ref readonly AllowedBmpCodePointsBitmap>)getBitmapFnPtr)(settings);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref ((delegate* managed<TextEncoderSettings, ref readonly AllowedBmpCodePointsBitmap>)getBitmapFnPtr)(settings);
+            }
         }
 
         public static bool IsCharacterAllowed(this TextEncoderSettings settings, char character)

@@ -3,14 +3,18 @@
 
 namespace System.Buffers
 {
-    internal sealed unsafe class PointerMemoryManager<T> : MemoryManager<T> where T : struct
+    internal sealed class PointerMemoryManager<T> : MemoryManager<T> where T : struct
     {
-        private readonly void* _pointer;
+        private readonly unsafe void* _pointer;
         private readonly int _length;
 
-        internal PointerMemoryManager(void* pointer, int length)
+        internal unsafe PointerMemoryManager(void* pointer, int length)
         {
-            _pointer = pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pointer = pointer;
+            }
             _length = length;
         }
 
@@ -20,7 +24,11 @@ namespace System.Buffers
 
         public override Span<T> GetSpan()
         {
-            return new Span<T>(_pointer, _length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<T>(_pointer, _length);
+            }
         }
 
         public override MemoryHandle Pin(int elementIndex = 0)

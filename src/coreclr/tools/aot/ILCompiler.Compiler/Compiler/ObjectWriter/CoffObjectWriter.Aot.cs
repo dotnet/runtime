@@ -56,7 +56,7 @@ namespace ILCompiler.ObjectWriter
         private CodeViewTypesBuilder _debugTypesBuilder;
 
         // Exception handling
-        private static readonly ObjectNodeSection XDataSection = new ObjectNodeSection("xdata", SectionType.ReadOnly);
+        private static readonly ObjectNodeSection XDataSection = new ObjectNodeSection("xdata", SectionType.UnwindData);
         private static readonly ObjectNodeSection PDataSection = new ObjectNodeSection("pdata", SectionType.UnwindData);
         private SectionWriter _pdataSectionWriter;
 
@@ -110,11 +110,6 @@ namespace ILCompiler.ObjectWriter
                         pdataSectionWriter = _pdataSectionWriter;
                     }
 
-                    // Need to emit the UNWIND_INFO at 4-byte alignment to ensure that the
-                    // pointer has the lower two bits in .pdata section set to zero. On ARM64
-                    // non-zero bits would mean a compact encoding.
-                    xdataSectionWriter.EmitAlignment(4);
-
                     xdataSectionWriter.EmitSymbolDefinition(unwindSymbolName);
 
                     // Emit UNWIND_INFO
@@ -157,7 +152,6 @@ namespace ILCompiler.ObjectWriter
                     }
 
                     // Emit RUNTIME_FUNCTION
-                    pdataSectionWriter.EmitAlignment(4);
                     pdataSectionWriter.EmitSymbolReference(IMAGE_REL_BASED_ADDR32NB, currentSymbolName, start);
                     // Only x86/x64 has the End symbol
                     if (_machine is Machine.I386 or Machine.Amd64)

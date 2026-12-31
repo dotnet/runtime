@@ -17,14 +17,7 @@ namespace ILCompiler
         public static readonly BodySubstitution ThrowingBody = new BodySubstitution(Throw);
         public static readonly BodySubstitution EmptyBody = new BodySubstitution(null);
 
-        public object Value
-        {
-            get
-            {
-                Debug.Assert(_value != Throw);
-                return _value;
-            }
-        }
+        public int? ConstantValue => _value is int value ? value : null;
 
         private BodySubstitution(object value) => _value = value;
 

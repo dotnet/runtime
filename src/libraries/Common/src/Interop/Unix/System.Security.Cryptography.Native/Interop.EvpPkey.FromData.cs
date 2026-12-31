@@ -11,7 +11,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyFromData", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_EvpPKeyFromData(
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_EvpPKeyFromData(
             string algorithmName,
             ReadOnlySpan<byte> key,
             int keyLength,
@@ -19,7 +19,12 @@ internal static partial class Interop
 
         internal static SafeEvpPKeyHandle EvpPKeyFromData(string algorithmName, ReadOnlySpan<byte> key, bool privateKey)
         {
-            SafeEvpPKeyHandle handle = CryptoNative_EvpPKeyFromData(algorithmName, key, key.Length, privateKey);
+            SafeEvpPKeyHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CryptoNative_EvpPKeyFromData(algorithmName, key, key.Length, privateKey);
+            }
 
             if (handle.IsInvalid)
             {
