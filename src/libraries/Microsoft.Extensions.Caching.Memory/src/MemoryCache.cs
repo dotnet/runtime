@@ -169,7 +169,7 @@ namespace Microsoft.Extensions.Caching.Memory
                     coherentState.RemoveEntry(priorEntry, _options);
                 }
             }
-            else if (!UpdateCacheSizeExceedsCapacity(entry, priorEntry, coherentState))
+            else if (!UpdateCacheSizeExceedsCapacity(entry, priorEntry, coherentState, out bool entrySizeCommitted))
             {
                 bool entryAdded;
                 if (priorEntry == null)
@@ -184,7 +184,7 @@ namespace Microsoft.Extensions.Caching.Memory
 
                     if (entryAdded)
                     {
-                        if (_options.HasSizeLimit)
+                        if (_options.HasSizeLimit && entrySizeCommitted)
                         {
                             // The prior entry was atomically replaced by this entry via TryUpdate, so
                             // no other path can also remove (and decrement) it. Decrement its size here
@@ -201,6 +201,17 @@ namespace Microsoft.Extensions.Caching.Memory
                         // Adding the new entry will succeed only if no entry has been added since.
                         // This guarantees removing an old entry does not prevent adding a new entry.
                         // The prior entry's size is decremented by whichever path removed it, not here.
+                        if (_options.HasSizeLimit && !entrySizeCommitted)
+                        {
+                            // Same-size replacement that UpdateCacheSizeExceedsCapacity admitted
+                            // without committing entry.Size, on the assumption the swap above
+                            // would make it net-zero. The swap lost, so this entry is not yet
+                            // accounted: commit its size before TryAdd so the tracked total
+                            // only ever overcounts transiently. If TryAdd fails, the rollback
+                            // below removes exactly this increment.
+                            Interlocked.Add(ref coherentState.CacheSize, entry.Size);
+                            entrySizeCommitted = true;
+                        }
                         entryAdded = coherentState.TryAdd(entry.Key, entry);
                     }
                 }
@@ -211,7 +222,7 @@ namespace Microsoft.Extensions.Caching.Memory
                 }
                 else
                 {
-                    if (_options.HasSizeLimit)
+                    if (_options.HasSizeLimit && entrySizeCommitted)
                     {
                         // Entry could not be added, roll back the size increment for this entry only.
                         Interlocked.Add(ref coherentState.CacheSize, -entry.Size);
@@ -540,22 +551,51 @@ namespace Microsoft.Extensions.Caching.Memory
         /// <summary>
         /// Determines if increasing the cache size by the size of the
         /// entry would cause it to exceed any size limit on the cache.
+        /// When the entry fits, its size is committed to the tracked total
+        /// here, before the caller swaps it into the dictionary.
         /// </summary>
+        /// <param name="entrySizeCommitted">
+        /// <see langword="true" /> if this method committed <paramref name="entry"/>'s
+        /// size to the tracked total, so the caller must decrement the replaced
+        /// entry's size after a successful swap and roll this increment back if
+        /// the entry is not added. <see langword="false" /> when nothing was
+        /// committed: no size limit, a same-size replacement (net-zero, accounted
+        /// by the caller only if its swap loses), or the entry was refused.
+        /// </param>
         /// <returns>
         /// <see langword="true" /> if increasing the cache size would
         /// cause it to exceed the size limit; otherwise, <see langword="false" />.
         /// </returns>
-        private bool UpdateCacheSizeExceedsCapacity(CacheEntry entry, CacheEntry? priorEntry, CoherentState coherentState)
+        private bool UpdateCacheSizeExceedsCapacity(CacheEntry entry, CacheEntry? priorEntry, CoherentState coherentState, out bool entrySizeCommitted)
         {
             long sizeLimit = _options.SizeLimitValue;
+            entrySizeCommitted = false;
             if (sizeLimit < 0)
             {
                 return false;
             }
 
+            if (priorEntry != null && entry.Size == priorEntry.Size)
+            {
+                // Same-size replacement: the net size change is zero, so there is nothing
+                // to commit here and nothing for the caller to decrement if its swap wins.
+                // That decision is only safe tied to the swap: if the swap loses, the prior
+                // entry's decrement belongs to whichever path removed it, and the caller
+                // commits entry.Size itself before falling back to TryAdd (see SetEntry).
+                // Admit unconditionally, even if the total currently reads over the
+                // limit: this replacement does not grow the cache, so refusing it would
+                // only evict a live entry without protecting the limit.
+                return false;
+            }
+
             long priorSize = priorEntry?.Size ?? 0;
             long sizeRead = coherentState.Size;
-            for (int i = 0; i < 100; i++)
+            SpinWait spinWait = default;
+            int rechecks = 0;
+
+            // Retry against the latest total until the entry fits or this read shows it does not.
+            // Giving up after a fixed number of attempts would report a lost race as over capacity.
+            while (true)
             {
                 // The capacity decision still accounts for the prior entry being replaced (its size is
                 // freed by the replace), so a same-or-smaller replacement at the size limit is admitted.
@@ -568,20 +608,44 @@ namespace Microsoft.Extensions.Caching.Memory
 
                 if ((ulong)sizeAfterReplace > (ulong)sizeLimit)
                 {
-                    // Exceeds the limit (or overflow); return true without updating the cache size.
-                    return true;
+                    // A same-or-smaller replacement does not grow the cache, yet it can still
+                    // read over the limit: concurrent replacements commit their new size
+                    // before decrementing the size of the entries they replaced, so the
+                    // tracked total transiently overcounts. The read can also be genuinely
+                    // over the limit (other inserts landed first, or the entry being
+                    // replaced is no longer the one that was read). Re-read the total a
+                    // bounded number of times before refusing so the transient case is not
+                    // reported as a full cache; the yield in SpinOnce lets the pending
+                    // decrements drain. 64 rechecks cover the decrements that can be in
+                    // flight at high thread counts while keeping the added latency of a
+                    // legitimate refusal bounded: worst case it pays the same escalating
+                    // SpinWait backoff 64 times before refusing, instead of refusing on
+                    // the first read. A growing entry is refused immediately and never
+                    // pays for rechecks.
+                    if (entry.Size > priorSize || rechecks >= 64)
+                    {
+                        // Exceeds the limit (or overflow); return true without updating the cache size.
+                        return true;
+                    }
+
+                    rechecks++;
+                    spinWait.SpinOnce();
+                    sizeRead = coherentState.Size;
+                    continue;
                 }
 
                 long committedSize = sizeRead + entry.Size;
                 long original = Interlocked.CompareExchange(ref coherentState.CacheSize, committedSize, sizeRead);
                 if (sizeRead == original)
                 {
+                    entrySizeCommitted = true;
                     return false;
                 }
-                sizeRead = original;
-            }
 
-            return true;
+                // Lost the race: another writer committed first, so retry against the new total.
+                sizeRead = original;
+                spinWait.SpinOnce();
+            }
         }
 
         private int lockFlag;
