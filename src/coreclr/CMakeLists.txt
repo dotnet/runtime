@@ -63,6 +63,10 @@ if(NOT DEFINED FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
 endif()
 if(FEATURE_MULTITHREADING)
   add_compile_definitions(FEATURE_MULTITHREADING)
+  if(CLR_CMAKE_HOST_BROWSER)
+    add_compile_options(-pthread)
+    add_link_options(-pthread)
+  endif()
 endif()
 
 #----------------------------------------------------

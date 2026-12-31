@@ -31,7 +31,7 @@
 
 FORCEINLINE bool MarkCardByte(BYTE* card, BYTE mask = 0xff)
 {
-#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#if defined(TARGET_WASMARCH) && defined(FEATURE_MULTITHREADING)
     if ((__atomic_load_n(card, __ATOMIC_RELAXED) & mask) == mask)
         return false;
     __atomic_store_n(card, 0xff, __ATOMIC_RELAXED);

@@ -626,9 +626,8 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
                                 (size_t)saved_g_highest_address));
 
         bool write_barrier_updated = false;
-#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
-        const bool suspend_for_resize = !GCToEEInterface::IsGCThread();
-#endif
+        const bool is_gc_thread = GCToEEInterface::IsGCThread();
+        bool is_runtime_suspended = is_gc_thread;
         uint32_t virtual_reserve_flags = VirtualReserveFlags::None;
         uint32_t* saved_g_card_table = g_gc_card_table;
 
@@ -758,9 +757,10 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
 
 #if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
         // Without a process-wide barrier, suspend mutators while publishing the new table and bounds.
-        if (suspend_for_resize)
+        if (!is_gc_thread)
         {
             suspend_EE();
+            is_runtime_suspended = true;
         }
 #endif
 
@@ -774,7 +774,6 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
 
             // Either this thread was the thread that did the suspension which means we are suspended; or this is called
             // from a GC thread which means we are in a blocking GC and also suspended.
-            bool is_runtime_suspended = GCToEEInterface::IsGCThread();
             if (!is_runtime_suspended)
             {
                 // Note on points where the runtime is suspended anywhere in this function. Upon an attempt to suspend the
@@ -840,15 +839,11 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
             // to be changed, so we are doing this after all global state has
             // been updated. See the comment above suspend_EE() above for more
             // info.
-#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
-            stomp_write_barrier_resize(true, la != saved_g_lowest_address);
-#else
-            stomp_write_barrier_resize(GCToEEInterface::IsGCThread(), la != saved_g_lowest_address);
-#endif
+            stomp_write_barrier_resize(is_runtime_suspended, la != saved_g_lowest_address);
         }
 
 #if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
-        if (suspend_for_resize)
+        if (!is_gc_thread)
         {
             restart_EE();
         }
