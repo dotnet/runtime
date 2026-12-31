@@ -7,7 +7,7 @@ export function log(message) {
 }
 
 export function install() {
-    const Module = globalThis.App.runtime.Module;
+    const { Module } = runtime0;
     const measuredCallbackName = "SystemJS_ScheduleTimerTick";
     globalThis.registerCount = 0;
     globalThis.hitCount = 0;
@@ -45,6 +45,6 @@ export function getHitCount() {
 
 export function cleanup() {
     log(`cleanup registerCount: ${globalThis.registerCount} hitCount: ${globalThis.hitCount} `)
-    const Module = globalThis.App.runtime.Module;
+    const { Module } = runtime0;
     Module.safeSetTimeout = globalThis.originalSetTimeout;
 }
