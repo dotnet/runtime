@@ -77,6 +77,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     }
     DOTNET_INTEROP: {
         gitHash?: string;
+        wasmEnableThreads: boolean;
         dotnetInitializeModule: (internals: InternalExchange) => void;
     };
     libBrowserUtilsFn: (exports: { dotnetInitializeModule?: (internals: InternalExchange) => void }) => void;

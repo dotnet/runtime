@@ -156,7 +156,9 @@ feed. The Linux and Windows Browser CI producers add it to the existing WBT
 feed alongside the single-threaded pack. Missing threaded packs fail these
 tests on CI; local runs without the pack skip them.
 `Prebuilt` uses the no-workload lane and publishes without trimming or
-native relinking. `RelinkedAndTrimmed` uses the workload lane and publishes
+native relinking. CI supplies Release packs; for Debug startup coverage, build
+both Browser RIDs in Debug and run `Prebuilt` and `Deferred` with a Debug WBT
+build. `RelinkedAndTrimmed` uses the workload lane and publishes
 with both enabled. It needs the matching host Crossgen2 pack to generate
 native call helpers, even though threaded ReadyToRun is disabled.
 The tests verify the app's restored package and deployed

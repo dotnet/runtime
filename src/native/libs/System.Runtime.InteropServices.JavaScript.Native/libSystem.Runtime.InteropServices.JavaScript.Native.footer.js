@@ -37,6 +37,7 @@ function libDotnetInteropFactory() {
             },
             dotnetInitializeModule: exports.dotnetInitializeModule,
             gitHash: exports.gitHash,
+            wasmEnableThreads: !!PTHREADS,
         },
         $DOTNET_INTEROP__postset: "DOTNET_INTEROP.selfInitialize()",
         $DOTNET_INTEROP__deps: commonDeps,

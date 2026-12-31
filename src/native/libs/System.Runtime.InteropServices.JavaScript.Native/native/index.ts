@@ -7,10 +7,9 @@ import { InternalExchangeIndex } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 import GitHash from "consts:gitHash";
-import WasmEnableThreads from "consts:wasmEnableThreads";
 
 export function SystemInteropJS_BindJSImportST(signature: JSFunctionSignature): VoidPtr | -1 {
-    if (WasmEnableThreads && !_ems_.dotnetRuntimeExports.bindJSImportST) {
+    if (_ems_.DOTNET_INTEROP.wasmEnableThreads && !_ems_.dotnetRuntimeExports.bindJSImportST) {
         return -1; // No interop runtime in this pthread's JS realm.
     }
     return _ems_.dotnetRuntimeExports.bindJSImportST(signature);
@@ -80,7 +79,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args),
         SystemInteropJS_BindAssemblyExports: (args: JSMarshalerArguments) => _ems_._SystemInteropJS_BindAssemblyExports(args),
         SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => _ems_._SystemInteropJS_CallJSExport(methodHandle, args),
-        SystemInteropJS_InvokeCallScopedJSExport: WasmEnableThreads
+        SystemInteropJS_InvokeCallScopedJSExport: _ems_.DOTNET_INTEROP.wasmEnableThreads
             ? (methodHandle, args, address, generation, waitMode) => _ems_._SystemInteropJS_InvokeCallScopedJSExport(methodHandle, args, address, generation, waitMode)
             : undefined,
     });
