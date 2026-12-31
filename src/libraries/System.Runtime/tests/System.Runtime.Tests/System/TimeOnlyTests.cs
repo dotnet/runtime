@@ -588,7 +588,7 @@ namespace System.Tests
 
                 Assert.Throws<FormatException>(() => timeOnly.TryFormat(stackalloc char[100], out charsWritten, "u"));
                 Assert.Throws<FormatException>(() => timeOnly.TryFormat(stackalloc char[100], out charsWritten, "dd-yyyy"));
-                Assert.Throws<FormatException>(() => timeOnly.TryFormat(stackalloc char[100], out charsWritten, "HH K"));
+                Assert.Throws<FormatException>(() => timeOnly.TryFormat(stackalloc char[100], out charsWritten, "hh:mm:ss K"));
                 Assert.Throws<FormatException>(() => $"{timeOnly:u}");
                 Assert.Throws<FormatException>(() => $"{timeOnly:dd-yyyy}");
             }
@@ -618,7 +618,7 @@ namespace System.Tests
 
                 Assert.Throws<FormatException>(() => timeOnly.TryFormat(new byte[100], out bytesWritten, "u"));
                 Assert.Throws<FormatException>(() => timeOnly.TryFormat(new byte[100], out bytesWritten, "dd-yyyy"));
-                Assert.Throws<FormatException>(() => timeOnly.TryFormat(new byte[100], out bytesWritten, "HH K"));
+                Assert.Throws<FormatException>(() => timeOnly.TryFormat(new byte[100], out bytesWritten, "hh:mm:ss K"));
                 Assert.Throws<FormatException>(() => $"{timeOnly:u}");
                 Assert.Throws<FormatException>(() => $"{timeOnly:dd-yyyy}");
             }
