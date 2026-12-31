@@ -6,6 +6,7 @@ using System.Formats.Asn1;
 using System.Security.Cryptography.Asn1;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Internal.Cryptography;
 using Microsoft.Win32.SafeHandles;
 
 using KeyBlobMagicNumber = Interop.BCrypt.KeyBlobMagicNumber;
@@ -99,6 +100,8 @@ namespace System.Security.Cryptography
 #endif
         }
 
+        internal CngKey KeyNoDuplicate => _key;
+
         /// <inheritdoc/>
         protected override void DecapsulateCore(ReadOnlySpan<byte> ciphertext, Span<byte> sharedSecret)
         {
@@ -135,6 +138,52 @@ namespace System.Security.Cryptography
             }
         }
 
+        [SupportedOSPlatform("windows")]
+        internal static MLKemCng ImportPkcs8PrivateKey(byte[] source, out int bytesRead)
+        {
+            int len;
+
+            try
+            {
+                AsnDecoder.ReadEncodedValue(
+                    source,
+                    AsnEncodingRules.BER,
+                    out _,
+                    out _,
+                    out len);
+            }
+            catch (AsnContentException e)
+            {
+                throw new CryptographicException(SR.Cryptography_Der_Invalid_Encoding, e);
+            }
+
+            bytesRead = len;
+            CngKey key;
+
+#if SYSTEM_SECURITY_CRYPTOGRAPHY
+            ReadOnlySpan<byte> pkcs8Source = source.AsSpan(0, len);
+#else
+            using (Helpers.TrimAndTrack(source, bytesRead, out byte[] pkcs8Source))
+#endif
+            {
+                try
+                {
+                    key = CngKey.Import(pkcs8Source, CngKeyBlobFormat.Pkcs8PrivateBlob);
+                }
+                catch (AsnContentException e)
+                {
+                    throw new CryptographicException(SR.Cryptography_Der_Invalid_Encoding, e);
+                }
+            }
+
+#if SYSTEM_SECURITY_CRYPTOGRAPHY
+            key.ExportPolicy = CngExportPolicies.AllowExport | CngExportPolicies.AllowPlaintextExport;
+#else
+            CngKeyExtensions.SetExportPolicy(key, CngExportPolicies.AllowExport | CngExportPolicies.AllowPlaintextExport);
+#endif
+            return new MLKemCng(key, transferOwnership: true);
+        }
+
         /// <inheritdoc/>
         protected override void ExportPrivateSeedCore(Span<byte> destination)
         {
@@ -143,12 +192,31 @@ namespace System.Security.Cryptography
 
             if (CngPkcs8.AllowsOnlyEncryptedExport(_key))
             {
-                // Windows ncrypt does not yet give us an encrypted PKCS#8 export. For now, we have to throw an exception
-                // indicating the seed is not extractable.
-                throw new CryptographicException(SR.Cryptography_KeyNotExtractable);
-            }
+                ExportKeyWithEncryptedOnlyExport(
+                    static (ref readonly mlKemPrivateKeyAsn, algorithm, destination) =>
+                    {
+                        ReadOnlyMemory<byte>? seedValue = mlKemPrivateKeyAsn.Seed ?? mlKemPrivateKeyAsn.Both?.Seed;
 
-            ExportKey(KeyBlobMagicNumber.BCRYPT_MLKEM_PRIVATE_SEED_MAGIC, destination);
+                        if (seedValue is ReadOnlyMemory<byte> seed)
+                        {
+                            if (seed.Length != algorithm.PrivateSeedSizeInBytes)
+                            {
+                                throw new CryptographicException(SR.Argument_PrivateSeedWrongSizeForAlgorithm);
+                            }
+
+                            seed.Span.CopyTo(destination);
+                            return;
+                        }
+
+                        throw new CryptographicException(SR.Cryptography_NotValidPrivateKey);
+                    },
+                    Algorithm,
+                    destination);
+            }
+            else
+            {
+                ExportKey(KeyBlobMagicNumber.BCRYPT_MLKEM_PRIVATE_SEED_MAGIC, destination);
+            }
         }
 
         /// <inheritdoc/>
@@ -159,12 +227,44 @@ namespace System.Security.Cryptography
 
             if (CngPkcs8.AllowsOnlyEncryptedExport(_key))
             {
-                // Windows ncrypt does not yet give us an encrypted PKCS#8 export. For now, we have to throw an exception
-                // indicating the key is not extractable.
-                throw new CryptographicException(SR.Cryptography_KeyNotExtractable);
-            }
+                ExportKeyWithEncryptedOnlyExport(static (ref readonly mlKemPrivateKeyAsn, algorithm, destination) =>
+                {
+                    ReadOnlyMemory<byte>? decapsulationKeyValue = mlKemPrivateKeyAsn.ExpandedKey ?? mlKemPrivateKeyAsn.Both?.ExpandedKey;
 
-            ExportKey(KeyBlobMagicNumber.BCRYPT_MLKEM_PRIVATE_MAGIC, destination);
+                    if (decapsulationKeyValue is ReadOnlyMemory<byte> decapsulationKey)
+                    {
+                        if (decapsulationKey.Length != algorithm.DecapsulationKeySizeInBytes)
+                        {
+                            throw new CryptographicException(SR.Argument_PrivateKeyWrongSizeForAlgorithm);
+                        }
+
+                        decapsulationKey.Span.CopyTo(destination);
+                        return;
+                    }
+
+                    if (mlKemPrivateKeyAsn.Seed is ReadOnlyMemory<byte> seedValue)
+                    {
+                        if (seedValue.Length != algorithm.PrivateSeedSizeInBytes)
+                        {
+                            throw new CryptographicException(SR.Argument_PrivateSeedWrongSizeForAlgorithm);
+                        }
+
+                        using (MLKem cloned = MLKemImplementation.ImportPrivateSeedImpl(algorithm, seedValue.Span))
+                        {
+                            cloned.ExportDecapsulationKey(destination);
+                            return;
+                        }
+                    }
+
+                    throw new CryptographicException(SR.Cryptography_NotValidPrivateKey);
+                },
+                Algorithm,
+                destination);
+            }
+            else
+            {
+                ExportKey(KeyBlobMagicNumber.BCRYPT_MLKEM_PRIVATE_MAGIC, destination);
+            }
         }
 
         /// <inheritdoc/>
@@ -179,41 +279,34 @@ namespace System.Security.Cryptography
         /// <inheritdoc/>
         protected override bool TryExportPkcs8PrivateKeyCore(Span<byte> destination, out int bytesWritten)
         {
-            // Windows ncrypt does not yet have functional PKCS#8 exports. For now, try exporting it as a seed or
-            // decapsulation key.
-            if (CngPkcs8.AllowsOnlyEncryptedExport(_key))
-            {
-                throw new CryptographicException(SR.Cryptography_KeyNotExtractable);
-            }
+            bool encryptedOnlyExport = CngPkcs8.AllowsOnlyEncryptedExport(_key);
 
-            // Since Windows does not have a PKCS#8 export yet, try exporting the seed, and if that fails, the
-            // decapsulation key. If that fails, then we cannot export the key. When native PKCS#8 export is available
-            // this will use that instead.
-            try
+            if (encryptedOnlyExport)
             {
-                return MLKemPkcs8.TryExportPkcs8PrivateKey(
-                    this,
-                    hasSeed: true,
-                    hasDecapsulationKey: true,
-                    destination,
-                    out bytesWritten);
-            }
-            catch (CryptographicException)
-            {
+                ArraySegment<byte> pkcs8 = GetRentedPkcs8ForEncryptedOnlyExport();
+
                 try
                 {
-                    return MLKemPkcs8.TryExportPkcs8PrivateKey(
-                        this,
-                        hasSeed: false,
-                        hasDecapsulationKey: true,
-                        destination,
-                        out bytesWritten);
+                    if (destination.Length < pkcs8.Count)
+                    {
+                        bytesWritten = 0;
+                        return false;
+                    }
+
+                    bytesWritten = pkcs8.Count;
+                    pkcs8.AsSpan().CopyTo(destination);
+                    return true;
                 }
-                catch (CryptographicException)
+                finally
                 {
-                    throw new CryptographicException(SR.Cryptography_KeyNotExtractable);
+                    CryptoPool.Return(pkcs8);
                 }
             }
+
+            return _key.TryExportKeyBlob(
+                Interop.NCrypt.NCRYPT_PKCS8_PRIVATE_KEY_BLOB,
+                destination,
+                out bytesWritten);
         }
 
         /// <inheritdoc/>
@@ -287,6 +380,51 @@ namespace System.Security.Cryptography
                     pin.Dispose();
                     CryptoPool.Return(buffer, clearSize: 0); // Manually cleared above.
                 }
+            }
+        }
+
+        private delegate void KeySelectorFunc(
+            ref readonly MLKemPrivateKeyAsn mlKemPrivateKeyAsn,
+            MLKemAlgorithm algorithm,
+            Span<byte> destination);
+
+        private void ExportKeyWithEncryptedOnlyExport(KeySelectorFunc keySelector, MLKemAlgorithm algorithm, Span<byte> destination)
+        {
+            ArraySegment<byte> pkcs8 = GetRentedPkcs8ForEncryptedOnlyExport();
+
+            try
+            {
+                ReadOnlyMemory<byte> privateKey = KeyFormatHelper.ReadPkcs8([Algorithm.Oid], pkcs8.AsMemory(), out _);
+                MLKemPrivateKeyAsn mlKemPrivateKeyAsn;
+
+                try
+                {
+                    mlKemPrivateKeyAsn = MLKemPrivateKeyAsn.Decode(privateKey, AsnEncodingRules.BER);
+                }
+                catch (AsnContentException e)
+                {
+                    throw new CryptographicException(SR.Cryptography_Der_Invalid_Encoding, e);
+                }
+
+                keySelector(ref mlKemPrivateKeyAsn, algorithm, destination);
+            }
+            finally
+            {
+                CryptoPool.Return(pkcs8);
+            }
+        }
+
+        private ArraySegment<byte> GetRentedPkcs8ForEncryptedOnlyExport()
+        {
+            const string TemporaryExportPassword = "DotnetExportPhrase";
+            byte[] exported = _key.ExportPkcs8KeyBlob(TemporaryExportPassword, 1);
+
+            using (PinAndClear.Track(exported))
+            {
+                return KeyFormatHelper.DecryptPkcs8(
+                    TemporaryExportPassword,
+                    exported,
+                    out _);
             }
         }
     }
