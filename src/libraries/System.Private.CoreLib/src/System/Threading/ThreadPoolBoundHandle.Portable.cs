@@ -15,14 +15,14 @@ namespace System.Threading
     {
         private bool _isDisposed;
 
-        private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(object callback, object? state, object? pinData)
         {
             ArgumentNullException.ThrowIfNull(callback);
             ObjectDisposedException.ThrowIf(_isDisposed, this);
 
-            ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
+            ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null);
             overlapped._boundHandle = this;
-            return overlapped._nativeOverlapped;
+            return overlapped.NativeOverlapped;
         }
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(PreAllocatedOverlapped preAllocated)
@@ -40,7 +40,7 @@ namespace System.Threading
 
                 overlapped._boundHandle = this;
 
-                return overlapped._nativeOverlapped;
+                return overlapped.NativeOverlapped;
             }
             catch
             {
@@ -63,7 +63,7 @@ namespace System.Threading
             if (wrapper._preAllocated != null)
                 wrapper._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
+                wrapper.Free();
         }
 
         private void DisposePortableCore()

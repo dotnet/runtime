@@ -71,7 +71,7 @@ namespace System.Net.NetworkInformation
             _ipProperties = new LinuxIPInterfaceProperties(this, systemProperties);
         }
 
-        public static unsafe NetworkInterface[] GetLinuxNetworkInterfaces()
+        public static NetworkInterface[] GetLinuxNetworkInterfaces()
         {
             var systemProperties = new LinuxNetworkInterfaceSystemProperties();
 
@@ -81,10 +81,14 @@ namespace System.Net.NetworkInformation
             Interop.Sys.IpAddressInfo* ai = null;
             IntPtr globalMemory = (IntPtr)null;
 
-            if (Interop.Sys.GetNetworkInterfaces(&interfaceCount, &nii, &addressCount, &ai) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                string message = Interop.Sys.GetLastErrorInfo().GetErrorMessage();
-                throw new NetworkInformationException(message);
+                if (Interop.Sys.GetNetworkInterfaces(&interfaceCount, &nii, &addressCount, &ai) != 0)
+                {
+                    string message = Interop.Sys.GetLastErrorInfo().GetErrorMessage();
+                    throw new NetworkInformationException(message);
+                }
             }
 
             globalMemory = (IntPtr)nii;
@@ -95,34 +99,42 @@ namespace System.Net.NetworkInformation
 
                 for (int i = 0; i < interfaceCount; i++)
                 {
-                    var lni = new LinuxNetworkInterface(Utf8StringMarshaller.ConvertToManaged((byte*)&nii->Name)!, nii->InterfaceIndex, systemProperties);
-                    lni._interfaceType = (NetworkInterfaceType)nii->HardwareType;
-                    lni._speed = nii->Speed;
-                    lni._operationalStatus = (OperationalStatus)nii->OperationalState;
-                    lni._mtu = nii->Mtu;
-                    lni._supportsMulticast = nii->SupportsMulticast != 0;
-
-                    if (nii->NumAddressBytes > 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        lni._physicalAddress = new PhysicalAddress(((ReadOnlySpan<byte>)nii->AddressBytes)[..nii->NumAddressBytes].ToArray());
-                    }
+                        var lni = new LinuxNetworkInterface(Utf8StringMarshaller.ConvertToManaged((byte*)&nii->Name)!, nii->InterfaceIndex, systemProperties);
+                        lni._interfaceType = (NetworkInterfaceType)nii->HardwareType;
+                        lni._speed = nii->Speed;
+                        lni._operationalStatus = (OperationalStatus)nii->OperationalState;
+                        lni._mtu = nii->Mtu;
+                        lni._supportsMulticast = nii->SupportsMulticast != 0;
 
-                    interfaces[i] = lni;
-                    interfacesByIndex.Add(nii->InterfaceIndex, lni);
+                        if (nii->NumAddressBytes > 0)
+                        {
+                            lni._physicalAddress = new PhysicalAddress(((ReadOnlySpan<byte>)nii->AddressBytes)[..nii->NumAddressBytes].ToArray());
+                        }
+
+                        interfaces[i] = lni;
+                        interfacesByIndex.Add(nii->InterfaceIndex, lni);
+                    }
                     nii++;
                 }
 
                 while (addressCount != 0)
                 {
-                    var address = new IPAddress(((ReadOnlySpan<byte>)ai->AddressBytes)[..ai->NumAddressBytes]);
-                    if (address.IsIPv6LinkLocal)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        address.ScopeId = ai->InterfaceIndex;
-                    }
+                        var address = new IPAddress(((ReadOnlySpan<byte>)ai->AddressBytes)[..ai->NumAddressBytes]);
+                        if (address.IsIPv6LinkLocal)
+                        {
+                            address.ScopeId = ai->InterfaceIndex;
+                        }
 
-                    if (interfacesByIndex.TryGetValue(ai->InterfaceIndex, out LinuxNetworkInterface? lni))
-                    {
-                        lni.AddAddress(address, ai->PrefixLength);
+                        if (interfacesByIndex.TryGetValue(ai->InterfaceIndex, out LinuxNetworkInterface? lni))
+                        {
+                            lni.AddAddress(address, ai->PrefixLength);
+                        }
                     }
 
                     ai++;
@@ -133,7 +145,11 @@ namespace System.Net.NetworkInformation
             }
             finally
             {
-                Marshal.FreeHGlobal(globalMemory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(globalMemory);
+                }
             }
         }
 

@@ -35,7 +35,12 @@ public static class HandleTests
         Assert.True(h != default(RuntimeFieldHandle));
 
         IntPtr hPtr = RuntimeFieldHandle.ToIntPtr(h);
-        RuntimeFieldHandle hNew = RuntimeFieldHandle.FromIntPtr(hPtr);
+        RuntimeFieldHandle hNew;
+        // SAFETY: To be audited
+        unsafe
+        {
+            hNew = RuntimeFieldHandle.FromIntPtr(hPtr);
+        }
         Assert.True(h.Equals(hNew));
         Assert.True(hNew.Equals(h));
     }
@@ -66,7 +71,12 @@ public static class HandleTests
         Assert.True(h != default(RuntimeMethodHandle));
 
         IntPtr hPtr = RuntimeMethodHandle.ToIntPtr(h);
-        RuntimeMethodHandle hNew = RuntimeMethodHandle.FromIntPtr(hPtr);
+        RuntimeMethodHandle hNew;
+        // SAFETY: To be audited
+        unsafe
+        {
+            hNew = RuntimeMethodHandle.FromIntPtr(hPtr);
+        }
         Assert.True(h.Equals(hNew));
         Assert.True(hNew.Equals(h));
 
@@ -111,7 +121,12 @@ public static class HandleTests
         Assert.True(null != h);
 
         IntPtr hPtr = RuntimeTypeHandle.ToIntPtr(h);
-        RuntimeTypeHandle hNew = RuntimeTypeHandle.FromIntPtr(hPtr);
+        RuntimeTypeHandle hNew;
+        // SAFETY: To be audited
+        unsafe
+        {
+            hNew = RuntimeTypeHandle.FromIntPtr(hPtr);
+        }
         Assert.True(h.Equals(hNew));
         Assert.True(hNew.Equals(h));
     }

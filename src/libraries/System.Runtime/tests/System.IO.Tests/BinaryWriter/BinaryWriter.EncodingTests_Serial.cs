@@ -18,7 +18,7 @@ namespace System.IO.Tests
         [OuterLoop("Allocates a lot of memory")]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess))]
         [SkipOnPlatform(TestPlatforms.Android, "OOM on Android could be uncatchable & kill the test runner")]
-        public unsafe void WriteChars_VeryLargeArray_DoesNotOverflow()
+        public void WriteChars_VeryLargeArray_DoesNotOverflow()
         {
             const nuint INT32_OVERFLOW_SIZE = (nuint)int.MaxValue + 3;
 
@@ -37,12 +37,17 @@ namespace System.IO.Tests
                 Assert.True((long)unmanagedBuffer.ByteLength > int.MaxValue);
 
                 // reuse same memory for input and output to avoid allocating more memory and OOMs
-                Span<char> span = new Span<char>((char*)unmanagedBuffer.DangerousGetHandle(), (int)(INT32_OVERFLOW_SIZE / sizeof(char)));
-                span.Fill('\u0224'); // LATIN CAPITAL LETTER Z WITH HOOK
-                Stream outStream = new UnmanagedMemoryStream(unmanagedBuffer, 0, (long)unmanagedBuffer.ByteLength, FileAccess.ReadWrite);
-                BinaryWriter writer = new BinaryWriter(outStream);
+                Stream outStream;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<char> span = new Span<char>((char*)unmanagedBuffer.DangerousGetHandle(), (int)(INT32_OVERFLOW_SIZE / sizeof(char)));
+                    span.Fill('\u0224'); // LATIN CAPITAL LETTER Z WITH HOOK
+                    outStream = new UnmanagedMemoryStream(unmanagedBuffer, 0, (long)unmanagedBuffer.ByteLength, FileAccess.ReadWrite);
+                    BinaryWriter writer = new BinaryWriter(outStream);
 
-                writer.Write(span); // will write slightly more than int.MaxValue bytes to the output
+                    writer.Write(span); // will write slightly more than int.MaxValue bytes to the output
+                }
 
                 Assert.Equal((long)INT32_OVERFLOW_SIZE, outStream.Position);
             }

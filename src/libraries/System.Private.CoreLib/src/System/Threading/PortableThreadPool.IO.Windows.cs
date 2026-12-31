@@ -352,7 +352,7 @@ namespace System.Threading
 
                     try
                     {
-                        IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
+                        Overlapped.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
                     }
                     catch (Exception e) when (ExceptionHandling.IsHandledByGlobalHandler(e))
                     {
@@ -435,7 +435,7 @@ namespace System.Threading
                         errorCode = Interop.NtDll.RtlNtStatusToDosError((int)ntStatus);
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
+                    Overlapped.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
                 }
             }
         }

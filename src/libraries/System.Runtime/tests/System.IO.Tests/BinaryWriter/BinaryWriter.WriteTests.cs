@@ -366,7 +366,7 @@ namespace System.IO.Tests
                 base.Write(value);
             }
 
-            public override unsafe void Write(Half value)
+            public override void Write(Half value)
             {
                 Advance(sizeof(Half));
                 base.Write(value);
@@ -520,7 +520,7 @@ namespace System.IO.Tests
                 return base.ReadUInt64();
             }
 
-            public override unsafe Half ReadHalf()
+            public override Half ReadHalf()
             {
                 Advance(sizeof(Half));
                 return base.ReadHalf();

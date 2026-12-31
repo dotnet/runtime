@@ -11,7 +11,7 @@ namespace System.Text.Unicode.Tests
 {
     public class Utf8UtilityTests
     {
-        private unsafe delegate byte* GetPointerToFirstInvalidByteDel(byte* pInputBuffer, int inputLength, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment);
+        private delegate byte* GetPointerToFirstInvalidByteDel(byte* pInputBuffer, int inputLength, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment);
         private static readonly Lazy<GetPointerToFirstInvalidByteDel> _getPointerToFirstInvalidByteFn = CreateGetPointerToFirstInvalidByteFn();
 
         private const string X = "58"; // U+0058 LATIN CAPITAL LETTER X, 1 byte
@@ -348,7 +348,7 @@ namespace System.Text.Unicode.Tests
             GetIndexOfFirstInvalidUtf8Sequence_Test_Core(inputBytes, (expectedRetVal < 0) ? expectedRetVal : (expectedRetVal + 135), expectedRuneCount + 135, expectedSurrogatePairCount);
         }
 
-        private static unsafe void GetIndexOfFirstInvalidUtf8Sequence_Test_Core(byte[] input, int expectedRetVal, int expectedRuneCount, int expectedSurrogatePairCount)
+        private static void GetIndexOfFirstInvalidUtf8Sequence_Test_Core(byte[] input, int expectedRetVal, int expectedRuneCount, int expectedSurrogatePairCount)
         {
             // Arrange
 
@@ -361,28 +361,32 @@ namespace System.Text.Unicode.Tests
             int actualSurrogatePairCount;
             int actualRuneCount;
 
-            fixed (byte* pInputBuffer = &MemoryMarshal.GetReference(boundedMemory.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                byte* pFirstInvalidByte = _getPointerToFirstInvalidByteFn.Value(pInputBuffer, input.Length, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment);
+                fixed (byte* pInputBuffer = &MemoryMarshal.GetReference(boundedMemory.Span))
+                {
+                    byte* pFirstInvalidByte = _getPointerToFirstInvalidByteFn.Value(pInputBuffer, input.Length, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment);
 
-                long ptrDiff = pFirstInvalidByte - pInputBuffer;
-                Assert.True((ulong)ptrDiff <= (uint)input.Length, "ptrDiff was outside expected range.");
+                    long ptrDiff = pFirstInvalidByte - pInputBuffer;
+                    Assert.True((ulong)ptrDiff <= (uint)input.Length, "ptrDiff was outside expected range.");
 
-                Assert.True(utf16CodeUnitCountAdjustment <= 0, "UTF-16 code unit count adjustment must be 0 or negative.");
-                Assert.True(scalarCountAdjustment <= 0, "Scalar count adjustment must be 0 or negative.");
+                    Assert.True(utf16CodeUnitCountAdjustment <= 0, "UTF-16 code unit count adjustment must be 0 or negative.");
+                    Assert.True(scalarCountAdjustment <= 0, "Scalar count adjustment must be 0 or negative.");
 
-                actualRetVal = (ptrDiff == input.Length) ? -1 : (int)ptrDiff;
+                    actualRetVal = (ptrDiff == input.Length) ? -1 : (int)ptrDiff;
 
-                // The last two 'out' parameters are:
-                // a) The number to be added to the "bytes processed" return value to come up with the total UTF-16 code unit count, and
-                // b) The number to be added to the "total UTF-16 code unit count" value to come up with the total scalar count.
+                    // The last two 'out' parameters are:
+                    // a) The number to be added to the "bytes processed" return value to come up with the total UTF-16 code unit count, and
+                    // b) The number to be added to the "total UTF-16 code unit count" value to come up with the total scalar count.
 
-                int totalUtf16CodeUnitCount = (int)ptrDiff + utf16CodeUnitCountAdjustment;
-                actualRuneCount = totalUtf16CodeUnitCount + scalarCountAdjustment;
+                    int totalUtf16CodeUnitCount = (int)ptrDiff + utf16CodeUnitCountAdjustment;
+                    actualRuneCount = totalUtf16CodeUnitCount + scalarCountAdjustment;
 
-                // Surrogate pair count is number of UTF-16 code units less the number of scalars.
+                    // Surrogate pair count is number of UTF-16 code units less the number of scalars.
 
-                actualSurrogatePairCount = totalUtf16CodeUnitCount - actualRuneCount;
+                    actualSurrogatePairCount = totalUtf16CodeUnitCount - actualRuneCount;
+                }
             }
 
             int actualIndexOfInvalidSubsequence = Utf8.IndexOfInvalidSubsequence(boundedMemory.Span);

@@ -89,14 +89,11 @@ namespace Microsoft.Win32.SafeHandles
                     return;
                 }
 
-                if (_executionContext == null || _executionContext.IsDefault)
+                if (_executionContext is { IsDefault: false })
                 {
-                    ExecuteOnThreadPool();
+                    ExecutionContext.RestoreForThreadPoolUnsafe(_executionContext);
                 }
-                else
-                {
-                    ExecutionContext.RunForThreadPoolUnsafe(_executionContext, static x => x.ExecuteOnThreadPool(), this);
-                }
+                ExecuteOnThreadPool();
             }
 
             internal void Reset()
@@ -306,14 +303,11 @@ namespace Microsoft.Win32.SafeHandles
                     return;
                 }
 
-                if (_executionContext == null || _executionContext.IsDefault)
+                if (_executionContext is { IsDefault: false })
                 {
-                    ExecuteOnThreadPool();
+                    ExecutionContext.RestoreForThreadPoolUnsafe(_executionContext);
                 }
-                else
-                {
-                    ExecutionContext.RunForThreadPoolUnsafe(_executionContext, static x => x.ExecuteOnThreadPool(), this);
-                }
+                ExecuteOnThreadPool();
             }
 
             internal void Reset()

@@ -19,9 +19,13 @@ namespace System.IO.Tests
             string path = GetTestFilePath();
             Directory.CreateDirectory(path);
 
-            using SafeFileHandle handle = Interop.Sys.Open(path, Interop.Sys.OpenFlags.O_RDONLY, 0);
-            Assert.False(handle.IsInvalid);
-            Assert.Equal(FileHandleType.Directory, handle.Type);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using SafeFileHandle handle = Interop.Sys.Open(path, Interop.Sys.OpenFlags.O_RDONLY, 0);
+                Assert.False(handle.IsInvalid);
+                Assert.Equal(FileHandleType.Directory, handle.Type);
+            }
         }
 
         [Fact]
@@ -29,7 +33,11 @@ namespace System.IO.Tests
         public async Task GetFileType_NamedPipe()
         {
             string pipePath = GetTestFilePath();
-            Assert.Equal(0, Interop.Sys.MkFifo(pipePath, (int)UnixFileMode.UserRead | (int)UnixFileMode.UserWrite));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.MkFifo(pipePath, (int)UnixFileMode.UserRead | (int)UnixFileMode.UserWrite));
+            }
 
             // The reader blocks until a writer opens the pipe, so run it in a separate task.
             Task readerTask = Task.Run(() =>
@@ -52,11 +60,15 @@ namespace System.IO.Tests
             File.WriteAllText(targetPath, "test");
             File.CreateSymbolicLink(linkPath, targetPath);
 
-            using SafeFileHandle handle = Interop.Sys.Open(linkPath, Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_NOFOLLOW, 0);
-
-            if (!handle.IsInvalid)
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.Equal(FileHandleType.SymbolicLink, handle.Type);
+                using SafeFileHandle handle = Interop.Sys.Open(linkPath, Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_NOFOLLOW, 0);
+
+                if (!handle.IsInvalid)
+                {
+                    Assert.Equal(FileHandleType.SymbolicLink, handle.Type);
+                }
             }
         }
 
@@ -83,13 +95,17 @@ namespace System.IO.Tests
 
             try
             {
-                using SafeFileHandle handle = Interop.Sys.Open(blockDevice, Interop.Sys.OpenFlags.O_RDONLY, 0);
-                if (handle.IsInvalid)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new SkipTestException($"Could not open {blockDevice}");
-                }
+                    using SafeFileHandle handle = Interop.Sys.Open(blockDevice, Interop.Sys.OpenFlags.O_RDONLY, 0);
+                    if (handle.IsInvalid)
+                    {
+                        throw new SkipTestException($"Could not open {blockDevice}");
+                    }
 
-                Assert.Equal(FileHandleType.BlockDevice, handle.Type);
+                    Assert.Equal(FileHandleType.BlockDevice, handle.Type);
+                }
             }
             catch (UnauthorizedAccessException)
             {
@@ -105,11 +121,16 @@ namespace System.IO.Tests
             {
                 const ulong MaximumFileDescriptorLimit = 4_096;
 
-                Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out Interop.Sys.RLimit limits));
+                Interop.Sys.RLimit limits;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.GetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, out limits));
 
-                limits.CurrentLimit = Math.Min(limits.CurrentLimit, MaximumFileDescriptorLimit);
-                Assert.InRange(limits.CurrentLimit, 2UL, (ulong)int.MaxValue);
-                Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
+                    limits.CurrentLimit = Math.Min(limits.CurrentLimit, MaximumFileDescriptorLimit);
+                    Assert.InRange(limits.CurrentLimit, 2UL, (ulong)int.MaxValue);
+                    Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
+                }
 
                 int maxAllowedFileDescriptor = checked((int)limits.CurrentLimit - 1);
                 string filePath = Path.GetTempFileName();
@@ -118,10 +139,14 @@ namespace System.IO.Tests
                 {
                     using (SafeFileHandle fileHandle = File.OpenHandle(filePath, FileMode.Open, FileAccess.ReadWrite))
                     {
-                        Assert.Equal(maxAllowedFileDescriptor, dup2((int)fileHandle.DangerousGetHandle(), maxAllowedFileDescriptor));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(maxAllowedFileDescriptor, dup2((int)fileHandle.DangerousGetHandle(), maxAllowedFileDescriptor));
 
-                        limits.CurrentLimit--;
-                        Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
+                            limits.CurrentLimit--;
+                            Assert.Equal(0, Interop.Sys.SetRLimit(Interop.Sys.RlimitResources.RLIMIT_NOFILE, ref limits));
+                        }
 
                         using (SafeFileHandle duplicatedHandle = new(maxAllowedFileDescriptor, ownsHandle: true))
                         {
@@ -143,6 +168,6 @@ namespace System.IO.Tests
         }
 
         [LibraryImport("libc", SetLastError = true)]
-        private static partial int dup2(int oldFileDescriptor, int newFileDescriptor);
+        private static unsafe partial int dup2(int oldFileDescriptor, int newFileDescriptor);
     }
 }

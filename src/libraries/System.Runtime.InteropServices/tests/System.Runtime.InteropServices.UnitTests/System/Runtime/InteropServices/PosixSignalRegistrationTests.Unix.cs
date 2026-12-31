@@ -258,7 +258,12 @@ namespace System.Tests
                     {
                         continue; // SIGKILL cannot be registered
                     }
-                    int signo = GetPlatformSignalNumber(signal);
+                    int signo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        signo = GetPlatformSignalNumber(signal);
+                    }
                     Assert.True(signo > 0, "Expected raw signal number to be greater than 0.");
                     data.Add((PosixSignal)signo);
                 }
@@ -267,17 +272,22 @@ namespace System.Tests
         }
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int kill(int pid, int sig);
+        private static extern unsafe int kill(int pid, int sig);
 
         private static void kill(PosixSignal sig)
         {
-            int signo = GetPlatformSignalNumber(sig);
-            Assert.NotEqual(0, signo);
-            int rv = kill(Environment.ProcessId, signo);
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int signo = GetPlatformSignalNumber(sig);
+                Assert.NotEqual(0, signo);
+                rv = kill(Environment.ProcessId, signo);
+            }
             Assert.Equal(0, rv);
         }
 
         [DllImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_GetPlatformSignalNumber")]
-        private static extern int GetPlatformSignalNumber(PosixSignal signal);
+        private static extern unsafe int GetPlatformSignalNumber(PosixSignal signal);
     }
 }

@@ -11,10 +11,10 @@ using Xunit;
 namespace ComInterfaceGenerator.Tests
 {
     [Collection(nameof(TrackedIntMarshaller))]
-    public unsafe partial class IPropertiesTests
+    public partial class IPropertiesTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_properties")]
-        public static partial void* NewProperties();
+        public static unsafe partial void* NewProperties();
 
         // -------------------------------------------------------------------------
         // Round-trip an in-process [GeneratedComClass] through CCW + RCW. Each test
@@ -28,12 +28,21 @@ namespace ComInterfaceGenerator.Tests
             var comPtr = cw.GetOrCreateComInterfaceForObject(impl, CreateComInterfaceFlags.None);
             try
             {
-                var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                object comObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                }
                 return (impl, (IProperties)comObject);
             }
             finally
             {
-                Marshal.Release(comPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(comPtr);
+                }
             }
         }
 
@@ -118,14 +127,27 @@ namespace ComInterfaceGenerator.Tests
         private static IProperties CreateRcwOverNativeShim()
         {
             var cw = new StrategyBasedComWrappers();
-            nint nativePtr = (nint)NewProperties();
+            nint nativePtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nativePtr = (nint)NewProperties();
+            }
             try
             {
-                return (IProperties)cw.GetOrCreateObjectForComInstance(nativePtr, CreateObjectFlags.None);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (IProperties)cw.GetOrCreateObjectForComInstance(nativePtr, CreateObjectFlags.None);
+                }
             }
             finally
             {
-                Marshal.Release(nativePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(nativePtr);
+                }
             }
         }
 
@@ -190,12 +212,21 @@ namespace ComInterfaceGenerator.Tests
             var comPtr = cw.GetOrCreateComInterfaceForObject(impl, CreateComInterfaceFlags.None);
             try
             {
-                var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                object comObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                }
                 return (impl, (IPropertyMarshalling)comObject);
             }
             finally
             {
-                Marshal.Release(comPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(comPtr);
+                }
             }
         }
 

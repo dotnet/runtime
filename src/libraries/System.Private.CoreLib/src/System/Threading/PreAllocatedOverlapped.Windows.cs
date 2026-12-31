@@ -49,7 +49,7 @@ namespace System.Threading
         /// </exception>
         [CLSCompliant(false)]
         public PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData) :
-            this(callback, state, pinData, flowExecutionContext: true)
+            this(Overlapped.GetCallbackWithExecutionContext(callback), state, pinData)
         {
         }
 
@@ -90,13 +90,13 @@ namespace System.Threading
         /// </exception>
         [CLSCompliant(false)]
         public static PreAllocatedOverlapped UnsafeCreate(IOCompletionCallback callback, object? state, object? pinData) =>
-            new(callback, state, pinData, flowExecutionContext: false);
+            new((object)callback, state, pinData);
 
-        private PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private PreAllocatedOverlapped(object callback, object? state, object? pinData)
         {
             ArgumentNullException.ThrowIfNull(callback);
 
-            _overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, this, flowExecutionContext);
+            _overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, this);
         }
 
         internal bool AddRef() => _lifetime.AddRef();
@@ -123,13 +123,13 @@ namespace System.Threading
             {
                 if (disposed)
                 {
-                    Overlapped.Free(_overlapped._nativeOverlapped);
+                    _overlapped.Free();
                 }
                 else
                 {
                     _overlapped._boundHandle = null;
                     _overlapped._completed = false;
-                    *_overlapped._nativeOverlapped = default;
+                    *_overlapped.NativeOverlapped = default;
                 }
             }
         }

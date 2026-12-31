@@ -70,7 +70,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedExternalBaseImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var externalBase = (IExternalBase)managedObj;
             Assert.Equal(10, externalBase.GetInt());
@@ -88,7 +93,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedExternalBase2Impl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             // Test as base interface
             var externalBase = (IExternalBase)managedObj;
@@ -108,7 +118,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedFromExternalDerivedImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var externalBase = (IExternalBase)managedObj;
             Assert.Equal(30, externalBase.GetInt());
@@ -133,7 +148,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedFromDerivedExternalDerivedImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var externalBase = (IExternalBase)managedObj;
             Assert.Equal(40, externalBase.GetInt());
@@ -159,7 +179,7 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void MultipleInterfacesDerivedFromSameBase_ShareCommonVTableLayout()
+        public void MultipleInterfacesDerivedFromSameBase_ShareCommonVTableLayout()
         {
             IIUnknownDerivedDetails baseDetails = StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy
                 .GetIUnknownDerivedDetails(typeof(IExternalBase).TypeHandle);
@@ -174,20 +194,24 @@ namespace ComInterfaceGenerator.Tests
             var numPointersToCompare = 3 + numBaseMethods; // IUnknown (3) + base methods
 
             // Both derived interfaces should have the same base vtable layout
-            var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, numPointersToCompare);
-            var derived1BaseVTable = new ReadOnlySpan<nint>(derived1Details.ManagedVirtualMethodTable, numPointersToCompare);
-            var derived2BaseVTable = new ReadOnlySpan<nint>(derived2Details.ManagedVirtualMethodTable, numPointersToCompare);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, numPointersToCompare);
+                var derived1BaseVTable = new ReadOnlySpan<nint>(derived1Details.ManagedVirtualMethodTable, numPointersToCompare);
+                var derived2BaseVTable = new ReadOnlySpan<nint>(derived2Details.ManagedVirtualMethodTable, numPointersToCompare);
 
-            Assert.True(baseVTable.SequenceEqual(derived1BaseVTable),
-                "IDerivedExternalBase should have consistent base vtable layout");
-            Assert.True(baseVTable.SequenceEqual(derived2BaseVTable),
-                "IDerivedExternalBase2 should have consistent base vtable layout");
-            Assert.True(derived1BaseVTable.SequenceEqual(derived2BaseVTable),
-                "Both derived interfaces should have identical base vtable layouts");
+                Assert.True(baseVTable.SequenceEqual(derived1BaseVTable),
+                    "IDerivedExternalBase should have consistent base vtable layout");
+                Assert.True(baseVTable.SequenceEqual(derived2BaseVTable),
+                    "IDerivedExternalBase2 should have consistent base vtable layout");
+                Assert.True(derived1BaseVTable.SequenceEqual(derived2BaseVTable),
+                    "Both derived interfaces should have identical base vtable layouts");
+            }
         }
 
         [Fact]
-        public unsafe void CrossAssemblyInheritance_VTableLayoutIsCorrect()
+        public void CrossAssemblyInheritance_VTableLayoutIsCorrect()
         {
             IIUnknownDerivedDetails baseInterfaceDetails = StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy
                 .GetIUnknownDerivedDetails(typeof(IExternalBase).TypeHandle);
@@ -199,15 +223,19 @@ namespace ComInterfaceGenerator.Tests
             var numPointersToCompare = 3 + numBaseMethods;
 
             // The first part of the vtable should match between base and derived
-            var expectedBaseVTable = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
-            var actualDerivedVTable = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var expectedBaseVTable = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+                var actualDerivedVTable = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
 
-            Assert.True(expectedBaseVTable.SequenceEqual(actualDerivedVTable),
-                "Base interface methods should have the same vtable entries in derived interface");
+                Assert.True(expectedBaseVTable.SequenceEqual(actualDerivedVTable),
+                    "Base interface methods should have the same vtable entries in derived interface");
+            }
         }
 
         [Fact]
-        public unsafe void IDerivedFromDerivedExternalDerived_VTableLayoutIsCorrect()
+        public void IDerivedFromDerivedExternalDerived_VTableLayoutIsCorrect()
         {
             var baseDetails = StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy
                 .GetIUnknownDerivedDetails(typeof(IExternalBase).TypeHandle);
@@ -221,36 +249,48 @@ namespace ComInterfaceGenerator.Tests
             var baseMethods = typeof(IExternalBase).GetMethods().Length;
             var baseVTableSize = 3 + baseMethods;
 
-            var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, baseVTableSize);
-            var externalDerivedBaseVTable = new ReadOnlySpan<nint>(externalDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
-            var derivedFromExternalDerivedBaseVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
-            var deepDerivedBaseVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, baseVTableSize);
+                var externalDerivedBaseVTable = new ReadOnlySpan<nint>(externalDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
+                var derivedFromExternalDerivedBaseVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
+                var deepDerivedBaseVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, baseVTableSize);
 
-            Assert.True(baseVTable.SequenceEqual(externalDerivedBaseVTable),
-                "IExternalDerived should have consistent base vtable layout");
-            Assert.True(baseVTable.SequenceEqual(derivedFromExternalDerivedBaseVTable),
-                "IDerivedFromExternalDerived should have consistent base vtable layout");
-            Assert.True(baseVTable.SequenceEqual(deepDerivedBaseVTable),
-                "IDerivedFromDerivedExternalDerived should have consistent base vtable layout");
+                Assert.True(baseVTable.SequenceEqual(externalDerivedBaseVTable),
+                    "IExternalDerived should have consistent base vtable layout");
+                Assert.True(baseVTable.SequenceEqual(derivedFromExternalDerivedBaseVTable),
+                    "IDerivedFromExternalDerived should have consistent base vtable layout");
+                Assert.True(baseVTable.SequenceEqual(deepDerivedBaseVTable),
+                    "IDerivedFromDerivedExternalDerived should have consistent base vtable layout");
+            }
 
             var externalDerivedMethods = typeof(IExternalDerived).GetMethods().Length;
             var externalDerivedVTableSize = 3 + externalDerivedMethods;
 
-            var externalDerivedVTable = new ReadOnlySpan<nint>(externalDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
-            var derivedFromExternalDerivedIntermediateVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
-            var deepDerivedIntermediateVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var externalDerivedVTable = new ReadOnlySpan<nint>(externalDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
+                var derivedFromExternalDerivedIntermediateVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
+                var deepDerivedIntermediateVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, externalDerivedVTableSize);
 
-            Assert.True(externalDerivedVTable.SequenceEqual(derivedFromExternalDerivedIntermediateVTable),
-                "IDerivedFromExternalDerived should have consistent IExternalDerived vtable layout");
-            Assert.True(externalDerivedVTable.SequenceEqual(deepDerivedIntermediateVTable),
-                "IDerivedFromDerivedExternalDerived should have consistent IExternalDerived vtable layout");
+                Assert.True(externalDerivedVTable.SequenceEqual(derivedFromExternalDerivedIntermediateVTable),
+                    "IDerivedFromExternalDerived should have consistent IExternalDerived vtable layout");
+                Assert.True(externalDerivedVTable.SequenceEqual(deepDerivedIntermediateVTable),
+                    "IDerivedFromDerivedExternalDerived should have consistent IExternalDerived vtable layout");
+            }
 
             var derivedFromExternalDerivedMethods = typeof(IDerivedFromExternalDerived).GetMethods().Length;
             var derivedFromExternalDerivedVTableSize = 3 + derivedFromExternalDerivedMethods;
-            var derivedFromExternalDerivedVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, derivedFromExternalDerivedVTableSize);
-            var deepDerivedVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, derivedFromExternalDerivedVTableSize);
-            Assert.True(derivedFromExternalDerivedVTable.SequenceEqual(deepDerivedVTable),
-                "IDerivedFromDerivedExternalDerived should have consistent IDerivedFromExternalDerived vtable layout");
+            // SAFETY: To be audited
+            unsafe
+            {
+                var derivedFromExternalDerivedVTable = new ReadOnlySpan<nint>(derivedFromExternalDerivedDetails.ManagedVirtualMethodTable, derivedFromExternalDerivedVTableSize);
+                var deepDerivedVTable = new ReadOnlySpan<nint>(deepDerivedDetails.ManagedVirtualMethodTable, derivedFromExternalDerivedVTableSize);
+                Assert.True(derivedFromExternalDerivedVTable.SequenceEqual(deepDerivedVTable),
+                    "IDerivedFromDerivedExternalDerived should have consistent IDerivedFromExternalDerived vtable layout");
+            }
         }
 
         [GeneratedComClass]
@@ -305,7 +345,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedExternalIndexersAndPropertiesImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var externalSurface = (IExternalIndexersAndProperties)managedObj;
 
@@ -340,7 +385,7 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void IDerivedExternalIndexersAndProperties_VTableLayoutExtendsBase()
+        public void IDerivedExternalIndexersAndProperties_VTableLayoutExtendsBase()
         {
             IIUnknownDerivedDetails baseDetails = StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy
                 .GetIUnknownDerivedDetails(typeof(IExternalIndexersAndProperties).TypeHandle);
@@ -358,11 +403,15 @@ namespace ComInterfaceGenerator.Tests
             // plus IUnknown's 3.
             const int BaseVTableSize = 3 + 10;
 
-            var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, BaseVTableSize);
-            var derivedBaseVTable = new ReadOnlySpan<nint>(derivedDetails.ManagedVirtualMethodTable, BaseVTableSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var baseVTable = new ReadOnlySpan<nint>(baseDetails.ManagedVirtualMethodTable, BaseVTableSize);
+                var derivedBaseVTable = new ReadOnlySpan<nint>(derivedDetails.ManagedVirtualMethodTable, BaseVTableSize);
 
-            Assert.True(baseVTable.SequenceEqual(derivedBaseVTable),
-                "IDerivedExternalIndexersAndProperties should preserve the IExternalIndexersAndProperties vtable prefix even though all indexer accessors share the get_Item/set_Item name.");
+                Assert.True(baseVTable.SequenceEqual(derivedBaseVTable),
+                    "IDerivedExternalIndexersAndProperties should preserve the IExternalIndexersAndProperties vtable prefix even though all indexer accessors share the get_Item/set_Item name.");
+            }
         }
 
         [GeneratedComClass]
@@ -380,7 +429,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedFromExternalSameNameImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var a = (IExternalSameNameA)managedObj;
             var b = (IExternalSameNameB)managedObj;
@@ -411,7 +465,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedFromExternalSameNameAOnlyImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var a = (IExternalSameNameA)managedObj;
 
@@ -424,7 +483,12 @@ namespace ComInterfaceGenerator.Tests
             var implementation = new DerivedFromExternalSameNameBOnlyImpl();
             var comWrappers = new StrategyBasedComWrappers();
             var nativeObj = comWrappers.GetOrCreateComInterfaceForObject(implementation, CreateComInterfaceFlags.None);
-            var managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = comWrappers.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
 
             var b = (IExternalSameNameB)managedObj;
 

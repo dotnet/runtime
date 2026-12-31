@@ -14,7 +14,11 @@ namespace System.Runtime.InteropServices.Tests
         {
             IntPtr disp = Marshal.GetIDispatchForObject(new DerivedObject());
             Assert.NotEqual(IntPtr.Zero, disp);
-            Marshal.Release(disp);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Release(disp);
+            }
         }
 
         [Fact]
@@ -23,12 +27,16 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr unk = Marshal.GetIUnknownForObject(new DerivedObject());
             Assert.NotEqual(IntPtr.Zero, unk);
 
-            int hr = Marshal.QueryInterface(unk, IID_IDispatch, out IntPtr disp);
-            Assert.Equal(0, hr);
-            Assert.NotEqual(IntPtr.Zero, disp);
- 
-            Marshal.Release(disp);
-            Marshal.Release(unk);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int hr = Marshal.QueryInterface(unk, IID_IDispatch, out IntPtr disp);
+                Assert.Equal(0, hr);
+                Assert.NotEqual(IntPtr.Zero, disp);
+     
+                Marshal.Release(disp);
+                Marshal.Release(unk);
+            }
         }
 
         [ComVisible(true)]

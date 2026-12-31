@@ -102,7 +102,10 @@ pre-agent-steps:
       : > /tmp/gh-aw/agent/coverage.txt
 
 safe-outputs:
-  report-failure-as-issue: false
+  report-failure-as-issue:
+    - "!ai_credits_rate_limit_error"
+    - "!timed_out"
+  group-reports: true
   report-failed-jobs: false
   create-pull-request:
     title-prefix: "[ci-fix] "

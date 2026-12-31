@@ -15,6 +15,7 @@ namespace System.SpanTests
             Span<int> empty = Span<int>.Empty;
             Assert.True(empty.IsEmpty);
             Assert.Equal(0, empty.Length);
+            // SAFETY: To be audited
             unsafe
             {
                 ref int expected = ref Unsafe.AsRef<int>(null);

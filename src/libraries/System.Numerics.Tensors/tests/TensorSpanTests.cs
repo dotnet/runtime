@@ -280,12 +280,16 @@ namespace System.Numerics.Tensors.Tests
                 nint[] startingIndex = new nint[tensorLength.Length];
 
                 // the "Return" value
-                ReadOnlySpan<TOut> span = MemoryMarshal.CreateSpan(ref tensorResults.GetPinnableReference(), (int)length);
-
-                for (int i = 0; i < data.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Helpers.AssertEqualWithTolerance(tensorPrimitivesOperation(data[i]), span[i],
-                        tolerance.HasValue ? TOut.CreateTruncating(tolerance.Value) : null);
+                    ReadOnlySpan<TOut> span = MemoryMarshal.CreateSpan(ref tensorResults.GetPinnableReference(), (int)length);
+
+                    for (int i = 0; i < data.Length; i++)
+                    {
+                        Helpers.AssertEqualWithTolerance(tensorPrimitivesOperation(data[i]), span[i],
+                            tolerance.HasValue ? TOut.CreateTruncating(tolerance.Value) : null);
+                    }
                 }
 
                 // Now test if the source is sliced to be smaller then the destination that the destination is also sliced
@@ -443,11 +447,15 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(tensorLengths, results.Lengths);
                 nint[] startingIndex = new nint[tensorLengths.Length];
                 // the "Return" value
-                ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results.GetPinnableReference(), (int)length);
-
-                for (int i = 0; i < data1.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(tensorPrimitivesOperation(data1[i], data2[i]), span[i]);
+                    ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results.GetPinnableReference(), (int)length);
+
+                    for (int i = 0; i < data1.Length; i++)
+                    {
+                        Assert.Equal(tensorPrimitivesOperation(data1[i], data2[i]), span[i]);
+                    }
                 }
 
 
@@ -582,7 +590,7 @@ namespace System.Numerics.Tensors.Tests
         #endregion
 
         [Fact]
-        public static unsafe void TensorSpanSetSliceTests()
+        public static void TensorSpanSetSliceTests()
         {
             // Cannot reshape if memory is non-contiguous or non-dense
             Assert.Throws<ArgumentException>(() =>
@@ -1252,14 +1260,18 @@ namespace System.Numerics.Tensors.Tests
         }
 
         [Fact]
-        public static unsafe void TensorSpanPointerConstructorTests()
+        public static void TensorSpanPointerConstructorTests()
         {
             // Make sure basic T[] constructor works
             Span<int> a = [91, 92, -93, 94];
             TensorSpan<int> spanInt;
             fixed (int* p = a)
             {
-                spanInt = new TensorSpan<int>(p, 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4);
+                }
                 Assert.Equal(1, spanInt.Rank);
                 Assert.Equal(4, spanInt.Lengths[0]);
                 Assert.Equal(91, spanInt[0]);
@@ -1273,7 +1285,11 @@ namespace System.Numerics.Tensors.Tests
             Span<int> b = [];
             fixed (int* p = b)
             {
-                spanInt = new TensorSpan<int>(p, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 0);
+                }
                 Assert.Equal(0, spanInt.Rank);
                 Assert.Equal(0, spanInt.Lengths.Length);
                 Assert.Equal(0, spanInt.FlattenedLength);
@@ -1284,8 +1300,12 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> b = [];
                     fixed (int* p = b)
                     {
-                        var spanInt = new TensorSpan<int>(p, 0);
-                        var x = spanInt[0];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 0);
+                            var x = spanInt[0];
+                        }
                     }
                 });
             }
@@ -1293,7 +1313,11 @@ namespace System.Numerics.Tensors.Tests
             // Make sure 2D array works
             fixed (int* p = a)
             {
-                spanInt = new TensorSpan<int>(p, 4, [2, 2], default);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4, [2, 2], default);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1303,7 +1327,11 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(94, spanInt[1, 1]);
 
                 // Make sure can use only some of the array
-                spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(1, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1314,8 +1342,12 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
-                        var x = spanInt[1, 1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
+                            var x = spanInt[1, 1];
+                        }
                     }
                 });
 
@@ -1324,13 +1356,21 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
-                        var x = spanInt[1, 0];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [1, 2], default);
+                            var x = spanInt[1, 0];
+                        }
                     }
                 });
 
                 // Make sure Index offset works correctly
-                spanInt = new TensorSpan<int>(p + 1, 3, [1, 2], default);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p + 1, 3, [1, 2], default);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(1, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1338,7 +1378,11 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(-93, spanInt[0, 1]);
 
                 // Make sure Index offset works correctly
-                spanInt = new TensorSpan<int>(p + 2, 2, [1, 2], default);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p + 2, 2, [1, 2], default);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(1, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1351,12 +1395,20 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p + 3, 1, [1, 2], default);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p + 3, 1, [1, 2], default);
+                        }
                     }
                 });
 
                 // Make sure 2D array works with basic strides
-                spanInt = new TensorSpan<int>(p, 4, [2, 2], [2, 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4, [2, 2], [2, 1]);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1366,7 +1418,11 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(94, spanInt[1, 1]);
 
                 // Make sure 2D array works with stride of 0 to loop over first 2 elements again
-                spanInt = new TensorSpan<int>(p, 4, [2, 2], [0, 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4, [2, 2], [0, 1]);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1376,7 +1432,11 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(92, spanInt[1, 1]);
 
                 // Make sure 2D array works with stride of 0 and initial offset to loop over last 2 elements again
-                spanInt = new TensorSpan<int>(p + 2, 2, [2, 2], [0, 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p + 2, 2, [2, 2], [0, 1]);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1386,7 +1446,11 @@ namespace System.Numerics.Tensors.Tests
                 Assert.Equal(94, spanInt[1, 1]);
 
                 // Make sure 2D array works with strides of all 0 and initial offset to loop over last element again
-                spanInt = new TensorSpan<int>(p + 3, 1, [2, 2], [0, 0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p + 3, 1, [2, 2], [0, 0]);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1401,7 +1465,11 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [1, 2], [-1, 0]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [1, 2], [-1, 0]);
+                        }
                     }
                 });
                 Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -1409,7 +1477,11 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [1, 2], [0, -1]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [1, 2], [0, -1]);
+                        }
                     }
                 });
 
@@ -1419,7 +1491,11 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [-1, 2], []);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [-1, 2], []);
+                        }
                     }
                 });
                 Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -1427,7 +1503,11 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [1, -2], []);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [1, -2], []);
+                        }
                     }
                 });
 
@@ -1437,12 +1517,20 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, -1, [1, -2], []);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, -1, [1, -2], []);
+                        }
                     }
                 });
 
                 // Make sure 2D array works with strides to hit element 0,0,2,2
-                spanInt = new TensorSpan<int>(p, 4, [2, 2], [2, 0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    spanInt = new TensorSpan<int>(p, 4, [2, 2], [2, 0]);
+                }
                 Assert.Equal(2, spanInt.Rank);
                 Assert.Equal(2, spanInt.Lengths[0]);
                 Assert.Equal(2, spanInt.Lengths[1]);
@@ -1457,7 +1545,11 @@ namespace System.Numerics.Tensors.Tests
                     Span<int> a = [91, 92, -93, 94];
                     fixed (int* p = a)
                     {
-                        var spanInt = new TensorSpan<int>(p, 4, [2, 2], [1, 1]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            var spanInt = new TensorSpan<int>(p, 4, [2, 2], [1, 1]);
+                        }
                     }
                 });
             }

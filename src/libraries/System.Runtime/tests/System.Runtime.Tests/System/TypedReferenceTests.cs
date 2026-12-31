@@ -78,7 +78,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void MakeTypedReference_ToObjectTests_WithPointer()
+        public static void MakeTypedReference_ToObjectTests_WithPointer()
         {
             float* pointer = (float*)(nuint)0x12345678;
             TypedReference reference = __makeref(pointer);
@@ -91,7 +91,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void MakeTypedReference_ToObjectTests_WithFunctionPointer()
+        public static void MakeTypedReference_ToObjectTests_WithFunctionPointer()
         {
             delegate*<int, float, string> pointer = (delegate*<int, float, string>)(void*)(nuint)0x12345678;
             TypedReference reference = __makeref(pointer);
@@ -149,7 +149,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void PointerTypeTests()
+        public static void PointerTypeTests()
         {
             void* pointerValue = (void*)0x123456;
             TypedReference reference = __makeref(pointerValue);

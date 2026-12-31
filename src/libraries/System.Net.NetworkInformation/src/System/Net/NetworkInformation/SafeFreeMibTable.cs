@@ -11,7 +11,11 @@ namespace System.Net.NetworkInformation
 
         protected override bool ReleaseHandle()
         {
-            Interop.IpHlpApi.FreeMibTable(base.handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.IpHlpApi.FreeMibTable(base.handle);
+            }
             base.handle = IntPtr.Zero;
             return true;
         }
