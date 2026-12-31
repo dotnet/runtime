@@ -306,7 +306,7 @@ namespace System.Threading
             edi?.Throw();
         }
 
-        internal static void RunForThreadPoolUnsafe<TState>(ExecutionContext executionContext, Action<TState> callback, in TState state)
+        internal static void RestoreForThreadPoolUnsafe(ExecutionContext executionContext)
         {
             // We aren't running in try/catch as if an exception is directly thrown on the ThreadPool either process
             // will crash or its a ThreadAbortException.
@@ -321,9 +321,7 @@ namespace System.Threading
                 OnValuesChanged(previousExecutionCtx: null, executionContext);
             }
 
-            callback.Invoke(state);
-
-            // ThreadPoolWorkQueue.Dispatch will handle notifications and reset EC and SyncCtx back to default
+            // After calling their user-supplied callback, callers will handle notifications and reset EC and SyncCtx back to default
         }
 
         internal static void RestoreChangedContextToThread(Thread currentThread, ExecutionContext? contextToRestore, ExecutionContext? currentContext)

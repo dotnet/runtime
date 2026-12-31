@@ -14,7 +14,7 @@ namespace LibraryImportGenerator.IntegrationTests
     partial class NativeExportsNE
     {
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_variant_bstr_length")]
-        public static partial int GetVTBStrLength([MarshalAs(UnmanagedType.Struct)] in object obj);
+        public static unsafe partial int GetVTBStrLength([MarshalAs(UnmanagedType.Struct)] in object obj);
     }
 
     public class VariantTests
@@ -22,7 +22,11 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void MarshalAsStruct_UsesVariantMarshaller()
         {
-            Assert.Equal(3, NativeExportsNE.GetVTBStrLength("Foo"));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(3, NativeExportsNE.GetVTBStrLength("Foo"));
+            }
         }
     }
 }

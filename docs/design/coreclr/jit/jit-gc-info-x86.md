@@ -50,7 +50,7 @@ appear in this table. Additionally each untracked local can be marked as
 [pinned](#Dfn-pinned-pointer). (i.e. a pointer to a location that must be
 considered pinned for the purposes of a garbage collection) Any frame slot mentioned here
 is considered live for GC purposes during the *entire* lifetime of the frame so it must be
-initialized in the method prolog unless the frame slot correponds to an incoming argument
+initialized in the method prolog unless the frame slot corresponds to an incoming argument
 and it should be explicitly cleared when it reaches the end of its lifetime (if the compiler
 knows where the lifetime ends prior to the exit from the method).
 
@@ -202,7 +202,7 @@ In the method prolog for the called method:
   method is specified in the method header. At this point the fixed portion of the stack
   frame (the part that is always present while in the main body of the method code) is complete.
 - initialization of the security object (if present) and the initialization of any
-  untracked locals to NULL; if there are a large numbers of untracked locals to be initalized,
+  untracked locals to NULL; if there are a large number of untracked locals to be initialized,
   the JITter may choose to zero initialize the entire local frame instead of initializing
   each untracked local slot.
 - if `localloc=1` is specified then the current value of ESP
@@ -723,7 +723,7 @@ Unsigned, allowing for a maximum of 32 bits.
 <strong>11111000[PBSDpbsd][32-bit code delta][32-bit ArgCnt]</strong>
 		<strong>[32-bit PndTabCnt][32-bit PndTab byte size][pndOffs...]</strong>
          Call ArgCnt, RegMask=PBSDpbsd,
-	 Pending arguments table (used when 32 bit argMask wont do).
+	 Pending arguments table (used when 32 bit argMask won't do).
 	 Table byte size facilitates skipping over the encoded offsets in table.
 <strong>11110000 [IPtrMask]</strong>
 <strong>         </strong>Interior Pointer Mask (see below)
@@ -941,7 +941,7 @@ The .NET runtime system does this by stopping all threads and modifying their cu
 stack frame so that the return address from the current method points to .NET runtime
 code that will initiate the garbage collection. This will place all of the threads that
 were executing a [non fully interruptible](#Dfn-Non-Fully-Interruptible-Method)
-method at a GC safe point. For a code that is still excuting inside a
+method at a GC safe point. For a code that is still executing inside a
 [fully interruptible](#Dfn-Fully-Interruptible-Method) method, the code manager
 provides other methods for initiating garbage collection in addition to hijacking.
 

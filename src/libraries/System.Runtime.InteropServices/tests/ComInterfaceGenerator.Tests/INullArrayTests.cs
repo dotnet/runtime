@@ -16,14 +16,19 @@ namespace ComInterfaceGenerator.Tests
     /// Tests for edge cases involving null arrays when their length parameters are non-zero.
     /// This addresses https://github.com/dotnet/runtime/issues/118135
     /// </summary>
-    public unsafe partial class INullArrayTests
+    public partial class INullArrayTests
     {
         private static INullArrayCases CreateTestInterface()
         {
             INullArrayCases originalObject = new INullArrayCasesImpl();
             ComWrappers cw = new StrategyBasedComWrappers();
             nint ptr = cw.GetOrCreateComInterfaceForObject(originalObject, CreateComInterfaceFlags.None);
-            object obj = cw.GetOrCreateObjectForComInstance(ptr, CreateObjectFlags.None);
+            object obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = cw.GetOrCreateObjectForComInstance(ptr, CreateObjectFlags.None);
+            }
             return (INullArrayCases)obj;
         }
 
@@ -103,9 +108,13 @@ namespace ComInterfaceGenerator.Tests
         {
             var testInterface = CreateTestInterface();
 
-            Span<int> span = new Span<int>(null, 0);
-            testInterface.SpanNullCase(length, ref span);
-            Assert.True(default == span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<int> span = new Span<int>(null, 0);
+                testInterface.SpanNullCase(length, ref span);
+                Assert.True(default == span);
+            }
         }
 
         [Fact]
@@ -130,9 +139,13 @@ namespace ComInterfaceGenerator.Tests
         public void SpanNonBlittable_Null_DoesNotCrash(int length)
         {
             var testInterface = CreateTestInterface();
-            Span<IntStructWrapper> span = new Span<IntStructWrapper>(null, 0);
-            testInterface.SpanNonBlittableNullCase(length, ref span);
-            Assert.True(default == span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<IntStructWrapper> span = new Span<IntStructWrapper>(null, 0);
+                testInterface.SpanNonBlittableNullCase(length, ref span);
+                Assert.True(default == span);
+            }
         }
 
         [Fact]

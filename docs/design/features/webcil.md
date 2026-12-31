@@ -236,6 +236,19 @@ In particular, `payloadSize` is still a little-endian `u32`; `getWebcilSize` wri
 4 bytes, and its `memory.init` source offset and length operands remain `i32`.
 Memory64 is not supported by the passive version 0 wrapper.
 
+##### Shared-memory IL-only wrappers
+
+A wasm32 host with shared linear memory requires a matching shared `webcil.memory` import.
+The version 2 IL-only wrapper can opt in to `(memory 1 65536 shared)`. Shared memory imports
+must declare a maximum. The import uses the wasm32 limit of 65,536 pages (4 GiB) so it can
+accept hosts with any legal shared wasm32 memory maximum; it does not set the host's maximum
+or allocate that much memory.
+
+The wrapper version, exported functions, and data segments are unchanged. The host installs
+the active payload once into shared memory; other workers use those bytes without instantiating
+the wrapper again. This variant does not support memory64 or the legacy version 0 wrapper.
+Unshared memory remains the default.
+
 ##### Memory64 ReadyToRun wrappers
 
 A memory64 ReadyToRun wrapper follows the same rules with pointer-sized `i64` values. It imports an

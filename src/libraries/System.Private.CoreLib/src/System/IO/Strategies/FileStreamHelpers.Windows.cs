@@ -178,7 +178,7 @@ namespace System.IO.Strategies
             byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(bufferSize);
 
             // Allocate an Overlapped we can use repeatedly for all operations
-            var awaitableOverlapped = new PreAllocatedOverlapped(AsyncCopyToAwaitable.s_callback, readAwaitable, copyBuffer);
+            var awaitableOverlapped = PreAllocatedOverlapped.UnsafeCreate(AsyncCopyToAwaitable.s_callback, readAwaitable, copyBuffer);
             var cancellationReg = default(CancellationTokenRegistration);
             try
             {

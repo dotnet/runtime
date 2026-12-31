@@ -14,7 +14,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// </summary>
     /// <typeparam name="TInterface">The managed interface.</typeparam>
     /// <typeparam name="TKey">The type of a value that can represent types from the corresponding unmanaged type system.</typeparam>
-    public unsafe interface IUnmanagedInterfaceType
+    public interface IUnmanagedInterfaceType
     {
         /// <summary>
         /// Get a pointer to the virtual method table of managed implementations of the unmanaged interface type.
@@ -24,6 +24,6 @@ namespace System.Runtime.InteropServices.Marshalling
         /// Implementation will be provided by a source generator if not explicitly implemented.
         /// This property can return <c>null</c>. If it does, then the interface is not supported for passing managed implementations to unmanaged code.
         /// </remarks>
-        public abstract static void* VirtualMethodTableManagedImplementation { get; }
+        public abstract static unsafe void* VirtualMethodTableManagedImplementation { get; }
     }
 }

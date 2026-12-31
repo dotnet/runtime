@@ -656,15 +656,11 @@ namespace System.Threading.Tasks
                 ExecutionContext.CheckThreadPoolAndContextsAreDefault();
                 // If there's no execution context or Default, just invoke the delegate as ThreadPool is on Default context.
                 // We don't have to use ExecutionContext.Run for the Default context here as there is no extra processing after the delegate
-                if (context == null || context.IsDefault)
+                if (context is { IsDefault: false })
                 {
-                    m_action();
+                    ExecutionContext.RestoreForThreadPoolUnsafe(context);
                 }
-                // If there is an execution context, get the cached delegate and run the action under the context.
-                else
-                {
-                    ExecutionContext.RunForThreadPoolUnsafe(context, s_invokeAction, m_action);
-                }
+                m_action();
 
                 // ThreadPoolWorkQueue.Dispatch handles notifications and reset context back to default
             }
@@ -683,7 +679,6 @@ namespace System.Threading.Tasks
             Debug.Assert(state is Action);
             ((Action)state)();
         };
-        private static readonly Action<Action> s_invokeAction = (action) => action();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected static ContextCallback GetInvokeActionCallback() => s_invokeContextCallback;

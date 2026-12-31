@@ -29,10 +29,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
+        public void InvokeJSUsesCurrentRuntimeWithoutAppGlobal()
+        {
+            using var globalThis = JSHost.GlobalThis;
+            Assert.False(globalThis.HasProperty("App"));
+            Assert.True(globalThis.HasProperty("runtime0"));
+            Assert.Equal("true", Utils.InvokeJS("""
+                Module === runtime0.Module && INTERNAL === runtime0.INTERNAL
+                """));
+            Assert.Null(Utils.InvokeJS("'ignored'"));
+        }
+
+        [Fact]
         public async Task MultipleImportAsync()
         {
-            var first = await JSHost.ImportAsync("JavaScriptTestHelper", "../JavaScriptTestHelper.mjs");
-            var second = await JSHost.ImportAsync("JavaScriptTestHelper", "../JavaScriptTestHelper.mjs");
+            var first = await JSHost.ImportAsync(Utils.TestHelperModule, "../JavaScriptTestHelper.mjs");
+            var second = await JSHost.ImportAsync(Utils.TestHelperModule, "../JavaScriptTestHelper.mjs");
             Assert.NotNull(first);
             Assert.NotNull(second);
             Assert.Equal("object", first.GetTypeOfProperty("instance"));
@@ -63,12 +75,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task CancelableImportAsync()
         {
             var cts = new CancellationTokenSource();
-            var exTask = Assert.ThrowsAsync<JSException>(async () => await JSHost.ImportAsync("JavaScriptTestHelper", "../JavaScriptTestHelper.mjs", cts.Token));
+            var exTask = Assert.ThrowsAsync<JSException>(async () => await JSHost.ImportAsync(Utils.TestHelperModule, "../JavaScriptTestHelper.mjs", cts.Token));
             cts.Cancel();
             var actualEx2 = await exTask;
             Assert.Equal("Error: OperationCanceledException", actualEx2.Message);
 
-            var actualEx = await Assert.ThrowsAsync<JSException>(async () => await JSHost.ImportAsync("JavaScriptTestHelper", "../JavaScriptTestHelper.mjs", new CancellationToken(true)));
+            var actualEx = await Assert.ThrowsAsync<JSException>(async () => await JSHost.ImportAsync(Utils.TestHelperModule, "../JavaScriptTestHelper.mjs", new CancellationToken(true)));
             Assert.Equal("Error: OperationCanceledException", actualEx.Message);
         }
 
@@ -280,17 +292,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             try
             {
                 using JSObject error = frame.GetPropertyAsJSObject("testError")!;
-                JSException ex = reject
-                    ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
-                    : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
-
-                Assert.Equal("TypeError: cross-realm error", ex.Message);
-                Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
+                await AssertErrorRoundTrip(error, reject, "TypeError: cross-realm error");
             }
             finally
             {
                 JavaScriptTestHelper.RemoveErrorFrame(frame);
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ErrorWithCustomPrototypeRoundTrip(bool reject)
+        {
+            using JSObject error = JavaScriptTestHelper.CreateErrorWithCustomPrototype();
+            await AssertErrorRoundTrip(error, reject, "TypeError: branded error");
+        }
+
+        private static async Task AssertErrorRoundTrip(JSObject error, bool reject, string expectedMessage)
+        {
+            JSException ex = reject
+                ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
+                : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
+
+            Assert.Equal(expectedMessage, ex.Message);
+            Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
         }
 
         // a falsy result is a result, not a rejection
@@ -474,7 +500,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
             if (!PlatformDetection.IsMultithreadingSupported)
             {
-                Assert.Contains("create_function", ex.StackTrace);
+                Assert.Contains("createFunction", ex.StackTrace);
             }
             else
             {
@@ -951,7 +977,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void JsImportDefaultArraySegmentIgnoresUnsetSlotFields()
         {
-            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", "JavaScriptTestHelper",
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", Utils.TestHelperModule,
                 [JSMarshalerType.String, JSMarshalerType.ArraySegment(JSMarshalerType.Byte)]);
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
             MemoryMarshal.AsBytes(arguments).Fill(0xAB);
@@ -1509,7 +1535,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static Task ResolveTaskOfVoidResultWith(string kind)
         {
-            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("resolvePromiseWith", "JavaScriptTestHelper",
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("resolvePromiseWith", Utils.TestHelperModule,
                 [JSMarshalerType.Task(JSMarshalerType.Void), JSMarshalerType.String]);
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
             arguments[0].Initialize();

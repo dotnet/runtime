@@ -15,17 +15,33 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 IntPtr v0 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 0);
-                Assert.Equal(1, Marshal.ReadInt32(v0));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(1, Marshal.ReadInt32(v0));
+                }
 
                 IntPtr v1 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 1);
-                Assert.Equal(2, Marshal.ReadInt32(v1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(2, Marshal.ReadInt32(v1));
+                }
 
                 IntPtr v2 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 2);
-                Assert.Equal(3, Marshal.ReadInt32(v2));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(3, Marshal.ReadInt32(v2));
+                }
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
@@ -43,23 +59,42 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 IntPtr v0 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 0);
-                Point p0 = Marshal.PtrToStructure<Point>(v0);
+                Point p0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p0 = Marshal.PtrToStructure<Point>(v0);
+                }
                 Assert.Equal(100, p0.x);
                 Assert.Equal(100, p0.y);
 
                 IntPtr v1 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 1);
-                Point p1 = Marshal.PtrToStructure<Point>(v1);
+                Point p1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p1 = Marshal.PtrToStructure<Point>(v1);
+                }
                 Assert.Equal(-1, p1.x);
                 Assert.Equal(-1, p1.y);
 
                 IntPtr v2 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 2);
-                Point p2 = Marshal.PtrToStructure<Point>(v2);
+                Point p2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p2 = Marshal.PtrToStructure<Point>(v2);
+                }
                 Assert.Equal(0, p2.x);
                 Assert.Equal(0, p2.y);
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
@@ -71,17 +106,33 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 IntPtr v0 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 0);
-                Assert.Equal(1, Marshal.ReadInt32(v0));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(1, Marshal.ReadInt32(v0));
+                }
 
                 IntPtr v1 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 1);
-                Assert.Equal(2, Marshal.ReadInt32(v1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(2, Marshal.ReadInt32(v1));
+                }
 
                 IntPtr v2 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 2);
-                Assert.Equal(3, Marshal.ReadInt32(v2));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(3, Marshal.ReadInt32(v2));
+                }
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
@@ -99,23 +150,42 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 IntPtr v0 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 0);
-                Point p0 = Marshal.PtrToStructure<Point>(v0);
+                Point p0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p0 = Marshal.PtrToStructure<Point>(v0);
+                }
                 Assert.Equal(100, p0.x);
                 Assert.Equal(100, p0.y);
 
                 IntPtr v1 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 1);
-                Point p1 = Marshal.PtrToStructure<Point>(v1);
+                Point p1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p1 = Marshal.PtrToStructure<Point>(v1);
+                }
                 Assert.Equal(-1, p1.x);
                 Assert.Equal(-1, p1.y);
 
                 IntPtr v2 = Marshal.UnsafeAddrOfPinnedArrayElement(array, 2);
-                Point p2 = Marshal.PtrToStructure<Point>(v2);
+                Point p2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p2 = Marshal.PtrToStructure<Point>(v2);
+                }
                 Assert.Equal(0, p2.x);
                 Assert.Equal(0, p2.y);
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
