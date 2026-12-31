@@ -9,17 +9,22 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class NativeMarshallingAttributeTests
+    public partial class NativeMarshallingAttributeTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_unique_marshalling")]
-        internal static partial IUniqueMarshalling NewUniqueMarshalling();
+        internal static unsafe partial IUniqueMarshalling NewUniqueMarshalling();
 
         [Fact]
         public void MethodReturningComInterfaceReturnsUniqueInstance()
         {
             // When a COM interface method returns the same interface type,
             // it should return a new managed instance, not the cached one
-            var obj = NewUniqueMarshalling();
+            IUniqueMarshalling obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = NewUniqueMarshalling();
+            }
             obj.SetValue(42);
 
             var returnedObj = obj.GetThis();

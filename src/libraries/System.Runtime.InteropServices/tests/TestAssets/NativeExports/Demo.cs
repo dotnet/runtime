@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class Demo
+    public static class Demo
     {
         [UnmanagedCallersOnly(EntryPoint = "sumi")]
         public static int Sum(int a, int b)
@@ -14,15 +14,23 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "sumouti")]
-        public static void SumOut(int a, int b, int* c)
+        public static unsafe void SumOut(int a, int b, int* c)
         {
-            *c = a + b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *c = a + b;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "sumrefi")]
-        public static void SumRef(int a, int* b)
+        public static unsafe void SumRef(int a, int* b)
         {
-            *b += a;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *b += a;
+            }
         }
     }
 }

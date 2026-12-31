@@ -215,7 +215,7 @@
 
   <PropertyGroup>
   </PropertyGroup>
-  <ItemGroup Condition="'$(EnableDiagnostics)' == 'true' and ('$(IsBrowserWasmProject)' != 'true' or '$(UseMonoRuntime)' != 'false')">
+  <ItemGroup Condition="'$(EnableDiagnostics)' == 'true'">
     <WasmEnvironmentVariable Condition="'$(WasmPerformanceInstrumentation)' != ''" Include="DOTNET_WasmPerformanceInstrumentation" Value="eventpipe,callspec=$(WasmPerformanceInstrumentation)" />
   </ItemGroup>
   <!-- PUBLISH -->
@@ -384,8 +384,7 @@
     <Error Condition="'$(WasmBuildNative)' == 'false' and '$(_WasmBuildNativeRequired)' == 'true'"
            Text="WasmBuildNative is required because %(_ChangedPropertiesThatTriggerRelinking.Identity)=$(%(_ChangedPropertiesThatTriggerRelinking.Identity)), but WasmBuildNative is already set to 'false'." />
 
-    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true' and
-                      ('$(IsBrowserWasmProject)' != 'true' or '$(UseMonoRuntime)' != 'false')"
+    <Error Condition="'$(WasmPerformanceInstrumentation)' != '' and '$(EnableDiagnostics)' != 'true'"
            Text="%24(WasmPerformanceInstrumentation)=$(WasmPerformanceInstrumentation) is only supported together with %24(EnableDiagnostics)=true"/>
 
 

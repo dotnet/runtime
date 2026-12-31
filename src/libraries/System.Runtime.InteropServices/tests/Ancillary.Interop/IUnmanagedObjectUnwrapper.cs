@@ -15,13 +15,13 @@ namespace System.Runtime.InteropServices.Marshalling
     /// This interface would be used by the VTable source generator to enable users to indicate how to get the managed object from the "this pointer".
     /// We can hard-code the ComWrappers logic here if we don't want to ship this interface.
     /// </remarks>
-    public unsafe interface IUnmanagedObjectUnwrapper
+    public interface IUnmanagedObjectUnwrapper
     {
         /// <summary>
         /// Get the object wrapped by <paramref name="ptr"/>.
         /// </summary>
         /// <param name="ptr">A an unmanaged "this pointer".</param>
         /// <returns>The object wrapped by <paramref name="ptr"/>.</returns>
-        public static abstract object GetObjectForUnmanagedWrapper(void* ptr);
+        public static abstract unsafe object GetObjectForUnmanagedWrapper(void* ptr);
     }
 }

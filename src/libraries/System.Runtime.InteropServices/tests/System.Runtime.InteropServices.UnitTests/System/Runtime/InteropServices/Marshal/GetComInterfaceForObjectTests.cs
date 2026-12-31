@@ -22,7 +22,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -37,7 +41,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -52,7 +60,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -67,7 +79,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -86,7 +102,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -105,7 +125,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 

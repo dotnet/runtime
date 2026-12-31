@@ -403,6 +403,8 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
 For .NET 12 Browser CoreCLR, use `EventSourceSupport` instead of `EnableDiagnostics`.
 An explicit `EventSourceSupport` wins if both are set. Unlike the old native-only
 opt-out, `EventSourceSupport=false` also disables in-process EventSource delivery.
+The alias also applies to plain `Microsoft.NET.Sdk` projects relinking for
+`browser-wasm`. Those projects still need the native workload for relinking.
 
 In trimmed publishes, `EventSourceSupport=false` lets the linker remove the managed
 EventPipe listener dispatch path, the managed runtime event provider, and the

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\DefaultBrowserSample.targets" />
   <PropertyGroup>
-    <EnableDiagnostics>false</EnableDiagnostics>
     <MetricsSupport>false</MetricsSupport>
     <EventSourceSupport>false</EventSourceSupport>
 

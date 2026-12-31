@@ -5,7 +5,7 @@ using Xunit;
 
 namespace System.Runtime.InteropServices.Tests
 {
-    public unsafe class NativeMemoryTests
+    public class NativeMemoryTests
     {
         [Theory]
         [InlineData(1)]
@@ -233,7 +233,11 @@ namespace System.Runtime.InteropServices.Tests
 
             for (int i = 0; i < 16; i++)
             {
-                ((byte*)ptr)[i] = (byte)i;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((byte*)ptr)[i] = (byte)i;
+                }
             }
 
             void* newPtr = NativeMemory.AlignedRealloc(ptr, 32, 16);
@@ -243,7 +247,11 @@ namespace System.Runtime.InteropServices.Tests
 
             for (int i = 0; i < 16; i++)
             {
-                Assert.True(((byte*)newPtr)[i] == i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(((byte*)newPtr)[i] == i);
+                }
             }
 
             NativeMemory.AlignedFree(newPtr);
@@ -309,7 +317,11 @@ namespace System.Runtime.InteropServices.Tests
             void* ptr = NativeMemory.AllocZeroed(1);
 
             Assert.True(ptr != null);
-            Assert.Equal(expected: 0, actual: ((byte*)ptr)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected: 0, actual: ((byte*)ptr)[0]);
+            }
 
             NativeMemory.Free(ptr);
         }
@@ -320,7 +332,11 @@ namespace System.Runtime.InteropServices.Tests
             void* ptr = NativeMemory.AllocZeroed(1, 1);
 
             Assert.True(ptr != null);
-            Assert.Equal(expected: 0, actual: ((byte*)ptr)[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected: 0, actual: ((byte*)ptr)[0]);
+            }
 
             NativeMemory.Free(ptr);
         }
@@ -422,7 +438,11 @@ namespace System.Runtime.InteropServices.Tests
 
             for (int i = 0; i < 16; i++)
             {
-                ((byte*)ptr)[i] = (byte)i;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((byte*)ptr)[i] = (byte)i;
+                }
             }
 
             void* newPtr = NativeMemory.Realloc(ptr, 32);
@@ -430,7 +450,11 @@ namespace System.Runtime.InteropServices.Tests
 
             for (int i = 0; i < 16; i++)
             {
-                Assert.True(((byte*)newPtr)[i] == i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(((byte*)newPtr)[i] == i);
+                }
             }
 
             NativeMemory.Free(newPtr);
@@ -468,11 +492,15 @@ namespace System.Runtime.InteropServices.Tests
             Assert.True(ptr != null);
             Assert.True((nuint)ptr % 8 == 0);
 
-            new Span<byte>(ptr, size + offset).Fill(0b10101010);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<byte>(ptr, size + offset).Fill(0b10101010);
 
-            NativeMemory.Clear(ptr + offset, (nuint)size);
+                NativeMemory.Clear(ptr + offset, (nuint)size);
 
-            Assert.Equal(-1, new Span<byte>(ptr + offset, size).IndexOfAnyExcept((byte)0));
+                Assert.Equal(-1, new Span<byte>(ptr + offset, size).IndexOfAnyExcept((byte)0));
+            }
 
             NativeMemory.AlignedFree(ptr);
         }
@@ -520,13 +548,17 @@ namespace System.Runtime.InteropServices.Tests
             Assert.True(ptr != null);
             Assert.True((nuint)ptr % 8 == 0);
 
-            new Span<byte>(ptr, 512).Fill(0b10101010);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<byte>(ptr, 512).Fill(0b10101010);
 
-            NativeMemory.Clear(ptr + bodyOffset, (nuint)bodyLength);
+                NativeMemory.Clear(ptr + bodyOffset, (nuint)bodyLength);
 
-            Assert.Equal(-1, new Span<byte>(ptr + headOffset, headLength).IndexOfAnyExcept((byte)0b10101010));
-            Assert.Equal(-1, new Span<byte>(ptr + bodyOffset, bodyLength).IndexOfAnyExcept((byte)0));
-            Assert.Equal(-1, new Span<byte>(ptr + tailOffset, tailLength).IndexOfAnyExcept((byte)0b10101010));
+                Assert.Equal(-1, new Span<byte>(ptr + headOffset, headLength).IndexOfAnyExcept((byte)0b10101010));
+                Assert.Equal(-1, new Span<byte>(ptr + bodyOffset, bodyLength).IndexOfAnyExcept((byte)0));
+                Assert.Equal(-1, new Span<byte>(ptr + tailOffset, tailLength).IndexOfAnyExcept((byte)0b10101010));
+            }
 
             NativeMemory.AlignedFree(ptr);
         }
@@ -542,11 +574,15 @@ namespace System.Runtime.InteropServices.Tests
             Assert.True(ptr != null);
             Assert.True((nuint)ptr % 8 == 0);
 
-            new Span<byte>(ptr, 512).Fill(0b10101010);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<byte>(ptr, 512).Fill(0b10101010);
 
-            NativeMemory.Clear(ptr + offset, 0);
+                NativeMemory.Clear(ptr + offset, 0);
 
-            Assert.Equal(-1, new Span<byte>(ptr, 512).IndexOfAnyExcept((byte)0b10101010));
+                Assert.Equal(-1, new Span<byte>(ptr, 512).IndexOfAnyExcept((byte)0b10101010));
+            }
 
             NativeMemory.AlignedFree(ptr);
         }
@@ -574,7 +610,11 @@ namespace System.Runtime.InteropServices.Tests
 
             NativeMemory.Copy(source, destination, 0);
 
-            Assert.Equal(0, destination[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, destination[0]);
+            }
         }
 
         [Theory]
@@ -589,11 +629,15 @@ namespace System.Runtime.InteropServices.Tests
             void* source = NativeMemory.AllocZeroed((nuint)sourceSize);
             void* destination = NativeMemory.AllocZeroed((nuint)destinationSize);
 
-            new Span<byte>(source, sourceSize).Fill(0b10101010);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<byte>(source, sourceSize).Fill(0b10101010);
 
-            NativeMemory.Copy(source, destination, (nuint)byteCount);
+                NativeMemory.Copy(source, destination, (nuint)byteCount);
 
-            Equals(byteCount - 1, new Span<byte>(destination, destinationSize).LastIndexOf<byte>(0b10101010));
+                Equals(byteCount - 1, new Span<byte>(destination, destinationSize).LastIndexOf<byte>(0b10101010));
+            }
 
             NativeMemory.Free(source);
             NativeMemory.Free(destination);
@@ -609,11 +653,15 @@ namespace System.Runtime.InteropServices.Tests
 
             var expectedBlock = new byte[byteCount];
             Random.Shared.NextBytes(expectedBlock);
-            expectedBlock.CopyTo(new Span<byte>(source, byteCount));
+            // SAFETY: To be audited
+            unsafe
+            {
+                expectedBlock.CopyTo(new Span<byte>(source, byteCount));
 
-            NativeMemory.Copy(source, source + offset, (nuint)byteCount);
+                NativeMemory.Copy(source, source + offset, (nuint)byteCount);
 
-            Assert.True(expectedBlock.AsSpan().SequenceEqual(new ReadOnlySpan<byte>(source + offset, byteCount)));
+                Assert.True(expectedBlock.AsSpan().SequenceEqual(new ReadOnlySpan<byte>(source + offset, byteCount)));
+            }
 
             NativeMemory.Free(source);
         }
@@ -632,7 +680,11 @@ namespace System.Runtime.InteropServices.Tests
 
             NativeMemory.Fill(source, 0, 42);
 
-            Assert.Equal(-1, new Span<byte>(source, 7).IndexOf<byte>(42));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(-1, new Span<byte>(source, 7).IndexOf<byte>(42));
+            }
         }
     }
 }

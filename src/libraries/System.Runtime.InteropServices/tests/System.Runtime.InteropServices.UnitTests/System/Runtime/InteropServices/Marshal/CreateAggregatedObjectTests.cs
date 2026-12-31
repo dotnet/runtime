@@ -17,23 +17,41 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 int toAggregate = 1;
-                IntPtr aggregatedObject1 = Marshal.CreateAggregatedObject(ptr, toAggregate);
+                IntPtr aggregatedObject1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    aggregatedObject1 = Marshal.CreateAggregatedObject(ptr, toAggregate);
+                }
                 try
                 {
                     Assert.NotEqual(IntPtr.Zero, aggregatedObject1);
 
-                    IntPtr aggregatedObject2 = Marshal.CreateAggregatedObject(ptr, toAggregate);
+                    IntPtr aggregatedObject2;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        aggregatedObject2 = Marshal.CreateAggregatedObject(ptr, toAggregate);
+                    }
                     Assert.NotEqual(IntPtr.Zero, aggregatedObject2);
                     Assert.NotEqual(aggregatedObject1, aggregatedObject2);
                 }
                 finally
                 {
-                    Marshal.Release(aggregatedObject1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(aggregatedObject1);
+                    }
                 }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -45,23 +63,41 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 int toAggregate = 1;
-                IntPtr aggregatedObject1 = Marshal.CreateAggregatedObject(ptr, (object)toAggregate);
+                IntPtr aggregatedObject1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    aggregatedObject1 = Marshal.CreateAggregatedObject(ptr, (object)toAggregate);
+                }
                 try
                 {
                     Assert.NotEqual(IntPtr.Zero, aggregatedObject1);
 
-                    IntPtr aggregatedObject2 = Marshal.CreateAggregatedObject(ptr, (object)toAggregate);
+                    IntPtr aggregatedObject2;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        aggregatedObject2 = Marshal.CreateAggregatedObject(ptr, (object)toAggregate);
+                    }
                     Assert.NotEqual(IntPtr.Zero, aggregatedObject2);
                     Assert.NotEqual(aggregatedObject1, aggregatedObject2);
                 }
                 finally
                 {
-                    Marshal.Release(aggregatedObject1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(aggregatedObject1);
+                    }
                 }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -69,19 +105,40 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void CreateAggregatedObject_Unix_ThrowsPlatformNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateAggregatedObject(IntPtr.Zero, 1));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.CreateAggregatedObject(IntPtr.Zero, 1);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void CreateAggregateObject_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("pOuter", () => Marshal.CreateAggregatedObject(IntPtr.Zero, 1));
+            AssertExtensions.Throws<ArgumentNullException>("pOuter", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.CreateAggregatedObject(IntPtr.Zero, 1);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void CreateAggregateObject_NullObject_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("o", () => Marshal.CreateAggregatedObject((IntPtr)1, null));
+            AssertExtensions.Throws<ArgumentNullException>("o", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.CreateAggregatedObject((IntPtr)1, null);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
@@ -95,17 +152,39 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr ptr2 = Marshal.GetIUnknownForObject(o2);
                 try
                 {
-                    AssertExtensions.Throws<ArgumentException>("o", () => Marshal.CreateAggregatedObject(ptr1, o1));
-                    AssertExtensions.Throws<ArgumentException>("o", () => Marshal.CreateAggregatedObject(ptr1, o2));
+                    AssertExtensions.Throws<ArgumentException>("o", () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Marshal.CreateAggregatedObject(ptr1, o1);
+                        }
+                    });
+                    AssertExtensions.Throws<ArgumentException>("o", () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Marshal.CreateAggregatedObject(ptr1, o2);
+                        }
+                    });
                 }
                 finally
                 {
-                    Marshal.Release(ptr2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(ptr2);
+                    }
                 }
             }
             finally
             {
-                Marshal.Release(ptr1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr1);
+                }
             }
         }
     }
