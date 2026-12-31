@@ -1758,6 +1758,33 @@ namespace System.Net.Http.Functional.Tests
     public sealed class SocketsHttpHandlerTest_RequestRetry : HttpClientHandlerTest_RequestRetry
     {
         public SocketsHttpHandlerTest_RequestRetry(ITestOutputHelper output) : base(output) { }
+
+        [Fact]
+        public async Task PostAsyncOnNewConnection_RetryOnConnectionClosed_DoesNotRetry()
+        {
+            await LoopbackServer.CreateClientAndServerAsync(async url =>
+            {
+                using (HttpClient client = CreateHttpClient())
+                using (var request = new HttpRequestMessage(HttpMethod.Post, url))
+                {
+                    HttpRequestException exception = await Assert.ThrowsAsync<HttpRequestException>(
+                        () => client.SendAsync(request));
+
+                    HttpIOException inner = Assert.IsAssignableFrom<HttpIOException>(exception.InnerException);
+                    Assert.Equal(HttpRequestError.ResponseEnded, inner.HttpRequestError);
+                }
+            },
+            async server =>
+            {
+                await server.AcceptConnectionAsync(async connection =>
+                {
+                    // Prevent a retry from reaching the server. If the handler retries, the observed
+                    // exception will be a connection failure rather than the original response EOF.
+                    await server.ListenSocket.CloseAsync();
+                    await connection.ReadRequestHeaderAsync();
+                });
+            });
+        }
     }
 
     [SkipOnPlatform(TestPlatforms.Browser, "UseCookies is not supported on Browser")]
