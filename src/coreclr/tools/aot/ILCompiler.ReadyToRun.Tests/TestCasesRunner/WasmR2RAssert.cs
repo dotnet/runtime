@@ -978,20 +978,9 @@ internal static class WasmR2RAssert
         return false;
     }
 
-    public static void AssertWebcilMemoryImport(ReadOnlySpan<byte> image, bool sharedMemory)
+    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader)
     {
-        WasmImportIndex import = ReadWasmImports(image)[("webcil", "memory")];
-        Assert.Equal(WasmImportKind.Memory, import.Kind);
-        Assert.Equal(sharedMemory ? 3u : 0u, import.Limits.Flags);
-        Assert.Equal(1u, import.Limits.Minimum);
-        Assert.Equal(sharedMemory ? 65536u : (uint?)null, import.Limits.Maximum);
-    }
-
-    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader) =>
-        ReadWasmImports(reader.GetEntireImage().AsSpan());
-
-    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(ReadOnlySpan<byte> image)
-    {
+        ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
         if (image.Length < 8)
             throw new BadImageFormatException("WASM image is shorter than its magic and version header.");
 
@@ -1174,7 +1163,6 @@ internal static class WasmR2RAssert
 
             var kind = (WasmImportKind)kindValue;
             uint index = nextIndices[kindValue]++;
-            WasmLimits limits = default;
 
             switch (kind)
             {
@@ -1183,10 +1171,10 @@ internal static class WasmR2RAssert
                     break;
                 case WasmImportKind.Table:
                     SkipWasmRefType(image, ref offset, sectionEnd);
-                    ReadWasmLimits(image, ref offset, sectionEnd);
+                    SkipWasmLimits(image, ref offset, sectionEnd);
                     break;
                 case WasmImportKind.Memory:
-                    limits = ReadWasmLimits(image, ref offset, sectionEnd);
+                    SkipWasmLimits(image, ref offset, sectionEnd);
                     break;
                 case WasmImportKind.Global:
                     SkipWasmValueType(image, ref offset, sectionEnd);
@@ -1199,7 +1187,7 @@ internal static class WasmR2RAssert
                     break;
             }
 
-            if (!imports.TryAdd((module, name), new WasmImportIndex(kind, index, limits)))
+            if (!imports.TryAdd((module, name), new WasmImportIndex(kind, index)))
                 throw new BadImageFormatException($"Duplicate WASM import '{module}.{name}'.");
         }
 
@@ -1294,15 +1282,13 @@ internal static class WasmR2RAssert
         return result;
     }
 
-    private static WasmLimits ReadWasmLimits(ReadOnlySpan<byte> image, ref int offset, int end)
+    private static void SkipWasmLimits(ReadOnlySpan<byte> image, ref int offset, int end)
     {
         uint flags = ReadWasmUleb32(image, ref offset, end);
-        uint minimum = ReadWasmUleb32(image, ref offset, end);
-        uint? maximum = (flags & 0x01) != 0 ? ReadWasmUleb32(image, ref offset, end) : null;
-        return new WasmLimits(flags, minimum, maximum);
+        ReadWasmUleb32(image, ref offset, end);
+        if ((flags & 0x01) != 0)
+            ReadWasmUleb32(image, ref offset, end);
     }
-
-    private readonly record struct WasmLimits(uint Flags, uint Minimum, uint? Maximum);
 
     private enum WasmSectionKind : byte
     {
@@ -1330,16 +1316,14 @@ internal static class WasmR2RAssert
 
     private readonly struct WasmImportIndex
     {
-        public WasmImportIndex(WasmImportKind kind, uint index, WasmLimits limits)
+        public WasmImportIndex(WasmImportKind kind, uint index)
         {
             Kind = kind;
             Index = index;
-            Limits = limits;
         }
 
         public WasmImportKind Kind { get; }
         public uint Index { get; }
-        public WasmLimits Limits { get; }
     }
 
     private readonly struct WasmExportIndex

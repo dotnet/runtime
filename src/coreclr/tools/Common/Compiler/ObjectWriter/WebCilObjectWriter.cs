@@ -40,20 +40,17 @@ namespace ILCompiler.ObjectWriter
 
         private readonly bool _emitNameSection;
         private readonly bool _emitPayloadOnly;
-        private readonly bool _sharedMemory;
 
         public WebCilObjectWriter(
             NodeFactory factory,
             ObjectWritingOptions options,
             OutputInfoBuilder outputInfoBuilder,
             bool emitNameSection,
-            bool emitPayloadOnly = false,
-            bool sharedMemory = false)
+            bool emitPayloadOnly = false)
             : base(factory, options, outputInfoBuilder)
         {
             _emitNameSection = emitNameSection;
             _emitPayloadOnly = emitPayloadOnly;
-            _sharedMemory = sharedMemory;
         }
 
         private Dictionary<SortableDependencyNode.ObjectNodeOrder, Utf8String> _wellKnownSymbols = new();
@@ -1183,10 +1180,7 @@ namespace ILCompiler.ObjectWriter
             uint dataPages = checked((uint)((contentSize + (1 << 16) - 1) >> 16));
             uint numPages = Math.Max(dataPages, 1); // Ensure at least one page is allocated for the minimum
 
-            WasmMemoryImportType memoryType = _sharedMemory
-                ? new WasmMemoryImportType(WasmLimitType.HasMinAndMaxShared, numPages, WebcilWasmWrapper.Wasm32MaxMemoryPages)
-                : new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, numPages);
-            WasmImport memoryImport = new WasmImport("webcil", "memory", import: memoryType);
+            WasmImport memoryImport = new WasmImport("webcil", "memory", import: new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, numPages));
             WriteImport(memoryImport);
         }
 
