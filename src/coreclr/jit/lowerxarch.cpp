@@ -7614,7 +7614,10 @@ void Lowering::ContainCheckIndir(GenTreeIndir* node)
         GenTreeIntConCommon* icon = addr->AsIntConCommon();
 
 #if defined(FEATURE_SIMD)
-        if ((!node->TypeIs(TYP_SIMD12) || !icon->ImmedValNeedsReloc(m_compiler)) && icon->FitsInAddrBase(m_compiler))
+        if ((!node->TypeIs(TYP_SIMD12) ||
+             (!icon->ImmedValNeedsReloc(m_compiler) &&
+              (!icon->FitsInI32() || (icon->IconValue() <= (INT32_MAX - 8))))) &&
+            icon->FitsInAddrBase(m_compiler))
 #else
         if (icon->FitsInAddrBase(m_compiler))
 #endif
@@ -7630,7 +7633,14 @@ void Lowering::ContainCheckIndir(GenTreeIndir* node)
     }
     else if (addr->OperIs(GT_LEA) && IsInvariantInRange(addr, node))
     {
-        MakeSrcContained(node, addr);
+#if defined(FEATURE_SIMD)
+        // TYP_SIMD12 indirections split into an 8-byte access at offset and a 4-byte access at offset + 8.
+        // Avoid containing the address mode if offset + 8 would overflow a signed 32-bit displacement.
+        if (!node->TypeIs(TYP_SIMD12) || (addr->AsAddrMode()->Offset() <= (INT32_MAX - 8)))
+#endif
+        {
+            MakeSrcContained(node, addr);
+        }
     }
 }
 
