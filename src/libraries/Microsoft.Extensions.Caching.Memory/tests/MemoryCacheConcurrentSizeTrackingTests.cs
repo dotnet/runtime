@@ -126,6 +126,8 @@ namespace Microsoft.Extensions.Caching.Memory
         // removals, then require the tracked size to equal the exact sum of the surviving entries.
         // Removing the pre-add charge makes this test fail with a negative tracked size
         // (-272, -302, -336 across runs), which is the latch this fix exists to prevent.
+        // Passes on main by design; it guards the caller accounting added here, not main's
+        // refusal bug - that one is ConcurrentSameSizeReplace_AtExactSizeLimit.
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         [OuterLoop]
         public void ConcurrentSameSizeReplaceAndRemove_TracksSizeExactly()
