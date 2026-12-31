@@ -200,7 +200,7 @@ namespace System
             }
             catch (Exception e) when (wrapExceptions)
             {
-                ThrowHelper.ThrowTargetInvocationException(e);
+                throw ThrowHelper.GetTargetInvocationException(e);
             }
         }
     }
