@@ -2,6 +2,9 @@
   <PropertyGroup>
     <InvariantTimezone Condition="'$(InvariantTimezone)' == ''">false</InvariantTimezone>
     <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">false</InvariantGlobalization>
+    <!-- Plain SDK projects bypass the WebAssembly SDK's early alias resolution. -->
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == '' and '$(UsingMicrosoftNETSdkWebAssembly)' != 'true' and
+                                   '$(RuntimeIdentifier)' == 'browser-wasm' and '$(PublishAot)' != 'true'">$(EnableDiagnostics)</EventSourceSupport>
     <_WasmEventSourceSupportIsDefault Condition="'$(EventSourceSupport)' == ''">true</_WasmEventSourceSupportIsDefault>
     <EventSourceSupport Condition="'$(EventSourceSupport)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm' and '$(PublishAot)' != 'true' and
                                    ('$(UsingMicrosoftNETSdkBlazorWebAssembly)' != 'true' or '$(BlazorWebAssemblyDiagnosticsEnabled)' != 'false')">true</EventSourceSupport>
