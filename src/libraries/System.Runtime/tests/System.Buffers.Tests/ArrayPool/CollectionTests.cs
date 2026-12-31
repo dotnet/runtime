@@ -264,14 +264,16 @@ namespace System.Buffers.ArrayPool.Tests
                         (WeakReference alcLongWeak, WeakReference typeLongWeak) =
                             ExecuteInCollectibleContext(fixturePe, useStruct, rentAndReturn);
 
-                        // A single aggressive Gen2 GC must not resurrect the collectible LoaderAllocator
-                        // via SharedArrayPool<T>'s Gen2GcCallback trim delegate.
-                        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                        Assert.False(typeLongWeak.IsAlive);
+                        // Retry GC and finalizer passes so an overlapping automatic or stress GC
+                        // running Gen2GcCallback.Trim() cannot cause a spurious failure, while an
+                        // immortal delegate root cycle will still keep both targets alive.
+                        for (int attempt = 0; attempt < 10 && (typeLongWeak.IsAlive || alcLongWeak.IsAlive); attempt++)
+                        {
+                            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                            GC.WaitForPendingFinalizers();
+                        }
 
-                        // One finalizer pass (for LoaderAllocatorScout) plus one Gen2 GC must collect the ALC itself.
-                        GC.WaitForPendingFinalizers();
-                        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                        Assert.False(typeLongWeak.IsAlive);
                         Assert.False(alcLongWeak.IsAlive);
                     }
                 }

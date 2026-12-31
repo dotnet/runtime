@@ -19,7 +19,7 @@ namespace System.Buffers
     /// checking its processor number, because multiple threads could interleave on the same core, and because
     /// a thread is allowed to check other core's buckets if its core's bucket is empty/full.
     /// </remarks>
-    internal sealed partial class SharedArrayPool<T> : ArrayPool<T>, ISharedArrayPoolTrimmable
+    internal sealed partial class SharedArrayPool<T> : ArrayPool<T>
     {
         /// <summary>The number of buckets (array sizes) in the pool, one for each array length, starting from length 16.</summary>
         private const int NumBuckets = 27; // Utilities.SelectBucketIndex(1024 * 1024 * 1024 + 1)
@@ -36,8 +36,8 @@ namespace System.Buffers
         /// lots of overhead for unused array sizes.
         /// </summary>
         private readonly SharedArrayPoolPartitions?[] _buckets = new SharedArrayPoolPartitions[NumBuckets];
-        /// <summary>Whether the callback to trim arrays in response to memory pressure has been created.</summary>
-        private bool _trimCallbackCreated;
+        /// <summary>The callback to trim arrays in response to memory pressure, also keeping it alive for weak Gen2GcCallback registration.</summary>
+        private Func<bool>? _trimCallback;
 
         /// <summary>Allocate a new <see cref="SharedArrayPoolPartitions"/> and try to store it into the <see cref="_buckets"/> array.</summary>
         private SharedArrayPoolPartitions CreatePerCorePartitions(int bucketIndex)
@@ -312,12 +312,20 @@ namespace System.Buffers
 #if FEATURE_MULTITHREADING
             _allTlsBuckets.Add(tlsBuckets, null);
 #endif
-            if (!Interlocked.Exchange(ref _trimCallbackCreated, true))
+            if (_trimCallback is null)
             {
-                // Use a non-generic static callback so Gen2GcCallback does not root a generic
-                // SharedArrayPool<T>.<>c closure over a collectible LoaderAllocator, which would
-                // keep ArrayPool<T>.s_shared alive and prevent collectible AssemblyLoadContext unloading.
-                Gen2GcCallback.Register(SharedArrayPoolStatics.s_trimCallback, this);
+                Func<bool> callback = Trim;
+                if (Interlocked.CompareExchange(ref _trimCallback, callback, null) is null)
+                {
+                    if (typeof(T).IsCollectible)
+                    {
+                        Gen2GcCallback.RegisterWeak(callback);
+                    }
+                    else
+                    {
+                        Gen2GcCallback.Register(callback);
+                    }
+                }
             }
 
             return tlsBuckets;
@@ -523,15 +531,8 @@ namespace System.Buffers
         }
     }
 
-    internal interface ISharedArrayPoolTrimmable
-    {
-        bool Trim();
-    }
-
     internal static class SharedArrayPoolStatics
     {
-        /// <summary>Non-generic callback delegate for Gen2GcCallback trimming.</summary>
-        internal static readonly Func<object, bool> s_trimCallback = static s => ((ISharedArrayPoolTrimmable)s).Trim();
         /// <summary>Number of partitions to employ.</summary>
         internal static readonly int s_partitionCount = GetPartitionCount();
         /// <summary>The maximum number of arrays per array size to store per partition.</summary>
