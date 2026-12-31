@@ -334,8 +334,12 @@ namespace System.Numerics.Tensors
             }
             else
             {
-                Span<T> dstSpan = MemoryMarshal.CreateSpan(ref target._reference, (int)destinationLength);
-                ConcatenateOnDimensionToSpan(dimension, tensors, target, dstSpan);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<T> dstSpan = MemoryMarshal.CreateSpan(ref target._reference, (int)destinationLength);
+                    ConcatenateOnDimensionToSpan(dimension, tensors, target, dstSpan);
+                }
             }
         }
 
@@ -426,7 +430,11 @@ namespace System.Numerics.Tensors
             while (input.MoveNext())
             {
                 nint linearOffset = destination.IsDense ? offset++ : destination._shape.GetLinearOffsetForDimension(offset++, destination.Rank);
-                Unsafe.Add(ref destination._reference, linearOffset) = input.Current;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.Add(ref destination._reference, linearOffset) = input.Current;
+                }
             }
         }
 
@@ -516,7 +524,12 @@ namespace System.Numerics.Tensors
         public static Tensor<T> CreateFromShapeUninitialized<T>(scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides, bool pinned = false)
         {
             TensorShape shape = TensorShape.Create(lengths, strides, pinned);
-            T[] values = GC.AllocateUninitializedArray<T>(checked((int)(shape.LinearLength)), pinned);
+            T[] values;
+            // SAFETY: To be audited
+            unsafe
+            {
+                values = GC.AllocateUninitializedArray<T>(checked((int)(shape.LinearLength)), pinned);
+            }
             return new Tensor<T>(values, in shape);
         }
         #endregion
@@ -541,13 +554,17 @@ namespace System.Numerics.Tensors
             }
             else if (destination.IsDense)
             {
-                Span<T> span = MemoryMarshal.CreateSpan(ref destination._reference, (int)flattenedLength);
-
-                for (int i = 0; i < span.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    double u1 = 1.0 - random.NextDouble();
-                    double u2 = 1.0 - random.NextDouble();
-                    span[i] = T.CreateChecked(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2));
+                    Span<T> span = MemoryMarshal.CreateSpan(ref destination._reference, (int)flattenedLength);
+
+                    for (int i = 0; i < span.Length; i++)
+                    {
+                        double u1 = 1.0 - random.NextDouble();
+                        double u2 = 1.0 - random.NextDouble();
+                        span[i] = T.CreateChecked(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2));
+                    }
                 }
             }
             else
@@ -562,12 +579,16 @@ namespace System.Numerics.Tensors
                     for (nint i = 0; i < sliceCount; i++)
                     {
                         TensorSpan<T> slice = slices[i];
-                        Span<T> span = MemoryMarshal.CreateSpan(ref slice._reference, (int)slice.FlattenedLength);
-                        for (int j = 0; j < span.Length; j++)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            double u1 = 1.0 - random.NextDouble();
-                            double u2 = 1.0 - random.NextDouble();
-                            span[j] = T.CreateChecked(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2));
+                            Span<T> span = MemoryMarshal.CreateSpan(ref slice._reference, (int)slice.FlattenedLength);
+                            for (int j = 0; j < span.Length; j++)
+                            {
+                                double u1 = 1.0 - random.NextDouble();
+                                double u2 = 1.0 - random.NextDouble();
+                                span[j] = T.CreateChecked(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2));
+                            }
                         }
                     }
                 }
@@ -605,10 +626,14 @@ namespace System.Numerics.Tensors
             }
             else if (destination.IsDense)
             {
-                Span<T> span = MemoryMarshal.CreateSpan(ref destination._reference, (int)flattenedLength);
-                for (int i = 0; i < span.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    span[i] = T.CreateChecked(random.NextDouble());
+                    Span<T> span = MemoryMarshal.CreateSpan(ref destination._reference, (int)flattenedLength);
+                    for (int i = 0; i < span.Length; i++)
+                    {
+                        span[i] = T.CreateChecked(random.NextDouble());
+                    }
                 }
             }
             else
@@ -623,10 +648,14 @@ namespace System.Numerics.Tensors
                     for (nint i = 0; i < sliceCount; i++)
                     {
                         TensorSpan<T> slice = slices[i];
-                        Span<T> span = MemoryMarshal.CreateSpan(ref slice._reference, (int)slice.FlattenedLength);
-                        for (int j = 0; j < span.Length; j++)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            span[j] = T.CreateChecked(random.NextDouble());
+                            Span<T> span = MemoryMarshal.CreateSpan(ref slice._reference, (int)slice.FlattenedLength);
+                            for (int j = 0; j < span.Length; j++)
+                            {
+                                span[j] = T.CreateChecked(random.NextDouble());
+                            }
                         }
                     }
                 }
@@ -1800,32 +1829,40 @@ namespace System.Numerics.Tensors
 
             if (tensor.IsDense)
             {
-                ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref tensor.AsReadOnlyTensorSpan()._reference, (int)tensor.FlattenedLength);
-                Span<T> ospan = MemoryMarshal.CreateSpan(ref output.AsTensorSpan()._reference, (int)output.FlattenedLength);
-                if (newSize >= span.Length)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    span.CopyTo(ospan);
-                }
-                else
-                {
-                    span.Slice(0, ospan.Length).CopyTo(ospan);
+                    ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref tensor.AsReadOnlyTensorSpan()._reference, (int)tensor.FlattenedLength);
+                    Span<T> ospan = MemoryMarshal.CreateSpan(ref output.AsTensorSpan()._reference, (int)output.FlattenedLength);
+                    if (newSize >= span.Length)
+                    {
+                        span.CopyTo(ospan);
+                    }
+                    else
+                    {
+                        span.Slice(0, ospan.Length).CopyTo(ospan);
+                    }
                 }
             }
             else
             {
                 nint copyLength = Math.Min(tensor.FlattenedLength, newSize);
-                Span<T> ospan = MemoryMarshal.CreateSpan(ref output.AsTensorSpan()._reference, (int)output.FlattenedLength);
-                ReadOnlyTensorSpan<T> source = tensor.AsReadOnlyTensorSpan();
-                bool copiedDenseSlices = copyLength >= TensorOperation.MinSlicedOperationLength
-                    && TensorOperation.TryCopyDenseSlices(source, output.AsTensorSpan(), copyLength);
-                if (!copiedDenseSlices)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ReadOnlyTensorSpan<T>.Enumerator enumerator = source.GetEnumerator();
-                    for (nint i = 0; i < copyLength; i++)
+                    Span<T> ospan = MemoryMarshal.CreateSpan(ref output.AsTensorSpan()._reference, (int)output.FlattenedLength);
+                    ReadOnlyTensorSpan<T> source = tensor.AsReadOnlyTensorSpan();
+                    bool copiedDenseSlices = copyLength >= TensorOperation.MinSlicedOperationLength
+                        && TensorOperation.TryCopyDenseSlices(source, output.AsTensorSpan(), copyLength);
+                    if (!copiedDenseSlices)
                     {
-                        bool moved = enumerator.MoveNext();
-                        Debug.Assert(moved);
-                        ospan[(int)i] = enumerator.Current;
+                        ReadOnlyTensorSpan<T>.Enumerator enumerator = source.GetEnumerator();
+                        for (nint i = 0; i < copyLength; i++)
+                        {
+                            bool moved = enumerator.MoveNext();
+                            Debug.Assert(moved);
+                            ospan[(int)i] = enumerator.Current;
+                        }
                     }
                 }
             }
@@ -1874,10 +1911,14 @@ namespace System.Numerics.Tensors
             {
                 if (destinationLength <= int.MaxValue)
                 {
-                    ReadOnlySpan<T> span = MemoryMarshal.CreateReadOnlySpan(in tensor._reference, (int)copyLength);
-                    Span<T> ospan = MemoryMarshal.CreateSpan(ref destination._reference, (int)destinationLength);
-                    span.CopyTo(ospan);
-                    ospan[(int)copyLength..].Clear();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<T> span = MemoryMarshal.CreateReadOnlySpan(in tensor._reference, (int)copyLength);
+                        Span<T> ospan = MemoryMarshal.CreateSpan(ref destination._reference, (int)destinationLength);
+                        span.CopyTo(ospan);
+                        ospan[(int)copyLength..].Clear();
+                    }
                 }
                 else
                 {
@@ -1981,7 +2022,11 @@ namespace System.Numerics.Tensors
             for (nint i = start; i < destination.FlattenedLength; i++)
             {
                 nint linearOffset = destination._shape.GetLinearOffsetForDimension(i, destination.Rank);
-                Unsafe.Add(ref destination._reference, linearOffset) = default!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.Add(ref destination._reference, linearOffset) = default!;
+                }
             }
         }
         #endregion
@@ -2043,18 +2088,22 @@ namespace System.Numerics.Tensors
             }
             if (tensor._shape.Overlaps(in tensor._reference, ref destination._reference, destination._shape.LinearLength))
             {
-                if (Unsafe.AreSame(ref Unsafe.AsRef(in tensor._reference), ref destination._reference)
-                    && TensorShape.AreLayoutsTheSame(tensor._shape, destination._shape))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if ((tensor._shape.LinearLength == 1) || (dimension >= 0 && tensor.Lengths[dimension] == 1))
+                    if (Unsafe.AreSame(ref Unsafe.AsRef(in tensor._reference), ref destination._reference)
+                        && TensorShape.AreLayoutsTheSame(tensor._shape, destination._shape))
                     {
-                        return ref destination;
-                    }
-                    if (tensor.IsDense)
-                    {
-                        int destinationDimension = dimension == -1 ? -1 : dimension + destination.Rank - tensor.Rank;
-                        ReverseDimensionInPlace(destination, destinationDimension);
-                        return ref destination;
+                        if ((tensor._shape.LinearLength == 1) || (dimension >= 0 && tensor.Lengths[dimension] == 1))
+                        {
+                            return ref destination;
+                        }
+                        if (tensor.IsDense)
+                        {
+                            int destinationDimension = dimension == -1 ? -1 : dimension + destination.Rank - tensor.Rank;
+                            ReverseDimensionInPlace(destination, destinationDimension);
+                            return ref destination;
+                        }
                     }
                 }
                 ThrowHelper.ThrowArgument_OverlappingTensorLayoutsNotSupported();
@@ -2109,9 +2158,13 @@ namespace System.Numerics.Tensors
                     nint rightOffset = block + (axisLength - 1 - left) * innerLength;
                     for (nint i = 0; i < innerLength; i++)
                     {
-                        ref T first = ref Unsafe.Add(ref tensor._reference, leftOffset + i);
-                        ref T second = ref Unsafe.Add(ref tensor._reference, rightOffset + i);
-                        (first, second) = (second, first);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ref T first = ref Unsafe.Add(ref tensor._reference, leftOffset + i);
+                            ref T second = ref Unsafe.Add(ref tensor._reference, rightOffset + i);
+                            (first, second) = (second, first);
+                        }
                     }
                 }
             }
@@ -2288,8 +2341,12 @@ namespace System.Numerics.Tensors
             {
                 if (flattenedLength <= int.MaxValue)
                 {
-                    return MemoryMarshal.CreateReadOnlySpan(in tensor.GetPinnableReference(), (int)flattenedLength)
-                        .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(in other.GetPinnableReference(), (int)flattenedLength));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return MemoryMarshal.CreateReadOnlySpan(in tensor.GetPinnableReference(), (int)flattenedLength)
+                            .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(in other.GetPinnableReference(), (int)flattenedLength));
+                    }
                 }
 
                 return SequenceEqualLargeDense(tensor, other);
@@ -2315,10 +2372,14 @@ namespace System.Numerics.Tensors
                 {
                     ReadOnlyTensorSpan<T> tensorSlice = tensorSlices[i];
                     ReadOnlyTensorSpan<T> otherSlice = otherSlices[i];
-                    if (!MemoryMarshal.CreateReadOnlySpan(in tensorSlice._reference, (int)tensorSlice.FlattenedLength)
-                        .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(in otherSlice._reference, (int)otherSlice.FlattenedLength)))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return false;
+                        if (!MemoryMarshal.CreateReadOnlySpan(in tensorSlice._reference, (int)tensorSlice.FlattenedLength)
+                            .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(in otherSlice._reference, (int)otherSlice.FlattenedLength)))
+                        {
+                            return false;
+                        }
                     }
                 }
                 return true;
@@ -2887,7 +2948,11 @@ namespace System.Numerics.Tensors
                 {
                     sb.AppendLine(",");
                     nint linearOffset = tensor._shape.GetLinearOffsetForDimension(i, 1);
-                    tmpTensor = new ReadOnlyTensorSpan<T>(ref Unsafe.Add(ref tensor._reference, linearOffset), tmpShape);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tmpTensor = new ReadOnlyTensorSpan<T>(ref Unsafe.Add(ref tensor._reference, linearOffset), tmpShape);
+                    }
                     ToString(tmpTensor, maximumLengths[1..], sb, indentLevel + 1);
                 }
 
@@ -2924,7 +2989,11 @@ namespace System.Numerics.Tensors
                 for (nint i = 1; i < length; i++)
                 {
                     sb.Append(", ");
-                    sb.Append(Unsafe.Add(ref tensor._reference, i * tensor.Strides[0]));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sb.Append(Unsafe.Add(ref tensor._reference, i * tensor.Strides[0]));
+                    }
                 }
 
                 if (length != tensor.Lengths[0])

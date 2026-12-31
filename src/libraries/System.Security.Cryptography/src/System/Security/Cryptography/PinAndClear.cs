@@ -12,17 +12,26 @@ namespace System.Security.Cryptography
 
         internal static PinAndClear Track(byte[] data)
         {
-            return new PinAndClear
+            // SAFETY: To be audited
+            unsafe
             {
-                _gcHandle = new PinnedGCHandle<byte[]>(data),
-                _data = data,
-            };
+                return new PinAndClear
+                {
+                    _gcHandle = new PinnedGCHandle<byte[]>(data),
+                    _data = data,
+                };
+            }
         }
 
         internal static PinAndClear CopyAndTrack(ReadOnlySpan<byte> data, out byte[] array)
         {
             byte[] buffer = new byte[data.Length];
-            PinnedGCHandle<byte[]> handle = new(buffer);
+            PinnedGCHandle<byte[]> handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = new(buffer);
+            }
             data.CopyTo(buffer);
             array = buffer;
 

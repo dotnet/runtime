@@ -17,7 +17,12 @@ namespace System.Security.Cryptography
         /// </summary>
         public void Delete()
         {
-            ErrorCode errorCode = Interop.NCrypt.NCryptDeleteKey(_keyHandle, 0);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptDeleteKey(_keyHandle, 0);
+            }
             if (errorCode != ErrorCode.ERROR_SUCCESS)
                 throw errorCode.ToCryptographicException();
             _keyHandle.SetHandleAsInvalid();

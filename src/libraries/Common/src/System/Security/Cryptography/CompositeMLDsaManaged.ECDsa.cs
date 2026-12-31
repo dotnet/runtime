@@ -126,7 +126,7 @@ namespace System.Security.Cryptography
                 }
             }
 
-            public static unsafe ECDsaComponent ImportPublicKey(ECDsaAlgorithm algorithm, ReadOnlySpan<byte> source)
+            public static ECDsaComponent ImportPublicKey(ECDsaAlgorithm algorithm, ReadOnlySpan<byte> source)
             {
                 int fieldWidth = algorithm.KeySizeInBytes;
 

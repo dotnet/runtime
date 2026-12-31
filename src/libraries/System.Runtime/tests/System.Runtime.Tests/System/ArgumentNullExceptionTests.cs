@@ -49,7 +49,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void ThrowIfNull_NonNull_DoesntThrow()
+        public static void ThrowIfNull_NonNull_DoesntThrow()
         {
             foreach (object o in new[] { new object(), "", "argument" })
             {
@@ -66,14 +66,14 @@ namespace System.Tests
         [InlineData(null)]
         [InlineData("")]
         [InlineData("name")]
-        public static unsafe void ThrowIfNull_Null_ThrowsArgumentNullException(string? paramName)
+        public static void ThrowIfNull_Null_ThrowsArgumentNullException(string? paramName)
         {
             AssertExtensions.Throws<ArgumentNullException>(paramName, () => ArgumentNullException.ThrowIfNull((object)null, paramName));
             AssertExtensions.Throws<ArgumentNullException>(paramName, () => ArgumentNullException.ThrowIfNull((void*)null, paramName));
         }
 
         [Fact]
-        public static unsafe void ThrowIfNull_UsesArgumentExpression()
+        public static void ThrowIfNull_UsesArgumentExpression()
         {
             object someObject = null;
             AssertExtensions.Throws<ArgumentNullException>(nameof(someObject), () => ArgumentNullException.ThrowIfNull(someObject));

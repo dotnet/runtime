@@ -355,7 +355,9 @@ internal partial class StackWalk_1 : IStackWalk
                             IsExecutionAborted = gcFrame.IsInterrupted,
                             IsParentOfFuncletStackFrame = gcFrame.ShouldParentToFuncletSkipReportingGCReferences,
                             IsFunclet = isFunclet,
-                            SuppressUntrackedSlots = isFunclet && _eman.IsFilterFunclet(cbh.Value),
+                            // Interpreted filters run in their own data stack frame, so the parent doesn't report their untracked slots.
+                            SuppressUntrackedSlots = isFunclet && _eman.IsFilterFunclet(cbh.Value)
+                                && !IsInterpreterCode(gcFrame.Frame.Context.InstructionPointer),
                         };
 
                         uint? relOffsetOverride = null;

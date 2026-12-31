@@ -43,12 +43,17 @@ namespace System.DirectoryServices.ActiveDirectory
         internal ReplicationNeighbor(IntPtr addr, DirectoryServer server, Hashtable table)
         {
             DS_REPL_NEIGHBOR neighbor = new DS_REPL_NEIGHBOR();
-            Marshal.PtrToStructure(addr, neighbor);
 
-            PartitionName = Marshal.PtrToStringUni(neighbor.pszNamingContext);
-            _sourceServerDN = Marshal.PtrToStringUni(neighbor.pszSourceDsaDN);
+            string? transportDN;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(addr, neighbor);
 
-            string? transportDN = Marshal.PtrToStringUni(neighbor.pszAsyncIntersiteTransportDN);
+                PartitionName = Marshal.PtrToStringUni(neighbor.pszNamingContext);
+                _sourceServerDN = Marshal.PtrToStringUni(neighbor.pszSourceDsaDN);
+                transportDN = Marshal.PtrToStringUni(neighbor.pszAsyncIntersiteTransportDN);
+            }
             if (transportDN != null)
             {
                 string rdn = Utils.GetRdnFromDN(transportDN);

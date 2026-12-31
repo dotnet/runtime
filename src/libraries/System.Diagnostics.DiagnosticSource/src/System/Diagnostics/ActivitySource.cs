@@ -106,7 +106,10 @@ namespace System.Diagnostics
                 }, this);
             }
 
-            GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            if (EventSourceBridge.IsSupported)
+            {
+                GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            }
         }
 
         /// <summary>

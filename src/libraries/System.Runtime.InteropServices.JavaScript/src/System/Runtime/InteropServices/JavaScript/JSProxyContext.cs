@@ -85,12 +85,16 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "thread_id")]
-        private static extern ref long GetThreadNativeThreadId(Thread @this);
+        private static extern unsafe ref long GetThreadNativeThreadId(Thread @this);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static IntPtr GetNativeThreadId()
         {
-            return (int)GetThreadNativeThreadId(Thread.CurrentThread);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)GetThreadNativeThreadId(Thread.CurrentThread);
+            }
         }
 
         public JSProxyContext(bool isMainThread, JSSynchronizationContext synchronizationContext)
@@ -466,6 +470,7 @@ namespace System.Runtime.InteropServices.JavaScript
                     handle.Free();
                 }
 #if FEATURE_WASM_MANAGED_THREADS
+                // SAFETY: To be audited
                 unsafe
                 {
                     NativeMemory.Free(holder.State);
@@ -475,7 +480,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
         }
 
-        public unsafe void ReleaseJSOwnedObjectByGCHandle(nint gcHandle)
+        public void ReleaseJSOwnedObjectByGCHandle(nint gcHandle)
         {
             ToManagedCallback? holderCallback = null;
 #if FEATURE_WASM_MANAGED_THREADS
@@ -513,8 +518,12 @@ namespace System.Runtime.InteropServices.JavaScript
                     holderCallback = holder.Callback;
                     holder.IsDisposed = true;
 #if FEATURE_WASM_MANAGED_THREADS
-                    NativeMemory.Free(holder.State);
-                    holder.State = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(holder.State);
+                        holder.State = null;
+                    }
 #endif
                 }
             }
@@ -581,7 +590,11 @@ namespace System.Runtime.InteropServices.JavaScript
 #if FEATURE_WASM_MANAGED_THREADS
                     if (ctx.IsCurrentThread())
                     {
-                        Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                        }
                     }
                     else
                     {
@@ -595,7 +608,11 @@ namespace System.Runtime.InteropServices.JavaScript
                         Interop.Runtime.ReleaseCSOwnedObjectPost(ctx.JSNativeTID, jsHandle);
                     }
 #else
-                    Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Runtime.ReleaseCSOwnedObject(jsHandle);
+                    }
 #endif
                 }
                 if (IsJSVHandle(jsHandle))
@@ -653,6 +670,7 @@ namespace System.Runtime.InteropServices.JavaScript
                             continue;
                         }
                         holder.IsDisposed = true;
+                        // SAFETY: To be audited
                         unsafe
                         {
                             // a pre-created holder has no callback until JS adopts it

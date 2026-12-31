@@ -51,12 +51,16 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanIntoSpan<short, HalfAsInt16UnaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanIntoSpan<short, HalfAsInt16UnaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -70,9 +74,13 @@ namespace System.Numerics.Tensors
 
             if (TOp.Vectorizable) // not checking IsVectorizable(x) because there's no runtime overhead to the Half<=>short conversion
             {
-                InvokeSpanIntoSpan<short, TOp>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<short, TOp>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(destination));
+                }
                 return true;
             }
 
@@ -85,13 +93,17 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanSpanIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(y),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanSpanIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(y),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -103,13 +115,17 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanScalarIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    BitConverter.HalfToInt16Bits((Half)(object)y!),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanScalarIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        BitConverter.HalfToInt16Bits((Half)(object)y!),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -121,13 +137,17 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(y)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeScalarSpanIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
-                    BitConverter.HalfToInt16Bits((Half)(object)x!),
-                    Rename<T, short>(y),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(y)))
+                {
+                    InvokeScalarSpanIntoSpan<short, HalfAsInt16BinaryOperator<TOp>>(
+                        BitConverter.HalfToInt16Bits((Half)(object)x!),
+                        Rename<T, short>(y),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -141,10 +161,14 @@ namespace System.Numerics.Tensors
 
             if (TOp.Vectorizable) // not checking IsVectorizable(x) because there's no runtime overhead to the Half<=>short conversion
             {
-                InvokeSpanSpanIntoSpan<short, TOp>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(y),
-                    Rename<T, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanSpanIntoSpan<short, TOp>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(y),
+                        Rename<T, short>(destination));
+                }
                 return true;
             }
 
@@ -159,10 +183,14 @@ namespace System.Numerics.Tensors
 
             if (TOp.Vectorizable) // not checking IsVectorizable(x) because there's no runtime overhead to the Half<=>short conversion
             {
-                InvokeSpanScalarIntoSpan<short, TOp>(
-                    Rename<T, short>(x),
-                    BitConverter.HalfToInt16Bits((Half)(object)y!),
-                    Rename<T, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanScalarIntoSpan<short, TOp>(
+                        Rename<T, short>(x),
+                        BitConverter.HalfToInt16Bits((Half)(object)y!),
+                        Rename<T, short>(destination));
+                }
                 return true;
             }
 
@@ -175,13 +203,17 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanSpanIntoSpan<short, HalfAsInt16AggregationOperator<TOp>>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(y),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanSpanIntoSpan<short, HalfAsInt16AggregationOperator<TOp>>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(y),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -193,13 +225,17 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanScalarIntoSpan<short, HalfAsInt16AggregationOperator<TOp>>(
-                    Rename<T, short>(x),
-                    BitConverter.HalfToInt16Bits((Half)(object)y!),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanScalarIntoSpan<short, HalfAsInt16AggregationOperator<TOp>>(
+                        Rename<T, short>(x),
+                        BitConverter.HalfToInt16Bits((Half)(object)y!),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -209,12 +245,16 @@ namespace System.Numerics.Tensors
         private static bool TryMinMaxHalfAsInt16<T, TOp>(ReadOnlySpan<T> x, out T result)
             where TOp : struct, IAggregationOperator<float>
         {
-            if (typeof(T) == typeof(Half) && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                result = (T)(object)BitConverter.Int16BitsToHalf(
-                    MinMaxCore<short, HalfAsInt16AggregationOperator<TOp>>(
-                        Rename<T, short>(x)));
-                return true;
+                if (typeof(T) == typeof(Half) && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    result = (T)(object)BitConverter.Int16BitsToHalf(
+                        MinMaxCore<short, HalfAsInt16AggregationOperator<TOp>>(
+                            Rename<T, short>(x)));
+                    return true;
+                }
             }
 
             result = default!;
@@ -227,14 +267,18 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanSpanSpanIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(y),
-                    Rename<T, short>(z),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanSpanSpanIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(y),
+                        Rename<T, short>(z),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -246,14 +290,18 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanScalarSpanIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    BitConverter.HalfToInt16Bits((Half)(object)y!),
-                    Rename<T, short>(z),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanScalarSpanIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        BitConverter.HalfToInt16Bits((Half)(object)y!),
+                        Rename<T, short>(z),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -265,14 +313,18 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanSpanScalarIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    Rename<T, short>(y),
-                    BitConverter.HalfToInt16Bits((Half)(object)z!),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanSpanScalarIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        Rename<T, short>(y),
+                        BitConverter.HalfToInt16Bits((Half)(object)z!),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;
@@ -284,14 +336,18 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(typeof(T) == typeof(Half));
 
-            if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+            // SAFETY: To be audited
+            unsafe
             {
-                InvokeSpanScalarScalarIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
-                    Rename<T, short>(x),
-                    BitConverter.HalfToInt16Bits((Half)(object)y!),
-                    BitConverter.HalfToInt16Bits((Half)(object)z!),
-                    Rename<T, short>(destination));
-                return true;
+                if (TOp.Vectorizable && IsVectorizable(Rename<T, Half>(x)))
+                {
+                    InvokeSpanScalarScalarIntoSpan<short, HalfAsInt16TernaryOperator<TOp>>(
+                        Rename<T, short>(x),
+                        BitConverter.HalfToInt16Bits((Half)(object)y!),
+                        BitConverter.HalfToInt16Bits((Half)(object)z!),
+                        Rename<T, short>(destination));
+                    return true;
+                }
             }
 
             return false;

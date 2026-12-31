@@ -26,17 +26,25 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // this is managed exception round-trip
 #pragma warning disable CS8600 // Converting null literal or possible null value to non-nullable type.
-                value = (Exception)((GCHandle)slot.Value.GCHandle.Value).Target;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (Exception)((GCHandle)slot.Value.GCHandle.Value).Target;
+                }
 #pragma warning restore CS8600 // Converting null literal or possible null value to non-nullable type.
                 return;
             }
 
             JSObject? jsException = null;
-            if (slot.Value.JSHandle.Value != IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                // this is JSException round-trip
-                var ctx = ToManagedContext;
-                jsException = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+                if (slot.Value.JSHandle.Value != IntPtr.Zero)
+                {
+                    // this is JSException round-trip
+                    var ctx = ToManagedContext;
+                    jsException = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+                }
             }
 
             string? message;
@@ -87,7 +95,11 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
                     // this is JSException roundtrip
                     slot.Kind = MarshalerKind.JSException;
-                    slot.Value.JSHandle.Value = jsException.JSHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        slot.Value.JSHandle.Value = jsException.JSHandle;
+                    }
                 }
                 else
                 {
@@ -95,7 +107,11 @@ namespace System.Runtime.InteropServices.JavaScript
                     slot.Kind = MarshalerKind.Exception;
 
                     var ctx = ToJSContext;
-                    slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cpy);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cpy);
+                    }
                 }
             }
         }

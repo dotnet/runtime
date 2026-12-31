@@ -71,6 +71,7 @@ internal static partial class Interop
 
                 // on 32-bit platforms, it throws System.OverflowException with IntPtr.ctor(Int64),
                 // so we use IntPtr.ctor(void*) to skip the overflow checking.
+                // SAFETY: To be audited
                 unsafe
                 {
                     module.BaseAddress = new IntPtr((void*)parsedLine.StartAddress);

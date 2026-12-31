@@ -80,19 +80,19 @@ namespace System.Runtime.Caching
     internal struct UsageEntry
     {
         [FieldOffset(0)]
-        internal UsageEntryLink _ref1;
+        internal unsafe UsageEntryLink _ref1;
 
         [FieldOffset(4)]
-        internal int _cFree;
+        internal unsafe int _cFree;
 
         [FieldOffset(8)]
-        internal UsageEntryLink _ref2;
+        internal unsafe UsageEntryLink _ref2;
 
         [FieldOffset(16)]
-        internal DateTime _utcDate;
+        internal unsafe DateTime _utcDate;
 
         [FieldOffset(24)]
-        internal MemoryCacheEntry? _cacheEntry;
+        internal unsafe MemoryCacheEntry? _cacheEntry;
     }
 
     internal struct UsagePage
@@ -284,7 +284,11 @@ namespace System.Runtime.Caching
 
         private void RemovePage(int pageIndex)
         {
-            Debug.Assert((((_pages[(pageIndex)]._entries))[0]._cFree) == NUM_ENTRIES, "FreeEntryCount(EntriesI(pageIndex)) == NUM_ENTRIES");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((((_pages[(pageIndex)]._entries))[0]._cFree) == NUM_ENTRIES, "FreeEntryCount(EntriesI(pageIndex)) == NUM_ENTRIES");
+            }
 
             RemoveFromList(pageIndex, ref _freeEntryList);
             AddToListHead(pageIndex, ref _freePageList);
@@ -309,14 +313,19 @@ namespace System.Runtime.Caching
             int pageIndex = _freeEntryList._head;
 
             UsageEntry[] entries = (_pages[(pageIndex)]._entries);
-            int entryIndex = ((entries)[0]._ref1._next).Ref1Index;
-
-            ((entries)[0]._ref1._next) = entries[entryIndex]._ref1._next;
-            ((entries)[0]._cFree)--;
-            if (((entries)[0]._cFree) == 0)
+            int entryIndex;
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(((entries)[0]._ref1._next).IsInvalid, "FreeEntryHead(entries).IsInvalid");
-                RemoveFromList(pageIndex, ref _freeEntryList);
+                entryIndex = ((entries)[0]._ref1._next).Ref1Index;
+
+                ((entries)[0]._ref1._next) = entries[entryIndex]._ref1._next;
+                ((entries)[0]._cFree)--;
+                if (((entries)[0]._cFree) == 0)
+                {
+                    Debug.Assert(((entries)[0]._ref1._next).IsInvalid, "FreeEntryHead(entries).IsInvalid");
+                    RemoveFromList(pageIndex, ref _freeEntryList);
+                }
             }
             return new UsageEntryRef(pageIndex, entryIndex);
         }
@@ -328,25 +337,33 @@ namespace System.Runtime.Caching
             UsageEntry[] entries = (_pages[(entryRef.PageIndex)]._entries);
             int entryIndex = entryRef.Ref1Index;
 
-            Debug.Assert(entries[entryIndex]._cacheEntry == null, "entries[entryIndex]._cacheEntry == null");
-            entries[entryIndex]._utcDate = DateTime.MinValue;
-            entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
-            entries[entryIndex]._ref2._next = UsageEntryRef.INVALID;
-            entries[entryIndex]._ref2._prev = UsageEntryRef.INVALID;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(entries[entryIndex]._cacheEntry == null, "entries[entryIndex]._cacheEntry == null");
+                entries[entryIndex]._utcDate = DateTime.MinValue;
+                entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
+                entries[entryIndex]._ref2._next = UsageEntryRef.INVALID;
+                entries[entryIndex]._ref2._prev = UsageEntryRef.INVALID;
 
-            entries[entryIndex]._ref1._next = ((entries)[0]._ref1._next);
-            ((entries)[0]._ref1._next) = entryRef;
+                entries[entryIndex]._ref1._next = ((entries)[0]._ref1._next);
+                ((entries)[0]._ref1._next) = entryRef;
+            }
 
             _cEntriesInUse--;
             int pageIndex = entryRef.PageIndex;
-            ((entries)[0]._cFree)++;
-            if (((entries)[0]._cFree) == 1)
+            // SAFETY: To be audited
+            unsafe
             {
-                AddToListHead(pageIndex, ref _freeEntryList);
-            }
-            else if (((entries)[0]._cFree) == NUM_ENTRIES)
-            {
-                RemovePage(pageIndex);
+                ((entries)[0]._cFree)++;
+                if (((entries)[0]._cFree) == 1)
+                {
+                    AddToListHead(pageIndex, ref _freeEntryList);
+                }
+                else if (((entries)[0]._cFree) == NUM_ENTRIES)
+                {
+                    RemovePage(pageIndex);
+                }
             }
         }
 
@@ -394,13 +411,17 @@ namespace System.Runtime.Caching
             AddToListHead(pageIndex, ref _freeEntryList);
 
             UsageEntry[] entries = new UsageEntry[LENGTH_ENTRIES];
-            ((entries)[0]._cFree) = NUM_ENTRIES;
-
-            for (int i = 0; i < entries.Length - 1; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                entries[i]._ref1._next = new UsageEntryRef(pageIndex, i + 1);
+                ((entries)[0]._cFree) = NUM_ENTRIES;
+
+                for (int i = 0; i < entries.Length - 1; i++)
+                {
+                    entries[i]._ref1._next = new UsageEntryRef(pageIndex, i + 1);
+                }
+                entries[entries.Length - 1]._ref1._next = UsageEntryRef.INVALID;
             }
-            entries[entries.Length - 1]._ref1._next = UsageEntryRef.INVALID;
 
             (_pages[(pageIndex)]._entries) = entries;
 
@@ -427,13 +448,17 @@ namespace System.Runtime.Caching
             {
                 pageIndexNext = (_pages[(pageIndexCurrent)]._pageNext);
 
-                if ((((_pages[(pageIndexCurrent)]._entries))[0]._cFree) > meanFree)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    MoveToListTail(pageIndexCurrent, ref _freeEntryList);
-                }
-                else
-                {
-                    MoveToListHead(pageIndexCurrent, ref _freeEntryList);
+                    if ((((_pages[(pageIndexCurrent)]._entries))[0]._cFree) > meanFree)
+                    {
+                        MoveToListTail(pageIndexCurrent, ref _freeEntryList);
+                    }
+                    else
+                    {
+                        MoveToListHead(pageIndexCurrent, ref _freeEntryList);
+                    }
                 }
 
                 if (pageIndexCurrent == pageIndexLast)
@@ -448,14 +473,23 @@ namespace System.Runtime.Caching
                     break;
 
                 entries = (_pages[(_freeEntryList._tail)]._entries);
-                Debug.Assert(((entries)[0]._cFree) > 0, "FreeEntryCount(entries) > 0");
-                int availableFreeEntries = (_cPagesInUse * NUM_ENTRIES) - ((entries)[0]._cFree) - _cEntriesInUse;
-                if (availableFreeEntries < (NUM_ENTRIES - ((entries)[0]._cFree)))
-                    break;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(((entries)[0]._cFree) > 0, "FreeEntryCount(entries) > 0");
+                    int availableFreeEntries = (_cPagesInUse * NUM_ENTRIES) - ((entries)[0]._cFree) - _cEntriesInUse;
+                    if (availableFreeEntries < (NUM_ENTRIES - ((entries)[0]._cFree)))
+                        break;
+                }
 
                 for (int i = 1; i < entries.Length; i++)
                 {
-                    MemoryCacheEntry? cacheEntry = entries[i]._cacheEntry;
+                    MemoryCacheEntry? cacheEntry;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        cacheEntry = entries[i]._cacheEntry;
+                    }
                     if (cacheEntry == null)
                         continue;
 
@@ -473,31 +507,41 @@ namespace System.Runtime.Caching
                     UsageEntry[] newEntries = (_pages[(newRef1.PageIndex)]._entries);
                     newEntries[newRef1.Ref1Index] = entries[i];
 
-                    ((entries)[0]._cFree)++;
 
-                    UsageEntryRef prev = newEntries[newRef1.Ref1Index]._ref1._prev;
-                    Debug.Assert(prev != oldRef2, "prev != oldRef2");
+                    UsageEntryRef prev;
 
-                    UsageEntryRef next = newEntries[newRef1.Ref1Index]._ref1._next;
+                    UsageEntryRef next;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((entries)[0]._cFree)++;
+                        prev = newEntries[newRef1.Ref1Index]._ref1._prev;
+                        Debug.Assert(prev != oldRef2, "prev != oldRef2");
+                        next = newEntries[newRef1.Ref1Index]._ref1._next;
+                    }
                     if (next == oldRef2)
                     {
                         next = newRef2;
                     }
 
-                    { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (newRef1); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (newRef1); } else { _lastRefHead = (newRef1); } };
-                    { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (newRef1); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (newRef1); } else { _lastRefTail = (newRef1); } };
+                    { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (newRef1); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (newRef1); } else { _lastRefHead = (newRef1); } };
+                    { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (newRef1); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (newRef1); } else { _lastRefTail = (newRef1); } };
 
-                    prev = newEntries[newRef1.Ref1Index]._ref2._prev;
-                    if (prev == oldRef1)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        prev = newRef1;
-                    }
+                        prev = newEntries[newRef1.Ref1Index]._ref2._prev;
+                        if (prev == oldRef1)
+                        {
+                            prev = newRef1;
+                        }
 
-                    next = newEntries[newRef1.Ref1Index]._ref2._next;
+                        next = newEntries[newRef1.Ref1Index]._ref2._next;
+                    }
                     Debug.Assert(next != oldRef1, "next != oldRef1");
 
-                    { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (newRef2); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (newRef2); } else { _lastRefHead = (newRef2); } };
-                    { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (newRef2); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (newRef2); } else { _lastRefTail = (newRef2); } };
+                    { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (newRef2); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (newRef2); } else { _lastRefHead = (newRef2); } };
+                    { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (newRef2); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (newRef2); } else { _lastRefTail = (newRef2); } };
 
                     if (_addRef2Head == oldRef2)
                     {
@@ -525,21 +569,33 @@ namespace System.Runtime.Caching
 
                 UsageEntry[] entries = (_pages[(freeRef1.PageIndex)]._entries);
                 int entryIndex = freeRef1.Ref1Index;
-                entries[entryIndex]._cacheEntry = cacheEntry;
-                entries[entryIndex]._utcDate = DateTime.UtcNow;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    entries[entryIndex]._cacheEntry = cacheEntry;
+                    entries[entryIndex]._utcDate = DateTime.UtcNow;
 
-                entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
-                entries[entryIndex]._ref2._next = _addRef2Head;
+                    entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
+                    entries[entryIndex]._ref2._next = _addRef2Head;
+                }
                 if (_lastRefHead.IsInvalid)
                 {
-                    entries[entryIndex]._ref1._next = freeRef2;
-                    entries[entryIndex]._ref2._prev = freeRef1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        entries[entryIndex]._ref1._next = freeRef2;
+                        entries[entryIndex]._ref2._prev = freeRef1;
+                    }
                     _lastRefTail = freeRef2;
                 }
                 else
                 {
-                    entries[entryIndex]._ref1._next = _lastRefHead;
-                    { if ((_lastRefHead).IsRef1) { (_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref1Index]._ref1._prev = (freeRef1); } else if ((_lastRefHead).IsRef2) { (_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref2Index]._ref2._prev = (freeRef1); } else { _lastRefTail = (freeRef1); } };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        entries[entryIndex]._ref1._next = _lastRefHead;
+                    }
+                    { if ((_lastRefHead).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref1Index]._ref1)._prev = (freeRef1); } else if ((_lastRefHead).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref2Index]._ref2)._prev = (freeRef1); } else { _lastRefTail = (freeRef1); } };
 
                     UsageEntryRef next, prev;
                     if (_addRef2Head.IsInvalid)
@@ -549,13 +605,21 @@ namespace System.Runtime.Caching
                     }
                     else
                     {
-                        prev = (_pages[(_addRef2Head.PageIndex)]._entries)[_addRef2Head.Ref2Index]._ref2._prev;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            prev = (_pages[(_addRef2Head.PageIndex)]._entries)[_addRef2Head.Ref2Index]._ref2._prev;
+                        }
                         next = _addRef2Head;
                     }
 
-                    entries[entryIndex]._ref2._prev = prev;
-                    { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (freeRef2); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (freeRef2); } else { _lastRefHead = (freeRef2); } };
-                    { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (freeRef2); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (freeRef2); } else { _lastRefTail = (freeRef2); } };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        entries[entryIndex]._ref2._prev = prev;
+                    }
+                    { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (freeRef2); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (freeRef2); } else { _lastRefHead = (freeRef2); } };
+                    { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (freeRef2); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (freeRef2); } else { _lastRefTail = (freeRef2); } };
                 }
 
                 _lastRefHead = freeRef1;
@@ -576,19 +640,29 @@ namespace System.Runtime.Caching
             UsageEntry[] entries = (_pages[(entryRef.PageIndex)]._entries);
             int entryIndex = entryRef.Ref1Index;
 
-            UsageEntryRef prev = entries[entryIndex]._ref1._prev;
-            UsageEntryRef next = entries[entryIndex]._ref1._next;
+            UsageEntryRef prev;
+            UsageEntryRef next;
+            // SAFETY: To be audited
+            unsafe
+            {
+                prev = entries[entryIndex]._ref1._prev;
+                next = entries[entryIndex]._ref1._next;
+            }
 
-            { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (next); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (next); } else { _lastRefHead = (next); } };
-            { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (prev); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (prev); } else { _lastRefTail = (prev); } };
+            { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (next); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (next); } else { _lastRefHead = (next); } };
+            { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (prev); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (prev); } else { _lastRefTail = (prev); } };
 
-            prev = entries[entryIndex]._ref2._prev;
-            next = entries[entryIndex]._ref2._next;
+            // SAFETY: To be audited
+            unsafe
+            {
+                prev = entries[entryIndex]._ref2._prev;
+                next = entries[entryIndex]._ref2._next;
+            }
 
             UsageEntryRef entryRef2 = (new UsageEntryRef((entryRef).PageIndex, -(entryRef).Ref1Index));
 
-            { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (next); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (next); } else { _lastRefHead = (next); } };
-            { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (prev); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (prev); } else { _lastRefTail = (prev); } };
+            { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (next); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (next); } else { _lastRefHead = (next); } };
+            { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (prev); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (prev); } else { _lastRefTail = (prev); } };
 
             if (_addRef2Head == entryRef2)
             {
@@ -608,7 +682,11 @@ namespace System.Runtime.Caching
                 int entryIndex = entryRef.Ref1Index;
 
                 cacheEntry.UsageEntryRef = UsageEntryRef.INVALID;
-                entries[entryIndex]._cacheEntry = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    entries[entryIndex]._cacheEntry = null;
+                }
 
                 RemoveEntryFromLastRefList(entryRef);
 
@@ -635,28 +713,38 @@ namespace System.Runtime.Caching
                 int entryIndex = entryRef.Ref1Index;
                 UsageEntryRef entryRef2 = (new UsageEntryRef((entryRef).PageIndex, -(entryRef).Ref1Index));
 
-                UsageEntryRef prev = entries[entryIndex]._ref2._prev;
-                UsageEntryRef next = entries[entryIndex]._ref2._next;
+                UsageEntryRef prev;
+                UsageEntryRef next;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    prev = entries[entryIndex]._ref2._prev;
+                    next = entries[entryIndex]._ref2._next;
+                }
 
-                { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (next); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (next); } else { _lastRefHead = (next); } };
-                { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (prev); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (prev); } else { _lastRefTail = (prev); } };
+                { if ((prev).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1)._next = (next); } else if ((prev).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2)._next = (next); } else { _lastRefHead = (next); } };
+                { if ((next).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1)._prev = (prev); } else if ((next).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2)._prev = (prev); } else { _lastRefTail = (prev); } };
 
                 if (_addRef2Head == entryRef2)
                 {
                     _addRef2Head = next;
                 }
 
-                entries[entryIndex]._ref2 = entries[entryIndex]._ref1;
-                prev = entries[entryIndex]._ref2._prev;
-                next = entries[entryIndex]._ref2._next;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    entries[entryIndex]._ref2 = entries[entryIndex]._ref1;
+                    prev = entries[entryIndex]._ref2._prev;
+                    next = entries[entryIndex]._ref2._next;
 
-                { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (entryRef2); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (entryRef2); } else { _lastRefHead = (entryRef2); } };
-                { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (entryRef2); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (entryRef2); } else { _lastRefTail = (entryRef2); } };
+                    { if ((prev).IsRef1) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref1Index]._ref1._next = (entryRef2); } else if ((prev).IsRef2) { (_pages[((prev).PageIndex)]._entries)[(prev).Ref2Index]._ref2._next = (entryRef2); } else { _lastRefHead = (entryRef2); } };
+                    { if ((next).IsRef1) { (_pages[((next).PageIndex)]._entries)[(next).Ref1Index]._ref1._prev = (entryRef2); } else if ((next).IsRef2) { (_pages[((next).PageIndex)]._entries)[(next).Ref2Index]._ref2._prev = (entryRef2); } else { _lastRefTail = (entryRef2); } };
 
-                entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
-                entries[entryIndex]._ref1._next = _lastRefHead;
+                    entries[entryIndex]._ref1._prev = UsageEntryRef.INVALID;
+                    entries[entryIndex]._ref1._next = _lastRefHead;
+                }
 
-                { if ((_lastRefHead).IsRef1) { (_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref1Index]._ref1._prev = (entryRef); } else if ((_lastRefHead).IsRef2) { (_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref2Index]._ref2._prev = (entryRef); } else { _lastRefTail = (entryRef); } };
+                { if ((_lastRefHead).IsRef1) { /* SAFETY: To be audited */ unsafe((_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref1Index]._ref1)._prev = (entryRef); } else if ((_lastRefHead).IsRef2) { /* SAFETY: To be audited */ unsafe((_pages[((_lastRefHead).PageIndex)]._entries)[(_lastRefHead).Ref2Index]._ref2)._prev = (entryRef); } else { _lastRefTail = (entryRef); } };
                 _lastRefHead = entryRef;
 
                 Dbg.Trace("CacheUsageUpdate",
@@ -700,10 +788,18 @@ namespace System.Runtime.Caching
                     {
                         Debug.Assert(_cEntriesInUse > 0, "_cEntriesInUse > 0");
 
-                        prevNext = (_pages[(prev.PageIndex)]._entries)[prev.Ref2Index]._ref2._prev;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            prevNext = (_pages[(prev.PageIndex)]._entries)[prev.Ref2Index]._ref2._prev;
+                        }
                         while (prevNext.IsRef1)
                         {
-                            prevNext = (_pages[(prevNext.PageIndex)]._entries)[prevNext.Ref1Index]._ref1._prev;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                prevNext = (_pages[(prevNext.PageIndex)]._entries)[prevNext.Ref1Index]._ref1._prev;
+                            }
                         }
 
                         entries = (_pages[(prev.PageIndex)]._entries);
@@ -711,7 +807,11 @@ namespace System.Runtime.Caching
 
                         if (!force)
                         {
-                            utcDate = entries[entryIndex]._utcDate;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                utcDate = entries[entryIndex]._utcDate;
+                            }
                             Debug.Assert(utcDate != DateTime.MinValue, "utcDate != DateTime.MinValue");
 
                             if (utcNow - utcDate <= CacheUsage.NEWADD_INTERVAL && utcNow >= utcDate)
@@ -719,7 +819,11 @@ namespace System.Runtime.Caching
                         }
 
                         UsageEntryRef prev1 = (new UsageEntryRef((prev).PageIndex, (prev).Ref2Index));
-                        cacheEntry = entries[entryIndex]._cacheEntry;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            cacheEntry = entries[entryIndex]._cacheEntry;
+                        }
                         Debug.Assert(cacheEntry != null, "cacheEntry != null");
                         Debug.Assert(cacheEntry.UsageEntryRef == prev1, "cacheEntry.UsageEntryRef == prev1");
                         Dbg.Trace("CacheUsageFlushUnderUsedItem", "Flushing underused items, item=" + cacheEntry.Key + ", bucket=" + _bucket);
@@ -728,7 +832,11 @@ namespace System.Runtime.Caching
 
                         RemoveEntryFromLastRefList(prev1);
 
-                        entries[entryIndex]._ref1._next = inFlushHead;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            entries[entryIndex]._ref1._next = inFlushHead;
+                        }
                         inFlushHead = prev1;
 
                         flushed++;
@@ -761,10 +869,14 @@ namespace System.Runtime.Caching
                 entries = (_pages[(current.PageIndex)]._entries);
                 entryIndex = current.Ref1Index;
 
-                next = entries[entryIndex]._ref1._next;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    next = entries[entryIndex]._ref1._next;
 
-                cacheEntry = entries[entryIndex]._cacheEntry;
-                entries[entryIndex]._cacheEntry = null;
+                    cacheEntry = entries[entryIndex]._cacheEntry;
+                    entries[entryIndex]._cacheEntry = null;
+                }
                 Debug.Assert(cacheEntry != null, "cacheEntry != null");
                 Debug.Assert(cacheEntry.UsageEntryRef.IsInvalid, "cacheEntry.UsageEntryRef.IsInvalid");
                 cacheStore.Remove(cacheEntry, cacheEntry, CacheEntryRemovedReason.Evicted);
@@ -784,7 +896,11 @@ namespace System.Runtime.Caching
                         entries = (_pages[(current.PageIndex)]._entries);
                         entryIndex = current.Ref1Index;
 
-                        next = entries[entryIndex]._ref1._next;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            next = entries[entryIndex]._ref1._next;
+                        }
 
                         _cEntriesInFlush--;
                         AddUsageEntryToFreeList(current);

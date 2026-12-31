@@ -4,13 +4,15 @@
 #ifndef _LONG_FILE_SUPPORT
 #define _LONG_FILE_SUPPORT
 
+#include <string_view>
+
 class LongFile
 {
 public:
-    static const pal::string_t ExtendedPrefix;
-    static const pal::string_t DevicePathPrefix;
-    static const pal::string_t UNCPathPrefix;
-    static const pal::string_t UNCExtendedPathPrefix;
+    static const std::wstring_view ExtendedPrefix;
+    static const std::wstring_view DevicePathPrefix;
+    static const std::wstring_view UNCPathPrefix;
+    static const std::wstring_view UNCExtendedPathPrefix;
     static const pal::char_t VolumeSeparatorChar;
     static const pal::char_t DirectorySeparatorChar;
     static const pal::char_t AltDirectorySeparatorChar;

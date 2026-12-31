@@ -171,6 +171,7 @@ namespace System.Diagnostics
 
             uint triggered = 0;
             Interop.Error pollError;
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (Interop.PollEvent* pPollFds = pollFds)
@@ -186,7 +187,11 @@ namespace System.Diagnostics
                     return 0;
                 }
 
-                throw new Win32Exception(Interop.Sys.ConvertErrorPalToPlatform(pollError));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    throw new Win32Exception(Interop.Sys.ConvertErrorPalToPlatform(pollError));
+                }
             }
 
             if (triggered == 0)

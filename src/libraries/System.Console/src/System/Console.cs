@@ -540,7 +540,11 @@ namespace System
         [UnsupportedOSPlatform("tvos")]
         public static void Clear()
         {
-            ConsolePal.Clear();
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConsolePal.Clear();
+            }
         }
 
         [UnsupportedOSPlatform("android")]

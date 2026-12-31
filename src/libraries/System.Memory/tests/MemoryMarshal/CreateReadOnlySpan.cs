@@ -22,21 +22,29 @@ namespace System.SpanTests
                 C3 = 'd',
                 C4 = 'e'
             };
-            ReadOnlySpan<char> span = MemoryMarshal.CreateReadOnlySpan<char>(ref testClass.C1, 3);
-            span.Validate('b', 'c', 'd');
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<char> span = MemoryMarshal.CreateReadOnlySpan<char>(ref testClass.C1, 3);
+                span.Validate('b', 'c', 'd');
 
-            ref char pc1 = ref Unsafe.AsRef(in MemoryMarshal.GetReference(span));
-            Assert.True(Unsafe.AreSame(ref testClass.C1, ref pc1));
+                ref char pc1 = ref Unsafe.AsRef(in MemoryMarshal.GetReference(span));
+                Assert.True(Unsafe.AreSame(ref testClass.C1, ref pc1));
+            }
         }
 
         [Fact]
         public static void ReadOnlySpanGetReferencePointerCreateReadOnlySpan()
         {
             TestClass testClass = new TestClass();
-            ReadOnlySpan<char> span = MemoryMarshal.CreateReadOnlySpan<char>(ref testClass.C1, 3);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<char> span = MemoryMarshal.CreateReadOnlySpan<char>(ref testClass.C1, 3);
 
-            ref char pinnableReference = ref Unsafe.AsRef(in MemoryMarshal.GetReference(span));
-            Assert.True(Unsafe.AreSame(ref testClass.C1, ref pinnableReference));
+                ref char pinnableReference = ref Unsafe.AsRef(in MemoryMarshal.GetReference(span));
+                Assert.True(Unsafe.AreSame(ref testClass.C1, ref pinnableReference));
+            }
         }
     }
 }

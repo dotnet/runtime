@@ -9,7 +9,7 @@ namespace System.Buffers
     {
         public sealed override int MaxBufferSize => Array.MaxLength;
 
-        public sealed override unsafe IMemoryOwner<T> Rent(int minimumBufferSize = -1)
+        public sealed override IMemoryOwner<T> Rent(int minimumBufferSize = -1)
         {
             if (minimumBufferSize == -1)
                 minimumBufferSize = 1 + (4095 / sizeof(T));

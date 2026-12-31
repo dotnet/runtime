@@ -87,7 +87,7 @@ namespace System.Diagnostics
             return processName;
         }
 
-        internal static unsafe ProcessInfo? CreateProcessInfo(int pid, string? processNameFilter = null)
+        internal static ProcessInfo? CreateProcessInfo(int pid, string? processNameFilter = null)
         {
             Interop.libproc.proc_taskallinfo? info;
             string processName = GetProcessName(pid, out info, getInfo: true) ?? "";
@@ -113,7 +113,12 @@ namespace System.Diagnostics
             }
 
             // Get the sessionId for the given pid, getsid returns -1 on error
-            int sessionId = Interop.Sys.GetSid(pid);
+            int sessionId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sessionId = Interop.Sys.GetSid(pid);
+            }
             if (sessionId != -1)
             {
                 procInfo.SessionId = sessionId;
@@ -133,13 +138,18 @@ namespace System.Diagnostics
             List<KeyValuePair<ulong, Interop.libproc.proc_threadinfo?>> lstThreads = Interop.libproc.GetAllThreadsInProcess(pid);
             foreach (KeyValuePair<ulong, Interop.libproc.proc_threadinfo?> t in lstThreads)
             {
-                var ti = new ThreadInfo()
+                ThreadInfo? ti;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _processId = pid,
-                    _threadId = t.Key,
-                    _basePriority = procInfo.BasePriority,
-                    _startAddress = null
-                };
+                    ti = new ThreadInfo()
+                    {
+                        _processId = pid,
+                        _threadId = t.Key,
+                        _basePriority = procInfo.BasePriority,
+                        _startAddress = null
+                    };
+                }
 
                 // Fill in additional info if we were able to retrieve such data about the thread
                 if (t.Value.HasValue)

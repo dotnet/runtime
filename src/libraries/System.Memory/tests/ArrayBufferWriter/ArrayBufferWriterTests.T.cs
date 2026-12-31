@@ -410,7 +410,12 @@ namespace System.Buffers.Tests
             }
 
             var output = new ArrayBufferWriter<T>(300);
-            Assert.True(MemoryMarshal.TryGetArray(output.GetMemory(), out ArraySegment<T> array));
+            ArraySegment<T> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(output.GetMemory(), out array));
+            }
             GCHandle pinnedArray = GCHandle.Alloc(array.Array, GCHandleType.Pinned);
             try
             {
@@ -423,12 +428,20 @@ namespace System.Buffers.Tests
                 Assert.True(span.Length >= 256);
                 Span<T> newSpan = output.GetSpan();
                 Assert.Equal(span.Length, newSpan.Length);
-                Assert.Equal(0, Unsafe.ByteOffset(ref MemoryMarshal.GetReference(span), ref MemoryMarshal.GetReference(newSpan)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Unsafe.ByteOffset(ref MemoryMarshal.GetReference(span), ref MemoryMarshal.GetReference(newSpan)));
+                }
                 Assert.Equal(span.Length, output.GetSpan().Length);
             }
             finally
             {
-                pinnedArray.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pinnedArray.Free();
+                }
             }
         }
 
