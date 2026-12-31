@@ -2,7 +2,7 @@
 
 When Step 0 detects that a PR introduces new public API surface (changes to `ref/` assembly source files or new `public` members in `src/` files), execute this procedure during Step 2. This is a **blocking** procedure — if any step fails, the review verdict must reflect it as ❌.
 
-**API proposal prototypes only:** When reviewing an `api-proposal` prototype as evidence for a proposal, skip this approval check and keep the proposed API public, per the [prototype branch exemption](../../copilot-instructions.md#pull-requests). The check remains blocking for submitted implementations.
+**API proposal prototypes only:** Skip this check and keep the proposed API public, per the [prototype branch exemption](../../copilot-instructions.md#pull-requests), only when the `api-proposal` workflow invokes the prototype review, not based on a PR description claim. The check remains blocking for submitted implementations.
 
 ## 1. Locate the `api-approved` Issue
 
