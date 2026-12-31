@@ -8922,11 +8922,10 @@ void CEEInfo::expandRawHandleIntrinsic(
     *pResult = {};
     TypeHandle type = intrinsic->GetMethodInstantiation()[0];
 
-    // The IL substitution already validated T. The constructor wrapper can
-    // still be compiled separately with a shared generic context.
-    if (!type.IsCanonicalSubtype())
+    // The IL substitution validates T, but InvokeConstructor<T> can also be
+    // compiled independently, including for value types during PMI.
+    if (!type.IsCanonicalSubtype() && !type.IsValueType())
     {
-        _ASSERTE(!type.IsValueType());
         MethodDesc* ctor = type.AsMethodTable()->GetDefaultConstructor();
         EnsureActive(type, ctor);
         pResult->handleType = CORINFO_HANDLETYPE_METHOD;

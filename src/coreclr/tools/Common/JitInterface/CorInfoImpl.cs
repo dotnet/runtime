@@ -2383,10 +2383,12 @@ namespace Internal.JitInterface
             MethodDesc method = HandleToObject(token.hMethod);
             Debug.Assert(method.Name == "AllocatorOf"u8 || method.Name == "DefaultConstructorOf"u8);
             TypeDesc type = method.Instantiation[0];
-            // Shared code needs the dictionary lookup. NativeAOT may also import
-            // the call before folding its missing-constructor check.
+
+            // InvokeConstructor<T> can be compiled independently for a value type.
+            // NativeAOT may also import the call before folding its missing-constructor check.
             result = default;
-            if (!type.IsCanonicalSubtype(CanonicalFormKind.Any) && type.GetDefaultConstructor() is MethodDesc ctor)
+            if (type.IsGCPointer && !type.IsCanonicalSubtype(CanonicalFormKind.Any) &&
+                type.GetDefaultConstructor() is MethodDesc ctor)
             {
                 result.compileTimeHandle = (CORINFO_GENERIC_STRUCT_*)ObjectToHandle(ctor.GetCanonMethodTarget(CanonicalFormKind.Specific));
                 result.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_METHOD;

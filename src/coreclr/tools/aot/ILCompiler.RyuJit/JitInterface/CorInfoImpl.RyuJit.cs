@@ -1896,8 +1896,7 @@ namespace Internal.JitInterface
             {
                 case "AllocatorOf":
                 case "DefaultConstructorOf":
-                    if (method.Instantiation[0].IsGCPointer)
-                        ExpandActivatorIntrinsic(ref pResolvedToken, ref pResult);
+                    ExpandActivatorIntrinsic(ref pResolvedToken, ref pResult);
                     break;
                 case "GetDefaultConstructorPointer":
                     ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.DefaultConstructor, HandleToObject(callerHandle), ref pResult.lookup);
