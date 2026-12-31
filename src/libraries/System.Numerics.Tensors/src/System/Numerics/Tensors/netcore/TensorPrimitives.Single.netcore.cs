@@ -52,13 +52,13 @@ namespace System.Numerics.Tensors
             where TSingleBinaryOperator : struct, IBinaryOperator<float> =>
             InvokeSpanScalarIntoSpan<float, IdentityOperator_Single, TSingleBinaryOperator>(x, y, destination);
 
-        private static unsafe void InvokeSpanScalarIntoSpan<TSingleTransformOperator, TSingleBinaryOperator>(
+        private static void InvokeSpanScalarIntoSpan<TSingleTransformOperator, TSingleBinaryOperator>(
             ReadOnlySpan<float> x, float y, Span<float> destination)
             where TSingleTransformOperator : struct, IUnaryOperator<float, float>
             where TSingleBinaryOperator : struct, IBinaryOperator<float> =>
             InvokeSpanScalarIntoSpan<float, TSingleTransformOperator, TSingleBinaryOperator>(x, y, destination);
 
-        private static unsafe void InvokeSpanSpanSpanIntoSpan<TSingleTernaryOperator>(
+        private static void InvokeSpanSpanSpanIntoSpan<TSingleTernaryOperator>(
             ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> z, Span<float> destination)
             where TSingleTernaryOperator : struct, ITernaryOperator<float> =>
             InvokeSpanSpanSpanIntoSpan<float, TSingleTernaryOperator>(x, y, z, destination);
@@ -73,7 +73,7 @@ namespace System.Numerics.Tensors
             where TSingleTernaryOperator : struct, ITernaryOperator<float> =>
             InvokeSpanScalarSpanIntoSpan<float, TSingleTernaryOperator>(x, y, z, destination);
 
-        private static unsafe float Aggregate<TSingleTransformOperator, TSingleAggregationOperator>(
+        private static float Aggregate<TSingleTransformOperator, TSingleAggregationOperator>(
             ReadOnlySpan<float> x)
             where TSingleTransformOperator : struct, IUnaryOperator<float, float>
             where TSingleAggregationOperator : struct, IAggregationOperator<float> =>

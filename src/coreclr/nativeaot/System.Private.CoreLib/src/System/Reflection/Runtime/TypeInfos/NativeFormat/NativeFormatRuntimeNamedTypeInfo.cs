@@ -26,15 +26,22 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             get
             {
-                // If an assembly is split across multiple metadata blobs then the defining scope may
-                // not be the canonical scope representing the assembly. We need to look up the assembly
-                // by name to ensure we get the right one.
-
-                ScopeDefinitionHandle scopeDefinitionHandle = NamespaceDefinition.Scope;
-                RuntimeAssemblyName runtimeAssemblyName = scopeDefinitionHandle.ToRuntimeAssemblyName(_reader);
-
-                return RuntimeAssemblyInfo.GetRuntimeAssembly(runtimeAssemblyName);
+                // The lookup below builds a new RuntimeAssemblyName from metadata and searches the assembly
+                // cache by it, which allocates on every call; a type's assembly never changes, so keep it.
+                return _lazyAssembly ??= GetAssembly();
             }
+        }
+
+        private RuntimeAssembly GetAssembly()
+        {
+            // If an assembly is split across multiple metadata blobs then the defining scope may
+            // not be the canonical scope representing the assembly. We need to look up the assembly
+            // by name to ensure we get the right one.
+
+            ScopeDefinitionHandle scopeDefinitionHandle = NamespaceDefinition.Scope;
+            RuntimeAssemblyName runtimeAssemblyName = scopeDefinitionHandle.ToRuntimeAssemblyName(_reader);
+
+            return RuntimeAssemblyInfo.GetRuntimeAssembly(runtimeAssemblyName);
         }
 
         public sealed override bool IsByRefLike
@@ -395,5 +402,6 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         }
 
         private volatile string _lazyNamespace;
+        private volatile RuntimeAssembly _lazyAssembly;
     }
 }

@@ -585,45 +585,70 @@ namespace System.Text.Tests
         [InlineData("", new char[] { 'a' }, 0, "")]
         [InlineData("Hello", new char[0], 0, "Hello")]
         [InlineData("Hello", null, 0, "Hello")]
-        public static unsafe void Append_CharPointer(string original, char[]? charArray, int valueCount, string expected)
+        public static void Append_CharPointer(string original, char[]? charArray, int valueCount, string expected)
         {
             _ = charArray; // https://github.com/xunit/xunit/issues/1969
             fixed (char* value = charArray)
             {
                 var builder = new StringBuilder(original);
-                builder.Append(value, valueCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    builder.Append(value, valueCount);
+                }
                 Assert.Equal(expected, builder.ToString());
             }
         }
 
         [Fact]
-        public static unsafe void Append_CharPointer_Null_ThrowsNullReferenceException()
+        public static void Append_CharPointer_Null_ThrowsNullReferenceException()
         {
             var builder = new StringBuilder();
-            Assert.Throws<NullReferenceException>(() => builder.Append(null, 2));
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return builder.Append(null, 2);
+                }
+            });
         }
 
         [Fact]
-        public static unsafe void Append_CharPointer_NegativeValueCount_ThrowsArgumentOutOfRangeException()
+        public static void Append_CharPointer_NegativeValueCount_ThrowsArgumentOutOfRangeException()
         {
             var builder = new StringBuilder(0, 5);
             builder.Append("Hello");
 
             AssertExtensions.Throws<ArgumentOutOfRangeException>("valueCount", () =>
             {
-                fixed (char* value = new char[0]) { builder.Append(value, -1); }
+                fixed (char* value = new char[0])
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        builder.Append(value, -1);
+                    }
+                }
             });
         }
 
         [Fact]
-        public static unsafe void Append_CharPointer_NoSpareCapacity_ThrowsArgumentOutOfRangeException()
+        public static void Append_CharPointer_NoSpareCapacity_ThrowsArgumentOutOfRangeException()
         {
             var builder = new StringBuilder(0, 5);
             builder.Append("Hello");
 
             AssertExtensions.Throws<ArgumentOutOfRangeException>(s_noCapacityParamName, () =>
             {
-                fixed (char* value = new char[] { 'a' }) { builder.Append(value, 1); }
+                fixed (char* value = new char[] { 'a' })
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        builder.Append(value, 1);
+                    }
+                }
             });
         }
 
@@ -2190,7 +2215,12 @@ namespace System.Text.Tests
             List<(char[] Array, int Offset, int Count)> originalChunks = new List<(char[], int, int)>();
             foreach (ReadOnlyMemory<char> chunk in source.GetChunks())
             {
-                Assert.True(MemoryMarshal.TryGetArray(chunk, out ArraySegment<char> segment));
+                ArraySegment<char> segment;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetArray(chunk, out segment));
+                }
                 originalChunks.Add((segment.Array!, segment.Offset, segment.Count));
             }
 
@@ -2201,7 +2231,12 @@ namespace System.Text.Tests
             int i = 0;
             foreach (ReadOnlyMemory<char> chunk in destination.GetChunks())
             {
-                Assert.True(MemoryMarshal.TryGetArray(chunk, out ArraySegment<char> segment));
+                ArraySegment<char> segment;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetArray(chunk, out segment));
+                }
                 Assert.Same(originalChunks[i].Array, segment.Array);
                 Assert.Equal(originalChunks[i].Offset, segment.Offset);
                 Assert.Equal(originalChunks[i].Count, segment.Count);
@@ -2535,7 +2570,7 @@ namespace System.Text.Tests
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/40625")] // Hangs expanding the SB
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public static unsafe void FailureOnLargeString()
+        public static void FailureOnLargeString()
         {
             RemoteExecutor.Invoke(() => // Uses lots of memory
             {
