@@ -655,7 +655,13 @@ namespace System.Net.Http
                     // The server shutdown the connection on their end, likely because of an idle timeout.
                     // If we haven't started sending the request body yet (or there is no request body),
                     // then we allow the request to be retried.
-                    if (request.Content is null || allowExpect100ToContinue is not null)
+                    if ((request.Method == HttpMethod.Get ||
+                         request.Method == HttpMethod.Head ||
+                         request.Method == HttpMethod.Put ||
+                         request.Method == HttpMethod.Delete ||
+                         request.Method == HttpMethod.Options ||
+                         request.Method == HttpMethod.Trace) &&
+                        (request.Content is null || allowExpect100ToContinue is not null))
                     {
                         _canRetry = true;
                     }
