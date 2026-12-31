@@ -11,11 +11,10 @@ using Microsoft.NET.WebAssembly.Webcil;
 namespace ILCompiler.ObjectWriter
 {
     /// <summary>
-    /// The active data segment of Webcil modules that contains the Webcil payload composed of WebcilSections.
+    /// The data segment of a WebCIL module that contains the WebCIL payload composed of WebcilSections.
     /// </summary>
     /// <remarks>
-    /// The segment is placed by an offset expression that reads a host-supplied base-address global, so
-    /// the engine copies the payload into the host's allocation at instantiation.
+    /// A segment with an offset expression is active; a null expression leaves installation to the host.
     /// </remarks>
     internal sealed class WebcilPayloadDataSegment : IWasmActiveDataSegment
     {
@@ -41,7 +40,7 @@ namespace ILCompiler.ObjectWriter
         }
 
         public int HeaderSize =>
-            WasmDataSegmentEncoding.GetHeaderSize(WasmDataSegmentType.Active, _initExpr);
+            WasmDataSegmentEncoding.GetHeaderSize(SegmentType, _initExpr);
 
         public int FileAlignment => _alignment;
 
@@ -66,7 +65,7 @@ namespace ILCompiler.ObjectWriter
 
         public int ContentSize => checked(RawContentSize + _paddingBytesCount);
 
-        public WasmDataSegmentType SegmentType => WasmDataSegmentType.Active;
+        public WasmDataSegmentType SegmentType => _initExpr is null ? WasmDataSegmentType.Passive : WasmDataSegmentType.Active;
 
         public int EncodeSize() => HeaderSize + ContentSize;
 
@@ -75,7 +74,7 @@ namespace ILCompiler.ObjectWriter
             Span<byte> headerBuffer = stackalloc byte[HeaderSize];
             int headerSize = WasmDataSegmentEncoding.EncodeHeader(
                 headerBuffer,
-                WasmDataSegmentType.Active,
+                SegmentType,
                 _initExpr,
                 ContentSize);
             Debug.Assert(headerSize == HeaderSize);
@@ -125,6 +124,7 @@ namespace ILCompiler.ObjectWriter
         }
 
         public int GetMemoryAddressOfOffset(int offsetInSegment) =>
-            throw new NotSupportedException("Active WebCIL payload segments use an imported base-address global.");
+            SegmentType == WasmDataSegmentType.Passive ? offsetInSegment
+                : throw new NotSupportedException("Active WebCIL payload segments use an imported base-address global.");
     }
 }

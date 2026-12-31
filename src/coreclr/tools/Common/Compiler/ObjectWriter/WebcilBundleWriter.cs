@@ -20,10 +20,12 @@ internal sealed class WebcilBundleWriter
     private readonly List<(byte[] Name, byte[] Payload)> _entries = new();
     private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
     private readonly bool _memory64;
+    private readonly bool _sharedMemory;
 
-    public WebcilBundleWriter(bool memory64)
+    public WebcilBundleWriter(bool memory64, bool sharedMemory)
     {
         _memory64 = memory64;
+        _sharedMemory = sharedMemory;
     }
 
     public void Add(string name, byte[] payload)
@@ -114,7 +116,7 @@ internal sealed class WebcilBundleWriter
         {
             using (FileStream output = new(fullPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                new WebcilWasmWrapper(payload, selfInstalling: true, memory64: _memory64).WriteWasmWrappedWebcil(output);
+                new WebcilWasmWrapper(payload, selfInstalling: true, memory64: _memory64, sharedMemory: _sharedMemory).WriteWasmWrappedWebcil(output);
             }
             succeeded = true;
         }

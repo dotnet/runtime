@@ -37,20 +37,25 @@ namespace ILCompiler.ObjectWriter
         // We use 2 Wasm data segments for webcil,
         // 1 for the payload size, and the second for the payload itself.
         private const int NumDataSegments = 2;
+        private const uint Wasm32MaxMemoryPages = 65536;
 
         private readonly bool _emitNameSection;
         private readonly bool _emitPayloadOnly;
+        private readonly bool _sharedMemory;
 
         public WebCilObjectWriter(
             NodeFactory factory,
             ObjectWritingOptions options,
             OutputInfoBuilder outputInfoBuilder,
             bool emitNameSection,
-            bool emitPayloadOnly = false)
+            bool emitPayloadOnly = false,
+            bool sharedMemory = false)
             : base(factory, options, outputInfoBuilder)
         {
+            Debug.Assert(!sharedMemory || (!Is64Bit && !emitPayloadOnly));
             _emitNameSection = emitNameSection;
             _emitPayloadOnly = emitPayloadOnly;
+            _sharedMemory = sharedMemory;
         }
 
         private Dictionary<SortableDependencyNode.ObjectNodeOrder, Utf8String> _wellKnownSymbols = new();
@@ -132,6 +137,19 @@ namespace ILCompiler.ObjectWriter
             instructions.Add(Block.End);
             return new WasmFunctionBody(new WasmFuncType(new([PointerType, WasmValueType.I32]), new([])), instructions.ToArray());
         }
+
+        private static WasmFunctionBody CreateInstallWebcilPayload() =>
+            new(new WasmFuncType(new([WasmValueType.I32]), new([])),
+                [
+                    Global.Get(ImageBaseGlobalIndex),
+                    I32.Const(0),
+                    Local.Get(0),
+                    Memory.Init(1),
+                    Memory.DropData(1),
+                    Global.Get(ImageBaseGlobalIndex),
+                    Global.Get(TableBaseGlobalIndex),
+                    I32.Store((ulong)WebcilEncoder.TableBaseOffset),
+                ]);
 
         private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
@@ -278,14 +296,15 @@ namespace ILCompiler.ObjectWriter
             }
 #endif
 
-            // Every image - composite, single-assembly, or component forwarding stub - installs its payload
-            // and function table via active segments, so the only stub the host calls beyond
-            // getWebcilSize is patchWebcilHeader: the header's tableBase field is read from linear memory
-            // and cannot come from a segment.
+            // Every instance installs its own table slice. Only the owner may install the payload
+            // in shared memory; other instances must not rewrite the image after relocation.
             const int stubCount = 2;
             int totalMethodCount = MethodCount + stubCount;
             InsertWasmStub(new Utf8String("getWebcilSize"), GetWebcilSize);
-            InsertWasmStub(new Utf8String("patchWebcilHeader"), CreatePatchWebcilHeader());
+            if (_sharedMemory)
+                InsertWasmStub(new Utf8String("installWebcilPayload"), CreateInstallWebcilPayload());
+            else
+                InsertWasmStub(new Utf8String("patchWebcilHeader"), CreatePatchWebcilHeader());
 
             Debug.Assert(MethodCount == totalMethodCount);
 
@@ -294,8 +313,10 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteGlobalSection()
         {
+            int wrapperVersion = _sharedMemory ? WebcilConstants.WASM_WRAPPER_VERSION_OWNER_INSTALLS_PAYLOAD
+                : WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING;
             WriteGlobal("webcilVersion", WasmValueType.I32, WasmMutabilityType.Const,
-                new WasmInstructionGroup([new WasmConstExpr(WasmExprKind.I32Const, WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING)]));
+                new WasmInstructionGroup([I32.Const(wrapperVersion)]));
         }
 
         private static readonly ObjectNodeSection WebcilRelocSection = new ObjectNodeSection("reloc", SectionType.ReadOnly);
@@ -485,7 +506,7 @@ namespace ILCompiler.ObjectWriter
             WebcilPayloadDataSegment webcilPayloadSegment = new(
                 webcilHeader,
                 webcilSections,
-                ImageBaseOffsetExpr);
+                _sharedMemory ? null : ImageBaseOffsetExpr);
 
             if (_emitPayloadOnly)
             {
@@ -1180,7 +1201,10 @@ namespace ILCompiler.ObjectWriter
             uint dataPages = checked((uint)((contentSize + (1 << 16) - 1) >> 16));
             uint numPages = Math.Max(dataPages, 1); // Ensure at least one page is allocated for the minimum
 
-            WasmImport memoryImport = new WasmImport("webcil", "memory", import: new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, numPages));
+            WasmMemoryImportType memoryType = _sharedMemory
+                ? new WasmMemoryImportType(WasmLimitType.HasMinAndMaxShared, numPages, Wasm32MaxMemoryPages)
+                : new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, numPages);
+            WasmImport memoryImport = new WasmImport("webcil", "memory", import: memoryType);
             WriteImport(memoryImport);
         }
 

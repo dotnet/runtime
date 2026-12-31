@@ -17,6 +17,7 @@ internal static class WebcilConstants
     /// for version 0 payloads.
     /// </summary>
     public const int WASM_WRAPPER_VERSION_SELF_INSTALLING = 2;
+    internal const int WASM_WRAPPER_VERSION_OWNER_INSTALLS_PAYLOAD = 3;
 
     /// <summary>
     /// 'WbIL' magic bytes interpreted as a little-endian uint32.

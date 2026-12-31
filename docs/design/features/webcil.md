@@ -3,7 +3,7 @@
 ## Version
 
 This described version 0.0, and 1.0 of the Webcil payload format.
-This describes versions 0 and 2 of the WebAssembly module Webcil wrapper. Version 1 is retired.
+This describes versions 0, 2, and 3 of the WebAssembly module Webcil wrapper. Version 1 is retired.
 
 ## Motivation
 
@@ -282,6 +282,26 @@ stays a 32-bit value, so the function wraps `__table_base` to 32 bits with `i32.
     )
   (elem (;0;) (global.get 2) func 2)) ;; active at __table_base
 ```
+
+##### Owner-installed ReadyToRun wrapper (version 3)
+
+For an experimental Browser wasm32 startup composite with shared memory, the WebCIL payload
+is passive data segment 1. Data segment 0 still provides `payloadSize` and `tableSize` before
+instantiation. The function-table segment remains active at `__table_base` because each worker
+has its own function table, even though all workers share linear memory.
+
+The runtime owner reserves the payload and table ranges, instantiates the module, and calls
+`installWebcilPayload(payloadSize)` once. The function copies data segment 1 to `__memory_base`,
+drops that segment in the owner's instance, and writes `__table_base` into the header. The
+owner publishes the descriptor only after installation; the runtime's usual load path still
+applies base relocations. Workers instantiate the same compiled module with the same memory
+and table bases and their local table and globals, but never call `installWebcilPayload`.
+Every worker must install the table slice before calling into the image. Table-base-dependent
+relocations use absolute table indices, so a worker must not place the slice at a different base.
+
+The companion component bundle uses the shared-memory version 2 wrapper. The owner installs it
+once and workers use the registered payload bytes. Lazy ReadyToRun images, memory64, and WASI
+are not supported by this wrapper.
 
 ##### WASI host composition
 

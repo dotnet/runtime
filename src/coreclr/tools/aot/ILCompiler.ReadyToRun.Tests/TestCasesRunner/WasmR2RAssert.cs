@@ -333,10 +333,10 @@ internal static class WasmR2RAssert
         Assert.Equal(1, funcletCount);
     }
 
-    public static void AssertWebcilSegmentLayout(WebcilImageReader reader, bool isComponentStub)
+    public static void AssertWebcilSegmentLayout(WebcilImageReader reader, bool isComponentStub, bool ownerInstalled = false)
     {
         Assert.True(reader.IsWasmWrapped);
-        Assert.True(WasmIndexSpacesHaveExpectedEntries(reader, out string diagnostic), diagnostic);
+        Assert.True(WasmIndexSpacesHaveExpectedEntries(reader, out string diagnostic, ownerInstalled), diagnostic);
 
         ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
         Assert.True(image.Length >= 8 &&
@@ -351,13 +351,6 @@ internal static class WasmR2RAssert
             Assert.Equal(2u, definedFunctionCount);
         }
 
-        string[] actualFunctionExports = ReadWasmExports(reader)
-            .Where(export => export.Value.Kind == WasmImportKind.Function)
-            .Select(export => export.Key)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        Assert.Equal(["getWebcilSize", "patchWebcilHeader"], actualFunctionExports);
-
         Assert.True(
             TryGetWasmSectionBounds(image, WasmSectionKind.Global, out int offset, out int end),
             "Global section not found in the wasm image");
@@ -365,7 +358,8 @@ internal static class WasmR2RAssert
         Assert.Equal((byte)0x7F, ReadWasmByte(image, ref offset, end)); // i32
         Assert.Equal((byte)0x00, ReadWasmByte(image, ref offset, end)); // const
         Assert.Equal((byte)0x41, ReadWasmByte(image, ref offset, end)); // i32.const
-        Assert.Equal((uint)WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING, ReadWasmUleb32(image, ref offset, end));
+        Assert.Equal((uint)(ownerInstalled ? WebcilConstants.WASM_WRAPPER_VERSION_OWNER_INSTALLS_PAYLOAD :
+            WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING), ReadWasmUleb32(image, ref offset, end));
         Assert.Equal((byte)0x0B, ReadWasmByte(image, ref offset, end));
         Assert.Equal(end, offset);
 
@@ -398,8 +392,9 @@ internal static class WasmR2RAssert
         Assert.Equal(elementCount, tableSize);
         offset += checked((int)sizesLength);
 
-        Assert.Equal(0u, ReadWasmUleb32(image, ref offset, end)); // active, memory 0
-        AssertGlobalGetOffset(image, ref offset, end, WebCilObjectWriter.ImageBaseGlobalIndex);
+        Assert.Equal(ownerInstalled ? 1u : 0u, ReadWasmUleb32(image, ref offset, end));
+        if (!ownerInstalled)
+            AssertGlobalGetOffset(image, ref offset, end, WebCilObjectWriter.ImageBaseGlobalIndex);
 
         uint payloadLength = ReadWasmUleb32(image, ref offset, end);
         Assert.Equal(payloadSize, payloadLength);
@@ -703,7 +698,7 @@ internal static class WasmR2RAssert
     /// Returns true if the default Webcil imports and defined section entries occupy the expected
     /// indices in their respective WASM external-kind index spaces.
     /// </summary>
-    public static bool WasmIndexSpacesHaveExpectedEntries(WebcilImageReader reader, out string diagnostic)
+    public static bool WasmIndexSpacesHaveExpectedEntries(WebcilImageReader reader, out string diagnostic, bool ownerInstalled = false)
     {
         if (!reader.IsWasmWrapped)
         {
@@ -765,7 +760,7 @@ internal static class WasmR2RAssert
         CheckWasmExport(exports, "table", WasmImportKind.Table, 0, failures);
         // webcilVersion is the first global defined in the module (not imported), so it's index should be the count of imported globals
         CheckWasmExport(exports, "webcilVersion", WasmImportKind.Global, importedGlobalCount, failures);
-        CheckFunctionExports(exports, importedFunctionCount, definedFunctionCount, failures);
+        CheckFunctionExports(exports, importedFunctionCount, definedFunctionCount, failures, ownerInstalled);
         CheckFunctionNames(reader, importedFunctionCount, definedFunctionCount, failures);
 
         diagnostic = failures.Count == 0
@@ -831,19 +826,19 @@ internal static class WasmR2RAssert
         Dictionary<string, WasmExportIndex> exports,
         uint importedFunctionCount,
         uint definedFunctionCount,
-        List<string> failures)
+        List<string> failures,
+        bool ownerInstalled)
     {
         // Only the host-called stubs are exported. Exporting every compiled function counts towards
         // the engine's effective-type-size limit and makes a framework-sized composite unloadable;
         // function names live in the name section instead, which CheckFunctionNames verifies.
-        // Every image needs the same two stubs: getWebcilSize, and patchWebcilHeader to record the table base.
         List<string> exportedFunctions = exports
             .Where(export => export.Value.Kind == WasmImportKind.Function)
             .Select(export => export.Key)
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        string[] expectedExports = ["getWebcilSize", "patchWebcilHeader"];
+        string[] expectedExports = ["getWebcilSize", ownerInstalled ? "installWebcilPayload" : "patchWebcilHeader"];
         if (!exportedFunctions.SequenceEqual(expectedExports, StringComparer.Ordinal))
         {
             failures.Add(
@@ -978,9 +973,20 @@ internal static class WasmR2RAssert
         return false;
     }
 
-    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader)
+    public static void AssertWebcilMemoryImport(ReadOnlySpan<byte> image, bool sharedMemory)
     {
-        ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
+        WasmImportIndex import = ReadWasmImports(image)[("webcil", "memory")];
+        Assert.Equal(WasmImportKind.Memory, import.Kind);
+        Assert.Equal(sharedMemory ? 3u : 0u, import.Limits.Flags);
+        Assert.Equal(1u, import.Limits.Minimum);
+        Assert.Equal(sharedMemory ? 65536u : (uint?)null, import.Limits.Maximum);
+    }
+
+    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(WebcilImageReader reader) =>
+        ReadWasmImports(reader.GetEntireImage().AsSpan());
+
+    private static Dictionary<(string Module, string Name), WasmImportIndex> ReadWasmImports(ReadOnlySpan<byte> image)
+    {
         if (image.Length < 8)
             throw new BadImageFormatException("WASM image is shorter than its magic and version header.");
 
@@ -1163,6 +1169,7 @@ internal static class WasmR2RAssert
 
             var kind = (WasmImportKind)kindValue;
             uint index = nextIndices[kindValue]++;
+            WasmLimits limits = default;
 
             switch (kind)
             {
@@ -1171,10 +1178,10 @@ internal static class WasmR2RAssert
                     break;
                 case WasmImportKind.Table:
                     SkipWasmRefType(image, ref offset, sectionEnd);
-                    SkipWasmLimits(image, ref offset, sectionEnd);
+                    ReadWasmLimits(image, ref offset, sectionEnd);
                     break;
                 case WasmImportKind.Memory:
-                    SkipWasmLimits(image, ref offset, sectionEnd);
+                    limits = ReadWasmLimits(image, ref offset, sectionEnd);
                     break;
                 case WasmImportKind.Global:
                     SkipWasmValueType(image, ref offset, sectionEnd);
@@ -1187,7 +1194,7 @@ internal static class WasmR2RAssert
                     break;
             }
 
-            if (!imports.TryAdd((module, name), new WasmImportIndex(kind, index)))
+            if (!imports.TryAdd((module, name), new WasmImportIndex(kind, index, limits)))
                 throw new BadImageFormatException($"Duplicate WASM import '{module}.{name}'.");
         }
 
@@ -1282,13 +1289,15 @@ internal static class WasmR2RAssert
         return result;
     }
 
-    private static void SkipWasmLimits(ReadOnlySpan<byte> image, ref int offset, int end)
+    private static WasmLimits ReadWasmLimits(ReadOnlySpan<byte> image, ref int offset, int end)
     {
         uint flags = ReadWasmUleb32(image, ref offset, end);
-        ReadWasmUleb32(image, ref offset, end);
-        if ((flags & 0x01) != 0)
-            ReadWasmUleb32(image, ref offset, end);
+        uint minimum = ReadWasmUleb32(image, ref offset, end);
+        uint? maximum = (flags & 0x01) != 0 ? ReadWasmUleb32(image, ref offset, end) : null;
+        return new WasmLimits(flags, minimum, maximum);
     }
+
+    private readonly record struct WasmLimits(uint Flags, uint Minimum, uint? Maximum);
 
     private enum WasmSectionKind : byte
     {
@@ -1316,14 +1325,16 @@ internal static class WasmR2RAssert
 
     private readonly struct WasmImportIndex
     {
-        public WasmImportIndex(WasmImportKind kind, uint index)
+        public WasmImportIndex(WasmImportKind kind, uint index, WasmLimits limits)
         {
             Kind = kind;
             Index = index;
+            Limits = limits;
         }
 
         public WasmImportKind Kind { get; }
         public uint Index { get; }
+        public WasmLimits Limits { get; }
     }
 
     private readonly struct WasmExportIndex

@@ -38,6 +38,8 @@ namespace ILCompiler
             new("--compositerootpath", "--crp") { Description = SR.CompositeRootPath };
         public Option<string> WebcilComponentBundle { get; } =
             new("--webcil-component-bundle") { Description = SR.WebcilComponentBundle };
+        public Option<bool> WebcilSharedMemory { get; } =
+            new("--webcil-shared-memory") { Description = SR.WebcilSharedMemory };
         public Option<bool> Optimize { get; } =
             new("--optimize", "-O") { Description = SR.EnableOptimizationsOption };
         public Option<bool> OptimizeDisabled { get; } =
@@ -198,6 +200,7 @@ namespace ILCompiler
             Options.Add(OutputFormat);
             Options.Add(CompositeRootPath);
             Options.Add(WebcilComponentBundle);
+            Options.Add(WebcilSharedMemory);
             Options.Add(Optimize);
             Options.Add(OptimizeDisabled);
             Options.Add(OptimizeSpace);

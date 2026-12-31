@@ -156,6 +156,8 @@ export function dotnetUpdateInternalsSubscriber() {
             registerPdbBytes: table[4],
             instantiateWebcilModule: table[5],
             getLoadedAssemblyBytes: table[6],
+            installThreadedR2RModule: table[7],
+            attachThreadedR2RModule: table[8],
         };
         Object.assign(native, nativeLocal);
     }

@@ -117,6 +117,7 @@ namespace ILCompiler.DependencyAnalysis
         /// </summary>
         private readonly int _customPESectionAlignment;
         private readonly WasmDebugInfo _wasmDebugInfo;
+        private readonly bool _webcilSharedMemory;
 
         public ReadyToRunObjectWriter(
             string objectFilePath,
@@ -134,7 +135,8 @@ namespace ILCompiler.DependencyAnalysis
             bool generateProfileFile,
             CallChainProfile callChainProfile,
             int customPESectionAlignment,
-            WasmDebugInfo wasmDebugInfo)
+            WasmDebugInfo wasmDebugInfo,
+            bool webcilSharedMemory)
         {
             _objectFilePath = objectFilePath;
             _componentModule = componentModule;
@@ -143,6 +145,7 @@ namespace ILCompiler.DependencyAnalysis
             _nodeFactory = factory;
             _customPESectionAlignment = customPESectionAlignment;
             _wasmDebugInfo = wasmDebugInfo;
+            _webcilSharedMemory = webcilSharedMemory;
             _generateMapFile = generateMapFile;
             _generateMapCsvFile = generateMapCsvFile;
             _generatePdbFile = generatePdbFile;
@@ -341,7 +344,8 @@ namespace ILCompiler.DependencyAnalysis
                 _nodeFactory,
                 ObjectWritingOptions.None,
                 _outputInfoBuilder,
-                emitNameSection: (_wasmDebugInfo & WasmDebugInfo.NameSection) != 0);
+                emitNameSection: (_wasmDebugInfo & WasmDebugInfo.NameSection) != 0,
+                sharedMemory: _webcilSharedMemory);
         }
 
         public static void EmitObject(
@@ -362,6 +366,7 @@ namespace ILCompiler.DependencyAnalysis
             ReadyToRunContainerFormat format,
             int customPESectionAlignment,
             WasmDebugInfo wasmDebugInfo,
+            bool webcilSharedMemory,
             Logger logger)
         {
             Console.WriteLine($@"Emitting R2R {format} file: {objectFilePath}");
@@ -381,7 +386,8 @@ namespace ILCompiler.DependencyAnalysis
                 generateProfileFile: generateProfileFile,
                 callChainProfile,
                 customPESectionAlignment,
-                wasmDebugInfo);
+                wasmDebugInfo,
+                webcilSharedMemory);
 
             objectWriter.EmitReadyToRunObjects(format, logger);
         }
