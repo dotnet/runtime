@@ -14,17 +14,27 @@ using Xunit.Sdk;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class IGetIntArrayTests
+    public partial class IGetIntArrayTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_get_and_set_int_array")]
-        public static partial void* NewNativeObject();
+        public static unsafe partial void* NewNativeObject();
 
         [Fact]
-        public unsafe void CallRcwFromGeneratedComInterface()
+        public void CallRcwFromGeneratedComInterface()
         {
-            var ptr = NewNativeObject(); // new_native_object
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = NewNativeObject(); // new_native_object
+            }
             var cw = new StrategyBasedComWrappers();
-            var obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            object obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            }
 
             var intObj = (IGetIntArray)obj;
             Assert.Equal<int>(new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, intObj.GetInts());

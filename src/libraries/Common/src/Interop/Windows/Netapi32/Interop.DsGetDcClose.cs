@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Netapi32, EntryPoint = "DsGetDcCloseW")]
-        internal static partial void DsGetDcClose(IntPtr getDcContextHandle);
+        internal static unsafe partial void DsGetDcClose(IntPtr getDcContextHandle);
     }
 }

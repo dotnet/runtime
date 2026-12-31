@@ -43,7 +43,14 @@ namespace System.Runtime.InteropServices.Tests
         public void Ctor_Default_Pinned()
         {
             var handle = new PinnedGCHandle<object>();
-            Assert.Throws<NullReferenceException>(() => handle.Target);
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return handle.Target;
+                }
+            });
             Assert.False(handle.IsAllocated);
 
             Assert.Equal(IntPtr.Zero, PinnedGCHandle<object>.ToIntPtr(handle));
@@ -84,10 +91,14 @@ namespace System.Runtime.InteropServices.Tests
 
             void RunTest<T>(T value) where T : class
             {
-                ValidateGCHandle(new GCHandle<T>(value), value);
-                ValidateWeakGCHandle(new WeakGCHandle<T>(value), value);
-                ValidateWeakGCHandle(new WeakGCHandle<T>(value, trackResurrection: true), value);
-                ValidatePinnedGCHandle(new PinnedGCHandle<T>(value), value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ValidateGCHandle(new GCHandle<T>(value), value);
+                    ValidateWeakGCHandle(new WeakGCHandle<T>(value), value);
+                    ValidateWeakGCHandle(new WeakGCHandle<T>(value, trackResurrection: true), value);
+                    ValidatePinnedGCHandle(new PinnedGCHandle<T>(value), value);
+                }
             }
         }
 
@@ -147,35 +158,68 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void FromIntPtr_Zero_ThrowsInvalidOperationException()
         {
-            Assert.Throws<InvalidOperationException>(() => GCHandle.FromIntPtr(IntPtr.Zero));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GCHandle.FromIntPtr(IntPtr.Zero);
+                }
+            });
         }
 
         [Fact]
         public void FromIntPtr_Generic_Zero_NoCheck()
         {
-            var handle = GCHandle<object>.FromIntPtr(IntPtr.Zero);
-            Assert.False(handle.IsAllocated);
-            var weakHandle = WeakGCHandle<object>.FromIntPtr(IntPtr.Zero);
-            Assert.False(weakHandle.IsAllocated);
-            var pinnedHandle = PinnedGCHandle<object>.FromIntPtr(IntPtr.Zero);
+            PinnedGCHandle<object> pinnedHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var handle = GCHandle<object>.FromIntPtr(IntPtr.Zero);
+                Assert.False(handle.IsAllocated);
+                var weakHandle = WeakGCHandle<object>.FromIntPtr(IntPtr.Zero);
+                Assert.False(weakHandle.IsAllocated);
+                pinnedHandle = PinnedGCHandle<object>.FromIntPtr(IntPtr.Zero);
+            }
             Assert.False(pinnedHandle.IsAllocated);
         }
 
         [Fact]
-        public unsafe void AddrOfPinnedObject_NotInitialized_ThrowsException()
+        public void AddrOfPinnedObject_NotInitialized_ThrowsException()
         {
             var handle = new GCHandle();
             Assert.Throws<InvalidOperationException>(() => handle.AddrOfPinnedObject());
             var handleOfObject = new PinnedGCHandle<object>();
-            Assert.Throws<NullReferenceException>(() => handleOfObject.GetAddressOfObjectData());
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handleOfObject.GetAddressOfObjectData();
+                }
+            });
             var handleOfString = new PinnedGCHandle<string>();
-            Assert.Throws<NullReferenceException>(() => handleOfString.GetAddressOfStringData());
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handleOfString.GetAddressOfStringData();
+                }
+            });
             var handleOfArray = new PinnedGCHandle<int[]>();
-            Assert.Throws<NullReferenceException>(() => handleOfArray.GetAddressOfArrayData());
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handleOfArray.GetAddressOfArrayData();
+                }
+            });
         }
 
         [Fact]
-        public unsafe void AddrOfPinnedObject_ReturnsStringData()
+        public void AddrOfPinnedObject_ReturnsStringData()
         {
             string str = "String";
             fixed (char* ptr = str)
@@ -184,19 +228,27 @@ namespace System.Runtime.InteropServices.Tests
                 try
                 {
                     Assert.Equal((IntPtr)ptr, handle.AddrOfPinnedObject());
-                    using var handleOfString = new PinnedGCHandle<string>(str);
-                    Assert.NotEqual((IntPtr)ptr, (IntPtr)handleOfString.GetAddressOfObjectData());
-                    Assert.Equal((IntPtr)ptr, (IntPtr)handleOfString.GetAddressOfStringData());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        using var handleOfString = new PinnedGCHandle<string>(str);
+                        Assert.NotEqual((IntPtr)ptr, (IntPtr)handleOfString.GetAddressOfObjectData());
+                        Assert.Equal((IntPtr)ptr, (IntPtr)handleOfString.GetAddressOfStringData());
+                    }
                 }
                 finally
                 {
-                    handle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle.Free();
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void AddrOfPinnedObject_ReturnsArrayData()
+        public void AddrOfPinnedObject_ReturnsArrayData()
         {
             int[] array = new int[1];
             fixed (int* ptr = array)
@@ -205,13 +257,21 @@ namespace System.Runtime.InteropServices.Tests
                 try
                 {
                     Assert.Equal((IntPtr)ptr, handle.AddrOfPinnedObject());
-                    using var handleOfArray = new PinnedGCHandle<int[]>(array);
-                    Assert.NotEqual((IntPtr)ptr, (IntPtr)handleOfArray.GetAddressOfObjectData());
-                    Assert.Equal((IntPtr)ptr, (IntPtr)handleOfArray.GetAddressOfArrayData());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        using var handleOfArray = new PinnedGCHandle<int[]>(array);
+                        Assert.NotEqual((IntPtr)ptr, (IntPtr)handleOfArray.GetAddressOfObjectData());
+                        Assert.Equal((IntPtr)ptr, (IntPtr)handleOfArray.GetAddressOfArrayData());
+                    }
                 }
                 finally
                 {
-                    handle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle.Free();
+                    }
                 }
             }
         }
@@ -226,7 +286,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
@@ -234,7 +298,14 @@ namespace System.Runtime.InteropServices.Tests
         public void Free_NotInitialized_ThrowsInvalidOperationException()
         {
             var handle = new GCHandle();
-            Assert.Throws<InvalidOperationException>(() => handle.Free());
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
+            });
         }
 
         [Fact]
@@ -274,10 +345,18 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
                 if (other is GCHandle otherHandle && !expected)
                 {
-                    otherHandle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        otherHandle.Free();
+                    }
                 }
             }
         }
@@ -308,7 +387,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
                 Assert.False(handle.IsAllocated);
             }
         }
@@ -355,22 +438,34 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        private static unsafe void ValidatePinnedGCHandle<T>(PinnedGCHandle<T> handle, T target) where T : class
+        private static void ValidatePinnedGCHandle<T>(PinnedGCHandle<T> handle, T target) where T : class
         {
             try
             {
-                Assert.Equal(target, handle.Target);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(target, handle.Target);
+                }
                 Assert.True(handle.IsAllocated);
 
                 Assert.NotEqual(IntPtr.Zero, PinnedGCHandle<T>.ToIntPtr(handle));
 
                 if (target == null)
                 {
-                    Assert.Equal(IntPtr.Zero, (IntPtr)handle.GetAddressOfObjectData());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(IntPtr.Zero, (IntPtr)handle.GetAddressOfObjectData());
+                    }
                 }
                 else
                 {
-                    Assert.NotEqual(IntPtr.Zero, (IntPtr)handle.GetAddressOfObjectData());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.NotEqual(IntPtr.Zero, (IntPtr)handle.GetAddressOfObjectData());
+                    }
                 }
             }
             finally

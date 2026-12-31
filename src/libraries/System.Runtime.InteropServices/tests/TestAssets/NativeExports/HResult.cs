@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class HResult
+    public static class HResult
     {
         [UnmanagedCallersOnly(EntryPoint = "hresult_return")]
         public static int Return(int hr)
@@ -15,55 +15,83 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_int")]
-        public static int ReturnAsOutInt(int hr, int* ret)
+        public static unsafe int ReturnAsOutInt(int hr, int* ret)
         {
-            *ret = hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = hr;
+            }
             return hr;
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_ushort")]
-        public static int ReturnAsOutShort(int hr, ushort* ret)
+        public static unsafe int ReturnAsOutShort(int hr, ushort* ret)
         {
-            *ret = (ushort)hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = (ushort)hr;
+            }
             return hr;
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_ushort_string")]
-        public static int ReturnAsOutString(int hr, ushort** ret)
+        public static unsafe int ReturnAsOutString(int hr, ushort** ret)
         {
             string str = hr.ToString();
-            *ret = (ushort*)Marshal.StringToCoTaskMemUni(str);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = (ushort*)Marshal.StringToCoTaskMemUni(str);
+            }
             return hr;
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_int_array")]
-        public static int ReturnAsOutIntArray(int hr, int** ret)
+        public static unsafe int ReturnAsOutIntArray(int hr, int** ret)
         {
             const int NumBytesInInt = sizeof(int);
-            *ret = (int*)Marshal.AllocCoTaskMem(sizeof(int) * NumBytesInInt);
-            new Span<int>(*ret, NumBytesInInt).Fill(hr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = (int*)Marshal.AllocCoTaskMem(sizeof(int) * NumBytesInInt);
+                new Span<int>(*ret, NumBytesInInt).Fill(hr);
+            }
             return hr;
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_ushort_string_array")]
-        public static int ReturnAsOutStringArray(int hr, ushort*** ret)
+        public static unsafe int ReturnAsOutStringArray(int hr, ushort*** ret)
         {
             const int NumBytesInInt = sizeof(int);
             string str = hr.ToString();
 
-            *ret = (ushort**)Marshal.AllocCoTaskMem(sizeof(ushort*) * NumBytesInInt);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = (ushort**)Marshal.AllocCoTaskMem(sizeof(ushort*) * NumBytesInInt);
+            }
             for (int i = 0; i < NumBytesInInt; i++)
             {
-                (*ret)[i] = (ushort*)Marshal.StringToCoTaskMemUni(str);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    (*ret)[i] = (ushort*)Marshal.StringToCoTaskMemUni(str);
+                }
             }
 
             return hr;
         }
 
         [UnmanagedCallersOnly(EntryPoint = "hresult_out_handle")]
-        public static int ReturnAsOutHandle(int hr, nint* handle)
+        public static unsafe int ReturnAsOutHandle(int hr, nint* handle)
         {
-            *handle = hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *handle = hr;
+            }
             return hr;
         }
     }

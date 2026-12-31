@@ -13,7 +13,7 @@ namespace System.Tests
         private const int SIGTERM = 15;
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int kill(int pid, int sig);
+        private static extern unsafe int kill(int pid, int sig);
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.AnyUnix)] // SIGTERM signal.
@@ -44,7 +44,12 @@ namespace System.Tests
                 Assert.Equal("Application started", processOutput);
 
                 // Send SIGTERM
-                int rv = kill(process.Id, SIGTERM);
+                int rv;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rv = kill(process.Id, SIGTERM);
+                }
                 Assert.Equal(0, rv);
 
                 // Process exits in a timely manner

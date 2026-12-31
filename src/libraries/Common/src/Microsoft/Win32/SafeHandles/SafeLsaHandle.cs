@@ -16,7 +16,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected sealed override bool ReleaseHandle()
         {
-            int ntStatus = Interop.SspiCli.LsaDeregisterLogonProcess(handle);
+            int ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.SspiCli.LsaDeregisterLogonProcess(handle);
+            }
             return ntStatus == 0;
         }
 

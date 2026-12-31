@@ -27,6 +27,7 @@ steps:
     # Roslyn's own deterministic key accounts for legs that override the
     # matrix configuration in their build arguments.
     - task: Cache@2
+      enabled: false # Temporarily disabled.
       displayName: Roslyn compiler cache
       continueOnError: true
       inputs:
@@ -76,6 +77,7 @@ steps:
     # Mac jobs don't poison the Linux entries (different compiler, different
     # cache contents).
     - task: Cache@2
+      enabled: false # Temporarily disabled.
       displayName: Sccache cache
       continueOnError: true
       inputs:

@@ -124,10 +124,6 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegStoreLclVar() && isCandidateMultiRegStoreLclVar(tree->AsLclVar()))
-            {
-                dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
-            }
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
             break;
 
@@ -704,7 +700,7 @@ int LinearScan::BuildNode(GenTree* tree)
     assert((dstCount < 2) || tree->IsMultiRegNode());
     assert(isLocalDefUse == (tree->IsValue() && tree->IsUnusedValue()));
     assert(!tree->IsValue() || (dstCount != 0));
-    assert(dstCount == tree->GetRegisterDstCount(m_compiler));
+    assert(dstCount == tree->GetRegisterDstCount());
     return srcCount;
 }
 

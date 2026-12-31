@@ -38,14 +38,14 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
         [Fact]
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(Vector128))]
-        public unsafe void Vector128IsHardwareAcceleratedTest()
+        public void Vector128IsHardwareAcceleratedTest()
         {
             MethodInfo methodInfo = typeof(Vector128).GetMethod("get_IsHardwareAccelerated");
             Assert.Equal(Vector128.IsHardwareAccelerated, methodInfo.Invoke(null, null));
         }
 
         [Fact]
-        public unsafe void Vector128ByteExtractMostSignificantBitsTest()
+        public void Vector128ByteExtractMostSignificantBitsTest()
         {
             Vector128<byte> vector = Vector128.Create(
                 0x01,
@@ -71,7 +71,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleExtractMostSignificantBitsTest()
+        public void Vector128DoubleExtractMostSignificantBitsTest()
         {
             Vector128<double> vector = Vector128.Create(
                 +1.0,
@@ -83,7 +83,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16ExtractMostSignificantBitsTest()
+        public void Vector128Int16ExtractMostSignificantBitsTest()
         {
             Vector128<short> vector = Vector128.Create(
                 0x0001,
@@ -101,7 +101,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32ExtractMostSignificantBitsTest()
+        public void Vector128Int32ExtractMostSignificantBitsTest()
         {
             Vector128<int> vector = Vector128.Create(
                 0x00000001U,
@@ -115,7 +115,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64ExtractMostSignificantBitsTest()
+        public void Vector128Int64ExtractMostSignificantBitsTest()
         {
             Vector128<long> vector = Vector128.Create(
                 0x0000000000000001UL,
@@ -127,7 +127,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntExtractMostSignificantBitsTest()
+        public void Vector128NIntExtractMostSignificantBitsTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -154,7 +154,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntExtractMostSignificantBitsTest()
+        public void Vector128NUIntExtractMostSignificantBitsTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -181,7 +181,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteExtractMostSignificantBitsTest()
+        public void Vector128SByteExtractMostSignificantBitsTest()
         {
             Vector128<sbyte> vector = Vector128.Create(
                 0x01,
@@ -207,7 +207,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleExtractMostSignificantBitsTest()
+        public void Vector128SingleExtractMostSignificantBitsTest()
         {
             Vector128<float> vector = Vector128.Create(
                 +1.0f,
@@ -221,7 +221,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16ExtractMostSignificantBitsTest()
+        public void Vector128UInt16ExtractMostSignificantBitsTest()
         {
             Vector128<ushort> vector = Vector128.Create(
                 0x0001,
@@ -239,7 +239,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32ExtractMostSignificantBitsTest()
+        public void Vector128UInt32ExtractMostSignificantBitsTest()
         {
             Vector128<uint> vector = Vector128.Create(
                 0x00000001U,
@@ -253,7 +253,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64ExtractMostSignificantBitsTest()
+        public void Vector128UInt64ExtractMostSignificantBitsTest()
         {
             Vector128<ulong> vector = Vector128.Create(
                 0x0000000000000001UL,
@@ -265,7 +265,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteLoadTest()
+        public void Vector128ByteLoadTest()
         {
             byte* value = stackalloc byte[16] {
                 0,
@@ -286,7 +286,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128<byte> vector = Vector128.Load(value);
+            Vector128<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
@@ -295,14 +300,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleLoadTest()
+        public void Vector128DoubleLoadTest()
         {
             double* value = stackalloc double[2] {
                 0,
                 1,
             };
 
-            Vector128<double> vector = Vector128.Load(value);
+            Vector128<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
@@ -311,7 +321,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16LoadTest()
+        public void Vector128Int16LoadTest()
         {
             short* value = stackalloc short[8] {
                 0,
@@ -324,7 +334,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128<short> vector = Vector128.Load(value);
+            Vector128<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
@@ -333,7 +348,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32LoadTest()
+        public void Vector128Int32LoadTest()
         {
             int* value = stackalloc int[4] {
                 0,
@@ -342,7 +357,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<int> vector = Vector128.Load(value);
+            Vector128<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
@@ -351,14 +371,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64LoadTest()
+        public void Vector128Int64LoadTest()
         {
             long* value = stackalloc long[2] {
                 0,
                 1,
             };
 
-            Vector128<long> vector = Vector128.Load(value);
+            Vector128<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
@@ -367,7 +392,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntLoadTest()
+        public void Vector128NIntLoadTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -376,7 +401,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128<nint> vector = Vector128.Load(value);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.Load(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -392,7 +422,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128<nint> vector = Vector128.Load(value);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.Load(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -402,7 +437,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntLoadTest()
+        public void Vector128NUIntLoadTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -411,7 +446,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128<nuint> vector = Vector128.Load(value);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.Load(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -427,7 +467,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128<nuint> vector = Vector128.Load(value);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.Load(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -437,7 +482,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteLoadTest()
+        public void Vector128SByteLoadTest()
         {
             sbyte* value = stackalloc sbyte[16] {
                 0,
@@ -458,7 +503,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128<sbyte> vector = Vector128.Load(value);
+            Vector128<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
@@ -467,7 +517,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleLoadTest()
+        public void Vector128SingleLoadTest()
         {
             float* value = stackalloc float[4] {
                 0,
@@ -476,7 +526,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<float> vector = Vector128.Load(value);
+            Vector128<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
@@ -485,7 +540,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16LoadTest()
+        public void Vector128UInt16LoadTest()
         {
             ushort* value = stackalloc ushort[8] {
                 0,
@@ -498,7 +553,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128<ushort> vector = Vector128.Load(value);
+            Vector128<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
@@ -507,7 +567,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32LoadTest()
+        public void Vector128UInt32LoadTest()
         {
             uint* value = stackalloc uint[4] {
                 0,
@@ -516,7 +576,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<uint> vector = Vector128.Load(value);
+            Vector128<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
@@ -525,14 +590,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64LoadTest()
+        public void Vector128UInt64LoadTest()
         {
             ulong* value = stackalloc ulong[2] {
                 0,
                 1,
             };
 
-            Vector128<ulong> vector = Vector128.Load(value);
+            Vector128<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.Load(value);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
@@ -541,7 +611,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteLoadAlignedTest()
+        public void Vector128ByteLoadAlignedTest()
         {
             byte* value = null;
 
@@ -549,24 +619,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector128<byte> vector = Vector128.LoadAligned(value);
+                Vector128<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<byte>.Count; index++)
                 {
@@ -580,7 +655,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleLoadAlignedTest()
+        public void Vector128DoubleLoadAlignedTest()
         {
             double* value = null;
 
@@ -588,10 +663,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<double> vector = Vector128.LoadAligned(value);
+                Vector128<double> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<double>.Count; index++)
                 {
@@ -605,7 +685,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16LoadAlignedTest()
+        public void Vector128Int16LoadAlignedTest()
         {
             short* value = null;
 
@@ -613,16 +693,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector128<short> vector = Vector128.LoadAligned(value);
+                Vector128<short> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<short>.Count; index++)
                 {
@@ -636,7 +721,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32LoadAlignedTest()
+        public void Vector128Int32LoadAlignedTest()
         {
             int* value = null;
 
@@ -644,12 +729,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<int> vector = Vector128.LoadAligned(value);
+                Vector128<int> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<int>.Count; index++)
                 {
@@ -663,7 +753,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64LoadAlignedTest()
+        public void Vector128Int64LoadAlignedTest()
         {
             long* value = null;
 
@@ -671,10 +761,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<long> vector = Vector128.LoadAligned(value);
+                Vector128<long> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<long>.Count; index++)
                 {
@@ -688,7 +783,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntLoadAlignedTest()
+        public void Vector128NIntLoadAlignedTest()
         {
             nint* value = null;
 
@@ -698,18 +793,31 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128<nint> vector = Vector128.LoadAligned(value);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -723,7 +831,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntLoadAlignedTest()
+        public void Vector128NUIntLoadAlignedTest()
         {
             nuint* value = null;
 
@@ -733,18 +841,31 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128<nuint> vector = Vector128.LoadAligned(value);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -758,7 +879,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteLoadAlignedTest()
+        public void Vector128SByteLoadAlignedTest()
         {
             sbyte* value = null;
 
@@ -766,24 +887,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector128<sbyte> vector = Vector128.LoadAligned(value);
+                Vector128<sbyte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<sbyte>.Count; index++)
                 {
@@ -797,7 +923,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleLoadAlignedTest()
+        public void Vector128SingleLoadAlignedTest()
         {
             float* value = null;
 
@@ -805,12 +931,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<float> vector = Vector128.LoadAligned(value);
+                Vector128<float> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<float>.Count; index++)
                 {
@@ -824,7 +955,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16LoadAlignedTest()
+        public void Vector128UInt16LoadAlignedTest()
         {
             ushort* value = null;
 
@@ -832,16 +963,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector128<ushort> vector = Vector128.LoadAligned(value);
+                Vector128<ushort> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<ushort>.Count; index++)
                 {
@@ -855,7 +991,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32LoadAlignedTest()
+        public void Vector128UInt32LoadAlignedTest()
         {
             uint* value = null;
 
@@ -863,12 +999,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<uint> vector = Vector128.LoadAligned(value);
+                Vector128<uint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<uint>.Count; index++)
                 {
@@ -882,7 +1023,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64LoadAlignedTest()
+        public void Vector128UInt64LoadAlignedTest()
         {
             ulong* value = null;
 
@@ -890,10 +1031,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<ulong> vector = Vector128.LoadAligned(value);
+                Vector128<ulong> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<ulong>.Count; index++)
                 {
@@ -907,7 +1053,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteLoadAlignedNonTemporalTest()
+        public void Vector128ByteLoadAlignedNonTemporalTest()
         {
             byte* value = null;
 
@@ -915,24 +1061,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector128<byte> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<byte>.Count; index++)
                 {
@@ -946,7 +1097,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleLoadAlignedNonTemporalTest()
+        public void Vector128DoubleLoadAlignedNonTemporalTest()
         {
             double* value = null;
 
@@ -954,10 +1105,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<double> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<double> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<double>.Count; index++)
                 {
@@ -971,7 +1127,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16LoadAlignedNonTemporalTest()
+        public void Vector128Int16LoadAlignedNonTemporalTest()
         {
             short* value = null;
 
@@ -979,16 +1135,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector128<short> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<short> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<short>.Count; index++)
                 {
@@ -1002,7 +1163,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32LoadAlignedNonTemporalTest()
+        public void Vector128Int32LoadAlignedNonTemporalTest()
         {
             int* value = null;
 
@@ -1010,12 +1171,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<int> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<int> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<int>.Count; index++)
                 {
@@ -1029,7 +1195,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64LoadAlignedNonTemporalTest()
+        public void Vector128Int64LoadAlignedNonTemporalTest()
         {
             long* value = null;
 
@@ -1037,10 +1203,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<long> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<long> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<long>.Count; index++)
                 {
@@ -1054,7 +1225,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntLoadAlignedNonTemporalTest()
+        public void Vector128NIntLoadAlignedNonTemporalTest()
         {
             nint* value = null;
 
@@ -1064,18 +1235,31 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128<nint> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -1089,7 +1273,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntLoadAlignedNonTemporalTest()
+        public void Vector128NUIntLoadAlignedNonTemporalTest()
         {
             nuint* value = null;
 
@@ -1099,18 +1283,31 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128<nuint> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -1124,7 +1321,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteLoadAlignedNonTemporalTest()
+        public void Vector128SByteLoadAlignedNonTemporalTest()
         {
             sbyte* value = null;
 
@@ -1132,24 +1329,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector128<sbyte> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<sbyte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<sbyte>.Count; index++)
                 {
@@ -1163,7 +1365,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleLoadAlignedNonTemporalTest()
+        public void Vector128SingleLoadAlignedNonTemporalTest()
         {
             float* value = null;
 
@@ -1171,12 +1373,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<float> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<float> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<float>.Count; index++)
                 {
@@ -1190,7 +1397,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16LoadAlignedNonTemporalTest()
+        public void Vector128UInt16LoadAlignedNonTemporalTest()
         {
             ushort* value = null;
 
@@ -1198,16 +1405,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector128<ushort> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<ushort> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<ushort>.Count; index++)
                 {
@@ -1221,7 +1433,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32LoadAlignedNonTemporalTest()
+        public void Vector128UInt32LoadAlignedNonTemporalTest()
         {
             uint* value = null;
 
@@ -1229,12 +1441,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector128<uint> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<uint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<uint>.Count; index++)
                 {
@@ -1248,7 +1465,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64LoadAlignedNonTemporalTest()
+        public void Vector128UInt64LoadAlignedNonTemporalTest()
         {
             ulong* value = null;
 
@@ -1256,10 +1473,15 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
 
-                Vector128<ulong> vector = Vector128.LoadAlignedNonTemporal(value);
+                Vector128<ulong> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    vector = Vector128.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<ulong>.Count; index++)
                 {
@@ -1273,7 +1495,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteLoadUnsafeTest()
+        public void Vector128ByteLoadUnsafeTest()
         {
             byte* value = stackalloc byte[16] {
                 0,
@@ -1294,7 +1516,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128<byte> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
@@ -1303,14 +1530,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleLoadUnsafeTest()
+        public void Vector128DoubleLoadUnsafeTest()
         {
             double* value = stackalloc double[2] {
                 0,
                 1,
             };
 
-            Vector128<double> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
@@ -1319,7 +1551,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16LoadUnsafeTest()
+        public void Vector128Int16LoadUnsafeTest()
         {
             short* value = stackalloc short[8] {
                 0,
@@ -1332,7 +1564,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128<short> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
@@ -1341,7 +1578,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32LoadUnsafeTest()
+        public void Vector128Int32LoadUnsafeTest()
         {
             int* value = stackalloc int[4] {
                 0,
@@ -1350,7 +1587,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<int> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
@@ -1359,14 +1601,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64LoadUnsafeTest()
+        public void Vector128Int64LoadUnsafeTest()
         {
             long* value = stackalloc long[2] {
                 0,
                 1,
             };
 
-            Vector128<long> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
@@ -1375,7 +1622,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntLoadUnsafeTest()
+        public void Vector128NIntLoadUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1384,7 +1631,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128<nint> vector = Vector128.LoadUnsafe(ref value[0]);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -1400,7 +1652,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128<nint> vector = Vector128.LoadUnsafe(ref value[0]);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -1410,7 +1667,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntLoadUnsafeTest()
+        public void Vector128NUIntLoadUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1419,7 +1676,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128<nuint> vector = Vector128.LoadUnsafe(ref value[0]);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -1435,7 +1697,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128<nuint> vector = Vector128.LoadUnsafe(ref value[0]);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -1445,7 +1712,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteLoadUnsafeTest()
+        public void Vector128SByteLoadUnsafeTest()
         {
             sbyte* value = stackalloc sbyte[16] {
                 0,
@@ -1466,7 +1733,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128<sbyte> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
@@ -1475,7 +1747,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleLoadUnsafeTest()
+        public void Vector128SingleLoadUnsafeTest()
         {
             float* value = stackalloc float[4] {
                 0,
@@ -1484,7 +1756,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<float> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
@@ -1493,7 +1770,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16LoadUnsafeTest()
+        public void Vector128UInt16LoadUnsafeTest()
         {
             ushort* value = stackalloc ushort[8] {
                 0,
@@ -1506,7 +1783,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128<ushort> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
@@ -1515,7 +1797,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32LoadUnsafeTest()
+        public void Vector128UInt32LoadUnsafeTest()
         {
             uint* value = stackalloc uint[4] {
                 0,
@@ -1524,7 +1806,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128<uint> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
@@ -1533,14 +1820,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64LoadUnsafeTest()
+        public void Vector128UInt64LoadUnsafeTest()
         {
             ulong* value = stackalloc ulong[2] {
                 0,
                 1,
             };
 
-            Vector128<ulong> vector = Vector128.LoadUnsafe(ref value[0]);
+            Vector128<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
@@ -1549,7 +1841,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteLoadUnsafeIndexTest()
+        public void Vector128ByteLoadUnsafeIndexTest()
         {
             byte* value = stackalloc byte[16 + 1] {
                 0,
@@ -1571,7 +1863,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector128<byte> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
@@ -1580,7 +1877,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleLoadUnsafeIndexTest()
+        public void Vector128DoubleLoadUnsafeIndexTest()
         {
             double* value = stackalloc double[2 + 1] {
                 0,
@@ -1588,7 +1885,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128<double> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
@@ -1597,7 +1899,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16LoadUnsafeIndexTest()
+        public void Vector128Int16LoadUnsafeIndexTest()
         {
             short* value = stackalloc short[8 + 1] {
                 0,
@@ -1611,7 +1913,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector128<short> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
@@ -1620,7 +1927,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32LoadUnsafeIndexTest()
+        public void Vector128Int32LoadUnsafeIndexTest()
         {
             int* value = stackalloc int[4 + 1] {
                 0,
@@ -1630,7 +1937,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128<int> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
@@ -1639,7 +1951,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64LoadUnsafeIndexTest()
+        public void Vector128Int64LoadUnsafeIndexTest()
         {
             long* value = stackalloc long[2 + 1] {
                 0,
@@ -1647,7 +1959,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128<long> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
@@ -1656,7 +1973,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntLoadUnsafeIndexTest()
+        public void Vector128NIntLoadUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1666,7 +1983,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     2,
                 };
 
-                Vector128<nint> vector = Vector128.LoadUnsafe(ref value[0], 1);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -1683,7 +2005,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector128<nint> vector = Vector128.LoadUnsafe(ref value[0], 1);
+                Vector128<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
@@ -1693,7 +2020,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntLoadUnsafeIndexTest()
+        public void Vector128NUIntLoadUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1703,7 +2030,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     2,
                 };
 
-                Vector128<nuint> vector = Vector128.LoadUnsafe(ref value[0], 1);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -1720,7 +2052,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector128<nuint> vector = Vector128.LoadUnsafe(ref value[0], 1);
+                Vector128<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector128.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
@@ -1730,7 +2067,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteLoadUnsafeIndexTest()
+        public void Vector128SByteLoadUnsafeIndexTest()
         {
             sbyte* value = stackalloc sbyte[16 + 1] {
                 0,
@@ -1752,7 +2089,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector128<sbyte> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
@@ -1761,7 +2103,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleLoadUnsafeIndexTest()
+        public void Vector128SingleLoadUnsafeIndexTest()
         {
             float* value = stackalloc float[4 + 1] {
                 0,
@@ -1771,7 +2113,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128<float> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
@@ -1780,7 +2127,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16LoadUnsafeIndexTest()
+        public void Vector128UInt16LoadUnsafeIndexTest()
         {
             ushort* value = stackalloc ushort[8 + 1] {
                 0,
@@ -1794,7 +2141,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector128<ushort> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
@@ -1803,7 +2155,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32LoadUnsafeIndexTest()
+        public void Vector128UInt32LoadUnsafeIndexTest()
         {
             uint* value = stackalloc uint[4 + 1] {
                 0,
@@ -1813,7 +2165,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128<uint> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
@@ -1822,7 +2179,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64LoadUnsafeIndexTest()
+        public void Vector128UInt64LoadUnsafeIndexTest()
         {
             ulong* value = stackalloc ulong[2 + 1] {
                 0,
@@ -1830,7 +2187,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128<ulong> vector = Vector128.LoadUnsafe(ref value[0], 1);
+            Vector128<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector128.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
@@ -3258,7 +3620,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteStoreTest()
+        public void Vector128ByteStoreTest()
         {
             byte* value = stackalloc byte[16] {
                 0,
@@ -3279,32 +3641,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128.Create((byte)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((byte)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128DoubleStoreTest()
+        public void Vector128DoubleStoreTest()
         {
             double* value = stackalloc double[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((double)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((double)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int16StoreTest()
+        public void Vector128Int16StoreTest()
         {
             short* value = stackalloc short[8] {
                 0,
@@ -3317,16 +3695,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128.Create((short)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((short)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int32StoreTest()
+        public void Vector128Int32StoreTest()
         {
             int* value = stackalloc int[4] {
                 0,
@@ -3335,32 +3721,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((int)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((int)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int64StoreTest()
+        public void Vector128Int64StoreTest()
         {
             long* value = stackalloc long[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((long)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((long)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NIntStoreTest()
+        public void Vector128NIntStoreTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -3369,11 +3771,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128.Create((nint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -3385,17 +3795,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128.Create((nint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NUIntStoreTest()
+        public void Vector128NUIntStoreTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -3404,11 +3822,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128.Create((nuint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -3420,17 +3846,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128.Create((nuint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SByteStoreTest()
+        public void Vector128SByteStoreTest()
         {
             sbyte* value = stackalloc sbyte[16] {
                 0,
@@ -3451,16 +3885,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128.Create((sbyte)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((sbyte)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SingleStoreTest()
+        public void Vector128SingleStoreTest()
         {
             float* value = stackalloc float[4] {
                 0,
@@ -3469,16 +3911,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((float)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((float)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt16StoreTest()
+        public void Vector128UInt16StoreTest()
         {
             ushort* value = stackalloc ushort[8] {
                 0,
@@ -3491,16 +3941,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128.Create((ushort)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ushort)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt32StoreTest()
+        public void Vector128UInt32StoreTest()
         {
             uint* value = stackalloc uint[4] {
                 0,
@@ -3509,32 +3967,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((uint)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((uint)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt64StoreTest()
+        public void Vector128UInt64StoreTest()
         {
             ulong* value = stackalloc ulong[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((ulong)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ulong)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128ByteStoreAlignedTest()
+        public void Vector128ByteStoreAlignedTest()
         {
             byte* value = null;
 
@@ -3542,28 +4016,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector128.Create((byte)0x1).StoreAligned(value);
+                    Vector128.Create((byte)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<byte>.Count; index++)
                 {
-                    Assert.Equal((byte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((byte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3573,7 +4055,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleStoreAlignedTest()
+        public void Vector128DoubleStoreAlignedTest()
         {
             double* value = null;
 
@@ -3581,14 +4063,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((double)0x1).StoreAligned(value);
+                    Vector128.Create((double)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<double>.Count; index++)
                 {
-                    Assert.Equal((double)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((double)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3598,7 +4088,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16StoreAlignedTest()
+        public void Vector128Int16StoreAlignedTest()
         {
             short* value = null;
 
@@ -3606,20 +4096,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector128.Create((short)0x1).StoreAligned(value);
+                    Vector128.Create((short)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<short>.Count; index++)
                 {
-                    Assert.Equal((short)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((short)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3629,7 +4127,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32StoreAlignedTest()
+        public void Vector128Int32StoreAlignedTest()
         {
             int* value = null;
 
@@ -3637,16 +4135,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((int)0x1).StoreAligned(value);
+                    Vector128.Create((int)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<int>.Count; index++)
                 {
-                    Assert.Equal((int)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((int)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3656,7 +4162,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64StoreAlignedTest()
+        public void Vector128Int64StoreAlignedTest()
         {
             long* value = null;
 
@@ -3664,14 +4170,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((long)0x1).StoreAligned(value);
+                    Vector128.Create((long)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<long>.Count; index++)
                 {
-                    Assert.Equal((long)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((long)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3681,7 +4195,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntStoreAlignedTest()
+        public void Vector128NIntStoreAlignedTest()
         {
             nint* value = null;
 
@@ -3691,22 +4205,38 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128.Create((nint)0x1).StoreAligned(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3716,7 +4246,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntStoreAlignedTest()
+        public void Vector128NUIntStoreAlignedTest()
         {
             nuint* value = null;
 
@@ -3726,22 +4256,38 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128.Create((nuint)0x1).StoreAligned(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3751,7 +4297,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteStoreAlignedTest()
+        public void Vector128SByteStoreAlignedTest()
         {
             sbyte* value = null;
 
@@ -3759,28 +4305,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector128.Create((sbyte)0x1).StoreAligned(value);
+                    Vector128.Create((sbyte)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<sbyte>.Count; index++)
                 {
-                    Assert.Equal((sbyte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((sbyte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3790,7 +4344,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleStoreAlignedTest()
+        public void Vector128SingleStoreAlignedTest()
         {
             float* value = null;
 
@@ -3798,16 +4352,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((float)0x1).StoreAligned(value);
+                    Vector128.Create((float)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<float>.Count; index++)
                 {
-                    Assert.Equal((float)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((float)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3817,7 +4379,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16StoreAlignedTest()
+        public void Vector128UInt16StoreAlignedTest()
         {
             ushort* value = null;
 
@@ -3825,20 +4387,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector128.Create((ushort)0x1).StoreAligned(value);
+                    Vector128.Create((ushort)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<ushort>.Count; index++)
                 {
-                    Assert.Equal((ushort)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ushort)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3848,7 +4418,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32StoreAlignedTest()
+        public void Vector128UInt32StoreAlignedTest()
         {
             uint* value = null;
 
@@ -3856,16 +4426,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((uint)0x1).StoreAligned(value);
+                    Vector128.Create((uint)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<uint>.Count; index++)
                 {
-                    Assert.Equal((uint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((uint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3875,7 +4453,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64StoreAlignedTest()
+        public void Vector128UInt64StoreAlignedTest()
         {
             ulong* value = null;
 
@@ -3883,14 +4461,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((ulong)0x1).StoreAligned(value);
+                    Vector128.Create((ulong)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector128<ulong>.Count; index++)
                 {
-                    Assert.Equal((ulong)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ulong)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3900,7 +4486,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteStoreAlignedNonTemporalTest()
+        public void Vector128ByteStoreAlignedNonTemporalTest()
         {
             byte* value = null;
 
@@ -3908,28 +4494,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector128.Create((byte)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((byte)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<byte>.Count; index++)
                 {
-                    Assert.Equal((byte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((byte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3939,7 +4533,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128DoubleStoreAlignedNonTemporalTest()
+        public void Vector128DoubleStoreAlignedNonTemporalTest()
         {
             double* value = null;
 
@@ -3947,14 +4541,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((double)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((double)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<double>.Count; index++)
                 {
-                    Assert.Equal((double)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((double)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3964,7 +4566,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int16StoreAlignedNonTemporalTest()
+        public void Vector128Int16StoreAlignedNonTemporalTest()
         {
             short* value = null;
 
@@ -3972,20 +4574,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector128.Create((short)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((short)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<short>.Count; index++)
                 {
-                    Assert.Equal((short)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((short)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -3995,7 +4605,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int32StoreAlignedNonTemporalTest()
+        public void Vector128Int32StoreAlignedNonTemporalTest()
         {
             int* value = null;
 
@@ -4003,16 +4613,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((int)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((int)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<int>.Count; index++)
                 {
-                    Assert.Equal((int)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((int)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4022,7 +4640,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128Int64StoreAlignedNonTemporalTest()
+        public void Vector128Int64StoreAlignedNonTemporalTest()
         {
             long* value = null;
 
@@ -4030,14 +4648,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((long)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((long)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<long>.Count; index++)
                 {
-                    Assert.Equal((long)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((long)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4047,7 +4673,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NIntStoreAlignedNonTemporalTest()
+        public void Vector128NIntStoreAlignedNonTemporalTest()
         {
             nint* value = null;
 
@@ -4057,22 +4683,38 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128.Create((nint)0x1).StoreAlignedNonTemporal(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4082,7 +4724,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128NUIntStoreAlignedNonTemporalTest()
+        public void Vector128NUIntStoreAlignedNonTemporalTest()
         {
             nuint* value = null;
 
@@ -4092,22 +4734,38 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
 
-                Vector128.Create((nuint)0x1).StoreAlignedNonTemporal(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4117,7 +4775,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SByteStoreAlignedNonTemporalTest()
+        public void Vector128SByteStoreAlignedNonTemporalTest()
         {
             sbyte* value = null;
 
@@ -4125,28 +4783,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector128.Create((sbyte)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((sbyte)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<sbyte>.Count; index++)
                 {
-                    Assert.Equal((sbyte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((sbyte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4156,7 +4822,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128SingleStoreAlignedNonTemporalTest()
+        public void Vector128SingleStoreAlignedNonTemporalTest()
         {
             float* value = null;
 
@@ -4164,16 +4830,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((float)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((float)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<float>.Count; index++)
                 {
-                    Assert.Equal((float)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((float)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4183,7 +4857,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt16StoreAlignedNonTemporalTest()
+        public void Vector128UInt16StoreAlignedNonTemporalTest()
         {
             ushort* value = null;
 
@@ -4191,20 +4865,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector128.Create((ushort)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((ushort)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<ushort>.Count; index++)
                 {
-                    Assert.Equal((ushort)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ushort)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4214,7 +4896,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt32StoreAlignedNonTemporalTest()
+        public void Vector128UInt32StoreAlignedNonTemporalTest()
         {
             uint* value = null;
 
@@ -4222,16 +4904,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector128.Create((uint)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((uint)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<uint>.Count; index++)
                 {
-                    Assert.Equal((uint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((uint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4241,7 +4931,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128UInt64StoreAlignedNonTemporalTest()
+        public void Vector128UInt64StoreAlignedNonTemporalTest()
         {
             ulong* value = null;
 
@@ -4249,14 +4939,22 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 16, alignment: 16);
 
-                value[0] = 0;
-                value[1] = 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
 
-                Vector128.Create((ulong)0x1).StoreAlignedNonTemporal(value);
+                    Vector128.Create((ulong)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector128<ulong>.Count; index++)
                 {
-                    Assert.Equal((ulong)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ulong)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4266,7 +4964,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128ByteStoreUnsafeTest()
+        public void Vector128ByteStoreUnsafeTest()
         {
             byte* value = stackalloc byte[16] {
                 0,
@@ -4287,32 +4985,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128.Create((byte)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((byte)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128DoubleStoreUnsafeTest()
+        public void Vector128DoubleStoreUnsafeTest()
         {
             double* value = stackalloc double[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((double)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((double)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int16StoreUnsafeTest()
+        public void Vector128Int16StoreUnsafeTest()
         {
             short* value = stackalloc short[8] {
                 0,
@@ -4325,16 +5039,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128.Create((short)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((short)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int32StoreUnsafeTest()
+        public void Vector128Int32StoreUnsafeTest()
         {
             int* value = stackalloc int[4] {
                 0,
@@ -4343,32 +5065,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((int)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((int)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int64StoreUnsafeTest()
+        public void Vector128Int64StoreUnsafeTest()
         {
             long* value = stackalloc long[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((long)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((long)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NIntStoreUnsafeTest()
+        public void Vector128NIntStoreUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4377,11 +5115,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -4393,17 +5139,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NUIntStoreUnsafeTest()
+        public void Vector128NUIntStoreUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4412,11 +5166,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     1,
                 };
 
-                Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -4428,17 +5190,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SByteStoreUnsafeTest()
+        public void Vector128SByteStoreUnsafeTest()
         {
             sbyte* value = stackalloc sbyte[16] {
                 0,
@@ -4459,16 +5229,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector128.Create((sbyte)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((sbyte)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SingleStoreUnsafeTest()
+        public void Vector128SingleStoreUnsafeTest()
         {
             float* value = stackalloc float[4] {
                 0,
@@ -4477,16 +5255,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((float)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((float)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt16StoreUnsafeTest()
+        public void Vector128UInt16StoreUnsafeTest()
         {
             ushort* value = stackalloc ushort[8] {
                 0,
@@ -4499,16 +5285,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector128.Create((ushort)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ushort)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt32StoreUnsafeTest()
+        public void Vector128UInt32StoreUnsafeTest()
         {
             uint* value = stackalloc uint[4] {
                 0,
@@ -4517,32 +5311,48 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector128.Create((uint)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((uint)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt64StoreUnsafeTest()
+        public void Vector128UInt64StoreUnsafeTest()
         {
             ulong* value = stackalloc ulong[2] {
                 0,
                 1,
             };
 
-            Vector128.Create((ulong)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ulong)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128ByteStoreUnsafeIndexTest()
+        public void Vector128ByteStoreUnsafeIndexTest()
         {
             byte* value = stackalloc byte[16 + 1] {
                 0,
@@ -4564,16 +5374,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector128.Create((byte)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((byte)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128DoubleStoreUnsafeIndexTest()
+        public void Vector128DoubleStoreUnsafeIndexTest()
         {
             double* value = stackalloc double[2 + 1] {
                 0,
@@ -4581,16 +5399,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128.Create((double)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((double)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int16StoreUnsafeIndexTest()
+        public void Vector128Int16StoreUnsafeIndexTest()
         {
             short* value = stackalloc short[8 + 1] {
                 0,
@@ -4604,16 +5430,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector128.Create((short)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((short)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int32StoreUnsafeIndexTest()
+        public void Vector128Int32StoreUnsafeIndexTest()
         {
             int* value = stackalloc int[4 + 1] {
                 0,
@@ -4623,16 +5457,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128.Create((int)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((int)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128Int64StoreUnsafeIndexTest()
+        public void Vector128Int64StoreUnsafeIndexTest()
         {
             long* value = stackalloc long[2 + 1] {
                 0,
@@ -4640,16 +5482,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128.Create((long)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((long)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NIntStoreUnsafeIndexTest()
+        public void Vector128NIntStoreUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4659,11 +5509,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     2,
                 };
 
-                Vector128.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index + 1]);
+                    }
                 }
             }
             else
@@ -4676,17 +5534,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector128.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index + 1]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128NUIntStoreUnsafeIndexTest()
+        public void Vector128NUIntStoreUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4696,11 +5562,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     2,
                 };
 
-                Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index + 1]);
+                    }
                 }
             }
             else
@@ -4713,17 +5587,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector128<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index + 1]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SByteStoreUnsafeIndexTest()
+        public void Vector128SByteStoreUnsafeIndexTest()
         {
             sbyte* value = stackalloc sbyte[16 + 1] {
                 0,
@@ -4745,16 +5627,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector128.Create((sbyte)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((sbyte)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128SingleStoreUnsafeIndexTest()
+        public void Vector128SingleStoreUnsafeIndexTest()
         {
             float* value = stackalloc float[4 + 1] {
                 0,
@@ -4764,16 +5654,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128.Create((float)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((float)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt16StoreUnsafeIndexTest()
+        public void Vector128UInt16StoreUnsafeIndexTest()
         {
             ushort* value = stackalloc ushort[8 + 1] {
                 0,
@@ -4787,16 +5685,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector128.Create((ushort)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ushort)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt32StoreUnsafeIndexTest()
+        public void Vector128UInt32StoreUnsafeIndexTest()
         {
             uint* value = stackalloc uint[4 + 1] {
                 0,
@@ -4806,16 +5712,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector128.Create((uint)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((uint)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector128UInt64StoreUnsafeIndexTest()
+        public void Vector128UInt64StoreUnsafeIndexTest()
         {
             ulong* value = stackalloc ulong[2 + 1] {
                 0,
@@ -4823,11 +5737,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 2,
             };
 
-            Vector128.Create((ulong)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector128.Create((ulong)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector128<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index + 1]);
+                }
             }
         }
 
@@ -7641,7 +8563,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         /// the whole buffer, so a wrong store destination, a reversed operand pair, or a byte written
         /// outside the 16-byte window is caught rather than masked by a uniform fill.
         /// </summary>
-        private static unsafe void ValidateStore<T>(StoreKind kind)
+        private static void ValidateStore<T>(StoreKind kind)
             where T : unmanaged
         {
             const int Guard = 16;
@@ -7672,17 +8594,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     switch (kind)
                     {
                         case StoreKind.Store:
-                            vector.Store(destination);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector.Store(destination);
+                            }
                             break;
 
                         case StoreKind.StoreUnsafe:
-                            vector.StoreUnsafe(ref *destination);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector.StoreUnsafe(ref *destination);
+                            }
                             break;
 
                         case StoreKind.StoreUnsafeWithOffset:
                             // Bias the destination backwards and let the element offset undo it, so a
                             // dropped offset argument shows up as a wrongly placed store.
-                            vector.StoreUnsafe(ref *(destination - 1), elementOffset: 1);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector.StoreUnsafe(ref *(destination - 1), elementOffset: 1);
+                            }
                             break;
 
                         default:
@@ -7695,7 +8629,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128StoreUnalignedTest()
+        public void Vector128StoreUnalignedTest()
         {
             ValidateStore<byte>(StoreKind.Store);
             ValidateStore<sbyte>(StoreKind.Store);
@@ -7712,7 +8646,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128StoreUnsafeUnalignedTest()
+        public void Vector128StoreUnsafeUnalignedTest()
         {
             ValidateStore<byte>(StoreKind.StoreUnsafe);
             ValidateStore<sbyte>(StoreKind.StoreUnsafe);
@@ -7729,7 +8663,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector128StoreUnsafeElementOffsetUnalignedTest()
+        public void Vector128StoreUnsafeElementOffsetUnalignedTest()
         {
             ValidateStore<byte>(StoreKind.StoreUnsafeWithOffset);
             ValidateStore<sbyte>(StoreKind.StoreUnsafeWithOffset);

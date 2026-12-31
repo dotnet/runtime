@@ -75,13 +75,17 @@ namespace System.Formats.Asn1.Tests.Writer
             Assert.False(writer.EncodedValueEquals(encoded2.AsSpan(0, encoded.Length)));
         }
 
-        internal static unsafe string Stringify(Asn1Tag tag)
+        internal static string Stringify(Asn1Tag tag)
         {
             byte* stackspace = stackalloc byte[10];
-            Span<byte> dest = new Span<byte>(stackspace, 10);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> dest = new Span<byte>(stackspace, 10);
 
-            Assert.True(tag.TryEncode(dest, out int size));
-            return dest.Slice(0, size).ByteArrayToHex();
+                Assert.True(tag.TryEncode(dest, out int size));
+                return dest.Slice(0, size).ByteArrayToHex();
+            }
         }
     }
 }

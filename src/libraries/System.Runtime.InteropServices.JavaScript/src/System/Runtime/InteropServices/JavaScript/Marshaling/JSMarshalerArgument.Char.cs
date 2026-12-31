@@ -22,7 +22,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.Value.CharValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.CharValue;
+            }
         }
 
         /// <summary>
@@ -36,7 +40,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(char value)
         {
             slot.Kind = MarshalerKind.Char;
-            slot.Value.CharValue = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.CharValue = value;
+            }
         }
 
         /// <summary>
@@ -54,7 +62,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.Value.CharValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.CharValue;
+            }
         }
 
         /// <summary>
@@ -70,7 +82,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Kind = MarshalerKind.Char;
-                slot.Value.CharValue = value.Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.CharValue = value.Value;
+                }
             }
             else
             {

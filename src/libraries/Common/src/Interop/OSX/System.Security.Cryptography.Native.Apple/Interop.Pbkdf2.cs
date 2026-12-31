@@ -10,7 +10,7 @@ internal static partial class Interop
 {
     internal static partial class AppleCrypto
     {
-        internal static unsafe void Pbkdf2(
+        internal static void Pbkdf2(
             PAL_HashAlgorithm prfAlgorithm,
             ReadOnlySpan<byte> password,
             ReadOnlySpan<byte> salt,
@@ -22,16 +22,21 @@ internal static partial class Interop
             fixed (byte* pDestination = destination)
             {
                 int ccStatus;
-                int ret = AppleCryptoNative_Pbkdf2(
-                    prfAlgorithm,
-                    pPassword,
-                    password.Length,
-                    pSalt,
-                    salt.Length,
-                    iterations,
-                    pDestination,
-                    destination.Length,
-                    &ccStatus);
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = AppleCryptoNative_Pbkdf2(
+                        prfAlgorithm,
+                        pPassword,
+                        password.Length,
+                        pSalt,
+                        salt.Length,
+                        iterations,
+                        pDestination,
+                        destination.Length,
+                        &ccStatus);
+                }
 
                 if (ret == 0)
                 {

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class Booleans
+    public static class Booleans
     {
         [UnmanagedCallersOnly(EntryPoint = "bytebool_return_as_uint")]
         public static uint ReturnByteAsUInt(byte input)
@@ -26,21 +26,33 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "uint_return_as_refbool")]
-        public static void ReturnUIntAsRefByte(uint input, byte* res)
+        public static unsafe void ReturnUIntAsRefByte(uint input, byte* res)
         {
-            *res = (byte)input;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *res = (byte)input;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "uint_return_as_refvariantbool")]
-        public static void ReturnUIntAsRefUShort(uint input, ushort* res)
+        public static unsafe void ReturnUIntAsRefUShort(uint input, ushort* res)
         {
-            *res = (ushort)input;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *res = (ushort)input;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "uint_return_as_refwinbool")]
-        public static void ReturnUIntAsRefUInt(uint input, uint* res)
+        public static unsafe void ReturnUIntAsRefUInt(uint input, uint* res)
         {
-            *res = input;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *res = input;
+            }
         }
     }
 }

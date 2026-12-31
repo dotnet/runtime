@@ -13,12 +13,16 @@ namespace System.Net.NetworkInformation
         private readonly long _incomingErrors;
         private readonly int _numListeners;
 
-        public unsafe BsdUdpStatistics()
+        public BsdUdpStatistics()
         {
             Interop.Sys.UdpGlobalStatistics statistics;
-            if (Interop.Sys.GetUdpGlobalStatistics(&statistics) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetUdpGlobalStatistics(&statistics) == -1)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _datagramsReceived = (long)statistics.DatagramsReceived;

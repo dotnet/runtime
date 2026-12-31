@@ -55,7 +55,10 @@ checkout:
   fetch-depth: 1
 
 safe-outputs:
-  report-failure-as-issue: false
+  report-failure-as-issue:
+    - "!ai_credits_rate_limit_error"
+    - "!timed_out"
+  group-reports: true
   report-failed-jobs: false
   create-issue:
     max: 1

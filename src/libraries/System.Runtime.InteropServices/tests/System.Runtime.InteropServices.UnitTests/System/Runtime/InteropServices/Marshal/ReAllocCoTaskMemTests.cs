@@ -17,16 +17,28 @@ namespace System.Runtime.InteropServices.Tests
             {
                 for (int i = 0; i < Size; i++)
                 {
-                    Marshal.WriteByte(p1 + i, (byte)i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteByte(p1 + i, (byte)i);
+                    }
                 }
 
                 int add = 1;
                 do
                 {
-                    p2 = Marshal.ReAllocCoTaskMem(p2, Size + add);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        p2 = Marshal.ReAllocCoTaskMem(p2, Size + add);
+                    }
                     for (int i = 0; i < Size; i++)
                     {
-                        Assert.Equal((byte)i, Marshal.ReadByte(p2 + i));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal((byte)i, Marshal.ReadByte(p2 + i));
+                        }
                     }
 
                     add++;
@@ -35,7 +47,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.FreeCoTaskMem(p2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(p2);
+                }
             }
         }
 
@@ -45,13 +61,17 @@ namespace System.Runtime.InteropServices.Tests
         [Theory]
         public void ReAllocCoTaskMem_PositiveSize(int size)
         {
-            IntPtr p = Marshal.ReAllocCoTaskMem(IntPtr.Zero, size);
-            Assert.NotEqual(IntPtr.Zero, p);
+            IntPtr p2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr p = Marshal.ReAllocCoTaskMem(IntPtr.Zero, size);
+                Assert.NotEqual(IntPtr.Zero, p);
 
-            IntPtr p1 = Marshal.ReAllocCoTaskMem(p, size + 1);
-            Assert.NotEqual(IntPtr.Zero, p1);
-
-            IntPtr p2 = Marshal.ReAllocCoTaskMem(p1, 0);
+                IntPtr p1 = Marshal.ReAllocCoTaskMem(p, size + 1);
+                Assert.NotEqual(IntPtr.Zero, p1);
+                p2 = Marshal.ReAllocCoTaskMem(p1, 0);
+            }
             Assert.Equal(IntPtr.Zero, p2);
         }
 
@@ -63,9 +83,13 @@ namespace System.Runtime.InteropServices.Tests
 
             try
             {
-                IntPtr p1 = Marshal.ReAllocCoTaskMem(IntPtr.Zero, -1);
-                Assert.NotEqual(IntPtr.Zero, p1);
-                Marshal.FreeCoTaskMem(p1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr p1 = Marshal.ReAllocCoTaskMem(IntPtr.Zero, -1);
+                    Assert.NotEqual(IntPtr.Zero, p1);
+                    Marshal.FreeCoTaskMem(p1);
+                }
             }
             catch (OutOfMemoryException)
             {
@@ -74,13 +98,21 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr p2 = Marshal.AllocCoTaskMem(1);
             try
             {
-                p2 = Marshal.ReAllocCoTaskMem(p2, -1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    p2 = Marshal.ReAllocCoTaskMem(p2, -1);
+                }
                 Assert.NotEqual(IntPtr.Zero, p2);
             }
             catch (OutOfMemoryException)
             {
             }
-            Marshal.FreeCoTaskMem(p2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem(p2);
+            }
         }
     }
 }

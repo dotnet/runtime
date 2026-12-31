@@ -40,7 +40,7 @@ namespace System.Security.Cryptography
             return _key.Duplicate();
         }
 
-        protected override unsafe partial void DeriveRawSecretAgreementCore(X25519DiffieHellman otherParty, Span<byte> destination)
+        protected override partial void DeriveRawSecretAgreementCore(X25519DiffieHellman otherParty, Span<byte> destination)
         {
             // We intentionally don't special case otherParty being an instance of X25519DiffieHellmanCng and always
             // export the public key into the current instance's provider.
@@ -60,6 +60,7 @@ namespace System.Security.Cryptography
         {
             scoped Span<byte> reducedPublicKey;
 
+            // SAFETY: To be audited
             unsafe
             {
                 reducedPublicKey = stackalloc byte[PublicKeySizeInBytes];
@@ -187,15 +188,20 @@ namespace System.Security.Cryptography
             using SafeNCryptKeyHandle keyHandle = key.Handle;
 #endif
 
-            ErrorCode errorCode = Interop.NCrypt.NCryptExportKey(
-                keyHandle,
-                IntPtr.Zero,
-                format,
-                IntPtr.Zero,
-                null,
-                0,
-                out numBytesNeeded,
-                0);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptExportKey(
+                    keyHandle,
+                    IntPtr.Zero,
+                    format,
+                    IntPtr.Zero,
+                    null,
+                    0,
+                    out numBytesNeeded,
+                    0);
+            }
 
             if (errorCode != ErrorCode.ERROR_SUCCESS)
             {

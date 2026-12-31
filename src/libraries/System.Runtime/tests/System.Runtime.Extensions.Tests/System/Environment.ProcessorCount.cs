@@ -19,7 +19,7 @@ namespace System.Tests
             Assert.InRange(Environment.ProcessorCount, 1, int.MaxValue);
         }
 
-        private static unsafe int ParseProcessorCount(string settingValue)
+        private static int ParseProcessorCount(string settingValue)
         {
             const uint MAX_PROCESSOR_COUNT = 0xffff;
 
@@ -30,7 +30,12 @@ namespace System.Tests
             fixed (char *ptr = settingValue)
             {
                 char *endptr;
-                int value = (int)wcstoul(ptr, &endptr, 10);
+                int value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (int)wcstoul(ptr, &endptr, 10);
+                }
 
                 if (0 < value && value <= MAX_PROCESSOR_COUNT)
                     return value;
@@ -42,7 +47,12 @@ namespace System.Tests
         private static int GetTotalProcessorCount()
         {
             // Assume a single CPU group
-            GetSystemInfo(out SYSTEM_INFO sysInfo);
+            SYSTEM_INFO sysInfo;
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemInfo(out sysInfo);
+            }
             return (int)sysInfo.dwNumberOfProcessors;
         }
 
@@ -70,7 +80,7 @@ namespace System.Tests
         [InlineData(2000, 0, null)]
         [InlineData(2000, 0, " 17 ")]
         [InlineData(0, 0, "3")]
-        public static unsafe void ProcessorCount_Windows_RespectsJobCpuRateAndConfigurationSetting(
+        public static void ProcessorCount_Windows_RespectsJobCpuRateAndConfigurationSetting(
             ushort maxRate, ushort minRate, string? procCountConfig)
         {
             IntPtr hJob = IntPtr.Zero;
@@ -79,7 +89,11 @@ namespace System.Tests
 
             try
             {
-                hJob = CreateJobObject(IntPtr.Zero, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hJob = CreateJobObject(IntPtr.Zero, null);
+                }
                 JOBOBJECT_CPU_RATE_CONTROL_INFORMATION cpuRateControl = default;
 
                 if (maxRate != 0)
@@ -90,10 +104,14 @@ namespace System.Tests
 
                     if (minRate == 0)
                     {
-                        cpuRateControl.ControlFlags =
-                            JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_ENABLE |
-                            JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
-                        cpuRateControl.CpuRate = maxRate;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            cpuRateControl.ControlFlags =
+                                JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_ENABLE |
+                                JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+                            cpuRateControl.CpuRate = maxRate;
+                        }
                     }
                     else
                     {
@@ -101,16 +119,24 @@ namespace System.Tests
                         if (!PlatformDetection.IsWindows10OrLater)
                             return;
 
-                        cpuRateControl.ControlFlags =
-                            JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_ENABLE |
-                            JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_MIN_MAX_RATE;
-                        cpuRateControl.MinRate = minRate;
-                        cpuRateControl.MaxRate = maxRate;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            cpuRateControl.ControlFlags =
+                                JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_ENABLE |
+                                JobObjectCpuRateControlFlags.JOB_OBJECT_CPU_RATE_CONTROL_MIN_MAX_RATE;
+                            cpuRateControl.MinRate = minRate;
+                            cpuRateControl.MaxRate = maxRate;
+                        }
                     }
 
-                    if (!SetInformationJobObject(
-                        hJob, JOBOBJECTINFOCLASS.JobObjectCpuRateControlInformation, (IntPtr)(&cpuRateControl), (uint)Marshal.SizeOf(cpuRateControl)))
-                        throw new Win32Exception();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!SetInformationJobObject(
+                            hJob, JOBOBJECTINFOCLASS.JobObjectCpuRateControlInformation, (IntPtr)(&cpuRateControl), (uint)Marshal.SizeOf(cpuRateControl)))
+                            throw new Win32Exception();
+                    }
                 }
 
                 ProcessStartInfo startInfo;
@@ -125,21 +151,30 @@ namespace System.Tests
                 STARTUPINFO startupInfo = new() { cb = (uint)Marshal.SizeOf<STARTUPINFO>() };
                 Environment.SetEnvironmentVariable(ProcessorCountEnvVar, procCountConfig);
 
-                if (!CreateProcess(
-                    startInfo.FileName, $"\"{startInfo.FileName}\" {startInfo.Arguments}",
-                    IntPtr.Zero, IntPtr.Zero, false, CREATE_SUSPENDED,
-                    IntPtr.Zero, null, ref startupInfo, out processInfo))
-                    throw new Win32Exception();
 
-                if (!AssignProcessToJobObject(hJob, processInfo.hProcess))
-                    throw new Win32Exception();
+                uint result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!CreateProcess(
+                        startInfo.FileName, $"\"{startInfo.FileName}\" {startInfo.Arguments}",
+                        IntPtr.Zero, IntPtr.Zero, false, CREATE_SUSPENDED,
+                        IntPtr.Zero, null, ref startupInfo, out processInfo))
+                        throw new Win32Exception();
 
-                uint result = ResumeThread(processInfo.hThread);
+                    if (!AssignProcessToJobObject(hJob, processInfo.hProcess))
+                        throw new Win32Exception();
+                    result = ResumeThread(processInfo.hThread);
+                }
                 if (result == RESUME_THREAD_FAILED)
                     throw new Win32Exception();
 
                 const uint WaitTime = 3 * 60 * 1000; // Three minutes
-                result = WaitForSingleObject(processInfo.hProcess, WaitTime);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = WaitForSingleObject(processInfo.hProcess, WaitTime);
+                }
 
                 if (result == WAIT_FAILED)
                     throw new Win32Exception();
@@ -147,8 +182,13 @@ namespace System.Tests
                 if (result != WAIT_OBJECT_0)
                     throw new Exception("Error waiting for the child process");
 
-                if (!GetExitCodeProcess(processInfo.hProcess, out uint exitCode))
-                    throw new Win32Exception();
+                uint exitCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!GetExitCodeProcess(processInfo.hProcess, out exitCode))
+                        throw new Win32Exception();
+                }
 
                 int expectedCount = ParseProcessorCount(procCountConfig);
 
@@ -170,15 +210,31 @@ namespace System.Tests
 
                 if (processInfo.hProcess != IntPtr.Zero)
                 {
-                    TerminateProcess(processInfo.hProcess, unchecked((uint)(-1)));
-                    CloseHandle(processInfo.hProcess);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TerminateProcess(processInfo.hProcess, unchecked((uint)(-1)));
+                        CloseHandle(processInfo.hProcess);
+                    }
                 }
 
                 if (processInfo.hThread != IntPtr.Zero)
-                    CloseHandle(processInfo.hThread);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CloseHandle(processInfo.hThread);
+                    }
+                }
 
                 if (hJob != IntPtr.Zero)
-                    CloseHandle(hJob);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CloseHandle(hJob);
+                    }
+                }
             }
         }
 
@@ -202,10 +258,10 @@ namespace System.Tests
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern void GetSystemInfo(out SYSTEM_INFO lpSystemInfo);
+        private static extern unsafe void GetSystemInfo(out SYSTEM_INFO lpSystemInfo);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
+        private static extern unsafe IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
 
         [Flags]
         private enum JobObjectCpuRateControlFlags : uint
@@ -224,32 +280,32 @@ namespace System.Tests
         private struct JOBOBJECT_CPU_RATE_CONTROL_INFORMATION
         {
             [FieldOffset(0)]
-            public JobObjectCpuRateControlFlags ControlFlags;
+            public unsafe JobObjectCpuRateControlFlags ControlFlags;
             [FieldOffset(4)]
-            public uint CpuRate;
+            public unsafe uint CpuRate;
             [FieldOffset(4)]
-            public uint Weight;
+            public unsafe uint Weight;
             [FieldOffset(4)]
-            public ushort MinRate;
+            public unsafe ushort MinRate;
             [FieldOffset(6)]
-            public ushort MaxRate;
+            public unsafe ushort MaxRate;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetInformationJobObject(
+        private static extern unsafe bool SetInformationJobObject(
             IntPtr hJob, JOBOBJECTINFOCLASS JobObjectInformationClass,
             IntPtr lpJobObjectInformation, uint cbJobObjectInformationLength);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool QueryInformationJobObject(
+        private static extern unsafe bool QueryInformationJobObject(
             IntPtr hJob, JOBOBJECTINFOCLASS JobObjectInformationClass,
             IntPtr lpJobObjectInformation, uint cbJobObjectInformationLength, IntPtr lpReturnLength);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+        private static extern unsafe bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
 
         private const uint CREATE_SUSPENDED = 0x00000004;
 
@@ -285,7 +341,7 @@ namespace System.Tests
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CreateProcess(
+        private static extern unsafe bool CreateProcess(
            string lpApplicationName,
            string lpCommandLine,
            IntPtr lpProcessAttributes,
@@ -300,24 +356,24 @@ namespace System.Tests
         private const uint RESUME_THREAD_FAILED = unchecked((uint)(-1));
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern uint ResumeThread(IntPtr hThread);
+        private static extern unsafe uint ResumeThread(IntPtr hThread);
 
         private const uint WAIT_OBJECT_0 = 0;
         private const uint WAIT_FAILED = unchecked((uint)(-1));
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+        private static extern unsafe uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+        private static extern unsafe bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+        private static extern unsafe bool TerminateProcess(IntPtr hProcess, uint uExitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CloseHandle(IntPtr hObject);
+        private static extern unsafe bool CloseHandle(IntPtr hObject);
     }
 }

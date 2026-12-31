@@ -98,16 +98,20 @@ namespace System.Diagnostics.Tests
         {
             try
             {
-                if (Interop.OpenProcessToken(p.SafeHandle, 0x8u, out var handle))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (Interop.ProcessTokenToSid(handle, out var sid))
+                    if (Interop.OpenProcessToken(p.SafeHandle, 0x8u, out var handle))
                     {
-                        string userName = sid.Translate(typeof(NTAccount)).ToString();
-                        int indexOfDomain = userName.IndexOf('\\');
-                        if (indexOfDomain != -1)
-                            userName = userName.Substring(indexOfDomain + 1);
+                        if (Interop.ProcessTokenToSid(handle, out var sid))
+                        {
+                            string userName = sid.Translate(typeof(NTAccount)).ToString();
+                            int indexOfDomain = userName.IndexOf('\\');
+                            if (indexOfDomain != -1)
+                                userName = userName.Substring(indexOfDomain + 1);
 
-                        return userName;
+                            return userName;
+                        }
                     }
                 }
             }
