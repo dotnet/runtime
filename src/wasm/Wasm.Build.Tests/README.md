@@ -165,6 +165,9 @@ The tests verify the app's restored package and deployed
 native Wasm, then exercise concurrent async exports and closure in Chromium
 with cross-origin isolation enabled. `Deferred` also checks trusted event
 dispatch, FIFO entry, and the entry marker before and during managed Main.
+It registers an asynchronous Window module, calls it during managed Main startup
+and from concurrent exports, and checks delivery of owned bytes and rejection
+of an outstanding call at shutdown.
 
 ## How to add tests
 

@@ -99,6 +99,37 @@ function isReferenceKind(kind: MarshalerKind): boolean {
     }
 }
 
+export function isWindowInteropSignature(signature: JSFunctionSignature): boolean {
+    const result = getSig(signature, 1);
+    if (getTypeKind(result) !== MarshalerKind.Task || !isWindowInteropType(getSignatureResType(signature, result))) return false;
+    for (let i = 0, count = getSignatureArgumentCount(signature); i < count; i++) {
+        if (!isWindowInteropType(getSig(signature, i + 2))) return false;
+    }
+    return true;
+
+    function isWindowInteropType(type: JSMarshalerType): boolean {
+        switch (getTypeKind(type)) {
+            case MarshalerKind.None:
+            case MarshalerKind.Void:
+            case MarshalerKind.Boolean:
+            case MarshalerKind.Byte:
+            case MarshalerKind.Int16:
+            case MarshalerKind.Int32:
+            case MarshalerKind.Int52:
+            case MarshalerKind.Double:
+            case MarshalerKind.Single:
+            case MarshalerKind.String:
+                return true;
+            case MarshalerKind.Nullable:
+                return isWindowInteropType(getSignatureResType(signature, type));
+            case MarshalerKind.Array:
+                return getTypeKind(getSignatureArg1Type(signature, type)) === MarshalerKind.Byte;
+            default:
+                return false;
+        }
+    }
+}
+
 // Binds the C# -> JS converter for a type, with its children already bound, so that nested types get their own converters,
 // and is the one place in this direction that decides the null node.
 // A Task result and a delegate result go the same way as their parent; delegate arguments go the other way.

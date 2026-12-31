@@ -10,7 +10,7 @@ import type { MainInteropFrame } from "./managed-exports";
 import { dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
 import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
-import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResType, getSignatureVersion, jsInteropState } from "./marshal";
+import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResType, getSignatureVersion, isWindowInteropSignature, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
@@ -18,10 +18,9 @@ import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
 import { enqueueManagedCall } from "./scheduling";
 
-interface MainInteropExport {
-    invoke: (argument: number, frame: MainInteropFrame) => unknown;
-    synchronous: boolean;
-}
+type MainInteropExport =
+    | { kind: "sync-scalar" | "async-scalar"; invoke: (argument: number, frame: MainInteropFrame) => unknown }
+    | { kind: "async"; invoke: (...args: unknown[]) => unknown; argsCount: number };
 export const mainInteropExports = new WeakMap<Function, MainInteropExport>();
 
 export async function getAssemblyExports(assemblyName: string): Promise<any> {
@@ -81,7 +80,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
         isDisposed: false,
     };
     let boundFn: Function;
-    let invokeScoped: MainInteropExport | undefined;
+    let mainInterop: MainInteropExport | undefined;
 
     if (isAsync) {
         if (argsCount == 1 && resConverter) {
@@ -89,7 +88,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
             boundFn = WasmEnableThreads ? (argument: unknown) => invoke(argument) : invoke;
             if (WasmEnableThreads && getTypeKind(getSignatureResType(signature, resSig)) === MarshalerKind.Int32
                 && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
-                invokeScoped = { invoke, synchronous: false };
+                mainInterop = { invoke, kind: "async-scalar" };
             }
         } else if (argsCount == 2 && resConverter) {
             boundFn = bindFn_2RA(closure);
@@ -108,7 +107,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
             boundFn = WasmEnableThreads ? (argument: unknown) => invoke(argument) : invoke;
             if (WasmEnableThreads && resMarshalerKind === MarshalerKind.Int32
                 && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
-                invokeScoped = { invoke, synchronous: true };
+                mainInterop = { invoke, kind: "sync-scalar" };
             }
         } else if (argsCount == 2 && resConverter) {
             boundFn = bindFn_2R(closure);
@@ -117,6 +116,10 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
         }
     }
 
+    if (WasmEnableThreads && !mainInterop && isAsync && isWindowInteropSignature(signature)) {
+        const invoke = boundFn;
+        mainInterop = { kind: "async", invoke: (...args) => invoke(...args), argsCount };
+    }
     if (jsInteropState.deferManagedInterop) {
         const invoke = boundFn;
         boundFn = isAsync
@@ -140,8 +143,8 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     }
 
     (<any>boundFn)[boundCsFunctionSymbol] = closure;
-    if (WasmEnableThreads && invokeScoped) {
-        mainInteropExports.set(boundFn, invokeScoped);
+    if (WasmEnableThreads && mainInterop) {
+        mainInteropExports.set(boundFn, mainInterop);
     }
 
     walkExportsToSeFunction(assemblyName, namespaceName, shortClassName, methodName, signatureHash, boundFn);

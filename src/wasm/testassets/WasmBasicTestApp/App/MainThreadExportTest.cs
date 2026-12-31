@@ -8,6 +8,8 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
 
+#nullable enable
+
 public static partial class MainThreadExportTest
 {
     private const string InteropFixtureModule = "main-thread-interop-fixture";
@@ -20,10 +22,14 @@ public static partial class MainThreadExportTest
     private static readonly TaskCompletionSource s_mainRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static readonly int[] s_entries = GC.AllocateArray<int>(1, pinned: true);
 
-    internal static Task WaitForMainRelease()
+    internal static async Task WaitForMainRelease()
     {
+        string reply = await InvokeWindow(null, 0, [0, 255]);
+        if (reply != "startup:0:00FF")
+            throw new InvalidOperationException($"Unexpected response from the Window during Main startup: '{reply}'");
+
         Console.WriteLine("Managed Main waiting for an export");
-        return s_mainRelease.Task;
+        await s_mainRelease.Task;
     }
 
     [JSExport]
@@ -36,7 +42,7 @@ public static partial class MainThreadExportTest
     public static async Task<int> RecordEntry(int value)
     {
         AssertMain();
-        Interlocked.Exchange(ref s_entries[0], s_entries[0] * 10 + value);
+        AddEntry(value);
         if (value == 1)
             await s_release.Task;
 
@@ -51,6 +57,22 @@ public static partial class MainThreadExportTest
         s_mainRelease.SetResult();
         return Task.FromResult(value);
     }
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    public static async Task<string> ExchangeWithWindow(string? id, int value, byte[] payload)
+    {
+        AssertMain();
+        if (value is 1 or 2)
+            AddEntry(value + 3);
+        return await InvokeWindow(id, value, payload);
+    }
+
+    private static void AddEntry(int value) => Interlocked.Exchange(ref s_entries[0], s_entries[0] * 10 + value);
+
+    [JSImport("invoke", "main-thread-window-fixture")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    private static partial Task<string> InvokeWindow(string? id, int value, byte[] payload);
 #endif
 
     [ThreadStatic]

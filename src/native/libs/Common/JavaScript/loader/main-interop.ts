@@ -2,11 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { CallScopedImport, MainInteropReply, MainInteropRequest, SyncCallScopedImport } from "../main-interop-mailbox";
+import type { WindowInteropReply, WindowInteropRequest } from "../main-interop-channel";
+import { copyWindowInteropValue, openMainInteropChannel } from "../main-interop-channel";
 import { CallScopedLease, callScopedLeaseToken, CallScopedState, CallScopedWord, isInt32, MailboxState, MainInteropWaitMode, mainInteropNow, openMainInteropMailbox } from "../main-interop-mailbox";
-import { createPromiseCompletionSource } from "./promise-completion-source";
+import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 
 interface ExportNamespace {
-    [name: string]: ExportNamespace | ((argument: number) => number | Promise<number>);
+    [name: string]: ExportNamespace | ((...args: unknown[]) => unknown);
 }
 
 const requestTimeoutMs = 60_000;
@@ -14,7 +16,7 @@ const syncRequestTimeoutMs = 250;
 const pauseSpin = (Atomics as typeof Atomics & { pause?: () => void }).pause;
 
 export function attachMainInterop(
-    memory: WebAssembly.Memory, offset: number,
+    memory: WebAssembly.Memory, offset: number, port: MessagePort,
     getImport: () => CallScopedImport | undefined, getSyncImport: () => SyncCallScopedImport | undefined,
     deferManagedCalls: boolean, waitMode: MainInteropWaitMode,
 ) {
@@ -24,14 +26,46 @@ export function attachMainInterop(
     let spinning = false;
     let pendingEntry = Promise.resolve();
     const queuedCalls = new Set<(reason: Error) => void>();
+    const windowImports = new Map<string, object>();
+    const channel = openMainInteropChannel(port, invokeWindowImport);
+    let registrations: Promise<void> | undefined;
 
-    return { getAssemblyExports, whenPendingManagedCallsStarted, close };
+    return { getAssemblyExports, registerWindowModule, whenWindowModulesRegistered, whenPendingManagedCallsStarted, close };
+
+    function registerWindowModule(module: string, imports: object): void {
+        throwIfClosed();
+        if (!windowImports.has(module)) {
+            const registration = channel.send({ kind: "register", module });
+            registrations = observeRejection(Promise.all([registrations, registration]).then(() => { }));
+        }
+        windowImports.set(module, imports);
+    }
+
+    function whenWindowModulesRegistered(): Promise<void> | undefined {
+        return registrations;
+    }
+
+    async function invokeWindowImport(request: WindowInteropRequest): Promise<WindowInteropReply> {
+        if (request.kind !== "import") throw new Error("Unexpected .NET Window interop request.");
+        let scope: unknown = windowImports.get(request.module);
+        const path = request.name.split(".");
+        const name = path.pop()!;
+        for (const part of path) scope = getMember(scope, part);
+        const fn = getMember(scope, name);
+        if (typeof fn !== "function") throw new Error(`Window import '${request.module}:${request.name}' was not registered.`);
+        return { kind: "result", value: copyWindowInteropValue(await Reflect.apply(fn, scope, request.args)) };
+
+        function getMember(scope: unknown, name: string): unknown {
+            return typeof scope === "object" && scope !== null && Object.hasOwn(scope, name)
+                ? (scope as Record<string, unknown>)[name] : undefined;
+        }
+    }
 
     async function getAssemblyExports(assembly: string): Promise<ExportNamespace> {
-        const reply = await send({ kind: "bind", assembly });
+        const reply = await send(entered => channel.send({ kind: "bind", assembly }, entered));
         if (reply.kind !== "bound") throw new Error("Unexpected .NET JSExport binding reply.");
         const exports: ExportNamespace = Object.create(null);
-        for (const { path, synchronous } of reply.bindings) {
+        for (const { path, kind } of reply.bindings) {
             let scope = exports;
             for (const part of path.slice(0, -1)) {
                 const next = scope[part] ??= Object.create(null);
@@ -39,7 +73,13 @@ export function attachMainInterop(
                 scope = next;
             }
             const name = path[path.length - 1];
-            scope[name] = synchronous ? argument => {
+            scope[name] = kind === "async" ? async (...args) => {
+                // Snapshot bytes at submission, before the optional deferral to a later Window task.
+                const values = args.map(copyWindowInteropValue);
+                const reply = await send(entered => channel.send({ kind: "export", assembly, path, args: values }, entered));
+                if (reply.kind !== "result") throw new Error("Unexpected .NET Window interop reply.");
+                return reply.value;
+            } : kind === "sync-scalar" ? argument => {
                 if (!isInt32(argument)) throw new TypeError("Expected an int argument for the .NET JSExport.");
                 if (waitMode === MainInteropWaitMode.Async) {
                     throw new Error("Synchronous calls to .NET from Window require an explicit blocking-wait mode.");
@@ -47,7 +87,11 @@ export function attachMainInterop(
                 return sendSync({ kind: "invoke", assembly, path, argument, waitMode });
             } : async argument => {
                 if (!isInt32(argument)) throw new TypeError("Expected an int argument for the .NET JSExport.");
-                const reply = await send({ kind: "invoke", assembly, path, argument, waitMode: MainInteropWaitMode.Async });
+                const registered = registrations;
+                const reply = await send(async entered => {
+                    if (registered) await registered;
+                    return sendRequest({ kind: "invoke", assembly, path, argument, waitMode: MainInteropWaitMode.Async }, entered);
+                });
                 if (reply.kind !== "result") throw new Error("Unexpected .NET JSExport call reply.");
                 return reply.value;
             };
@@ -55,10 +99,10 @@ export function attachMainInterop(
         return exports;
     }
 
-    async function send(request: MainInteropRequest): Promise<MainInteropReply> {
+    async function send<T>(dispatch: (entered?: () => void) => Promise<T>): Promise<T> {
         if (spinning) throw new Error("Only the active call-scoped callback may re-enter .NET while Window is waiting.");
-        if (!deferManagedCalls) return sendRequest(request);
         throwIfClosed();
+        if (!deferManagedCalls) return dispatch();
 
         const previous = pendingEntry;
         const entered = createPromiseCompletionSource<void>();
@@ -78,7 +122,8 @@ export function attachMainInterop(
                 }
                 queuedCalls.add(abort);
             });
-            return await sendRequest(request, () => entered.resolve());
+            throwIfClosed();
+            return await dispatch(() => entered.resolve());
         } finally {
             entered.resolve();
         }
@@ -91,6 +136,7 @@ export function attachMainInterop(
 
     function throwIfClosed(): void {
         if (failure) throw failure;
+        channel.throwIfClosed();
         if (mailbox.slots[0].state() === MailboxState.Closed) {
             throw new Error("The .NET JSExport mailbox closed.");
         }
@@ -145,7 +191,7 @@ export function attachMainInterop(
         const deadline = mainInteropNow() + requestTimeoutMs;
         const slot = beginRequest(request, deadline);
 
-        const callScopedImport = request.kind === "invoke" ? getImport() : undefined;
+        const callScopedImport = getImport();
         let nestedError: Error | undefined;
         let servicing = false;
         while (true) {
@@ -291,6 +337,7 @@ export function attachMainInterop(
 
     function close(reason: Error, expired?: (typeof mailbox.slots)[number]): void {
         failure ??= reason;
+        channel.close(failure);
         mailbox.close(expired);
         for (const abort of queuedCalls) abort(failure);
         queuedCalls.clear();

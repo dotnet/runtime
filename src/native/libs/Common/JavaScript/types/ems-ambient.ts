@@ -39,6 +39,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_RegisterAssembly: (path: VoidPtr, data: number, size: number) => void;
     _BrowserHost_StartMainThread: (count: number, keys: CharPtrPtr, values: CharPtrPtr) => number;
     _BrowserHost_StartMainInterop: (mailbox: number, loader: CharPtr, runtime: CharPtr) => number;
+    _BrowserHost_GetMainThread: () => number;
     _BrowserHost_NotifyMainRequest: (status: number) => void;
     _BrowserHost_PostMainAssembly: (path: CharPtr, argc: number, argv: VoidPtr) => number;
     _BrowserHost_StopMainThread: () => boolean;
@@ -53,6 +54,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemInteropJS_CallJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments) => void;
     _SystemInteropJS_InvokeCallScopedJSExport: (methodHandle: CSFnHandle, args: JSMarshalerArguments, address: number, generation: number, waitMode: number) => void;
 
+    PThread: { pthreads: Record<number, Worker | undefined> };
     FS: {
         createPath: (parent: string, path: string, canRead?: boolean, canWrite?: boolean) => string;
         createDataFile: (parent: string, name: string, data: TypedArray, canRead: boolean, canWrite: boolean, canOwn?: boolean) => string;

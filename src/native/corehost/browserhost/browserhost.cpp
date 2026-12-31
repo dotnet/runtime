@@ -355,6 +355,11 @@ extern "C" int BrowserHost_StartMainInterop(uint32_t mailbox, const char* loader
     return 0;
 }
 
+extern "C" uintptr_t BrowserHost_GetMainThread()
+{
+    return static_cast<uintptr_t>(s_mainThread);
+}
+
 extern "C" bool BrowserHost_StopMainThread()
 {
     std::lock_guard lock(s_mainDispatchLock);

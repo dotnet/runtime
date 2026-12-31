@@ -52,6 +52,7 @@ set(ROLLUP_TS_SOURCES
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/promise-completion-source.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/run.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/loader/types.ts"
+    "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/main-interop-channel.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/main-interop-mailbox.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/per-module/index.ts"
     "${CLR_SRC_NATIVE_DIR}/libs/Common/JavaScript/types/consts.d.ts"

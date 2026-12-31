@@ -1,19 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-export type MainInteropRequest =
-    | { kind: "bind"; assembly: string }
-    | { kind: "invoke"; assembly: string; path: string[]; argument: number; waitMode: MainInteropWaitMode };
-export interface MainInteropBinding { path: string[]; synchronous: boolean }
+export type MainInteropRequest = { kind: "invoke"; assembly: string; path: string[]; argument: number; waitMode: MainInteropWaitMode };
 export type MainInteropReply =
-    | { kind: "bound"; bindings: MainInteropBinding[] }
     | { kind: "result"; value: number }
     | { kind: "error"; message: string };
 
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 8;
+const version = 9;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
@@ -75,9 +71,7 @@ export const enum MailboxState {
 }
 
 const enum FrameKind {
-    Bind = 1,
-    Invoke,
-    Bound,
+    Invoke = 1,
     Result,
     Error,
 }
@@ -191,7 +185,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function readRequest(): MainInteropRequest {
         const request = readFrame();
-        if (request.kind !== "bind" && request.kind !== "invoke") throw invalidFrame();
+        if (request.kind !== "invoke") throw invalidFrame();
         return request;
     }
 
@@ -207,7 +201,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function receiveReply(): MainInteropReply {
         const reply = readFrame();
-        if (reply.kind === "bind" || reply.kind === "invoke") throw invalidFrame();
+        if (reply.kind === "invoke") throw invalidFrame();
         if (!transition(MailboxState.ReplyReady, MailboxState.Idle)) {
             throw new Error("The .NET JSExport mailbox closed.");
         }
@@ -221,24 +215,12 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let cursor = 0;
         switch (message.kind) {
-            case "bind":
-                writeWord(FrameKind.Bind);
-                writeString(message.assembly);
-                break;
             case "invoke":
                 writeWord(FrameKind.Invoke);
                 writeWord(message.argument);
                 writeWord(message.waitMode);
                 writeString(message.assembly);
                 writePath(message.path);
-                break;
-            case "bound":
-                writeWord(FrameKind.Bound);
-                writeWord(message.bindings.length);
-                for (const binding of message.bindings) {
-                    writeWord(binding.synchronous ? 1 : 0);
-                    writePath(binding.path);
-                }
                 break;
             case "result":
                 writeWord(FrameKind.Result);
@@ -282,27 +264,12 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         let cursor = 0;
         let message: MainInteropRequest | MainInteropReply;
         switch (readWord()) {
-            case FrameKind.Bind:
-                message = { kind: "bind", assembly: readString() };
-                break;
             case FrameKind.Invoke: {
                 const argument = readWord();
                 const waitMode = readWord();
                 if (waitMode !== MainInteropWaitMode.Async && waitMode !== MainInteropWaitMode.Throw
                     && waitMode !== MainInteropWaitMode.Warn && waitMode !== MainInteropWaitMode.Dangerous) throw invalidFrame();
                 message = { kind: "invoke", argument, waitMode, assembly: readString(), path: readPath() };
-                break;
-            }
-            case FrameKind.Bound: {
-                const count = readLength(wordBytes * 3);
-                if (count === 0) throw invalidFrame();
-                const bindings: MainInteropBinding[] = [];
-                for (let i = 0; i < count; i++) {
-                    const synchronous = readWord();
-                    if (synchronous !== 0 && synchronous !== 1) throw invalidFrame();
-                    bindings.push({ path: readPath(), synchronous: synchronous === 1 });
-                }
-                message = { kind: "bound", bindings };
                 break;
             }
             case FrameKind.Result:

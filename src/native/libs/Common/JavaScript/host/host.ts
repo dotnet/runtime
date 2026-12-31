@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { AssetEntryInternal, CharPtr, CharPtrPtr, VoidPtr } from "../types";
+import type { MainInteropPortMessage } from "../main-interop-channel";
 import { _ems_ } from "../ems-ambient";
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
 import { getBundledAssemblyPaths } from "./assets";
@@ -109,13 +110,16 @@ export async function initializeCoreCLR(): Promise<number> {
     }
 }
 
-export async function startMainInterop(mailbox: number, loaderUrl: string, runtimeUrl: string): Promise<void> {
+export async function startMainInterop(mailbox: number, loaderUrl: string, runtimeUrl: string, port: MessagePort): Promise<void> {
     if (!WasmEnableThreads) throw new Error("The runtime has no managed Main Worker.");
     const loader = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(loaderUrl);
     const runtime = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(runtimeUrl);
     try {
         const status = await postMainRequest("Starting managed Main interop", () => _ems_._BrowserHost_StartMainInterop(mailbox, loader, runtime));
         if (status !== 0) throw new Error("Could not initialize JavaScript interop on managed Main.");
+        const worker = _ems_.PThread.pthreads[_ems_._BrowserHost_GetMainThread() >>> 0];
+        if (!worker) throw new Error("Could not find the managed Main Worker.");
+        worker.postMessage({ dotnetMainInteropPort: port } satisfies MainInteropPortMessage, [port]);
     } finally {
         _ems_._free(loader as unknown as VoidPtr);
         _ems_._free(runtime as unknown as VoidPtr);

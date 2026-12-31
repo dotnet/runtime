@@ -72,15 +72,32 @@ try {
 }
 
 async function testDeferred(runtime, mainWaiting) {
+    const windowEntries = [];
+    let releaseWindow;
+    const windowGate = new Promise(resolve => { releaseWindow = resolve; });
+    const untilExit = new Promise(() => { });
+    const windowModule = {
+        async invoke(id, value, bytes) {
+            assert(globalThis === window, "Expected the registered import to run in Window");
+            assert(bytes instanceof Uint8Array && bytes.buffer instanceof ArrayBuffer, "Expected an owned byte array");
+            if (value === -1) throw new Error("Intentional Window import fault");
+            windowEntries.push(value);
+            if (value === 1) await windowGate;
+            if (value === 4) await untilExit;
+            const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+            return `${id ?? "startup"}:${value}:${hex}`;
+        },
+    };
     const assembly = runtime.getConfig().mainAssemblyName;
     const exports = await runtime.getAssemblyExports(assembly);
     const { GetEntryAddress } = exports.MainThreadExportTest;
     const { WaitSync } = exports.CallScopedInteropTest;
     throws(() => WaitSync(0), /Synchronous calls to .NET/);
     const entryAddress = (await GetEntryAddress(0)) >>> 2;
+    runtime.setModuleImports("main-thread-window-fixture", windowModule);
     const main = runtime.runMain(undefined, ["MainThreadExportTest", "DeferredMainThreadExportTest"]);
     await Promise.race([mainWaiting, main.then(() => { throw new Error("Main exited before an export released it"); })]);
-    const { RecordEntry, Release, ReleaseMain } = (await runtime.getAssemblyExports(assembly)).MainThreadExportTest;
+    const { ExchangeWithWindow, RecordEntry, Release, ReleaseMain } = (await runtime.getAssemblyExports(assembly)).MainThreadExportTest;
     const readEntries = () => Atomics.load(runtime.localHeapViewI32(), entryAddress);
 
     const button = document.createElement("button");
@@ -109,12 +126,34 @@ async function testDeferred(runtime, mainWaiting) {
         assert(await second === 2, "The later call must finish first");
         await Release(0);
         assert(await first === 1, "The first call must retain its result");
+
+        let windowCallSettled = false;
+        const pattern = [0x12, 0x80, 0xff];
+        const repeats = 2731;
+        const input = Uint8Array.from({ length: pattern.length * repeats }, (_, i) => pattern[i % pattern.length]);
+        const firstWindowCall = ExchangeWithWindow("one-\u2603", 1, input).finally(() => { windowCallSettled = true; });
+        input.fill(0);
+        const scalar = RecordEntry(3);
+        const secondWindowCall = ExchangeWithWindow("", 2, new Uint8Array([0xa3]));
+        await runtime.INTERNAL.whenPendingManagedCallsStarted();
+        assert(windowEntries.join(",") === "0,1,2" && readEntries() === 12435 && !windowCallSettled,
+            "The marker must observe Window calls in entry order without waiting for replies");
+        assert(await scalar === 3, "The scalar transport must remain usable while a Window import is pending");
+        assert(await secondWindowCall === ":2:A3", "The later call must receive its result before the first");
+        releaseWindow();
+        assert(await firstWindowCall === `one-\u2603:1:${"1280FF".repeat(repeats)}`, "The first call must receive the original bytes and string");
+        await rejects(ExchangeWithWindow("fault", -1, new Uint8Array()), /Intentional Window import fault/);
+        await rejects(ExchangeWithWindow(null, 3, runtime.localHeapViewU8().subarray(0, 1)), /owned byte array/);
+
         await ReleaseMain(0);
         assert(await main === 0, "Main failed");
+        const pending = rejects(ExchangeWithWindow(null, 4, new Uint8Array()), /exited/);
+        await runtime.INTERNAL.whenPendingManagedCallsStarted();
+        assert(windowEntries.join(",") === "0,1,2,4", "The pending call must have reached its Window import before shutdown");
         const queued = rejects(RecordEntry(3), /exited/);
         const marker = rejects(runtime.INTERNAL.whenPendingManagedCallsStarted(), /exited/);
         stopRuntime(runtime);
-        await Promise.all([queued, marker]);
+        await Promise.all([pending, queued, marker]);
     }
 }
 

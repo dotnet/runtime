@@ -2,13 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import BuildConfiguration from "consts:configuration";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, dotnetLogger, VoidPtrNull, Module, dotnetLoaderExports } from "./cross-module";
 
 import type { BindingClosureJS, BoundMarshalerToJs, JSFnHandle, JSFunctionSignature, JSHandle, JSMarshalerArguments, VoidPtr, WrappedJSFunction } from "./types";
 
 import { MarshalerKind, MeasuredBlock } from "./types";
-import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getTypeKind, getSignatureVersion, isReceiverShouldFree, jsInteropState } from "./marshal";
+import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatureHandle, getSignatureModuleName, getTypeKind, getSignatureVersion, isReceiverShouldFree, isWindowInteropSignature, jsInteropState } from "./marshal";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, fixupPointer, startMeasure } from "./utils";
 import { bindArgMarshalToJs } from "./marshal-to-js";
 import { boundJsFunctionSymbol, getJSObjectFromJSHandle, importedJsFunctionSymbol, jsImportWrapperByFnHandle } from "./gc-handles";
@@ -17,6 +18,8 @@ import { wrapAsCancelablePromise } from "./cancelable-promise";
 
 export const importedModulesPromises: Map<string, Promise<any>> = new Map();
 export const importedModules: Map<string, Promise<any>> = new Map();
+type WindowImport = (name: string, args: unknown[]) => Promise<unknown>;
+export const windowImportModules = new Map<string, WindowImport>();
 
 export function setModuleImports(moduleName: string, moduleImports: any): void {
     importedModules.set(moduleName, moduleImports);
@@ -54,7 +57,12 @@ function bindJsImport(signature: JSFunctionSignature): Function {
 
     dotnetLogger.debug(() => `Binding [JSImport] ${jsFunctionName} from ${jsModuleName} module`);
 
-    const fn = lookupJsImport(jsFunctionName, jsModuleName);
+    const windowImport = WasmEnableThreads && jsModuleName && !importedModules.has(jsModuleName)
+        ? windowImportModules.get(jsModuleName) : undefined;
+    if (windowImport && !isWindowInteropSignature(signature)) {
+        throw new Error(`Window import '${jsModuleName}:${jsFunctionName}' requires a Task and supported value types.`);
+    }
+    const fn = windowImport ? (...args: unknown[]) => windowImport(jsFunctionName, args) : lookupJsImport(jsFunctionName, jsModuleName);
     const argsCount = getSignatureArgumentCount(signature);
 
     const argMarshalers: (BoundMarshalerToJs)[] = new Array(argsCount);

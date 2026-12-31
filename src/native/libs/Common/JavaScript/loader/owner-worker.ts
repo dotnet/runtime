@@ -23,7 +23,8 @@ type ResourceReply =
     | { body: ReadableStream<Uint8Array> | null; init: ResponseInit }
     | { error: WorkerError };
 type Request =
-    | { type: "download" | "create" }
+    | { type: "download" }
+    | { type: "create"; interopPort: MessagePort }
     | { type: "runMain" | "runMainAndExit"; assembly?: string; args?: string[] };
 type OwnerCommand = Request | { type: "ping" };
 type Reply =
@@ -67,16 +68,19 @@ export function createWorkerRuntime(downloadOnly: boolean): Promise<void> {
     async function start() {
         await download;
         const session = await getSession();
+        const { port1, port2 } = new MessageChannel();
         try {
-            const reply = await session.send({ type: "create" });
+            const reply = await session.send({ type: "create", interopPort: port2 });
             if (reply.type !== "ready") throw new Error("Unexpected .NET runtime Worker startup reply.");
             const { memory } = reply;
             if (!(memory.buffer instanceof SharedArrayBuffer)) throw new Error("The .NET runtime Worker did not provide shared Wasm memory.");
             restoreAppSettings(reply.appSettings);
-            attachRuntime(session, memory, reply.mailbox);
+            attachRuntime(session, memory, reply.mailbox, port1);
             runtimeState.dotnetReady = true;
             await notifyRuntimeReady();
         } catch (error) {
+            port1.close();
+            port2.close();
             session.close(asError(error));
             throw error;
         }
@@ -181,7 +185,7 @@ async function startOwner(): Promise<Session> {
             ? setTimeout(() => close(new Error("The .NET runtime Worker did not finish starting in time.")), startupTimeoutMs)
             : undefined;
         try {
-            port.postMessage(request);
+            port.postMessage(request, request.type === "create" ? [request.interopPort] : []);
             return await completion.promise;
         } finally {
             clearTimeout(timer);
@@ -197,7 +201,7 @@ async function startOwner(): Promise<Session> {
     };
 }
 
-function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: number): void {
+function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: number, port: MessagePort): void {
     let callScopedImport: CallScopedImport | undefined;
     let syncCallScopedImport: SyncCallScopedImport | undefined;
     const deferManagedCalls = loaderConfig.jsThreadBlockingMode === "PreventSynchronousJSExport";
@@ -205,16 +209,17 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: nu
         : loaderConfig.jsThreadBlockingMode === "WarnWhenBlockingWait" ? MainInteropWaitMode.Warn
             : loaderConfig.jsThreadBlockingMode === "DangerousAllowBlockingWait" ? MainInteropWaitMode.Dangerous
                 : MainInteropWaitMode.Async;
-    const interop = attachMainInterop(memory, mailbox, () => callScopedImport, () => syncCallScopedImport, deferManagedCalls, waitMode);
+    const interop = attachMainInterop(memory, mailbox, port, () => callScopedImport, () => syncCallScopedImport, deferManagedCalls, waitMode);
     session.onClose(interop.close);
     dotnetApi.INTERNAL.whenPendingManagedCallsStarted = interop.whenPendingManagedCallsStarted;
-    const unsupported = () => { throw new Error("This API is not yet supported from outside the multithreaded .NET runtime Worker."); };
     function localExit(code: number, reason?: unknown): never {
         session.close(reason instanceof Error ? reason : new Error(`The .NET runtime exited with code ${code}.`));
         exit(code, reason);
         throw new Error("The .NET runtime exited.");
     }
     async function run(type: "runMain" | "runMainAndExit", assembly?: string, args?: string[]): Promise<number> {
+        const registrations = interop.whenWindowModulesRegistered();
+        if (registrations) await registrations;
         const reply = await session.send({ type, assembly, args });
         if (reply.type !== "completed") throw new Error("Unexpected .NET runtime Worker Main reply.");
         if (type === "runMainAndExit") {
@@ -233,15 +238,21 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory, mailbox: nu
         runMainAndExit: (assembly, args) => run("runMainAndExit", assembly, args),
         exit: localExit,
         getAssemblyExports: interop.getAssemblyExports,
-        setModuleImports(moduleName, imports: { invoke?: CallScopedImport; invokeSync?: SyncCallScopedImport } | undefined) {
-            if (moduleName !== callScopedImportModule) unsupported();
-            if (!imports || (typeof imports.invoke !== "function" && typeof imports.invokeSync !== "function")
-                || (imports.invoke !== undefined && typeof imports.invoke !== "function")
-                || (imports.invokeSync !== undefined && typeof imports.invokeSync !== "function")) {
+        setModuleImports(moduleName, imports: unknown) {
+            if (typeof moduleName !== "string" || !moduleName) throw new TypeError("Expected a .NET module import name.");
+            if (typeof imports !== "object" || imports === null) throw new TypeError("Expected a .NET module import object.");
+            if (moduleName !== callScopedImportModule) {
+                interop.registerWindowModule(moduleName, imports);
+                return;
+            }
+            const { invoke, invokeSync } = imports as { invoke?: CallScopedImport; invokeSync?: SyncCallScopedImport };
+            if ((typeof invoke !== "function" && typeof invokeSync !== "function")
+                || (invoke !== undefined && typeof invoke !== "function")
+                || (invokeSync !== undefined && typeof invokeSync !== "function")) {
                 throw new TypeError("Expected a typed .NET call-scoped import.");
             }
-            callScopedImport = imports.invoke;
-            syncCallScopedImport = imports.invokeSync;
+            callScopedImport = invoke;
+            syncCallScopedImport = invokeSync;
         },
         localHeapViewI8: () => new Int8Array(memory.buffer),
         localHeapViewI16: () => new Int16Array(memory.buffer),
@@ -316,7 +327,7 @@ async function execute(request: Request): Promise<Reply> {
             const memory = dotnetNativeBrowserExports.getWasmMemory();
             try {
                 initializeMainInteropMailbox(memory, mailbox);
-                await startMainInterop(mailbox);
+                await startMainInterop(mailbox, request.interopPort);
             } catch (error) {
                 Module._free(ptr);
                 throw error;
@@ -331,11 +342,11 @@ async function execute(request: Request): Promise<Reply> {
     }
 }
 
-function startMainInterop(mailbox: number): Promise<void> {
+function startMainInterop(mailbox: number, port: MessagePort): Promise<void> {
     const asset = loaderConfig.resources!.jsModuleRuntime[0];
     const runtimeUrl = asset.resolvedUrl ?? (asset.name && locateFile(asset.name, true));
     if (!runtimeUrl) throw new Error("The .NET runtime JavaScript module has no URL for managed Main interop.");
-    return dotnetBrowserHostExports.startMainInterop(mailbox, runtimeMainInteropUrl, runtimeUrl);
+    return dotnetBrowserHostExports.startMainInterop(mailbox, runtimeMainInteropUrl, runtimeUrl, port);
 }
 
 function restoreAppSettings(settings: AppSettingsSnapshot) {

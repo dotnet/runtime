@@ -15,15 +15,18 @@ The page does not instantiate the native Wasm runtime. It receives the shared
 memory and can use `localHeapView*()` to obtain a view of the current buffer.
 Obtain a fresh view after memory growth.
 
-After `create()` completes, `getAssemblyExports()` exposes asynchronous
-`Task<int>` exports with one `int` argument. Binding and invoking an export
-use a mailbox with four independently owned binary frames. The page publishes
-a request, managed Main claims the frame and publishes a reply, and the page
-reclaims the frame after reading the reply. Requests can complete out of order.
-When all frames are in use, new requests are rejected. Closing the mailbox
-rejects pending requests and prevents frame reuse.
-Synchronous exports, other signatures, and `setModuleImports()` across the
-Worker boundary are not supported yet.
+After `create()` completes, `getAssemblyExports()` exposes supported Task-returning
+exports to Window. The asynchronous channel supports multiple arguments, including
+strings, numbers, booleans, nulls and copied byte arrays. A module registered in
+Window with `setModuleImports()` can provide Task-returning imports to managed Main,
+including during startup. Imports registered locally on managed Main take precedence.
+Window-owned objects, delegates, spans, shared heap views, and synchronous Window
+module imports do not cross this channel.
+
+The scalar `int` exports retain the four-slot shared mailbox and their special
+call-scoped import mechanism. An `int`-returning export requires an explicit
+blocking-wait mode. Closing the runtime rejects pending calls on both transports.
+Calls can complete out of order.
 
 With `WasmJSThreadBlockingMode=PreventSynchronousJSExport`, the page submits
 calls from a later browser task. Calls enter managed code in submission order,
