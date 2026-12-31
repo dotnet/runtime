@@ -46,7 +46,7 @@
 
 #include "threadsuspend.h"
 
-#ifdef TARGET_UNIX
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
 #include <dlfcn.h>
 #endif
 
@@ -14191,7 +14191,7 @@ void Debugger::NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD *pExceptionRecor
         message.AppendUTF8("A native breakpoint (");
         AppendHex(message, pExceptionRecord->ExceptionCode);
         message.AppendUTF8(") was hit on thread ");
-        AppendHex(message, GetCurrentThreadId());
+        AppendHex(message, minipal_get_current_thread_id());
         message.AppendUTF8(" at ");
         AppendCodeLocation(message, GetIP(pContext), pThread);
         message.AppendUTF8(".\n"
