@@ -17,6 +17,8 @@ steps:
 - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
   parameters:
     displayName: 'Send job to Helix'
+    # Waits for Helix completion to download result files.
+    useHelixMonitor: false
     helixBuild: $(Build.BuildNumber)
     helixSource: $(_HelixSource)
     helixType: 'build/tests/'
@@ -81,6 +83,11 @@ steps:
 - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/$(SummarizeScript) -issues_directory $(IssuesLocation) -arch $(archType) -platform $(osGroup)$(osSubgroup) -build_config $(_BuildConfig)
   displayName: ${{ format('Summarize ({0}{1} {2})', parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
   condition: always()
+
+- template: /eng/common/core-templates/steps/redact-logs.yml
+  parameters:
+    logsPath: $(Build.SourcesDirectory)/artifacts/log
+    runCondition: always()
 
 - task: PublishPipelineArtifact@1
   displayName: ${{ format('Publish {0} build logs', parameters.toolName) }}

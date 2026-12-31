@@ -9,6 +9,7 @@ public class Program
     [Fact]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91923", typeof(PlatformDetection), nameof(PlatformDetection.IsAppleMobile))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsInterpreter))]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/121865", typeof(PlatformDetection), nameof(PlatformDetection.IsWasmNativeAot))]
     public static unsafe int TestEntryPoint()
     {
         bool result = true;

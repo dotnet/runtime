@@ -23,16 +23,21 @@ internal static partial class HandleFactory
         return CreateHandle(async:true, fileName:fileName);
     }
 
-    private static unsafe Win32Handle CreateHandle(bool async, string fileName)
+    private static Win32Handle CreateHandle(bool async, string fileName)
     {
-        Win32Handle handle = DllImport.CreateFile(
-            fileName,
-            DllImport.FileAccess.GenericWrite,
-            DllImport.FileShare.Write,
-            IntPtr.Zero,
-            DllImport.CreationDisposition.CreateAlways,
-            async ? DllImport.FileAttributes.Overlapped : DllImport.FileAttributes.Normal,
-            IntPtr.Zero);
+        Win32Handle handle;
+        // SAFETY: To be audited
+        unsafe
+        {
+            handle = DllImport.CreateFile(
+                fileName,
+                DllImport.FileAccess.GenericWrite,
+                DllImport.FileShare.Write,
+                IntPtr.Zero,
+                DllImport.CreationDisposition.CreateAlways,
+                async ? DllImport.FileAttributes.Overlapped : DllImport.FileAttributes.Normal,
+                IntPtr.Zero);
+        }
 
         if (!handle.IsInvalid)
         {

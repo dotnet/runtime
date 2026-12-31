@@ -11,6 +11,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, EntryPoint = "ClearEventLogW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool ClearEventLog(SafeEventLogReadHandle hEventLog, string? lpBackupFileName);
+        public static unsafe partial bool ClearEventLog(SafeEventLogReadHandle hEventLog, string? lpBackupFileName);
     }
 }

@@ -273,7 +273,7 @@ namespace Internal.Cryptography
             }
         }
 
-        internal static unsafe void ValidateDer(ReadOnlySpan<byte> encodedValue)
+        internal static void ValidateDer(ReadOnlySpan<byte> encodedValue)
         {
             try
             {
@@ -364,17 +364,25 @@ namespace Internal.Cryptography
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe ref readonly byte GetNonNullPinnableReference(ReadOnlySpan<byte> buffer)
+        internal static ref readonly byte GetNonNullPinnableReference(ReadOnlySpan<byte> buffer)
         {
             // Based on the internal implementation from MemoryMarshal.
-            return ref buffer.Length != 0 ? ref MemoryMarshal.GetReference(buffer) : ref Unsafe.AsRef<byte>((void*)1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref buffer.Length != 0 ? ref MemoryMarshal.GetReference(buffer) : ref Unsafe.AsRef<byte>((void*)1);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe ref byte GetNonNullPinnableReference(Span<byte> buffer)
+        internal static ref byte GetNonNullPinnableReference(Span<byte> buffer)
         {
             // Based on the internal implementation from MemoryMarshal.
-            return ref buffer.Length != 0 ? ref MemoryMarshal.GetReference(buffer) : ref Unsafe.AsRef<byte>((void*)1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref buffer.Length != 0 ? ref MemoryMarshal.GetReference(buffer) : ref Unsafe.AsRef<byte>((void*)1);
+            }
         }
 
         internal static ReadOnlySpan<byte> ArrayToSpanOrThrow(

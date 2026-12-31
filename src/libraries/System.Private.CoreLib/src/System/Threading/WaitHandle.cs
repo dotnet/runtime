@@ -108,7 +108,7 @@ namespace System.Threading
             int millisecondsTimeout,
             bool useTrivialWaits = false,
             object? associatedObject = null,
-            WaitHandleWaitSourceMap waitSource = WaitHandleWaitSourceMap.Unknown)
+            bool isMonitorWait = false)
         {
             Debug.Assert(millisecondsTimeout >= -1);
 
@@ -149,9 +149,7 @@ namespace System.Threading
 
                     // Monitor.Wait is typically a blocking wait. For other waits, when sending the wait events try a
                     // nonblocking wait first such that the events sent are more likely to represent blocking waits.
-                    bool tryNonblockingWaitFirst =
-                        sendWaitEvents &&
-                        waitSource != WaitHandleWaitSourceMap.MonitorWait;
+                    bool tryNonblockingWaitFirst = sendWaitEvents && !isMonitorWait;
                     if (tryNonblockingWaitFirst)
                     {
                         waitResult = WaitOneCore(
@@ -171,13 +169,11 @@ namespace System.Threading
                         }
                     }
 
-                    // Keep the feature check separate so ILLink can remove the provider reference.
-                    if (sendWaitEvents)
+                    if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     {
-                        if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
-                        {
-                            NativeRuntimeEventSource.Log.WaitHandleWaitStart(waitSource, associatedObject ?? this);
-                        }
+                        NativeRuntimeEventSource.Log.WaitHandleWaitStart(
+                            isMonitorWait ? NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait : NativeRuntimeEventSource.WaitHandleWaitSourceMap.Unknown,
+                            associatedObject ?? this);
                     }
 
                     // When tryNonblockingWaitFirst is true, we have a final wait result from the nonblocking wait above
@@ -189,12 +185,9 @@ namespace System.Threading
                             useTrivialWaits);
                     }
 
-                    if (sendWaitEvents)
+                    if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     {
-                        if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
-                        {
-                            NativeRuntimeEventSource.Log.WaitHandleWaitStop();
-                        }
+                        NativeRuntimeEventSource.Log.WaitHandleWaitStop();
                     }
                 }
 
@@ -432,12 +425,9 @@ namespace System.Threading
                 }
             }
 
-            if (sendWaitEvents)
+            if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
             {
-                if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
-                {
-                    NativeRuntimeEventSource.Log.WaitHandleWaitStart();
-                }
+                NativeRuntimeEventSource.Log.WaitHandleWaitStart();
             }
 
             // When tryNonblockingWaitFirst is true, we have a final wait result from the nonblocking wait above
@@ -446,12 +436,9 @@ namespace System.Threading
                 waitResult = WaitMultipleIgnoringSyncContextCore(handles, waitAll, millisecondsTimeout);
             }
 
-            if (sendWaitEvents)
+            if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
             {
-                if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
-                {
-                    NativeRuntimeEventSource.Log.WaitHandleWaitStop();
-                }
+                NativeRuntimeEventSource.Log.WaitHandleWaitStop();
             }
 
             return waitResult;

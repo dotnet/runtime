@@ -226,9 +226,6 @@ namespace ILCompiler.ObjectWriter
                 dwarfInfoWriter.WriteEndDIE();
             }
 
-            // End of compile unit
-            infoSectionWriter.WriteByte(0);
-
             // Update the size
             BinaryPrimitives.WriteUInt32LittleEndian(sizeBuffer, (uint)(infoSectionWriter.Position - sizeof(uint)));
 

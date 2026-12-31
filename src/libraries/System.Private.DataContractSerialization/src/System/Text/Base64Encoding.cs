@@ -46,7 +46,7 @@ namespace System.Text
             return !(v3 == 64 && v4 != 64);
         }
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -71,23 +71,37 @@ namespace System.Text
                     while (pch < pchMax)
                     {
                         Debug.Assert(pch + 4 <= pchMax);
-                        char pch0 = pch[0];
-                        char pch1 = pch[1];
-                        char pch2 = pch[2];
-                        char pch3 = pch[3];
-
-                        if ((pch0 | pch1 | pch2 | pch3) >= 128)
-                            throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), index + (int)(pch - _chars)));
 
                         // xx765432 xx107654 xx321076 xx543210
                         // 76543210 76543210 76543210
-                        int v1 = _char2val[pch0];
-                        int v2 = _char2val[pch1];
-                        int v3 = _char2val[pch2];
-                        int v4 = _char2val[pch3];
+                        int v1;
+                        int v2;
+                        int v3;
+                        int v4;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            char pch0 = pch[0];
+                            char pch1 = pch[1];
+                            char pch2 = pch[2];
+                            char pch3 = pch[3];
+
+                            if ((pch0 | pch1 | pch2 | pch3) >= 128)
+                                throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), index + (int)(pch - _chars)));
+                            v1 = _char2val[pch0];
+                            v2 = _char2val[pch1];
+                            v3 = _char2val[pch2];
+                            v4 = _char2val[pch3];
+                        }
 
                         if (!IsValidLeadBytes(v1, v2, v3, v4) || !IsValidTailBytes(v3, v4))
-                            throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), index + (int)(pch - _chars)));
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), index + (int)(pch - _chars)));
+                            }
+                        }
 
                         int byteCount = (v4 != 64 ? 3 : (v3 != 64 ? 2 : 1));
                         totalCount += byteCount;
@@ -98,7 +112,7 @@ namespace System.Text
             }
         }
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
             ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
@@ -131,35 +145,61 @@ namespace System.Text
                         while (pch < pchMax)
                         {
                             Debug.Assert(pch + 4 <= pchMax);
-                            char pch0 = pch[0];
-                            char pch1 = pch[1];
-                            char pch2 = pch[2];
-                            char pch3 = pch[3];
-
-                            if ((pch0 | pch1 | pch2 | pch3) >= 128)
-                                throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), charIndex + (int)(pch - _chars)));
                             // xx765432 xx107654 xx321076 xx543210
                             // 76543210 76543210 76543210
 
-                            int v1 = _char2val[pch0];
-                            int v2 = _char2val[pch1];
-                            int v3 = _char2val[pch2];
-                            int v4 = _char2val[pch3];
+                            int v1;
+                            int v2;
+                            int v3;
+                            int v4;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                char pch0 = pch[0];
+                                char pch1 = pch[1];
+                                char pch2 = pch[2];
+                                char pch3 = pch[3];
+
+                                if ((pch0 | pch1 | pch2 | pch3) >= 128)
+                                    throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), charIndex + (int)(pch - _chars)));
+                                v1 = _char2val[pch0];
+                                v2 = _char2val[pch1];
+                                v3 = _char2val[pch2];
+                                v4 = _char2val[pch3];
+                            }
 
                             if (!IsValidLeadBytes(v1, v2, v3, v4) || !IsValidTailBytes(v3, v4))
-                                throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), charIndex + (int)(pch - _chars)));
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, new string(pch, 0, 4), charIndex + (int)(pch - _chars)));
+                                }
+                            }
 
                             int byteCount = (v4 != 64 ? 3 : (v3 != 64 ? 2 : 1));
                             if (pb + byteCount > pbMax)
                                 throw new ArgumentException(SR.XmlArrayTooSmall, nameof(bytes));
 
-                            pb[0] = (byte)((v1 << 2) | ((v2 >> 4) & 0x03));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pb[0] = (byte)((v1 << 2) | ((v2 >> 4) & 0x03));
+                            }
                             if (byteCount > 1)
                             {
-                                pb[1] = (byte)((v2 << 4) | ((v3 >> 2) & 0x0F));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pb[1] = (byte)((v2 << 4) | ((v3 >> 2) & 0x0F));
+                                }
                                 if (byteCount > 2)
                                 {
-                                    pb[2] = (byte)((v3 << 6) | ((v4 >> 0) & 0x3F));
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        pb[2] = (byte)((v3 << 6) | ((v4 >> 0) & 0x3F));
+                                    }
                                 }
                             }
                             pb += byteCount;
@@ -171,7 +211,7 @@ namespace System.Text
             }
         }
 
-        public unsafe int GetBytes(byte[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
+        public int GetBytes(byte[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
             ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
@@ -204,19 +244,27 @@ namespace System.Text
                         while (pch < pchMax)
                         {
                             Debug.Assert(pch + 4 <= pchMax);
-                            byte pch0 = pch[0];
-                            byte pch1 = pch[1];
-                            byte pch2 = pch[2];
-                            byte pch3 = pch[3];
-                            if ((pch0 | pch1 | pch2 | pch3) >= 128)
-                                throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, "?", charIndex + (int)(pch - _chars)));
                             // xx765432 xx107654 xx321076 xx543210
                             // 76543210 76543210 76543210
 
-                            int v1 = _char2val[pch0];
-                            int v2 = _char2val[pch1];
-                            int v3 = _char2val[pch2];
-                            int v4 = _char2val[pch3];
+                            int v1;
+                            int v2;
+                            int v3;
+                            int v4;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                byte pch0 = pch[0];
+                                byte pch1 = pch[1];
+                                byte pch2 = pch[2];
+                                byte pch3 = pch[3];
+                                if ((pch0 | pch1 | pch2 | pch3) >= 128)
+                                    throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, "?", charIndex + (int)(pch - _chars)));
+                                v1 = _char2val[pch0];
+                                v2 = _char2val[pch1];
+                                v3 = _char2val[pch2];
+                                v4 = _char2val[pch3];
+                            }
 
                             if (!IsValidLeadBytes(v1, v2, v3, v4) || !IsValidTailBytes(v3, v4))
                                 throw new FormatException(SR.Format(SR.XmlInvalidBase64Sequence, "?", charIndex + (int)(pch - _chars)));
@@ -225,13 +273,25 @@ namespace System.Text
                             if (pb + byteCount > pbMax)
                                 throw new ArgumentException(SR.XmlArrayTooSmall, nameof(bytes));
 
-                            pb[0] = (byte)((v1 << 2) | ((v2 >> 4) & 0x03));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pb[0] = (byte)((v1 << 2) | ((v2 >> 4) & 0x03));
+                            }
                             if (byteCount > 1)
                             {
-                                pb[1] = unchecked((byte)((v2 << 4) | ((v3 >> 2) & 0x0F)));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pb[1] = unchecked((byte)((v2 << 4) | ((v3 >> 2) & 0x0F)));
+                                }
                                 if (byteCount > 2)
                                 {
-                                    pb[2] = unchecked((byte)((v3 << 6) | ((v4 >> 0) & 0x3F)));
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        pb[2] = unchecked((byte)((v3 << 6) | ((v4 >> 0) & 0x3F)));
+                                    }
                                 }
                             }
                             pb += byteCount;
@@ -254,7 +314,7 @@ namespace System.Text
             return GetMaxCharCount(count);
         }
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
             ArgumentOutOfRangeException.ThrowIfNegative(byteIndex);
@@ -295,10 +355,14 @@ namespace System.Text
                                 // xx765432 xx107654 xx321076 xx543210
 
                                 // Inspect the code carefully before you change this
-                                pch[0] = _val2char[(pb[0] >> 2)];
-                                pch[1] = _val2char[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
-                                pch[2] = _val2char[((pb[1] & 0x0F) << 2) | (pb[2] >> 6)];
-                                pch[3] = _val2char[pb[2] & 0x3F];
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2char[(pb[0] >> 2)];
+                                    pch[1] = _val2char[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
+                                    pch[2] = _val2char[((pb[1] & 0x0F) << 2) | (pb[2] >> 6)];
+                                    pch[3] = _val2char[pb[2] & 0x3F];
+                                }
 
                                 pb += 3;
                                 pch += 4;
@@ -310,20 +374,28 @@ namespace System.Text
                                 // 1 trailing byte
                                 // 76543210 xxxxxxxx xxxxxxxx
                                 // xx765432 xx10xxxx xxxxxxxx xxxxxxxx
-                                pch[0] = _val2char[(pb[0] >> 2)];
-                                pch[1] = _val2char[((pb[0] & 0x03) << 4)];
-                                pch[2] = '=';
-                                pch[3] = '=';
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2char[(pb[0] >> 2)];
+                                    pch[1] = _val2char[((pb[0] & 0x03) << 4)];
+                                    pch[2] = '=';
+                                    pch[3] = '=';
+                                }
                             }
                             else if (pb - pbMax == 1)
                             {
                                 // 2 trailing bytes
                                 // 76543210 76543210 xxxxxxxx
                                 // xx765432 xx107654 xx3210xx xxxxxxxx
-                                pch[0] = _val2char[(pb[0] >> 2)];
-                                pch[1] = _val2char[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
-                                pch[2] = _val2char[((pb[1] & 0x0F) << 2)];
-                                pch[3] = '=';
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2char[(pb[0] >> 2)];
+                                    pch[1] = _val2char[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
+                                    pch[2] = _val2char[((pb[1] & 0x0F) << 2)];
+                                    pch[3] = '=';
+                                }
                             }
                             else
                             {
@@ -338,7 +410,7 @@ namespace System.Text
             return charCount;
         }
 
-        public unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount, byte[] chars, int charIndex)
+        public int GetChars(byte[] bytes, int byteIndex, int byteCount, byte[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
             ArgumentOutOfRangeException.ThrowIfNegative(byteIndex);
@@ -380,10 +452,14 @@ namespace System.Text
                                 // xx765432 xx107654 xx321076 xx543210
 
                                 // Inspect the code carefully before you change this
-                                pch[0] = _val2byte[(pb[0] >> 2)];
-                                pch[1] = _val2byte[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
-                                pch[2] = _val2byte[((pb[1] & 0x0F) << 2) | (pb[2] >> 6)];
-                                pch[3] = _val2byte[pb[2] & 0x3F];
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2byte[(pb[0] >> 2)];
+                                    pch[1] = _val2byte[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
+                                    pch[2] = _val2byte[((pb[1] & 0x0F) << 2) | (pb[2] >> 6)];
+                                    pch[3] = _val2byte[pb[2] & 0x3F];
+                                }
 
                                 pb += 3;
                                 pch += 4;
@@ -395,20 +471,28 @@ namespace System.Text
                                 // 1 trailing byte
                                 // 76543210 xxxxxxxx xxxxxxxx
                                 // xx765432 xx10xxxx xxxxxxxx xxxxxxxx
-                                pch[0] = _val2byte[(pb[0] >> 2)];
-                                pch[1] = _val2byte[((pb[0] & 0x03) << 4)];
-                                pch[2] = (byte)'=';
-                                pch[3] = (byte)'=';
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2byte[(pb[0] >> 2)];
+                                    pch[1] = _val2byte[((pb[0] & 0x03) << 4)];
+                                    pch[2] = (byte)'=';
+                                    pch[3] = (byte)'=';
+                                }
                             }
                             else if (pb - pbMax == 1)
                             {
                                 // 2 trailing bytes
                                 // 76543210 76543210 xxxxxxxx
                                 // xx765432 xx107654 xx3210xx xxxxxxxx
-                                pch[0] = _val2byte[(pb[0] >> 2)];
-                                pch[1] = _val2byte[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
-                                pch[2] = _val2byte[((pb[1] & 0x0F) << 2)];
-                                pch[3] = (byte)'=';
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pch[0] = _val2byte[(pb[0] >> 2)];
+                                    pch[1] = _val2byte[((pb[0] & 0x03) << 4) | (pb[1] >> 4)];
+                                    pch[2] = _val2byte[((pb[1] & 0x0F) << 2)];
+                                    pch[3] = (byte)'=';
+                                }
                             }
                             else
                             {

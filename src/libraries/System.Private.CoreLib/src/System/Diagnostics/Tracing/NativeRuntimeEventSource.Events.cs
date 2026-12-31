@@ -86,6 +86,12 @@ namespace System.Diagnostics.Tracing
             CooperativeBlocking,
         }
 
+        public enum WaitHandleWaitSourceMap : byte
+        {
+            Unknown,
+            MonitorWait,
+        }
+
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern", Justification = "Parameters to this method are primitive and are trimmer safe")]
         [Event(90, Level = EventLevel.Informational, Message = Messages.ContentionLockCreated, Task = Tasks.Contention, Opcode = EventOpcode.Info, Version = 0, Keywords = Keywords.ContentionKeyword)]
         private unsafe void ContentionLockCreated(nint LockID, nint AssociatedObjectID, ushort ClrInstanceID = DefaultClrInstanceId)

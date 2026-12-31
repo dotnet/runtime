@@ -466,7 +466,12 @@ namespace System.Tests
             // Directory.Exists won't tell us if access was denied, etc. Invoking directly
             // to get diagnosable test results.
 
-            FileAttributes attributes = GetFileAttributesW(path);
+            FileAttributes attributes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                attributes = GetFileAttributesW(path);
+            }
             if (attributes == (FileAttributes)(-1))
             {
                 int error = Marshal.GetLastPInvokeError();
@@ -530,15 +535,20 @@ namespace System.Tests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))] // https://github.com/dotnet/runtime/issues/21430
         [MemberData(nameof(GetFolderPath_WindowsTestData))]
         [PlatformSpecific(TestPlatforms.Windows)]  // Tests OS-specific environment
-        public unsafe void GetFolderPath_Windows(Environment.SpecialFolder folder)
+        public void GetFolderPath_Windows(Environment.SpecialFolder folder)
         {
             string knownFolder = Environment.GetFolderPath(folder);
             Assert.NotEmpty(knownFolder);
 
             // Call the older folder API to compare our results.
             char* buffer = stackalloc char[260];
-            SHGetFolderPathW(IntPtr.Zero, (int)folder, IntPtr.Zero, 0, buffer);
-            string folderPath = new string(buffer);
+            string folderPath;
+            // SAFETY: To be audited
+            unsafe
+            {
+                SHGetFolderPathW(IntPtr.Zero, (int)folder, IntPtr.Zero, 0, buffer);
+                folderPath = new string(buffer);
+            }
 
             Assert.Equal(folderPath, knownFolder);
         }
@@ -561,7 +571,12 @@ namespace System.Tests
         {
             string[] drives = Environment.GetLogicalDrives();
 
-            uint mask = (uint)GetLogicalDrives();
+            uint mask;
+            // SAFETY: To be audited
+            unsafe
+            {
+                mask = (uint)GetLogicalDrives();
+            }
             var bits = new BitArray(new[] { (int)mask });
 
             Assert.Equal(bits.Cast<bool>().Count(b => b), drives.Length);
@@ -621,7 +636,7 @@ namespace System.Tests
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        internal static extern int GetLogicalDrives();
+        internal static extern unsafe int GetLogicalDrives();
 
         [DllImport("shell32.dll", SetLastError = false, BestFitMapping = false, ExactSpelling = true)]
         internal static extern unsafe int SHGetFolderPathW(
@@ -632,7 +647,7 @@ namespace System.Tests
             char* pszPath);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        internal static extern FileAttributes GetFileAttributesW(string lpFileName);
+        internal static extern unsafe FileAttributes GetFileAttributesW(string lpFileName);
 
         public static IEnumerable<object[]> EnvironmentVariableTargets
         {

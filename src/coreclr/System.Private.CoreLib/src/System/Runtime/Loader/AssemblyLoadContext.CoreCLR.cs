@@ -213,24 +213,22 @@ namespace System.Runtime.Loader
         // Assembly load runtime activity name
         private const string AssemblyLoadName = "AssemblyLoad";
 
+        // The native binder can trace assembly loads even when the managed provider is disabled.
+        private static string AssemblyLoadProviderName => EventSource.IsSupported ? NativeRuntimeEventSource.Log.Name : string.Empty;
+
         /// <summary>
         /// Called by the runtime to start an assembly load activity for tracing
         /// </summary>
         [UnmanagedCallersOnly]
         private static unsafe void StartAssemblyLoad(Guid* activityId, Guid* relatedActivityId, Exception* pException)
         {
-            if (!EventSource.IsSupported)
-            {
-                return;
-            }
-
             try
             {
                 // Make sure ActivityTracker is enabled
                 ActivityTracker.Instance.Enable();
 
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStart(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
+                ActivityTracker.Instance.OnStart(AssemblyLoadProviderName, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
             }
             catch (Exception ex)
             {
@@ -244,15 +242,10 @@ namespace System.Runtime.Loader
         [UnmanagedCallersOnly]
         private static unsafe void StopAssemblyLoad(Guid* activityId, Exception* pException)
         {
-            if (!EventSource.IsSupported)
-            {
-                return;
-            }
-
             try
             {
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStop(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
+                ActivityTracker.Instance.OnStop(AssemblyLoadProviderName, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
             }
             catch (Exception ex)
             {

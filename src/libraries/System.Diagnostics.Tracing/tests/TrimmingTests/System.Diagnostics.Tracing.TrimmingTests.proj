@@ -4,6 +4,11 @@
   <ItemGroup>
     <TestConsoleAppSourceFiles Include="EventSourcePropertyValueTest.cs" EnabledProperties="EventSourceSupport" />
     <TestConsoleAppSourceFiles Include="EventSourceManifestTest.cs" EnabledProperties="EventSourceSupport" />
+    <TestConsoleAppSourceFiles Include="EventSourceDisabledTest.cs" DisabledProperties="EventSourceSupport" EnabledProperties="MetricsSupport" />
+    <TestConsoleAppSourceFiles Include="MetricsDisabledTest.cs" DisabledProperties="MetricsSupport" EnabledProperties="EventSourceSupport" />
+    <TestConsoleAppSourceFiles Include="NativeRuntimeEventSourceTrimmedTest.cs"
+                               Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'"
+                               DisabledProperties="EventSourceSupport" />
   </ItemGroup>
 
   <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Build.targets))" />

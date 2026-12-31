@@ -12,6 +12,7 @@ namespace System.Security.Cryptography.X509Certificates
     {
         private static partial ICertificatePal LoadCertificatePal(ReadOnlySpan<byte> data)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* dataPtr = data)
@@ -29,6 +30,7 @@ namespace System.Security.Cryptography.X509Certificates
 
         private static partial ICertificatePal LoadCertificatePalFromFile(string path)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pathPtr = path)
@@ -185,18 +187,25 @@ namespace System.Security.Cryptography.X509Certificates
             const Interop.Crypt32.ExpectedContentTypeFlags ExpectedContentType =
                 Interop.Crypt32.ExpectedContentTypeFlags.CERT_QUERY_CONTENT_FLAG_CERT;
 
-            bool loaded = Interop.Crypt32.CryptQueryObject(
-                objectType,
-                pvObject,
-                ExpectedContentType,
-                Interop.Crypt32.ExpectedFormatTypeFlags.CERT_QUERY_FORMAT_FLAG_ALL,
-                dwFlags: 0,
-                pdwMsgAndCertEncodingType: IntPtr.Zero,
-                out Interop.Crypt32.ContentType actualType,
-                pdwFormatType: IntPtr.Zero,
-                phCertStore: IntPtr.Zero,
-                phMsg: IntPtr.Zero,
-                out SafeCertContextHandle singleContext);
+            Interop.Crypt32.ContentType actualType;
+            SafeCertContextHandle singleContext;
+            bool loaded;
+            // SAFETY: To be audited
+            unsafe
+            {
+                loaded = Interop.Crypt32.CryptQueryObject(
+                    objectType,
+                    pvObject,
+                    ExpectedContentType,
+                    Interop.Crypt32.ExpectedFormatTypeFlags.CERT_QUERY_FORMAT_FLAG_ALL,
+                    dwFlags: 0,
+                    pdwMsgAndCertEncodingType: IntPtr.Zero,
+                    out actualType,
+                    pdwFormatType: IntPtr.Zero,
+                    phCertStore: IntPtr.Zero,
+                    phMsg: IntPtr.Zero,
+                    out singleContext);
+            }
 
             if (!loaded)
             {
@@ -223,14 +232,19 @@ namespace System.Security.Cryptography.X509Certificates
             ReadOnlySpan<char> password,
             X509KeyStorageFlags keyStorageFlags)
         {
-            ArraySegment<byte> reassembled = bagState.ToPfx(password);
+            ArraySegment<byte> reassembled;
+            // SAFETY: To be audited
+            unsafe
+            {
+                reassembled = bagState.ToPfx(password);
+            }
             SafeCertStoreHandle storeHandle = ImportPfx(reassembled, password, keyStorageFlags);
             CryptoPool.Return(reassembled);
 
             return storeHandle;
         }
 
-        private static unsafe SafeCertStoreHandle ImportPfx(
+        private static SafeCertStoreHandle ImportPfx(
             ReadOnlySpan<byte> data,
             ReadOnlySpan<char> password,
             X509KeyStorageFlags keyStorageFlags)
@@ -256,14 +270,22 @@ namespace System.Security.Cryptography.X509Certificates
 
                     Interop.Crypt32.DATA_BLOB blob = new((IntPtr)dataPtr, (uint)data.Length);
 
-                    storeHandle = Interop.Crypt32.PFXImportCertStore(
-                        ref blob,
-                        szPtr,
-                        flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        storeHandle = Interop.Crypt32.PFXImportCertStore(
+                            ref blob,
+                            szPtr,
+                            flags);
+                    }
                 }
                 finally
                 {
-                    CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(szPassword));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(szPassword));
+                    }
                 }
             }
 

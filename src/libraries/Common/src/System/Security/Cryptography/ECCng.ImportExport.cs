@@ -38,6 +38,7 @@ namespace System.Security.Cryptography
             bool includePrivateParameters = (parameters.D != null);
             ECCurve curve = parameters.Curve;
             byte[] blob;
+            // SAFETY: To be audited
             unsafe
             {
                 // We need to build a key blob structured as follows:
@@ -181,6 +182,7 @@ namespace System.Security.Cryptography
             // then throw a CryptographicException.
             CheckMagicValueOfKey(magic, includePrivateParameters);
 
+            // SAFETY: To be audited
             unsafe
             {
                 // Fail-fast if a rogue provider gave us a blob that isn't even the size of the blob header.
@@ -227,7 +229,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        internal static unsafe byte[] GetPrimeCurveParameterBlob(ref ECCurve curve)
+        internal static byte[] GetPrimeCurveParameterBlob(ref ECCurve curve)
         {
             // We need to build a key blob structured as follows:
             //     BCRYPT_ECC_PARAMETER_HEADER  header
@@ -255,13 +257,17 @@ namespace System.Security.Cryptography
             {
                 // Build the header
                 BCRYPT_ECC_PARAMETER_HEADER* pBcryptBlob = (BCRYPT_ECC_PARAMETER_HEADER*)pBlob;
-                pBcryptBlob->Version = Interop.BCrypt.BCRYPT_ECC_PARAMETER_HEADER_V1;
-                pBcryptBlob->cbCofactor = curve.Cofactor.Length;
-                pBcryptBlob->cbFieldLength = curve.A.Length; // P, A, B, X, Y have the same length
-                pBcryptBlob->cbSeed = curve.Seed == null ? 0 : curve.Seed.Length;
-                pBcryptBlob->cbSubgroupOrder = curve.Order.Length;
-                pBcryptBlob->CurveGenerationAlgId = ECCng.GetHashAlgorithmId(curve.Hash);
-                pBcryptBlob->CurveType = ECCng.ConvertToCurveTypeEnum(curve.CurveType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pBcryptBlob->Version = Interop.BCrypt.BCRYPT_ECC_PARAMETER_HEADER_V1;
+                    pBcryptBlob->cbCofactor = curve.Cofactor.Length;
+                    pBcryptBlob->cbFieldLength = curve.A.Length; // P, A, B, X, Y have the same length
+                    pBcryptBlob->cbSeed = curve.Seed == null ? 0 : curve.Seed.Length;
+                    pBcryptBlob->cbSubgroupOrder = curve.Order.Length;
+                    pBcryptBlob->CurveGenerationAlgId = ECCng.GetHashAlgorithmId(curve.Hash);
+                    pBcryptBlob->CurveType = ECCng.ConvertToCurveTypeEnum(curve.CurveType);
+                }
 
                 // Emit the blob
                 int offset = sizeof(BCRYPT_ECC_PARAMETER_HEADER);

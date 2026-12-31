@@ -43,18 +43,50 @@ namespace System
                 FileAccess.Write,
                 useFileAPIs: Console.OutputEncoding.CodePage != UnicodeCodePage || Console.IsErrorRedirected);
 
-        private static IntPtr InputHandle =>
-            Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_INPUT_HANDLE);
+        private static IntPtr InputHandle
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_INPUT_HANDLE);
+                }
+            }
+        }
 
-        private static IntPtr OutputHandle =>
-            Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_OUTPUT_HANDLE);
+        private static IntPtr OutputHandle
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_OUTPUT_HANDLE);
+                }
+            }
+        }
 
-        private static IntPtr ErrorHandle =>
-            Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_ERROR_HANDLE);
+        private static IntPtr ErrorHandle
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_ERROR_HANDLE);
+                }
+            }
+        }
 
         private static Stream GetStandardFile(int handleType, FileAccess access, bool useFileAPIs)
         {
-            IntPtr handle = Interop.Kernel32.GetStdHandle(handleType);
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.GetStdHandle(handleType);
+            }
 
             // If someone launches a managed process via CreateProcess, stdout,
             // stderr, & stdin could independently be set to INVALID_HANDLE_VALUE.
@@ -80,14 +112,19 @@ namespace System
         // you can still spawn a Windows app via CreateProcess and read stdout
         // and stderr. So, we always need to check each handle independently for validity
         // by trying to write or read to it, unless it is -1.
-        private static unsafe bool ConsoleHandleIsWritable(IntPtr outErrHandle)
+        private static bool ConsoleHandleIsWritable(IntPtr outErrHandle)
         {
             // Windows apps may have non-null valid looking handle values for
             // stdin, stdout and stderr, but they may not be readable or
             // writable.  Verify this by calling WriteFile in the
             // appropriate modes. This must handle console-less Windows apps.
             byte junkByte = 0x41;
-            int r = Interop.Kernel32.WriteFile(outErrHandle, &junkByte, 0, out _, IntPtr.Zero);
+            int r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                r = Interop.Kernel32.WriteFile(outErrHandle, &junkByte, 0, out _, IntPtr.Zero);
+            }
             return r != 0; // In Win32 apps w/ no console, bResult should be 0 for failure.
         }
 
@@ -99,7 +136,12 @@ namespace System
 
         private static SafeFileHandle OpenStandardHandle(int handleType)
         {
-            IntPtr handle = Interop.Kernel32.GetStdHandle(handleType);
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.GetStdHandle(handleType);
+            }
             return new SafeFileHandle(handle, ownsHandle: false);
         }
 
@@ -112,9 +154,13 @@ namespace System
         {
             if (enc.CodePage != UnicodeCodePage)
             {
-                if (!Interop.Kernel32.SetConsoleCP(enc.CodePage))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    HandleSetConsoleEncodingError(Marshal.GetLastPInvokeError());
+                    if (!Interop.Kernel32.SetConsoleCP(enc.CodePage))
+                    {
+                        HandleSetConsoleEncodingError(Marshal.GetLastPInvokeError());
+                    }
                 }
             }
         }
@@ -128,9 +174,13 @@ namespace System
         {
             if (enc.CodePage != UnicodeCodePage)
             {
-                if (!Interop.Kernel32.SetConsoleOutputCP(enc.CodePage))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    HandleSetConsoleEncodingError(Marshal.GetLastPInvokeError());
+                    if (!Interop.Kernel32.SetConsoleOutputCP(enc.CodePage))
+                    {
+                        HandleSetConsoleEncodingError(Marshal.GetLastPInvokeError());
+                    }
                 }
             }
         }
@@ -168,7 +218,12 @@ namespace System
         private static bool IsHandleRedirected(IntPtr handle)
         {
             // If handle is not to a character device, we must be redirected:
-            uint fileType = Interop.Kernel32.GetFileType(handle);
+            uint fileType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fileType = Interop.Kernel32.GetFileType(handle);
+            }
             if ((fileType & Interop.Kernel32.FileTypes.FILE_TYPE_CHAR) != Interop.Kernel32.FileTypes.FILE_TYPE_CHAR)
                 return true;
 
@@ -295,7 +350,12 @@ namespace System
             {
                 try
                 {
-                    short s = Interop.User32.GetKeyState(NumberLockVKCode);
+                    short s;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s = Interop.User32.GetKeyState(NumberLockVKCode);
+                    }
                     return (s & 1) == 1;
                 }
                 catch (Exception)
@@ -314,7 +374,12 @@ namespace System
             {
                 try
                 {
-                    short s = Interop.User32.GetKeyState(CapsLockVKCode);
+                    short s;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s = Interop.User32.GetKeyState(CapsLockVKCode);
+                    }
                     return (s & 1) == 1;
                 }
                 catch (Exception)
@@ -336,7 +401,14 @@ namespace System
 
                 while (true)
                 {
-                    bool r = Interop.Kernel32.PeekConsoleInput(InputHandle, out Interop.INPUT_RECORD ir, 1, out int numEventsRead);
+                    Interop.INPUT_RECORD ir;
+                    int numEventsRead;
+                    bool r;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.PeekConsoleInput(InputHandle, out ir, 1, out numEventsRead);
+                    }
                     if (!r)
                     {
                         int errorCode = Marshal.GetLastPInvokeError();
@@ -351,7 +423,11 @@ namespace System
                     // Skip non-significant events.
                     if (!IsReadKeyEvent(ref ir))
                     {
-                        r = Interop.Kernel32.ReadConsoleInput(InputHandle, out _, 1, out _);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            r = Interop.Kernel32.ReadConsoleInput(InputHandle, out _, 1, out _);
+                        }
 
                         if (!r)
                             throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
@@ -392,7 +468,12 @@ namespace System
 
                     while (true)
                     {
-                        r = Interop.Kernel32.ReadConsoleInput(InputHandle, out ir, 1, out int numEventsRead);
+                        int numEventsRead;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            r = Interop.Kernel32.ReadConsoleInput(InputHandle, out ir, 1, out numEventsRead);
+                        }
                         if (!r)
                         {
                             // This will fail when stdin is redirected from a file or pipe.
@@ -458,8 +539,13 @@ namespace System
                 if (handle == InvalidHandleValue)
                     throw new IOException(SR.IO_NoConsole);
 
-                if (!Interop.Kernel32.GetConsoleMode(handle, out int mode))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                int mode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleMode(handle, out mode))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 return (mode & Interop.Kernel32.ENABLE_PROCESSED_INPUT) == 0;
             }
@@ -469,8 +555,13 @@ namespace System
                 if (handle == InvalidHandleValue)
                     throw new IOException(SR.IO_NoConsole);
 
-                if (!Interop.Kernel32.GetConsoleMode(handle, out int mode))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                int mode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleMode(handle, out mode))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 if (value)
                 {
@@ -481,8 +572,12 @@ namespace System
                     mode |= Interop.Kernel32.ENABLE_PROCESSED_INPUT;
                 }
 
-                if (!Interop.Kernel32.SetConsoleMode(handle, mode))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.SetConsoleMode(handle, mode))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
@@ -518,7 +613,11 @@ namespace System
                 attrs = (short)(((uint)(ushort)attrs) | ((uint)(ushort)c));
                 // Ignore errors here - there are some scenarios for running code that wants
                 // to print in colors to the console in a Windows application.
-                Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, attrs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, attrs);
+                }
             }
         }
 
@@ -552,7 +651,11 @@ namespace System
                 attrs = (short)(((uint)(ushort)attrs) | ((uint)(ushort)c));
                 // Ignore errors here - there are some scenarios for running code that wants
                 // to print in colors to the console in a Windows application.
-                Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, attrs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, attrs);
+                }
             }
         }
 
@@ -570,7 +673,11 @@ namespace System
 
             // Ignore errors here - there are some scenarios for running code that wants
             // to print in colors to the console in a Windows application.
-            Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, (short)(ushort)_defaultColors);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.SetConsoleTextAttribute(OutputHandle, (short)(ushort)_defaultColors);
+            }
         }
 
         public static int CursorSize
@@ -578,8 +685,12 @@ namespace System
             get
             {
                 Interop.Kernel32.CONSOLE_CURSOR_INFO cci;
-                if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 return cci.dwSize;
             }
@@ -590,12 +701,20 @@ namespace System
                     throw new ArgumentOutOfRangeException(nameof(value), value, SR.ArgumentOutOfRange_CursorSize);
 
                 Interop.Kernel32.CONSOLE_CURSOR_INFO cci;
-                if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 cci.dwSize = value;
-                if (!Interop.Kernel32.SetConsoleCursorInfo(OutputHandle, ref cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.SetConsoleCursorInfo(OutputHandle, ref cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
@@ -604,30 +723,42 @@ namespace System
             get
             {
                 Interop.Kernel32.CONSOLE_CURSOR_INFO cci;
-                if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 return cci.bVisible != Interop.BOOL.FALSE;
             }
             set
             {
                 Interop.Kernel32.CONSOLE_CURSOR_INFO cci;
-                if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetConsoleCursorInfo(OutputHandle, out cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
 
                 cci.bVisible = value ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-                if (!Interop.Kernel32.SetConsoleCursorInfo(OutputHandle, ref cci))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.SetConsoleCursorInfo(OutputHandle, ref cci))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
-        public static unsafe (int Left, int Top) GetCursorPosition()
+        public static (int Left, int Top) GetCursorPosition()
         {
             Interop.Kernel32.CONSOLE_SCREEN_BUFFER_INFO csbi = GetBufferInfo();
             return (csbi.dwCursorPosition.X, csbi.dwCursorPosition.Y);
         }
 
-        public static unsafe string Title
+        public static string Title
         {
             get
             {
@@ -639,7 +770,11 @@ namespace System
 
                     fixed (char* c = builder)
                     {
-                        result = Interop.Kernel32.GetConsoleTitleW(c, (uint)builder.Capacity);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Kernel32.GetConsoleTitleW(c, (uint)builder.Capacity);
+                        }
                     }
 
                     // The documentation asserts that the console's title is stored in a shared 64KB buffer.
@@ -678,12 +813,16 @@ namespace System
             }
             set
             {
-                if (!Interop.Kernel32.SetConsoleTitle(value))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.SetConsoleTitle(value))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
-        public static unsafe void Beep()
+        public static void Beep()
         {
             if (!Console.IsOutputRedirected)
             {
@@ -706,7 +845,11 @@ namespace System
                 }
             }
 
-            Interop.Kernel32.Beep(frequency: 800, duration: 200);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.Beep(frequency: 800, duration: 200);
+            }
         }
 
         public static void Beep(int frequency, int duration)
@@ -718,10 +861,14 @@ namespace System
                 throw new ArgumentOutOfRangeException(nameof(frequency), frequency, SR.Format(SR.ArgumentOutOfRange_BeepFrequency, MinBeepFrequency, MaxBeepFrequency));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(duration);
 
-            Interop.Kernel32.Beep(frequency, duration);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.Beep(frequency, duration);
+            }
         }
 
-        public static unsafe void MoveBufferArea(int sourceLeft, int sourceTop,
+        public static void MoveBufferArea(int sourceLeft, int sourceTop,
             int sourceWidth, int sourceHeight, int targetLeft, int targetTop,
             char sourceChar, ConsoleColor sourceForeColor,
             ConsoleColor sourceBackColor)
@@ -771,7 +918,13 @@ namespace System
 
             bool r;
             fixed (Interop.Kernel32.CHAR_INFO* pCharInfo = data)
-                r = Interop.Kernel32.ReadConsoleOutput(OutputHandle, pCharInfo, bufferSize, bufferCoord, ref readRegion);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = Interop.Kernel32.ReadConsoleOutput(OutputHandle, pCharInfo, bufferSize, bufferCoord, ref readRegion);
+                }
+            }
             if (!r)
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
 
@@ -785,12 +938,20 @@ namespace System
             for (int i = sourceTop; i < sourceTop + sourceHeight; i++)
             {
                 writeCoord.Y = (short)i;
-                r = Interop.Kernel32.FillConsoleOutputCharacter(OutputHandle, sourceChar, sourceWidth, writeCoord, out numWritten);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = Interop.Kernel32.FillConsoleOutputCharacter(OutputHandle, sourceChar, sourceWidth, writeCoord, out numWritten);
+                }
                 Debug.Assert(numWritten == sourceWidth, "FillConsoleOutputCharacter wrote the wrong number of chars!");
                 if (!r)
                     throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
 
-                r = Interop.Kernel32.FillConsoleOutputAttribute(OutputHandle, attr, sourceWidth, writeCoord, out numWritten);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = Interop.Kernel32.FillConsoleOutputAttribute(OutputHandle, attr, sourceWidth, writeCoord, out numWritten);
+                }
                 if (!r)
                     throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
             }
@@ -803,7 +964,13 @@ namespace System
             writeRegion.Bottom = (short)(targetTop + sourceHeight);
 
             fixed (Interop.Kernel32.CHAR_INFO* pCharInfo = data)
-                Interop.Kernel32.WriteConsoleOutput(OutputHandle, pCharInfo, bufferSize, bufferCoord, ref writeRegion);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.WriteConsoleOutput(OutputHandle, pCharInfo, bufferSize, bufferCoord, ref writeRegion);
+                }
+            }
         }
 
         public static void Clear()
@@ -825,21 +992,29 @@ namespace System
 
             // fill the entire screen with blanks
 
-            success = Interop.Kernel32.FillConsoleOutputCharacter(hConsole, ' ',
-                conSize, coordScreen, out _);
-            if (!success)
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Kernel32.FillConsoleOutputCharacter(hConsole, ' ',
+                    conSize, coordScreen, out _);
+                if (!success)
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
 
-            // now set the buffer's attributes accordingly
+                // now set the buffer's attributes accordingly
 
-            success = Interop.Kernel32.FillConsoleOutputAttribute(hConsole, csbi.wAttributes,
-                conSize, coordScreen, out _);
+                success = Interop.Kernel32.FillConsoleOutputAttribute(hConsole, csbi.wAttributes,
+                    conSize, coordScreen, out _);
+            }
             if (!success)
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
 
             // put the cursor at (0, 0)
 
-            success = Interop.Kernel32.SetConsoleCursorPosition(hConsole, coordScreen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.Kernel32.SetConsoleCursorPosition(hConsole, coordScreen);
+            }
             if (!success)
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
         }
@@ -850,17 +1025,21 @@ namespace System
             Interop.Kernel32.COORD coords = default;
             coords.X = (short)left;
             coords.Y = (short)top;
-            if (!Interop.Kernel32.SetConsoleCursorPosition(hConsole, coords))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Give a nice error message for out of range sizes
-                int errorCode = Marshal.GetLastPInvokeError();
-                Interop.Kernel32.CONSOLE_SCREEN_BUFFER_INFO csbi = GetBufferInfo();
-                if (left >= csbi.dwSize.X)
-                    throw new ArgumentOutOfRangeException(nameof(left), left, SR.ArgumentOutOfRange_ConsoleBufferBoundaries);
-                if (top >= csbi.dwSize.Y)
-                    throw new ArgumentOutOfRangeException(nameof(top), top, SR.ArgumentOutOfRange_ConsoleBufferBoundaries);
+                if (!Interop.Kernel32.SetConsoleCursorPosition(hConsole, coords))
+                {
+                    // Give a nice error message for out of range sizes
+                    int errorCode = Marshal.GetLastPInvokeError();
+                    Interop.Kernel32.CONSOLE_SCREEN_BUFFER_INFO csbi = GetBufferInfo();
+                    if (left >= csbi.dwSize.X)
+                        throw new ArgumentOutOfRangeException(nameof(left), left, SR.ArgumentOutOfRange_ConsoleBufferBoundaries);
+                    if (top >= csbi.dwSize.Y)
+                        throw new ArgumentOutOfRangeException(nameof(top), top, SR.ArgumentOutOfRange_ConsoleBufferBoundaries);
 
-                throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                    throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                }
             }
         }
 
@@ -903,9 +1082,13 @@ namespace System
             Interop.Kernel32.COORD size = default;
             size.X = (short)width;
             size.Y = (short)height;
-            if (!Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, size))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                if (!Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, size))
+                {
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
@@ -915,7 +1098,12 @@ namespace System
             {
                 // Note this varies based on current screen resolution and
                 // current console font.  Do not cache this value.
-                Interop.Kernel32.COORD bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
+                Interop.Kernel32.COORD bounds;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
+                }
                 return bounds.X;
             }
         }
@@ -926,7 +1114,12 @@ namespace System
             {
                 // Note this varies based on current screen resolution and
                 // current console font.  Do not cache this value.
-                Interop.Kernel32.COORD bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
+                Interop.Kernel32.COORD bounds;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
+                }
                 return bounds.Y;
             }
         }
@@ -984,7 +1177,7 @@ namespace System
             }
         }
 
-        public static unsafe void SetWindowPosition(int left, int top)
+        public static void SetWindowPosition(int left, int top)
         {
             // Get the size of the current console window
             Interop.Kernel32.CONSOLE_SCREEN_BUFFER_INFO csbi = GetBufferInfo();
@@ -1005,12 +1198,17 @@ namespace System
             srWindow.Left = (short)left;
             srWindow.Top = (short)top;
 
-            bool r = Interop.Kernel32.SetConsoleWindowInfo(OutputHandle, true, &srWindow);
+            bool r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                r = Interop.Kernel32.SetConsoleWindowInfo(OutputHandle, true, &srWindow);
+            }
             if (!r)
                 throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
         }
 
-        public static unsafe void SetWindowSize(int width, int height)
+        public static void SetWindowSize(int width, int height)
         {
             if (Console.IsOutputRedirected)
             {
@@ -1045,8 +1243,12 @@ namespace System
             }
             if (resizeBuffer)
             {
-                if (!Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, size))
-                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, size))
+                        throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError());
+                }
             }
 
             Interop.Kernel32.SMALL_RECT srWindow = csbi.srWindow;
@@ -1054,24 +1256,28 @@ namespace System
             srWindow.Bottom = (short)(srWindow.Top + height - 1);
             srWindow.Right = (short)(srWindow.Left + width - 1);
 
-            if (!Interop.Kernel32.SetConsoleWindowInfo(OutputHandle, true, &srWindow))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-
-                // If we resized the buffer, un-resize it.
-                if (resizeBuffer)
+                if (!Interop.Kernel32.SetConsoleWindowInfo(OutputHandle, true, &srWindow))
                 {
-                    Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, csbi.dwSize);
+                    int errorCode = Marshal.GetLastPInvokeError();
+
+                    // If we resized the buffer, un-resize it.
+                    if (resizeBuffer)
+                    {
+                        Interop.Kernel32.SetConsoleScreenBufferSize(OutputHandle, csbi.dwSize);
+                    }
+
+                    // Try to give a better error message here
+                    Interop.Kernel32.COORD bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
+                    if (width > bounds.X)
+                        throw new ArgumentOutOfRangeException(nameof(width), width, SR.Format(SR.ArgumentOutOfRange_ConsoleWindowSize_Size, bounds.X));
+                    if (height > bounds.Y)
+                        throw new ArgumentOutOfRangeException(nameof(height), height, SR.Format(SR.ArgumentOutOfRange_ConsoleWindowSize_Size, bounds.Y));
+
+                    throw Win32Marshal.GetExceptionForWin32Error(errorCode);
                 }
-
-                // Try to give a better error message here
-                Interop.Kernel32.COORD bounds = Interop.Kernel32.GetLargestConsoleWindowSize(OutputHandle);
-                if (width > bounds.X)
-                    throw new ArgumentOutOfRangeException(nameof(width), width, SR.Format(SR.ArgumentOutOfRange_ConsoleWindowSize_Size, bounds.X));
-                if (height > bounds.Y)
-                    throw new ArgumentOutOfRangeException(nameof(height), height, SR.Format(SR.ArgumentOutOfRange_ConsoleWindowSize_Size, bounds.Y));
-
-                throw Win32Marshal.GetExceptionForWin32Error(errorCode);
             }
         }
 
@@ -1124,14 +1330,18 @@ namespace System
             // Note that if stdout is redirected to a file, the console handle may be a file.
             // First try stdout; if this fails, try stderr and then stdin.
             Interop.Kernel32.CONSOLE_SCREEN_BUFFER_INFO csbi;
-            if (!Interop.Kernel32.GetConsoleScreenBufferInfo(outputHandle, out csbi) &&
-                !Interop.Kernel32.GetConsoleScreenBufferInfo(ErrorHandle, out csbi) &&
-                !Interop.Kernel32.GetConsoleScreenBufferInfo(InputHandle, out csbi))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-                if (errorCode == Interop.Errors.ERROR_INVALID_HANDLE && !throwOnNoConsole)
-                    return default;
-                throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                if (!Interop.Kernel32.GetConsoleScreenBufferInfo(outputHandle, out csbi) &&
+                    !Interop.Kernel32.GetConsoleScreenBufferInfo(ErrorHandle, out csbi) &&
+                    !Interop.Kernel32.GetConsoleScreenBufferInfo(InputHandle, out csbi))
+                {
+                    int errorCode = Marshal.GetLastPInvokeError();
+                    if (errorCode == Interop.Errors.ERROR_INVALID_HANDLE && !throwOnNoConsole)
+                        return default;
+                    throw Win32Marshal.GetExceptionForWin32Error(errorCode);
+                }
             }
 
             if (!_haveReadDefaultColors)
@@ -1161,7 +1371,11 @@ namespace System
             {
                 Debug.Assert(handle != IntPtr.Zero && handle != InvalidHandleValue, "ConsoleStream expects a valid handle!");
                 _handle = handle;
-                _isPipe = Interop.Kernel32.GetFileType(handle) == Interop.Kernel32.FileTypes.FILE_TYPE_PIPE;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _isPipe = Interop.Kernel32.GetFileType(handle) == Interop.Kernel32.FileTypes.FILE_TYPE_PIPE;
+                }
                 _useFileAPIs = useFileAPIs;
             }
 
@@ -1207,7 +1421,7 @@ namespace System
             // world working set and to avoid requiring a reference to the
             // System.IO.FileSystem contract.
 
-            private static unsafe int ReadFileNative(IntPtr hFile, Span<byte> buffer, bool isPipe, out int bytesRead, bool useFileAPIs)
+            private static int ReadFileNative(IntPtr hFile, Span<byte> buffer, bool isPipe, out int bytesRead, bool useFileAPIs)
             {
                 if (buffer.IsEmpty)
                 {
@@ -1220,13 +1434,21 @@ namespace System
                 {
                     if (useFileAPIs)
                     {
-                        readSuccess = (0 != Interop.Kernel32.ReadFile(hFile, p, buffer.Length, out bytesRead, IntPtr.Zero));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            readSuccess = (0 != Interop.Kernel32.ReadFile(hFile, p, buffer.Length, out bytesRead, IntPtr.Zero));
+                        }
                     }
                     else
                     {
                         // If the code page could be Unicode, we should use ReadConsole instead, e.g.
                         int charsRead;
-                        readSuccess = Interop.Kernel32.ReadConsole(hFile, p, buffer.Length / BytesPerWChar, out charsRead, IntPtr.Zero);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            readSuccess = Interop.Kernel32.ReadConsole(hFile, p, buffer.Length / BytesPerWChar, out charsRead, IntPtr.Zero);
+                        }
                         bytesRead = charsRead * BytesPerWChar;
                     }
                 }
@@ -1242,7 +1464,7 @@ namespace System
                 return errorCode;
             }
 
-            internal static unsafe int WriteFileNative(IntPtr hFile, ReadOnlySpan<byte> bytes, bool useFileAPIs)
+            internal static int WriteFileNative(IntPtr hFile, ReadOnlySpan<byte> bytes, bool useFileAPIs)
             {
                 if (bytes.IsEmpty)
                     return Interop.Errors.ERROR_SUCCESS;
@@ -1253,7 +1475,11 @@ namespace System
                     if (useFileAPIs)
                     {
                         int numBytesWritten;
-                        writeSuccess = (0 != Interop.Kernel32.WriteFile(hFile, p, bytes.Length, out numBytesWritten, IntPtr.Zero));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            writeSuccess = (0 != Interop.Kernel32.WriteFile(hFile, p, bytes.Length, out numBytesWritten, IntPtr.Zero));
+                        }
                         // In some cases we have seen numBytesWritten returned that is twice count;
                         // so we aren't asserting the value of it. See https://github.com/dotnet/runtime/issues/23776
                     }
@@ -1266,7 +1492,11 @@ namespace System
                         // However, we do not need to worry about that because the StreamWriter in Console has
                         // a much shorter buffer size anyway.
                         int charsWritten;
-                        writeSuccess = Interop.Kernel32.WriteConsole(hFile, p, bytes.Length / BytesPerWChar, out charsWritten, IntPtr.Zero);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            writeSuccess = Interop.Kernel32.WriteConsole(hFile, p, bytes.Length / BytesPerWChar, out charsWritten, IntPtr.Zero);
+                        }
                         Debug.Assert(!writeSuccess || bytes.Length / BytesPerWChar == charsWritten);
                     }
                 }

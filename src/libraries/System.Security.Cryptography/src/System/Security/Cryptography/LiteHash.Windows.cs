@@ -52,14 +52,20 @@ namespace System.Security.Cryptography
                 _ => throw FailThrow(algorithm),
             };
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(
-                algorithmHandle,
-                out SafeBCryptHashHandle hashHandle,
-                pbHashObject: IntPtr.Zero,
-                cbHashObject: 0,
-                key,
-                key.Length,
-                BCryptCreateHashFlags.None);
+            SafeBCryptHashHandle hashHandle;
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(
+                    algorithmHandle,
+                    out hashHandle,
+                    pbHashObject: IntPtr.Zero,
+                    cbHashObject: 0,
+                    key,
+                    key.Length,
+                    BCryptCreateHashFlags.None);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -69,12 +75,16 @@ namespace System.Security.Cryptography
 
             if (!customizationString.IsEmpty)
             {
-                ntStatus = Internal.NativeCrypto.Cng.Interop.BCryptSetProperty(
-                    hashHandle,
-                    BCRYPT_CUSTOMIZATION_STRING,
-                    customizationString,
-                    customizationString.Length,
-                    0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Internal.NativeCrypto.Cng.Interop.BCryptSetProperty(
+                        hashHandle,
+                        BCRYPT_CUSTOMIZATION_STRING,
+                        customizationString,
+                        customizationString.Length,
+                        0);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -107,14 +117,18 @@ namespace System.Security.Cryptography
             }
         }
 
-        public unsafe void Reset()
+        public void Reset()
         {
             // Reset only does something meaningful in XOF mode. In non-XOF mode, Finalize always
             // does a reset.
             if ((_finishFlags & BCRYPT_HASH_DONT_RESET_FLAG) == BCRYPT_HASH_DONT_RESET_FLAG)
             {
                 Span<byte> buffer = [0];
-                CheckStatus(Interop.BCrypt.BCryptFinishHash(_hashHandle, buffer, 0, dwFlags: 0));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckStatus(Interop.BCrypt.BCryptFinishHash(_hashHandle, buffer, 0, dwFlags: 0));
+                }
             }
         }
 
@@ -125,27 +139,39 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            CheckStatus(Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CheckStatus(Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0));
+            }
         }
 
-        public unsafe int Current(Span<byte> destination)
+        public int Current(Span<byte> destination)
         {
             fixed (byte* pDestination = &Helpers.GetNonNullPinnableReference(destination))
             {
                 using (SafeBCryptHashHandle dup = Interop.BCrypt.BCryptDuplicateHash(_hashHandle))
                 {
-                    CheckStatus(Interop.BCrypt.BCryptFinishHash(dup, pDestination, destination.Length, _finishFlags));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CheckStatus(Interop.BCrypt.BCryptFinishHash(dup, pDestination, destination.Length, _finishFlags));
+                    }
                 }
             }
 
             return destination.Length;
         }
 
-        public unsafe int Finalize(Span<byte> destination)
+        public int Finalize(Span<byte> destination)
         {
             fixed (byte* pDestination = &Helpers.GetNonNullPinnableReference(destination))
             {
-                CheckStatus(Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, _finishFlags));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckStatus(Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, _finishFlags));
+                }
             }
 
             return destination.Length;
@@ -188,14 +214,19 @@ namespace System.Security.Cryptography
 
             SafeBCryptHashHandle hashHandle;
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(
-                _algorithm,
-                out hashHandle,
-                pbHashObject: IntPtr.Zero,
-                cbHashObject: 0,
-                secret: ReadOnlySpan<byte>.Empty,
-                cbSecret: 0,
-                BCryptCreateHashFlags.None);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(
+                    _algorithm,
+                    out hashHandle,
+                    pbHashObject: IntPtr.Zero,
+                    cbHashObject: 0,
+                    secret: ReadOnlySpan<byte>.Empty,
+                    cbSecret: 0,
+                    BCryptCreateHashFlags.None);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -234,7 +265,12 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -242,11 +278,16 @@ namespace System.Security.Cryptography
             }
         }
 
-        public unsafe int Finalize(Span<byte> destination)
+        public int Finalize(Span<byte> destination)
         {
             fixed (byte* pDestination = &Helpers.GetNonNullPinnableReference(destination))
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, dwFlags: 0);
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, dwFlags: 0);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -262,12 +303,17 @@ namespace System.Security.Cryptography
 
         public void Reset() => Finalize(Span<byte>.Empty);
 
-        public unsafe void Current(Span<byte> destination)
+        public void Current(Span<byte> destination)
         {
             using (SafeBCryptHashHandle tmpHash = Interop.BCrypt.BCryptDuplicateHash(_hashHandle))
             fixed (byte* pDestination = &Helpers.GetNonNullPinnableReference(destination))
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(tmpHash, pDestination, destination.Length, dwFlags: 0);
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptFinishHash(tmpHash, pDestination, destination.Length, dwFlags: 0);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -282,11 +328,16 @@ namespace System.Security.Cryptography
             return new LiteXof(clone, _algorithm);
         }
 
-        public unsafe void Read(Span<byte> destination)
+        public void Read(Span<byte> destination)
         {
             fixed (byte* pDestination = &Helpers.GetNonNullPinnableReference(destination))
             {
-                NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, dwFlags: BCRYPT_HASH_DONT_RESET_FLAG);
+                NTSTATUS ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, pDestination, destination.Length, dwFlags: BCRYPT_HASH_DONT_RESET_FLAG);
+                }
 
                 if (ntStatus != NTSTATUS.STATUS_SUCCESS)
                 {
@@ -322,14 +373,19 @@ namespace System.Security.Cryptography
 
             SafeBCryptHashHandle hashHandle;
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(
-                algorithmHandle,
-                out hashHandle,
-                pbHashObject: IntPtr.Zero,
-                cbHashObject: 0,
-                secret: ReadOnlySpan<byte>.Empty,
-                cbSecret: 0,
-                BCryptCreateHashFlags.None);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(
+                    algorithmHandle,
+                    out hashHandle,
+                    pbHashObject: IntPtr.Zero,
+                    cbHashObject: 0,
+                    secret: ReadOnlySpan<byte>.Empty,
+                    cbSecret: 0,
+                    BCryptCreateHashFlags.None);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -347,7 +403,12 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -359,7 +420,12 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(destination.Length >= _hashSizeInBytes, $"{destination.Length} >= {_hashSizeInBytes}");
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, destination, _hashSizeInBytes, dwFlags: 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, destination, _hashSizeInBytes, dwFlags: 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -395,14 +461,19 @@ namespace System.Security.Cryptography
 
             SafeBCryptHashHandle hashHandle;
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptCreateHash(
-                algorithmHandle,
-                out hashHandle,
-                pbHashObject: IntPtr.Zero,
-                cbHashObject: 0,
-                key,
-                key.Length,
-                BCryptCreateHashFlags.None);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptCreateHash(
+                    algorithmHandle,
+                    out hashHandle,
+                    pbHashObject: IntPtr.Zero,
+                    cbHashObject: 0,
+                    key,
+                    key.Length,
+                    BCryptCreateHashFlags.None);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -420,7 +491,12 @@ namespace System.Security.Cryptography
                 return;
             }
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptHashData(_hashHandle, data, data.Length, dwFlags: 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {
@@ -432,7 +508,12 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(destination.Length >= _hashSizeInBytes);
 
-            NTSTATUS ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, destination, _hashSizeInBytes, dwFlags: 0);
+            NTSTATUS ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.BCrypt.BCryptFinishHash(_hashHandle, destination, _hashSizeInBytes, dwFlags: 0);
+            }
 
             if (ntStatus != NTSTATUS.STATUS_SUCCESS)
             {

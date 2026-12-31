@@ -8,7 +8,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics.Tensors
 {
-    public static unsafe partial class TensorPrimitives
+    public static partial class TensorPrimitives
     {
         /// <summary>Operator that takes one input value and returns a single value.</summary>
         /// <remarks>The input type must be a quarter of the size of the output type.</remarks>
@@ -37,125 +37,129 @@ namespace System.Numerics.Tensors
                 ThrowHelper.ThrowArgument_DestinationTooShort();
             }
 
-            ref TInput sourceRef = ref MemoryMarshal.GetReference(x);
-            ref TOutput destinationRef = ref MemoryMarshal.GetReference(destination);
-            int i = 0, oneVectorFromEnd;
-
-            if (Vector512.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(Vector512<TInput>.IsSupported);
-                Debug.Assert(Vector512<TOutput>.IsSupported);
+                ref TInput sourceRef = ref MemoryMarshal.GetReference(x);
+                ref TOutput destinationRef = ref MemoryMarshal.GetReference(destination);
+                int i = 0, oneVectorFromEnd;
 
-                oneVectorFromEnd = x.Length - Vector512<TInput>.Count;
-                if (i <= oneVectorFromEnd)
+                if (Vector512.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
                 {
-                    // Loop handling one input vector / four output vectors at a time.
-                    do
+                    Debug.Assert(Vector512<TInput>.IsSupported);
+                    Debug.Assert(Vector512<TOutput>.IsSupported);
+
+                    oneVectorFromEnd = x.Length - Vector512<TInput>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        (Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>) results = TUnaryOperator.Invoke(Vector512.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector512<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 3)));
+                        // Loop handling one input vector / four output vectors at a time.
+                        do
+                        {
+                            (Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>) results = TUnaryOperator.Invoke(Vector512.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector512<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 3)));
 
-                        i += Vector512<TInput>.Count;
+                            i += Vector512<TInput>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final input vector.
+                        if (i != x.Length)
+                        {
+                            i = x.Length - Vector512<TInput>.Count;
+
+                            (Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>) results = TUnaryOperator.Invoke(Vector512.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector512<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 3)));
+                        }
+
+                        return;
                     }
-                    while (i <= oneVectorFromEnd);
-
-                    // Handle any remaining elements with a final input vector.
-                    if (i != x.Length)
-                    {
-                        i = x.Length - Vector512<TInput>.Count;
-
-                        (Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>, Vector512<TOutput>) results = TUnaryOperator.Invoke(Vector512.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector512<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector512<TOutput>.Count * 3)));
-                    }
-
-                    return;
                 }
-            }
 
-            if (Vector256.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
-            {
-                Debug.Assert(Vector256<TInput>.IsSupported);
-                Debug.Assert(Vector256<TOutput>.IsSupported);
-
-                oneVectorFromEnd = x.Length - Vector256<TInput>.Count;
-                if (i <= oneVectorFromEnd)
+                if (Vector256.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
                 {
-                    // Loop handling one input vector / two output vectors at a time.
-                    do
+                    Debug.Assert(Vector256<TInput>.IsSupported);
+                    Debug.Assert(Vector256<TOutput>.IsSupported);
+
+                    oneVectorFromEnd = x.Length - Vector256<TInput>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        (Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>) results = TUnaryOperator.Invoke(Vector256.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector256<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 3)));
+                        // Loop handling one input vector / two output vectors at a time.
+                        do
+                        {
+                            (Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>) results = TUnaryOperator.Invoke(Vector256.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector256<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 3)));
 
-                        i += Vector256<TInput>.Count;
+                            i += Vector256<TInput>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final input vector.
+                        if (i != x.Length)
+                        {
+                            i = x.Length - Vector256<TInput>.Count;
+
+                            (Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>) results = TUnaryOperator.Invoke(Vector256.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector256<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 3)));
+                        }
+
+                        return;
                     }
-                    while (i <= oneVectorFromEnd);
-
-                    // Handle any remaining elements with a final input vector.
-                    if (i != x.Length)
-                    {
-                        i = x.Length - Vector256<TInput>.Count;
-
-                        (Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>, Vector256<TOutput>) results = TUnaryOperator.Invoke(Vector256.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector256<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector256<TOutput>.Count * 3)));
-                    }
-
-                    return;
                 }
-            }
 
-            if (Vector128.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
-            {
-                Debug.Assert(Vector128<TInput>.IsSupported);
-                Debug.Assert(Vector128<TOutput>.IsSupported);
-
-                oneVectorFromEnd = x.Length - Vector128<TInput>.Count;
-                if (i <= oneVectorFromEnd)
+                if (Vector128.IsHardwareAccelerated && TUnaryOperator.Vectorizable)
                 {
-                    // Loop handling one input vector / two output vectors at a time.
-                    do
+                    Debug.Assert(Vector128<TInput>.IsSupported);
+                    Debug.Assert(Vector128<TOutput>.IsSupported);
+
+                    oneVectorFromEnd = x.Length - Vector128<TInput>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        (Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>) results = TUnaryOperator.Invoke(Vector128.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector128<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 3)));
+                        // Loop handling one input vector / two output vectors at a time.
+                        do
+                        {
+                            (Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>) results = TUnaryOperator.Invoke(Vector128.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector128<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 3)));
 
-                        i += Vector128<TInput>.Count;
+                            i += Vector128<TInput>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final input vector.
+                        if (i != x.Length)
+                        {
+                            i = x.Length - Vector128<TInput>.Count;
+
+                            (Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>) results = TUnaryOperator.Invoke(Vector128.LoadUnsafe(ref sourceRef, (uint)i));
+                            results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
+                            results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector128<TOutput>.Count));
+                            results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 2)));
+                            results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 3)));
+                        }
+
+                        return;
                     }
-                    while (i <= oneVectorFromEnd);
-
-                    // Handle any remaining elements with a final input vector.
-                    if (i != x.Length)
-                    {
-                        i = x.Length - Vector128<TInput>.Count;
-
-                        (Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>, Vector128<TOutput>) results = TUnaryOperator.Invoke(Vector128.LoadUnsafe(ref sourceRef, (uint)i));
-                        results.Item1.StoreUnsafe(ref destinationRef, (uint)i);
-                        results.Item2.StoreUnsafe(ref destinationRef, (uint)(i + Vector128<TOutput>.Count));
-                        results.Item3.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 2)));
-                        results.Item4.StoreUnsafe(ref destinationRef, (uint)(i + (Vector128<TOutput>.Count * 3)));
-                    }
-
-                    return;
                 }
-            }
 
-            while (i < x.Length)
-            {
-                Unsafe.Add(ref destinationRef, i) = TUnaryOperator.Invoke(Unsafe.Add(ref sourceRef, i));
-                i++;
+                while (i < x.Length)
+                {
+                    Unsafe.Add(ref destinationRef, i) = TUnaryOperator.Invoke(Unsafe.Add(ref sourceRef, i));
+                    i++;
+                }
             }
         }
     }

@@ -259,7 +259,8 @@ namespace System
         // heavily on Reflection.Emit
         public static bool IsXmlDsigXsltTransformSupported => !PlatformDetection.IsInAppContainer && IsReflectionEmitSupported;
 
-        public static bool IsPreciseGcSupported => true;
+        // The CoreCLR interpreter reports stack values to the GC conservatively: https://github.com/dotnet/runtime/issues/118965
+        public static bool IsPreciseGcSupported => !IsInterpreter;
 
         public static bool IsRareEnumsSupported => !IsNativeAot;
 

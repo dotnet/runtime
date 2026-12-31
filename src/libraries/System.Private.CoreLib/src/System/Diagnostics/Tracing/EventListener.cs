@@ -133,8 +133,11 @@ public abstract class EventListener : IDisposable
         }
 
 #if FEATURE_PERFTRACING
-        // Remove the listener from the EventPipe dispatcher. EventCommand.Update with enable==false removes it.
-        EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, (EventKeywords)0);
+        if (EventSource.IsSupported)
+        {
+            // Remove the listener from the EventPipe dispatcher. EventCommand.Update with enable==false removes it.
+            EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None);
+        }
 #endif // FEATURE_PERFTRACING
     }
     // We don't expose a Dispose(bool), because the contract is that you don't have any non-syncronous

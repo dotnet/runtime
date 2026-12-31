@@ -3774,7 +3774,7 @@ namespace System.Tests
                     .Select(g => g.First())
                     .ToArray();
 
-            public static unsafe CultureInfo[] GetInstalledWin32Cultures()
+            public static CultureInfo[] GetInstalledWin32Cultures()
             {
                 if (!OperatingSystem.IsWindows())
                 {
@@ -3787,14 +3787,22 @@ namespace System.Tests
                 GCHandle handle = GCHandle.Alloc(list);
                 try
                 {
-                    EnumUILanguages(
-                        &EnumUiLanguagesCallback,
-                        MUI_ALL_INSTALLED_LANGUAGES | MUI_LANGUAGE_NAME,
-                        GCHandle.ToIntPtr(handle));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EnumUILanguages(
+                            &EnumUiLanguagesCallback,
+                            MUI_ALL_INSTALLED_LANGUAGES | MUI_LANGUAGE_NAME,
+                            GCHandle.ToIntPtr(handle));
+                    }
                 }
                 finally
                 {
-                    handle.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle.Free();
+                    }
                 }
 #endif
 
@@ -3806,7 +3814,12 @@ namespace System.Tests
             private static unsafe int EnumUiLanguagesCallback(char* lpUiLanguageString, IntPtr lParam)
             {
                 // native string is null terminated
-                var cultureName = new string(lpUiLanguageString);
+                string cultureName;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cultureName = new string(lpUiLanguageString);
+                }
 
                 string tzResourceFilePath = Path.Join(Environment.SystemDirectory, cultureName, "tzres.dll.mui");
                 if (!File.Exists(tzResourceFilePath))
@@ -3818,7 +3831,12 @@ namespace System.Tests
 
                 try
                 {
-                    var handle = GCHandle.FromIntPtr(lParam);
+                    GCHandle handle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle = GCHandle.FromIntPtr(lParam);
+                    }
                     var list = (List<CultureInfo>)handle.Target;
                     list!.Add(CultureInfo.GetCultureInfo(cultureName));
                     return 1;

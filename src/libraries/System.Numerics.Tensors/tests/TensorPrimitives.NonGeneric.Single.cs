@@ -8,7 +8,7 @@ using Xunit.Sdk;
 
 namespace System.Numerics.Tensors.Tests
 {
-    public unsafe class NonGenericSingleTensorPrimitivesTests : TensorPrimitivesTests<float>
+    public class NonGenericSingleTensorPrimitivesTests : TensorPrimitivesTests<float>
     {
         protected override void Abs(ReadOnlySpan<float> x, Span<float> destination) => TensorPrimitives.Abs(x, destination);
         protected override float Abs(float x) => MathF.Abs(x);
@@ -45,7 +45,11 @@ namespace System.Numerics.Tensors.Tests
         protected override float MaxMagnitude(float x, float y)
         {
             float ax = MathF.Abs(x), ay = MathF.Abs(y);
-            return (ax > ay) || float.IsNaN(ax) || (ax == ay && *(int*)&x >= 0) ? x : y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (ax > ay) || float.IsNaN(ax) || (ax == ay && *(int*)&x >= 0) ? x : y;
+            }
         }
         protected override float Min(ReadOnlySpan<float> x) => TensorPrimitives.Min(x);
         protected override void Min(ReadOnlySpan<float> x, ReadOnlySpan<float> y, Span<float> destination) => TensorPrimitives.Min(x, y, destination);
@@ -55,7 +59,11 @@ namespace System.Numerics.Tensors.Tests
         protected override float MinMagnitude(float x, float y)
         {
             float ax = MathF.Abs(x), ay = MathF.Abs(y);
-            return (ax < ay) || float.IsNaN(ax) || (ax == ay && *(int*)&x < 0) ? x : y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (ax < ay) || float.IsNaN(ax) || (ax == ay && *(int*)&x < 0) ? x : y;
+            }
         }
         protected override void Multiply(ReadOnlySpan<float> x, ReadOnlySpan<float> y, Span<float> destination) => TensorPrimitives.Multiply(x, y, destination);
         protected override void Multiply(ReadOnlySpan<float> x, float y, Span<float> destination) => TensorPrimitives.Multiply(x, y, destination);
@@ -169,6 +177,13 @@ namespace System.Numerics.Tensors.Tests
             y[pos] = -5.0f;
         }
 
-        private static unsafe float UInt32ToSingle(uint i) => *(float*)&i;
+        private static float UInt32ToSingle(uint i)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(float*)&i;
+            }
+        }
     }
 }
