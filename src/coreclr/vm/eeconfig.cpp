@@ -213,6 +213,7 @@ HRESULT EEConfig::Init()
 
 #if defined(FEATURE_ON_STACK_REPLACEMENT)
     dwOSR_HitLimit = 10;
+    fOSR_Async = false;
     dwOSR_CounterBump = 5000;
 #endif
 
@@ -806,6 +807,7 @@ HRESULT EEConfig::sync()
 
 #if defined(FEATURE_ON_STACK_REPLACEMENT)
     dwOSR_HitLimit = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_OSR_HitLimit);
+    fOSR_Async = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_OSR_Async) != 0;
     dwOSR_CounterBump = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_OSR_CounterBump);
 #endif
 

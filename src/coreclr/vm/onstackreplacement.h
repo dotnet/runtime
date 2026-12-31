@@ -39,7 +39,7 @@ struct PerPatchpointInfo
 
     // The OSR method entry point for this patchpoint.
     // NULL if no method has yet been jitted, or jitting failed.
-    PCODE m_osrMethodCode;
+    Volatile<PCODE> m_osrMethodCode;
     // Number of times jitted code has called the helper at this patchpoint.
     LONG m_patchpointCount;
     // Status of this patchpoint

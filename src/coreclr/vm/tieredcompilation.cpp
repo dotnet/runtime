@@ -13,6 +13,7 @@
 #include "log.h"
 #include "threadsuspend.h"
 #include "tieredcompilation.h"
+#include "onstackreplacement.h"
 #include "minipal/time.h"
 
 // TieredCompilationManager determines which methods should be recompiled and
@@ -303,18 +304,56 @@ void TieredCompilationManager::AsyncPromoteToTier1(
         ThrowHR(hr);
     }
 
-    // Insert the method into the optimization queue and trigger a thread to service
-    // the queue if needed.
-    SListElem<NativeCodeVersion>* pMethodListItem = new SListElem<NativeCodeVersion>(t1NativeCodeVersion);
+    QueueOptimization(new SListElem<NativeCodeVersion>(t1NativeCodeVersion), createTieringBackgroundWorkerRef);
+}
+
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+// Only OSR requests need a destination other than the method entry point.
+// Keep ordinary tiering queue entries at their original size.
+struct OSRWorkItem : SListElem<NativeCodeVersion>
+{
+    PerPatchpointInfo* m_patchpoint;
+
+    OSRWorkItem(NativeCodeVersion version, PerPatchpointInfo* patchpoint)
+        : SListElem<NativeCodeVersion>(version), m_patchpoint(patchpoint)
+    {
+    }
+};
+
+void TieredCompilationManager::QueueOSR(NativeCodeVersion version, PerPatchpointInfo* patchpoint)
+{
+    STANDARD_VM_CONTRACT;
+
+    _ASSERTE(version.GetOptimizationTier() == NativeCodeVersion::OptimizationTier1OSR);
+    _ASSERTE(!version.GetMethodDesc()->IsCollectible());
+    _ASSERTE(patchpoint != nullptr);
+    bool createWorker = false;
+    QueueOptimization(new OSRWorkItem(version, patchpoint), &createWorker);
+    if (createWorker)
+    {
+        CreateBackgroundWorker();
+    }
+}
+#endif
+
+void TieredCompilationManager::QueueOptimization(SListElem<NativeCodeVersion>* item, bool* createTieringBackgroundWorkerRef)
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
     {
         LockHolder tieredCompilationLockHolder;
 
-        m_methodsToOptimize.InsertTail(pMethodListItem);
+        m_methodsToOptimize.InsertTail(item);
         ++m_countOfMethodsToOptimize;
 
-        LOG((LF_TIEREDCOMPILATION, LL_INFO10000, "TieredCompilationManager::AsyncPromoteToTier1 Method=0x%pM (%s::%s), code version id=0x%x queued\n",
-            pMethodDesc, pMethodDesc->m_pszDebugClassName, pMethodDesc->m_pszDebugMethodName,
-            t1NativeCodeVersion.GetVersionId()));
+        LOG((LF_TIEREDCOMPILATION, LL_INFO10000, "TieredCompilationManager::QueueOptimization Method=0x%pM, code version id=0x%x queued\n",
+            item->GetValue().GetMethodDesc(), item->GetValue().GetVersionId()));
 
         // The thread is in a GC_NOTRIGGER scope here. If the background worker is already running, we can schedule it inside
         // the same lock without triggering a GC.
@@ -691,6 +730,7 @@ bool TieredCompilationManager::DoBackgroundWork(
     {
         bool completeCallCounting = false;
         NativeCodeVersion nativeCodeVersionToOptimize;
+        PerPatchpointInfo* patchpoint = nullptr;
         {
             LockHolder tieredCompilationLockHolder;
 
@@ -720,7 +760,7 @@ bool TieredCompilationManager::DoBackgroundWork(
 
             if (!completeCallCounting)
             {
-                nativeCodeVersionToOptimize = GetNextMethodToOptimize();
+                nativeCodeVersionToOptimize = GetNextMethodToOptimize(&patchpoint);
                 if (nativeCodeVersionToOptimize.IsNull())
                 {
                     // Ran out of methods to JIT
@@ -760,7 +800,7 @@ bool TieredCompilationManager::DoBackgroundWork(
             continue;
         }
 
-        OptimizeMethod(nativeCodeVersionToOptimize);
+        OptimizeMethod(nativeCodeVersionToOptimize, patchpoint);
         ++jittedMethodCount;
 
         // Yield the thread periodically to give preference to possibly more important work
@@ -869,11 +909,29 @@ bool TieredCompilationManager::DoBackgroundWork(
 
 // Jit compiles and installs new optimized code for a method.
 // Called on a background thread.
-void TieredCompilationManager::OptimizeMethod(NativeCodeVersion nativeCodeVersion)
+void TieredCompilationManager::OptimizeMethod(NativeCodeVersion nativeCodeVersion, PerPatchpointInfo* patchpoint)
 {
     STANDARD_VM_CONTRACT;
 
     _ASSERTE(nativeCodeVersion.GetMethodDesc()->IsEligibleForTieredCompilation());
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+    if (patchpoint != nullptr)
+    {
+        // OSR code can only be entered with the matching Tier 0 frame.
+        // Never activate this version at the normal method entry point.
+        _ASSERTE(nativeCodeVersion.GetOptimizationTier() == NativeCodeVersion::OptimizationTier1OSR);
+        if (CompileCodeVersion(nativeCodeVersion))
+        {
+            patchpoint->m_osrMethodCode = nativeCodeVersion.GetNativeCode();
+        }
+        else
+        {
+            InterlockedOr(&patchpoint->m_flags, (LONG)PerPatchpointInfo::patchpoint_invalid);
+        }
+        return;
+    }
+#endif
+
     if (CompileCodeVersion(nativeCodeVersion))
     {
         ActivateCodeVersion(nativeCodeVersion);
@@ -963,7 +1021,7 @@ void TieredCompilationManager::ActivateCodeVersion(NativeCodeVersion nativeCodeV
 
 // Dequeues the next method in the optimization queue.
 // This runs on the background thread.
-NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize()
+NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize(PerPatchpointInfo** patchpoint)
 {
     CONTRACTL
     {
@@ -979,7 +1037,18 @@ NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize()
     if (pElem != NULL)
     {
         NativeCodeVersion nativeCodeVersion = pElem->GetValue();
-        delete pElem;
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+        if (nativeCodeVersion.GetOptimizationTier() == NativeCodeVersion::OptimizationTier1OSR)
+        {
+            OSRWorkItem* osrItem = static_cast<OSRWorkItem*>(pElem);
+            *patchpoint = osrItem->m_patchpoint;
+            delete osrItem;
+        }
+        else
+#endif
+        {
+            delete pElem;
+        }
         _ASSERTE(m_countOfMethodsToOptimize != 0);
         --m_countOfMethodsToOptimize;
         return nativeCodeVersion;

@@ -12,6 +12,8 @@
 #ifndef TIERED_COMPILATION_H
 #define TIERED_COMPILATION_H
 
+struct PerPatchpointInfo;
+
 // TieredCompilationManager determines which methods should be recompiled and
 // how they should be recompiled to best optimize the running code. It then
 // handles logistics of getting new code created and installed.
@@ -41,6 +43,9 @@ public:
     void HandleCallCountingForFirstCall(MethodDesc* pMethodDesc);
     bool TrySetCodeEntryPointAndRecordMethodForCallCounting(MethodDesc* pMethodDesc, PCODE codeEntryPoint);
     void AsyncPromoteToTier1(NativeCodeVersion currentNativeCodeVersion, bool *createTieringBackgroundWorkerRef);
+#ifdef FEATURE_ON_STACK_REPLACEMENT
+    void QueueOSR(NativeCodeVersion version, PerPatchpointInfo* patchpoint);
+#endif
     static CORJIT_FLAGS GetJitFlags(PrepareCodeConfig *config);
 
 #if !defined(DACCESS_COMPILE) && defined(_DEBUG)
@@ -71,10 +76,11 @@ private:
     bool DoBackgroundWork(int64_t *workDurationTicksRef, int64_t minWorkDurationTicks, int64_t maxWorkDurationTicks);
 
 private:
-    void OptimizeMethod(NativeCodeVersion nativeCodeVersion);
+    void QueueOptimization(SListElem<NativeCodeVersion>* item, bool* createTieringBackgroundWorkerRef);
+    void OptimizeMethod(NativeCodeVersion nativeCodeVersion, PerPatchpointInfo* patchpoint);
     HRESULT DeoptimizeMethodHelper(Module* pModule, mdMethodDef methodDef);
 
-    NativeCodeVersion GetNextMethodToOptimize();
+    NativeCodeVersion GetNextMethodToOptimize(PerPatchpointInfo** patchpoint);
     BOOL CompileCodeVersion(NativeCodeVersion nativeCodeVersion);
     void ActivateCodeVersion(NativeCodeVersion nativeCodeVersion);
 public:

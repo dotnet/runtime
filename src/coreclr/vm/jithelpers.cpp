@@ -1128,14 +1128,11 @@ FCIMPLEND
 
 #ifdef FEATURE_ON_STACK_REPLACEMENT
 
-// Helper method to jit the OSR version of a method.
-//
-// Returns the address of the jitted code.
-// Returns NULL if osr method can't be created.
-static PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOffset)
+// Bind the OSR version to the current IL and native frame layout before
+// handing anything to the worker. The worker must never access the stack.
+static NativeCodeVersion CreateOSRVersion(MethodDesc* pMD, const EECodeInfo& codeInfo, int ilOffset)
 {
     STANDARD_VM_CONTRACT;
-    PCODE osrVariant = (PCODE)NULL;
 
     // Fetch the patchpoint info for the current method
     EEJitManager* jitMgr = ExecutionManager::GetEEJitManager();
@@ -1146,8 +1143,8 @@ static PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, in
     if (patchpointInfo == NULL)
     {
         // Unexpected, but not fatal
-        STRESS_LOG1(LF_TIEREDCOMPILATION, LL_WARNING, "JitPatchpointWorker: failed to restore patchpoint info for Method=0x%pM\n", pMD);
-        return (PCODE)NULL;
+        STRESS_LOG1(LF_TIEREDCOMPILATION, LL_WARNING, "CreateOSRVersion: failed to restore patchpoint info for Method=0x%pM\n", pMD);
+        return NativeCodeVersion();
     }
 
     // Set up a new native code version for the OSR variant of this method.
@@ -1161,9 +1158,21 @@ static PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, in
         if (FAILED(hr))
         {
             // Unexpected, but not fatal
-            STRESS_LOG1(LF_TIEREDCOMPILATION, LL_WARNING, "JitPatchpointWorker: failed to add native code version for Method=0x%pM\n", pMD);
-            return (PCODE)NULL;
+            STRESS_LOG1(LF_TIEREDCOMPILATION, LL_WARNING, "CreateOSRVersion: failed to add native code version for Method=0x%pM\n", pMD);
+            return NativeCodeVersion();
         }
+    }
+
+    return osrNativeCodeVersion;
+}
+
+static PCODE JitPatchpointWorker(MethodDesc* pMD, NativeCodeVersion osrNativeCodeVersion, int ilOffset)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (osrNativeCodeVersion.IsNull())
+    {
+        return (PCODE)NULL;
     }
 
     // Invoke the jit to compile the OSR version
@@ -1172,9 +1181,7 @@ static PCODE JitPatchpointWorker(MethodDesc* pMD, const EECodeInfo& codeInfo, in
 
     PrepareCodeConfigBuffer configBuffer(osrNativeCodeVersion);
     PrepareCodeConfig *config = configBuffer.GetConfig();
-    osrVariant = pMD->PrepareCode(config);
-
-    return osrVariant;
+    return pMD->PrepareCode(config);
 }
 
 static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int* counter, int ilOffset, PerPatchpointInfo * ppInfo, const EECodeInfo& codeInfo, bool *pIsNewMethod)
@@ -1320,27 +1327,26 @@ static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int
         osrMethodCode = ppInfo->m_osrMethodCode;
         if (osrMethodCode == (PCODE)NULL)
         {
-            // Time to create the OSR method.
-            //
-            // We currently do this synchronously. We could instead queue
-            // up a request on some worker thread, like we do for
-            // rejitting, and return control to the Tier0 method. It may
-            // eventually return here, if the patchpoint is hit often
-            // enough.
-            //
-            // There is a chance the async version will create methods
-            // that are never used (just like there is a chance that Tier1
-            // methods are ever called).
-            //
-            // We want to expose bugs in the jitted code
-            // for OSR methods, so we stick with synchronous creation.
             LOG((LF_TIEREDCOMPILATION, LL_INFO10, "PatchpointOptimizationPolicy: patchpoint [%d] (0x%p) TRIGGER at count %d\n", ppId, (void*)ip, hitCount));
 
-            // Invoke the helper to build the OSR method
-            osrMethodCode = JitPatchpointWorker(pMD, codeInfo, ilOffset);
+            NativeCodeVersion version = CreateOSRVersion(pMD, codeInfo, ilOffset);
+            // A queued patchpoint outlives the triggering stack frame. Keep
+            // collectible methods and required transitions synchronous.
+            bool queued = false;
+#ifdef FEATURE_TIERED_COMPILATION
+            if (g_pConfig->OSR_Async() && !version.IsNull() && pMD->IsEligibleForTieredCompilation() &&
+                !pMD->IsCollectible() && !pMD->HasUnmanagedCallersOnlyAttribute())
+            {
+                GetAppDomain()->GetTieredCompilationManager()->QueueOSR(version, ppInfo);
+                queued = true;
+            }
+            else
+#endif
+            {
+                osrMethodCode = JitPatchpointWorker(pMD, version, ilOffset);
+            }
 
-            // If that failed, mark the patchpoint as invalid.
-            if (osrMethodCode == (PCODE)NULL)
+            if (!queued && osrMethodCode == (PCODE)NULL)
             {
                 // Unexpected, but not fatal
                 STRESS_LOG3(LF_TIEREDCOMPILATION, LL_WARNING, "PatchpointOptimizationPolicy: patchpoint (0x%p) OSR method creation failed,"
@@ -1348,7 +1354,7 @@ static PCODE PatchpointOptimizationPolicy(TransitionBlock* pTransitionBlock, int
 
                 InterlockedOr(&ppInfo->m_flags, (LONG)PerPatchpointInfo::patchpoint_invalid);
             }
-            else
+            else if (!queued)
             {
                 *pIsNewMethod = true;
                 ppInfo->m_osrMethodCode = osrMethodCode;
@@ -1448,7 +1454,7 @@ static PCODE PatchpointRequiredPolicy(TransitionBlock* pTransitionBlock, int* co
             // (but consider: throw path in method with try/catch, OSR method will contain more than just the throw?)
             //
             LOG((LF_TIEREDCOMPILATION, LL_INFO10, "PatchpointRequiredPolicy: patchpoint [%d] (0x%p) TRIGGER\n", ppId, (void*)ip));
-            PCODE newMethodCode = JitPatchpointWorker(pMD, codeInfo, ilOffset);
+            PCODE newMethodCode = JitPatchpointWorker(pMD, CreateOSRVersion(pMD, codeInfo, ilOffset), ilOffset);
 
             // If that failed, mark the patchpoint as invalid.
             // This is fatal, for partial compilation patchpoints
