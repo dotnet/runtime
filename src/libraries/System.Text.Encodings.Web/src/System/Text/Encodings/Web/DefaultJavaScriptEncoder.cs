@@ -54,13 +54,25 @@ namespace System.Text.Encodings.Web
             => _innerEncoder.GetIndexOfFirstCharToEncode(text);
 
         public override unsafe int FindFirstCharacterToEncode(char* text, int textLength)
-            => _innerEncoder.FindFirstCharacterToEncode(text, textLength);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _innerEncoder.FindFirstCharacterToEncode(text, textLength);
+            }
+        }
 
         public override int FindFirstCharacterToEncodeUtf8(ReadOnlySpan<byte> utf8Text)
             => _innerEncoder.GetIndexOfFirstByteToEncode(utf8Text);
 
         public override unsafe bool TryEncodeUnicodeScalar(int unicodeScalar, char* buffer, int bufferLength, out int numberOfCharactersWritten)
-            => _innerEncoder.TryEncodeUnicodeScalar(unicodeScalar, buffer, bufferLength, out numberOfCharactersWritten);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _innerEncoder.TryEncodeUnicodeScalar(unicodeScalar, buffer, bufferLength, out numberOfCharactersWritten);
+            }
+        }
 
         public override bool WillEncode(int unicodeScalar)
             => !_innerEncoder.IsScalarValueAllowed(new Rune(unicodeScalar));

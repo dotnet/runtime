@@ -299,7 +299,7 @@ function rejectPromises(ws: WebSocketExtension, error: Error) {
 }
 
 // send and return promise
-function webSocketSendAndWait(ws: WebSocketExtension, bufferView: Uint8Array | string): Promise<void> | null {
+function webSocketSendAndWait(ws: WebSocketExtension, bufferView: Uint8Array<ArrayBuffer> | string): Promise<void> | null {
     ws.send(bufferView);
     ws[wasmWsPendingSendBuffer] = null;
 
@@ -403,7 +403,7 @@ function webSocketReceiveBuffering(ws: WebSocketExtension, eventQueue: Queue<any
     dotnetApi.setHeapI32(<any>responsePtr + 8, endOfMessage);
 }
 
-function webSocketSendBuffering(ws: WebSocketExtension, bufferView: Uint8Array, messageType: number, endOfMessage: boolean): Uint8Array | string | null {
+function webSocketSendBuffering(ws: WebSocketExtension, bufferView: Uint8Array, messageType: number, endOfMessage: boolean): Uint8Array<ArrayBuffer> | string | null {
     let buffer = ws[wasmWsPendingSendBuffer];
     let offset = 0;
     const length = bufferView.byteLength;
@@ -425,7 +425,7 @@ function webSocketSendBuffering(ws: WebSocketExtension, bufferView: Uint8Array, 
         }
     } else if (!endOfMessage) {
         if (length !== 0) {
-            buffer = <Uint8Array>bufferView.slice(); // copy
+            buffer = bufferView.slice(); // copy
             offset = length;
             ws[wasmWsPendingSendBufferOffset] = offset;
             ws[wasmWsPendingSendBuffer] = buffer;
@@ -469,7 +469,7 @@ type WebSocketExtension = WebSocket & {
     [wasmWsReceiveStatusPtr]: VoidPtr;
     [wasmWsPendingSendBufferOffset]: number;
     [wasmWsPendingSendBufferType]: number;
-    [wasmWsPendingSendBuffer]: Uint8Array | null;
+    [wasmWsPendingSendBuffer]: Uint8Array<ArrayBuffer> | null;
     closeStatus: number | undefined;
     closeStatusDescription: string | undefined;
     dispose(): void;

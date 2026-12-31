@@ -9,18 +9,26 @@ namespace System.Text.Encodings.Web.Tests
 {
     public static class Extensions
     {
-        public unsafe static int FindFirstCharacterToEncodeUtf16(this TextEncoder encoder, ReadOnlySpan<char> text)
+        public static int FindFirstCharacterToEncodeUtf16(this TextEncoder encoder, ReadOnlySpan<char> text)
         {
             if (text.IsEmpty)
             {
                 char dummy = default;
-                return encoder.FindFirstCharacterToEncode(&dummy, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return encoder.FindFirstCharacterToEncode(&dummy, 0);
+                }
             }
             else
             {
                 fixed (char* pText = text)
                 {
-                    return encoder.FindFirstCharacterToEncode(pText, text.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.FindFirstCharacterToEncode(pText, text.Length);
+                    }
                 }
             }
         }

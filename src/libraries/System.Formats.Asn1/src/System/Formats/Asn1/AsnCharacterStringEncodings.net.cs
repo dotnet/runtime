@@ -45,28 +45,32 @@ namespace System.Formats.Asn1
             Debug.Assert(Vector<byte>.Count == 2 * Vector<ushort>.Count);
 
             // Revisit this cast when Vector<char> is supported: https://github.com/dotnet/runtime/issues/127611
-            ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
-            Span<byte> destination = write ? bytes.Slice(0, available) : Span<byte>.Empty;
-
-            while (source.Length >= Vector<byte>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<ushort> lower = new Vector<ushort>(source);
-                Vector<ushort> upper = new Vector<ushort>(source.Slice(Vector<ushort>.Count));
+                ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
+                Span<byte> destination = write ? bytes.Slice(0, available) : Span<byte>.Empty;
 
-                if (!IsAllowed(lower) || !IsAllowed(upper))
+                while (source.Length >= Vector<byte>.Count)
                 {
-                    // Do not advance the position so the scalar path can determine the exact invalid index.
-                    break;
-                }
+                    Vector<ushort> lower = new Vector<ushort>(source);
+                    Vector<ushort> upper = new Vector<ushort>(source.Slice(Vector<ushort>.Count));
 
-                if (write)
-                {
-                    Vector.Narrow(lower, upper).CopyTo(destination);
-                    destination = destination.Slice(Vector<byte>.Count);
-                }
+                    if (!IsAllowed(lower) || !IsAllowed(upper))
+                    {
+                        // Do not advance the position so the scalar path can determine the exact invalid index.
+                        break;
+                    }
 
-                source = source.Slice(Vector<byte>.Count);
-                position += Vector<byte>.Count;
+                    if (write)
+                    {
+                        Vector.Narrow(lower, upper).CopyTo(destination);
+                        destination = destination.Slice(Vector<byte>.Count);
+                    }
+
+                    source = source.Slice(Vector<byte>.Count);
+                    position += Vector<byte>.Count;
+                }
             }
 
             return GetBytesScalar(chars, bytes, write, position);
@@ -81,30 +85,34 @@ namespace System.Formats.Asn1
 
             ReadOnlySpan<byte> source = bytes.Slice(0, available);
             // Revisit this cast when Vector<char> is supported: https://github.com/dotnet/runtime/issues/127611
-            Span<ushort> destination = write ?
-                MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
-                Span<ushort>.Empty;
-
-            while (source.Length >= Vector<byte>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<byte> value = new Vector<byte>(source);
+                Span<ushort> destination = write ?
+                    MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
+                    Span<ushort>.Empty;
 
-                if (!IsAllowed(value))
+                while (source.Length >= Vector<byte>.Count)
                 {
-                    // Do not advance the position so the scalar path can determine the exact invalid index.
-                    break;
-                }
+                    Vector<byte> value = new Vector<byte>(source);
 
-                if (write)
-                {
-                    Vector.Widen(value, out Vector<ushort> lower, out Vector<ushort> upper);
-                    lower.CopyTo(destination);
-                    upper.CopyTo(destination.Slice(Vector<ushort>.Count));
-                    destination = destination.Slice(Vector<byte>.Count);
-                }
+                    if (!IsAllowed(value))
+                    {
+                        // Do not advance the position so the scalar path can determine the exact invalid index.
+                        break;
+                    }
 
-                source = source.Slice(Vector<byte>.Count);
-                position += Vector<byte>.Count;
+                    if (write)
+                    {
+                        Vector.Widen(value, out Vector<ushort> lower, out Vector<ushort> upper);
+                        lower.CopyTo(destination);
+                        upper.CopyTo(destination.Slice(Vector<ushort>.Count));
+                        destination = destination.Slice(Vector<byte>.Count);
+                    }
+
+                    source = source.Slice(Vector<byte>.Count);
+                    position += Vector<byte>.Count;
+                }
             }
 
             return GetCharsScalar(bytes, chars, write, position);
@@ -286,32 +294,36 @@ namespace System.Formats.Asn1
             Debug.Assert(Vector<byte>.Count == 2 * Vector<ushort>.Count);
 
             // Revisit this cast when Vector<char> is supported: https://github.com/dotnet/runtime/issues/127611
-            ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
-            Span<byte> destination = write ? bytes.Slice(0, available) : Span<byte>.Empty;
-            Vector<ushort> minCharAllowed = new Vector<ushort>(_minCharAllowed);
-            Vector<ushort> range = new Vector<ushort>(_range);
-
-            while (source.Length >= Vector<byte>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<ushort> lower = new Vector<ushort>(source);
-                Vector<ushort> upper = new Vector<ushort>(source.Slice(Vector<ushort>.Count));
+                ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
+                Span<byte> destination = write ? bytes.Slice(0, available) : Span<byte>.Empty;
+                Vector<ushort> minCharAllowed = new Vector<ushort>(_minCharAllowed);
+                Vector<ushort> range = new Vector<ushort>(_range);
 
-                if (!IsAllowed(lower, minCharAllowed, range) || !IsAllowed(upper, minCharAllowed, range))
+                while (source.Length >= Vector<byte>.Count)
                 {
-                    // If any element in the vector is not allowed, we break out and return the position before the
-                    // current vector's width so that it goes down the scalar path. The scalar path will determine the
-                    // precise location of the invalid element.
-                    break;
-                }
+                    Vector<ushort> lower = new Vector<ushort>(source);
+                    Vector<ushort> upper = new Vector<ushort>(source.Slice(Vector<ushort>.Count));
 
-                if (write)
-                {
-                    Vector.Narrow(lower, upper).CopyTo(destination);
-                    destination = destination.Slice(Vector<byte>.Count);
-                }
+                    if (!IsAllowed(lower, minCharAllowed, range) || !IsAllowed(upper, minCharAllowed, range))
+                    {
+                        // If any element in the vector is not allowed, we break out and return the position before the
+                        // current vector's width so that it goes down the scalar path. The scalar path will determine the
+                        // precise location of the invalid element.
+                        break;
+                    }
 
-                source = source.Slice(Vector<byte>.Count);
-                position += Vector<byte>.Count;
+                    if (write)
+                    {
+                        Vector.Narrow(lower, upper).CopyTo(destination);
+                        destination = destination.Slice(Vector<byte>.Count);
+                    }
+
+                    source = source.Slice(Vector<byte>.Count);
+                    position += Vector<byte>.Count;
+                }
             }
 
             return position;
@@ -326,34 +338,38 @@ namespace System.Formats.Asn1
 
             ReadOnlySpan<byte> source = bytes.Slice(0, available);
             // Revisit this cast when Vector<char> is supported: https://github.com/dotnet/runtime/issues/127611
-            Span<ushort> destination = write ?
-                MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
-                Span<ushort>.Empty;
-            Vector<byte> minCharAllowed = new Vector<byte>(_minCharAllowed);
-            Vector<byte> range = new Vector<byte>(_range);
-
-            while (source.Length >= Vector<byte>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<byte> value = new Vector<byte>(source);
+                Span<ushort> destination = write ?
+                    MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
+                    Span<ushort>.Empty;
+                Vector<byte> minCharAllowed = new Vector<byte>(_minCharAllowed);
+                Vector<byte> range = new Vector<byte>(_range);
 
-                if (!IsAllowed(value, minCharAllowed, range))
+                while (source.Length >= Vector<byte>.Count)
                 {
-                    // If any element in the vector is not allowed, we break out and return the position before the
-                    // current vector's width so that it goes down the scalar path. The scalar path will determine the
-                    // precise location of the invalid element.
-                    break;
-                }
+                    Vector<byte> value = new Vector<byte>(source);
 
-                if (write)
-                {
-                    Vector.Widen(value, out Vector<ushort> lower, out Vector<ushort> upper);
-                    lower.CopyTo(destination);
-                    upper.CopyTo(destination.Slice(Vector<ushort>.Count));
-                    destination = destination.Slice(Vector<byte>.Count);
-                }
+                    if (!IsAllowed(value, minCharAllowed, range))
+                    {
+                        // If any element in the vector is not allowed, we break out and return the position before the
+                        // current vector's width so that it goes down the scalar path. The scalar path will determine the
+                        // precise location of the invalid element.
+                        break;
+                    }
 
-                source = source.Slice(Vector<byte>.Count);
-                position += Vector<byte>.Count;
+                    if (write)
+                    {
+                        Vector.Widen(value, out Vector<ushort> lower, out Vector<ushort> upper);
+                        lower.CopyTo(destination);
+                        upper.CopyTo(destination.Slice(Vector<ushort>.Count));
+                        destination = destination.Slice(Vector<byte>.Count);
+                    }
+
+                    source = source.Slice(Vector<byte>.Count);
+                    position += Vector<byte>.Count;
+                }
             }
 
             return position;
@@ -488,31 +504,35 @@ namespace System.Formats.Asn1
             int position = 0;
 
             // Revisit this cast when Vector<char> is supported: https://github.com/dotnet/runtime/issues/127611
-            ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
-            Span<ushort> destination = write ?
-                MemoryMarshal.Cast<byte, ushort>(bytes).Slice(0, available) :
-                Span<ushort>.Empty;
-            Vector<ushort> surrogateStart = new Vector<ushort>(SurrogateStart);
-            Vector<ushort> surrogateRange = new Vector<ushort>(SurrogateRange);
-
-            while (source.Length >= Vector<ushort>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<ushort> value = new Vector<ushort>(source);
+                ReadOnlySpan<ushort> source = MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available);
+                Span<ushort> destination = write ?
+                    MemoryMarshal.Cast<byte, ushort>(bytes).Slice(0, available) :
+                    Span<ushort>.Empty;
+                Vector<ushort> surrogateStart = new Vector<ushort>(SurrogateStart);
+                Vector<ushort> surrogateRange = new Vector<ushort>(SurrogateRange);
 
-                if (ContainsSurrogate(value, surrogateStart, surrogateRange))
+                while (source.Length >= Vector<ushort>.Count)
                 {
-                    // Do not advance the position so the scalar path can determine the exact surrogate index.
-                    break;
-                }
+                    Vector<ushort> value = new Vector<ushort>(source);
 
-                if (write)
-                {
-                    ToBigEndian(value).CopyTo(destination);
-                    destination = destination.Slice(Vector<ushort>.Count);
-                }
+                    if (ContainsSurrogate(value, surrogateStart, surrogateRange))
+                    {
+                        // Do not advance the position so the scalar path can determine the exact surrogate index.
+                        break;
+                    }
 
-                source = source.Slice(Vector<ushort>.Count);
-                position += Vector<ushort>.Count;
+                    if (write)
+                    {
+                        ToBigEndian(value).CopyTo(destination);
+                        destination = destination.Slice(Vector<ushort>.Count);
+                    }
+
+                    source = source.Slice(Vector<ushort>.Count);
+                    position += Vector<ushort>.Count;
+                }
             }
 
             return position;
@@ -524,31 +544,35 @@ namespace System.Formats.Asn1
             int available = write ? Math.Min(sourceLength, chars.Length) : sourceLength;
             int position = 0;
 
-            ReadOnlySpan<ushort> source = MemoryMarshal.Cast<byte, ushort>(bytes).Slice(0, available);
-            Span<ushort> destination = write ?
-                MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
-                Span<ushort>.Empty;
-            Vector<ushort> surrogateStart = new Vector<ushort>(SurrogateStart);
-            Vector<ushort> surrogateRange = new Vector<ushort>(SurrogateRange);
-
-            while (source.Length >= Vector<ushort>.Count)
+            // SAFETY: To be audited
+            unsafe
             {
-                Vector<ushort> value = FromBigEndian(new Vector<ushort>(source));
+                ReadOnlySpan<ushort> source = MemoryMarshal.Cast<byte, ushort>(bytes).Slice(0, available);
+                Span<ushort> destination = write ?
+                    MemoryMarshal.Cast<char, ushort>(chars).Slice(0, available) :
+                    Span<ushort>.Empty;
+                Vector<ushort> surrogateStart = new Vector<ushort>(SurrogateStart);
+                Vector<ushort> surrogateRange = new Vector<ushort>(SurrogateRange);
 
-                if (ContainsSurrogate(value, surrogateStart, surrogateRange))
+                while (source.Length >= Vector<ushort>.Count)
                 {
-                    // Do not advance the position so the scalar path can determine the exact surrogate index.
-                    break;
-                }
+                    Vector<ushort> value = FromBigEndian(new Vector<ushort>(source));
 
-                if (write)
-                {
-                    value.CopyTo(destination);
-                    destination = destination.Slice(Vector<ushort>.Count);
-                }
+                    if (ContainsSurrogate(value, surrogateStart, surrogateRange))
+                    {
+                        // Do not advance the position so the scalar path can determine the exact surrogate index.
+                        break;
+                    }
 
-                source = source.Slice(Vector<ushort>.Count);
-                position += Vector<ushort>.Count;
+                    if (write)
+                    {
+                        value.CopyTo(destination);
+                        destination = destination.Slice(Vector<ushort>.Count);
+                    }
+
+                    source = source.Slice(Vector<ushort>.Count);
+                    position += Vector<ushort>.Count;
+                }
             }
 
             return position;

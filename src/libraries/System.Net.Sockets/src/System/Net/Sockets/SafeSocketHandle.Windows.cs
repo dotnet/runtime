@@ -102,7 +102,7 @@ namespace System.Net.Sockets
         }
 
         /// <returns>Returns whether operations were canceled.</returns>
-        private unsafe bool OnHandleClose()
+        private bool OnHandleClose()
         {
             // Keep m_IocpBoundHandle around after disposing it to allow freeing NativeOverlapped.
             // ThreadPoolBoundHandle allows FreeNativeOverlapped even after it has been disposed.
@@ -114,7 +114,11 @@ namespace System.Net.Sockets
                 // If we don't own the handle, cancel them explicitly.
                 if (!OwnsHandle)
                 {
-                    Interop.Kernel32.CancelIoEx(handle, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CancelIoEx(handle, null);
+                    }
                 }
 
                 _iocpBoundHandle.Dispose();
@@ -126,10 +130,14 @@ namespace System.Net.Sockets
         }
 
         /// <returns>Returns whether operations were canceled.</returns>
-        private unsafe bool TryUnblockSocket(bool _ /*abortive*/)
+        private bool TryUnblockSocket(bool _ /*abortive*/)
         {
             // Try to cancel all pending IO.
-            return Interop.Kernel32.CancelIoEx(handle, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.CancelIoEx(handle, null);
+            }
         }
 
         private SocketError DoCloseHandle(bool abortive)
@@ -142,7 +150,11 @@ namespace System.Net.Sockets
             if (!abortive)
             {
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"handle:{handle}, Following 'blockable' branch");
-                errorCode = Interop.Winsock.closesocket(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.closesocket(handle);
+                }
 #if DEBUG
                 _closeSocketResult = errorCode;
 #endif
@@ -159,10 +171,14 @@ namespace System.Net.Sockets
                 // The socket must be non-blocking with a linger timeout set.
                 // We have to set the socket to blocking.
                 int nonBlockCmd = 0;
-                errorCode = Interop.Winsock.ioctlsocket(
-                    handle,
-                    Interop.Winsock.IoctlSocketConstants.FIONBIO,
-                    ref nonBlockCmd);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.Winsock.ioctlsocket(
+                        handle,
+                        Interop.Winsock.IoctlSocketConstants.FIONBIO,
+                        ref nonBlockCmd);
+                }
                 if (errorCode == SocketError.SocketError) errorCode = (SocketError)Marshal.GetLastPInvokeError();
 
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"handle:{handle}, ioctlsocket()#1:{errorCode}");
@@ -170,7 +186,11 @@ namespace System.Net.Sockets
                 // If that succeeded, try again.
                 if (errorCode == SocketError.Success)
                 {
-                    errorCode = Interop.Winsock.closesocket(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.Winsock.closesocket(handle);
+                    }
 #if DEBUG
                     _closeSocketResult = errorCode;
 #endif
@@ -192,12 +212,16 @@ namespace System.Net.Sockets
             lingerStruct.OnOff = 1;
             lingerStruct.Time = 0;
 
-            errorCode = Interop.Winsock.setsockopt(
-                handle,
-                SocketOptionLevel.Socket,
-                SocketOptionName.Linger,
-                ref lingerStruct,
-                4);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.setsockopt(
+                    handle,
+                    SocketOptionLevel.Socket,
+                    SocketOptionName.Linger,
+                    ref lingerStruct,
+                    4);
+            }
 #if DEBUG
             _closeSocketLinger = errorCode;
 #endif
@@ -210,7 +234,11 @@ namespace System.Net.Sockets
                 return errorCode;
             }
 
-            errorCode = Interop.Winsock.closesocket(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Winsock.closesocket(handle);
+            }
 #if DEBUG
             _closeSocketResult = errorCode;
 #endif

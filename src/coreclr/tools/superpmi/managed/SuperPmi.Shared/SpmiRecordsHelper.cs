@@ -27,7 +27,7 @@ public static unsafe class SpmiRecordsHelper
 
     public static Agnostic_CORINFO_RESOLVED_TOKENin CreateAgnostic_CORINFO_RESOLVED_TOKENin(ref CORINFO_RESOLVED_TOKEN pResolvedToken)
     {
-        var tokenIn = new Agnostic_CORINFO_RESOLVED_TOKENin();
+        Agnostic_CORINFO_RESOLVED_TOKENin tokenIn = default;
         if (!Unsafe.IsNullRef(ref pResolvedToken))
         {
             tokenIn.tokenContext = CastHandle(pResolvedToken.tokenContext);
@@ -40,7 +40,7 @@ public static unsafe class SpmiRecordsHelper
 
     public static Agnostic_CORINFO_RESOLVED_TOKENout CreateAgnostic_CORINFO_RESOLVED_TOKENout_without_buffers(ref CORINFO_RESOLVED_TOKEN pResolvedToken)
     {
-        var tokenOut = new Agnostic_CORINFO_RESOLVED_TOKENout();
+        Agnostic_CORINFO_RESOLVED_TOKENout tokenOut = default;
         if (!Unsafe.IsNullRef(ref pResolvedToken))
         {
             tokenOut.hClass = CastHandle(pResolvedToken.hClass);

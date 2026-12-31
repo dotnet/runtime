@@ -33,18 +33,22 @@ namespace System.Security.Cryptography
 
             BlockSizeInBytes = blockSizeInBytes;
             PaddingSizeInBytes = paddingSizeInBytes;
-            _ctx = Interop.Crypto.EvpCipherCreate(
-                algorithm,
-                ref MemoryMarshal.GetReference(key),
-                key.Length * 8,
-                ref MemoryMarshal.GetReference(iv),
-                encrypting ? 1 : 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.Crypto.EvpCipherCreate(
+                    algorithm,
+                    ref MemoryMarshal.GetReference(key),
+                    key.Length * 8,
+                    ref MemoryMarshal.GetReference(iv),
+                    encrypting ? 1 : 0);
 
-            Interop.Crypto.CheckValidOpenSslHandle(_ctx);
+                Interop.Crypto.CheckValidOpenSslHandle(_ctx);
 
-            // OpenSSL will happily do PKCS#7 padding for us, but since we support padding modes
-            // that it doesn't (PaddingMode.Zeros) we'll just always pad the blocks ourselves.
-            CheckBoolReturn(Interop.Crypto.EvpCipherCtxSetPadding(_ctx, 0));
+                // OpenSSL will happily do PKCS#7 padding for us, but since we support padding modes
+                // that it doesn't (PaddingMode.Zeros) we'll just always pad the blocks ourselves.
+                CheckBoolReturn(Interop.Crypto.EvpCipherCtxSetPadding(_ctx, 0));
+            }
         }
 
         public int TransformFinal(ReadOnlySpan<byte> input, Span<byte> output)
@@ -90,7 +94,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public unsafe int Transform(ReadOnlySpan<byte> input, Span<byte> output)
+        public int Transform(ReadOnlySpan<byte> input, Span<byte> output)
         {
 #if DEBUG
             if (_isFinalized)

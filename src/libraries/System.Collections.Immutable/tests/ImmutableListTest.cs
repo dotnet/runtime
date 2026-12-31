@@ -896,11 +896,15 @@ namespace System.Collections.Immutable.Tests
             ImmutableList<int> list = new[] { 1, 2, 3 }.ToImmutableList();
 
             ref readonly int safeRef = ref list.ItemRef(1);
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(2, list.ItemRef(1));
+                Assert.Equal(2, list.ItemRef(1));
 
-            unsafeRef = 4;
+                unsafeRef = 4;
+            }
 
             Assert.Equal(4, list.ItemRef(1));
         }

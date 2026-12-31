@@ -7,6 +7,7 @@
   <Folder Name="/analyzer/">
     <Project Path="src/ILLink.CodeFix/ILLink.CodeFixProvider.csproj" />
     <Project Path="src/ILLink.RoslynAnalyzer/ILLink.RoslynAnalyzer.csproj" />
+    <Project Path="src/ILLink.UnsafeMigration/ILLink.UnsafeMigration.csproj" />
   </Folder>
   <Folder Name="/ref/">
     <Project Path="src/linker/ref/Mono.Linker.csproj" />

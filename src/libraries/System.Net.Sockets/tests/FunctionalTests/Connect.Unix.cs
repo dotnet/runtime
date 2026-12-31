@@ -12,7 +12,13 @@ namespace System.Net.Sockets.Tests
     {
         private static bool IsSocketNonBlocking(Socket socket)
         {
-            int rv = Interop.Sys.Fcntl.GetIsNonBlocking(socket.SafeHandle, out bool isNonBlocking);
+            bool isNonBlocking;
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rv = Interop.Sys.Fcntl.GetIsNonBlocking(socket.SafeHandle, out isNonBlocking);
+            }
             Assert.NotEqual(-1, rv);
             return isNonBlocking;
         }

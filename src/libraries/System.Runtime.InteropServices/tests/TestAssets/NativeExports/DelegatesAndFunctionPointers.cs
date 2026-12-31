@@ -6,10 +6,10 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class DelegatesAndFunctionPointers
+    public static class DelegatesAndFunctionPointers
     {
         [UnmanagedCallersOnly(EntryPoint = "invoke_callback_after_gc")]
-        public static void InvokeCallbackAfterGCCollect(delegate* unmanaged<void> fptr)
+        public static unsafe void InvokeCallbackAfterGCCollect(delegate* unmanaged<void> fptr)
         {
             // We are at the mercy of the GC to verify our delegate has been retain
             // across the native function call. This is a best effort validation.
@@ -20,11 +20,15 @@ namespace NativeExports
             }
 
             // If the corresponding Delegate was collected, the runtime will rudely abort.
-            fptr();
+            // SAFETY: To be audited
+            unsafe
+            {
+                fptr();
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "invoke_managed_callback_after_gc")]
-        public static void InvokeManagedCallbackAfterGCCollect(void* fptr)
+        public static unsafe void InvokeManagedCallbackAfterGCCollect(void* fptr)
         {
             // We are at the mercy of the GC to verify our delegate has been retain
             // across the native function call. This is a best effort validation.
@@ -35,19 +39,31 @@ namespace NativeExports
             }
 
             // If the corresponding Delegate was collected, the runtime will rudely abort.
-            ((delegate*<void>)fptr)();
+            // SAFETY: To be audited
+            unsafe
+            {
+                ((delegate*<void>)fptr)();
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "invoke_callback_blittable_args")]
-        public static int InvokeCallbackWithBlittableArgument(delegate* unmanaged<int, int, int> fptr, int a, int b)
+        public static unsafe int InvokeCallbackWithBlittableArgument(delegate* unmanaged<int, int, int> fptr, int a, int b)
         {
-            return fptr(a, b);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return fptr(a, b);
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "invoke_managed_callback_blittable_args")]
-        public static int InvokeManagedCallbackWithBlittableArgument(void* fptr, int a, int b)
+        public static unsafe int InvokeManagedCallbackWithBlittableArgument(void* fptr, int a, int b)
         {
-            return ((delegate*<int, int, int>)fptr)(a, b);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<int, int, int>)fptr)(a, b);
+            }
         }
     }
 }

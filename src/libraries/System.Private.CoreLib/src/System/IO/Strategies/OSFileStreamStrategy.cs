@@ -119,7 +119,7 @@ namespace System.IO.Strategies
             if (_fileHandle != null && !_fileHandle.IsClosed)
             {
                 _fileHandle.ThreadPoolBinding?.Dispose();
-                _fileHandle.Dispose();
+                _fileHandle.DisposeAndCheckForError();
             }
 
             return ValueTask.CompletedTask;
@@ -131,7 +131,7 @@ namespace System.IO.Strategies
             if (disposing && _fileHandle != null && !_fileHandle.IsClosed)
             {
                 _fileHandle.ThreadPoolBinding?.Dispose();
-                _fileHandle.Dispose();
+                _fileHandle.DisposeAndCheckForError();
             }
         }
 

@@ -50,7 +50,11 @@ namespace System.IO
             get
             {
                 Interop.Sys.MountPointInformation mpi;
-                CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                }
                 return checked((long)mpi.AvailableFreeSpace);
             }
         }
@@ -60,7 +64,11 @@ namespace System.IO
             get
             {
                 Interop.Sys.MountPointInformation mpi;
-                CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                }
                 return checked((long)mpi.TotalFreeSpace);
             }
         }
@@ -70,7 +78,11 @@ namespace System.IO
             get
             {
                 Interop.Sys.MountPointInformation mpi;
-                CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckStatfsResultAndThrowIfNecessary(Interop.Sys.GetSpaceInfoForMountPoint(Name, out mpi));
+                }
                 return checked((long)mpi.TotalSize);
             }
         }

@@ -1298,8 +1298,12 @@ namespace System.Net.Security.Tests
 
                 byte[] s = new byte[serverBinding.Size];
                 byte[] c = new byte[clientBinding.Size];
-                System.Runtime.InteropServices.Marshal.Copy(serverBinding.DangerousGetHandle(), s, 0, s.Length);
-                System.Runtime.InteropServices.Marshal.Copy(clientBinding.DangerousGetHandle(), c, 0, c.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(serverBinding.DangerousGetHandle(), s, 0, s.Length);
+                    System.Runtime.InteropServices.Marshal.Copy(clientBinding.DangerousGetHandle(), c, 0, c.Length);
+                }
                 Assert.Equal(c, s);
 
                 using ChannelBinding? serverEndpoint = session.GetChannelBinding(ChannelBindingKind.Endpoint);
@@ -1312,8 +1316,12 @@ namespace System.Net.Security.Tests
 
                 byte[] se = new byte[serverEndpoint.Size];
                 byte[] ce = new byte[clientEndpoint.Size];
-                System.Runtime.InteropServices.Marshal.Copy(serverEndpoint.DangerousGetHandle(), se, 0, se.Length);
-                System.Runtime.InteropServices.Marshal.Copy(clientEndpoint.DangerousGetHandle(), ce, 0, ce.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(serverEndpoint.DangerousGetHandle(), se, 0, se.Length);
+                    System.Runtime.InteropServices.Marshal.Copy(clientEndpoint.DangerousGetHandle(), ce, 0, ce.Length);
+                }
                 Assert.Equal(ce, se);
             }
         }

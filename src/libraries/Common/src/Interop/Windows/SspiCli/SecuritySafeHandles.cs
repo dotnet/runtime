@@ -25,7 +25,11 @@ namespace System.Net.Security
 
         protected override bool ReleaseHandle()
         {
-            return Interop.SspiCli.SspiFreeAuthIdentity(handle) == Interop.SECURITY_STATUS.OK;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.SspiFreeAuthIdentity(handle) == Interop.SECURITY_STATUS.OK;
+            }
         }
     }
 
@@ -49,7 +53,13 @@ namespace System.Net.Security
 
         internal static int EnumeratePackages(out int pkgnum, out SafeFreeContextBuffer pkgArray)
         {
-            int res = Interop.SspiCli.EnumerateSecurityPackagesW(out pkgnum, out SafeFreeContextBuffer_SECURITY? pkgArray_SECURITY);
+            SafeFreeContextBuffer_SECURITY? pkgArray_SECURITY;
+            int res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = Interop.SspiCli.EnumerateSecurityPackagesW(out pkgnum, out pkgArray_SECURITY);
+            }
             pkgArray = pkgArray_SECURITY;
 
             if (res != 0)
@@ -71,7 +81,11 @@ namespace System.Net.Security
             try
             {
                 phContext.DangerousAddRef(ref mustRelease);
-                return Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, handle);
+                }
             }
             finally
             {
@@ -97,7 +111,11 @@ namespace System.Net.Security
             try
             {
                 phContext.DangerousAddRef(ref mustRelease);
-                status = Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, buffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, buffer);
+                }
             }
             finally
             {
@@ -111,7 +129,11 @@ namespace System.Net.Security
             {
                 if (refHandle is SafeFreeContextBuffer)
                 {
-                    ((SafeFreeContextBuffer)refHandle).Set(*(IntPtr*)buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((SafeFreeContextBuffer)refHandle).Set(*(IntPtr*)buffer);
+                    }
                 }
                 else
                 {
@@ -135,7 +157,11 @@ namespace System.Net.Security
             try
             {
                 phContext.DangerousAddRef(ref mustRelease);
-                return Interop.SspiCli.SetContextAttributesW(ref phContext._handle, contextAttribute, buffer, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.SspiCli.SetContextAttributesW(ref phContext._handle, contextAttribute, buffer, buffer.Length);
+                }
             }
             finally
             {
@@ -153,7 +179,11 @@ namespace System.Net.Security
 
         protected override bool ReleaseHandle()
         {
-            return Interop.SspiCli.FreeContextBuffer(handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.FreeContextBuffer(handle) == 0;
+            }
         }
     }
 
@@ -178,7 +208,11 @@ namespace System.Net.Security
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypt32.CertFreeCertificateContext(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypt32.CertFreeCertificateContext(handle);
+            }
             return true;
         }
     }
@@ -210,7 +244,7 @@ namespace System.Net.Security
 
         public DateTime Expiry => _expiry;
 
-        public static unsafe int AcquireDefaultCredential(
+        public static int AcquireDefaultCredential(
             string package,
             Interop.SspiCli.CredentialUse intent,
             out SafeFreeCredentials outCredential)
@@ -220,16 +254,20 @@ namespace System.Net.Security
 
             outCredential = new SafeFreeCredential_SECURITY();
 
-            errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
-                            null,
-                            package,
-                            (int)intent,
-                            null,
-                            IntPtr.Zero,
-                            null,
-                            null,
-                            ref outCredential._handle,
-                            out timeStamp);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
+                                null,
+                                package,
+                                (int)intent,
+                                null,
+                                IntPtr.Zero,
+                                null,
+                                null,
+                                ref outCredential._handle,
+                                out timeStamp);
+            }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, $"{nameof(Interop.SspiCli.AcquireCredentialsHandleW)} returns 0x{errorCode:x}, handle = {outCredential}");
 
@@ -241,23 +279,28 @@ namespace System.Net.Security
             return errorCode;
         }
 
-        public static unsafe int AcquireCredentialsHandle(
+        public static int AcquireCredentialsHandle(
             string package,
             Interop.SspiCli.CredentialUse intent,
             ref SafeSspiAuthDataHandle authdata,
             out SafeFreeCredentials outCredential)
         {
             outCredential = new SafeFreeCredential_SECURITY();
-            int errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
-                            null,
-                            package,
-                            (int)intent,
-                            null,
-                            authdata,
-                            null,
-                            null,
-                            ref outCredential._handle,
-                            out _);
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
+                                null,
+                                package,
+                                (int)intent,
+                                null,
+                                authdata,
+                                null,
+                                null,
+                                ref outCredential._handle,
+                                out _);
+            }
 
             if (errorCode != 0)
             {
@@ -277,16 +320,20 @@ namespace System.Net.Security
 
             outCredential = new SafeFreeCredential_SECURITY();
 
-            errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
-                                null,
-                                package,
-                                (int)intent,
-                                null,
-                                authdata,
-                                null,
-                                null,
-                                ref outCredential._handle,
-                                out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
+                                    null,
+                                    package,
+                                    (int)intent,
+                                    null,
+                                    authdata,
+                                    null,
+                                    null,
+                                    ref outCredential._handle,
+                                    out _);
+            }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, $"{nameof(Interop.SspiCli.AcquireCredentialsHandleW)} returns 0x{errorCode:x}, handle = {outCredential}");
 
@@ -308,16 +355,21 @@ namespace System.Net.Security
 
             outCredential = new SafeFreeCredential_SECURITY();
 
-            int errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
-                                null,
-                                package,
-                                (int)intent,
-                                null,
-                                authdata,
-                                null,
-                                null,
-                                ref outCredential._handle,
-                                out timeStamp);
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.SspiCli.AcquireCredentialsHandleW(
+                                    null,
+                                    package,
+                                    (int)intent,
+                                    null,
+                                    authdata,
+                                    null,
+                                    null,
+                                    ref outCredential._handle,
+                                    out timeStamp);
+            }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, $"{nameof(Interop.SspiCli.AcquireCredentialsHandleW)} returns 0x{errorCode:x}, handle = {outCredential}");
 
@@ -341,7 +393,11 @@ namespace System.Net.Security
 
         protected override bool ReleaseHandle()
         {
-            return Interop.SspiCli.FreeCredentialsHandle(ref _handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.FreeCredentialsHandle(ref _handle) == 0;
+            }
         }
     }
 
@@ -358,7 +414,7 @@ namespace System.Net.Security
         protected SafeFreeCredentials? _EffectiveCredential;
 
         //-------------------------------------------------------------------
-        internal static unsafe int InitializeSecurityContext(
+        internal static int InitializeSecurityContext(
             ref SafeFreeCredentials? inCredentials,
             ref SafeDeleteSslContext? refContext,
             string? targetName,
@@ -397,7 +453,11 @@ namespace System.Net.Security
                 fixed (void* pinnedToken2 = inSecBuffers._item2.Token)
                 {
                     // Fix Descriptor pointer that points to unmanaged SecurityBuffers.
-                    inSecurityBufferDescriptor.pBuffers = inUnmanagedBufferPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        inSecurityBufferDescriptor.pBuffers = inUnmanagedBufferPtr;
+                    }
                     // Updated pvBuffer with pinned address. UnmanagedToken takes precedence.
                     if (inSecBuffers.Count > 2)
                     {
@@ -452,7 +512,11 @@ namespace System.Net.Security
                     {
                         // Fix Descriptor pointer that points to unmanaged SecurityBuffers.
                         Interop.SspiCli.SecBuffer outUnmanagedBuffer = default;
-                        outSecurityBufferDescriptor.pBuffers = &outUnmanagedBuffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            outSecurityBufferDescriptor.pBuffers = &outUnmanagedBuffer;
+                        }
                         outUnmanagedBuffer.cbBuffer = outToken.Size;
                         outUnmanagedBuffer.BufferType = SecurityBufferType.SECBUFFER_TOKEN;
                         outUnmanagedBuffer.pvBuffer = outToken.Payload == null || outToken.Size == 0 ?
@@ -473,17 +537,21 @@ namespace System.Net.Security
 
                         fixed (char* namePtr = targetName)
                         {
-                            errorCode = MustRunInitializeSecurityContext(
-                                            ref inCredentials,
-                                            isContextAbsent,
-                                            (byte*)namePtr,
-                                            inFlags,
-                                            endianness,
-                                            &inSecurityBufferDescriptor,
-                                            refContext!,
-                                            ref outSecurityBufferDescriptor,
-                                            ref outFlags,
-                                            null);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                errorCode = MustRunInitializeSecurityContext(
+                                                ref inCredentials,
+                                                isContextAbsent,
+                                                (byte*)namePtr,
+                                                inFlags,
+                                                endianness,
+                                                &inSecurityBufferDescriptor,
+                                                refContext!,
+                                                ref outSecurityBufferDescriptor,
+                                                ref outFlags,
+                                                null);
+                            }
 
                             if (isSspiAllocated)
                             {
@@ -496,7 +564,11 @@ namespace System.Net.Security
                                 if (outUnmanagedBuffer.cbBuffer > 0)
                                 {
                                     outToken.EnsureAvailableSpace(outUnmanagedBuffer.cbBuffer);
-                                    new Span<byte>((byte*)outUnmanagedBuffer.pvBuffer, outUnmanagedBuffer.cbBuffer).CopyTo(outToken.AvailableSpan);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        new Span<byte>((byte*)outUnmanagedBuffer.pvBuffer, outUnmanagedBuffer.cbBuffer).CopyTo(outToken.AvailableSpan);
+                                    }
                                 }
                             }
                             outToken.Size = outUnmanagedBuffer.cbBuffer;
@@ -521,7 +593,11 @@ namespace System.Net.Security
             {
                 if (outoutBuffer != IntPtr.Zero)
                 {
-                    Interop.SspiCli.FreeContextBuffer(outoutBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.SspiCli.FreeContextBuffer(outoutBuffer);
+                    }
                 }
             }
 
@@ -567,19 +643,23 @@ namespace System.Net.Security
                 // synchronization. Rewrite the indicator now that the final "inContext" is known, update if necessary.
                 isContextAbsent = (inContextPtr == null);
 
-                errorCode = Interop.SspiCli.InitializeSecurityContextW(
-                                ref credentialHandle,
-                                inContextPtr,
-                                targetName,
-                                inFlags,
-                                0,
-                                endianness,
-                                inputBuffer,
-                                0,
-                                ref outContext._handle,
-                                ref outputBuffer,
-                                ref attributes,
-                                out timeStamp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.SspiCli.InitializeSecurityContextW(
+                                    ref credentialHandle,
+                                    inContextPtr,
+                                    targetName,
+                                    inFlags,
+                                    0,
+                                    endianness,
+                                    inputBuffer,
+                                    0,
+                                    ref outContext._handle,
+                                    ref outputBuffer,
+                                    ref attributes,
+                                    out timeStamp);
+                }
             }
             finally
             {
@@ -609,7 +689,11 @@ namespace System.Net.Security
             if (handleTemplate != null)
             {
                 //ATTN: on 64 BIT that is still +8 cause of 2* c++ unsigned long == 8 bytes
-                handleTemplate.Set(((Interop.SspiCli.SecBuffer*)outputBuffer.pBuffers)->pvBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handleTemplate.Set(((Interop.SspiCli.SecBuffer*)outputBuffer.pBuffers)->pvBuffer);
+                }
                 if (handleTemplate.IsInvalid)
                 {
                     handleTemplate.SetHandleAsInvalid();
@@ -626,7 +710,7 @@ namespace System.Net.Security
         }
 
         //-------------------------------------------------------------------
-        internal static unsafe int AcceptSecurityContext(
+        internal static int AcceptSecurityContext(
             ref SafeFreeCredentials? inCredentials,
             ref SafeDeleteSslContext? refContext,
             Interop.SspiCli.ContextFlags inFlags,
@@ -665,7 +749,11 @@ namespace System.Net.Security
                 fixed (void* pinnedToken1 = inSecBuffers._item1.Token)
                 fixed (void* pinnedToken2 = inSecBuffers._item2.Token)
                 {
-                    inSecurityBufferDescriptor.pBuffers = inUnmanagedBufferPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        inSecurityBufferDescriptor.pBuffers = inUnmanagedBufferPtr;
+                    }
                     // Updated pvBuffer with pinned address. UnmanagedToken takes precedence.
                     if (inSecBuffers.Count > 2)
                     {
@@ -719,7 +807,11 @@ namespace System.Net.Security
                     fixed (byte* pinnedOutBytes = outToken.Payload)
                     {
                         // Fix Descriptor pointer that points to unmanaged SecurityBuffers.
-                        outSecurityBufferDescriptor.pBuffers = outUnmanagedBufferPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            outSecurityBufferDescriptor.pBuffers = outUnmanagedBufferPtr;
+                        }
 
                         // Copy the SecurityBuffer content into unmanaged place holder.
                         outUnmanagedBuffer[0].cbBuffer = outToken.Size;
@@ -740,16 +832,20 @@ namespace System.Net.Security
                                 refContext = new SafeDeleteSslContext();
                         }
 
-                        errorCode = MustRunAcceptSecurityContext_SECURITY(
-                                        ref inCredentials,
-                                        isContextAbsent,
-                                        &inSecurityBufferDescriptor,
-                                        inFlags,
-                                        endianness,
-                                        refContext!,
-                                        ref outSecurityBufferDescriptor,
-                                        ref outFlags,
-                                        null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errorCode = MustRunAcceptSecurityContext_SECURITY(
+                                            ref inCredentials,
+                                            isContextAbsent,
+                                            &inSecurityBufferDescriptor,
+                                            inFlags,
+                                            endianness,
+                                            refContext!,
+                                            ref outSecurityBufferDescriptor,
+                                            ref outFlags,
+                                            null);
+                        }
 
                         // No data written out but there is Alert
                         int index = outUnmanagedBuffer[0].cbBuffer == 0 && outUnmanagedBuffer[1].cbBuffer > 0 ? 1 : 0;
@@ -758,7 +854,11 @@ namespace System.Net.Security
                         if (isSspiAllocated && length > 0)
                         {
                             outToken.EnsureAvailableSpace(length);
-                            new Span<byte>((byte*)outUnmanagedBuffer[index].pvBuffer, length).CopyTo(outToken.AvailableSpan);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                new Span<byte>((byte*)outUnmanagedBuffer[index].pvBuffer, length).CopyTo(outToken.AvailableSpan);
+                            }
                         }
                         outToken.Size = length;
 
@@ -781,12 +881,20 @@ namespace System.Net.Security
             {
                 if (isSspiAllocated && outUnmanagedBuffer[0].pvBuffer != IntPtr.Zero)
                 {
-                    Interop.SspiCli.FreeContextBuffer(outUnmanagedBuffer[0].pvBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.SspiCli.FreeContextBuffer(outUnmanagedBuffer[0].pvBuffer);
+                    }
                 }
 
                 if (outUnmanagedBuffer[1].pvBuffer != IntPtr.Zero)
                 {
-                    Interop.SspiCli.FreeContextBuffer(outUnmanagedBuffer[1].pvBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.SspiCli.FreeContextBuffer(outUnmanagedBuffer[1].pvBuffer);
+                    }
                 }
             }
 
@@ -831,16 +939,20 @@ namespace System.Net.Security
                 // synchronization. Rewrite the indicator now that the final "inContext" is known, update if necessary.
                 isContextAbsent = (inContextPtr == null);
 
-                errorCode = Interop.SspiCli.AcceptSecurityContext(
-                                ref credentialHandle,
-                                inContextPtr,
-                                inputBuffer,
-                                inFlags,
-                                endianness,
-                                ref outContext._handle,
-                                ref outputBuffer,
-                                ref outFlags,
-                                out timeStamp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.SspiCli.AcceptSecurityContext(
+                                    ref credentialHandle,
+                                    inContextPtr,
+                                    inputBuffer,
+                                    inFlags,
+                                    endianness,
+                                    ref outContext._handle,
+                                    ref outputBuffer,
+                                    ref outFlags,
+                                    out timeStamp);
+                }
             }
             finally
             {
@@ -870,7 +982,11 @@ namespace System.Net.Security
             if (handleTemplate != null)
             {
                 //ATTN: on 64 BIT that is still +8 cause of 2* c++ unsigned long == 8 bytes.
-                handleTemplate.Set(((Interop.SspiCli.SecBuffer*)outputBuffer.pBuffers)->pvBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handleTemplate.Set(((Interop.SspiCli.SecBuffer*)outputBuffer.pBuffers)->pvBuffer);
+                }
                 if (handleTemplate.IsInvalid)
                 {
                     handleTemplate.SetHandleAsInvalid();
@@ -886,7 +1002,7 @@ namespace System.Net.Security
             return errorCode;
         }
 
-        internal static unsafe int CompleteAuthToken(
+        internal static int CompleteAuthToken(
             ref SafeDeleteSslContext? refContext,
             in InputSecurityBuffer inSecBuffer)
         {
@@ -896,7 +1012,11 @@ namespace System.Net.Security
             int errorCode = (int)Interop.SECURITY_STATUS.InvalidHandle;
 
             Interop.SspiCli.SecBuffer inUnmanagedBuffer = default;
-            inSecurityBufferDescriptor.pBuffers = &inUnmanagedBuffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                inSecurityBufferDescriptor.pBuffers = &inUnmanagedBuffer;
+            }
             fixed (byte* pinnedToken = inSecBuffer.Token)
             {
                 Debug.Assert(inSecBuffer.UnmanagedToken != null);
@@ -923,7 +1043,11 @@ namespace System.Net.Security
                 try
                 {
                     refContext!.DangerousAddRef(ref gotRef);
-                    errorCode = Interop.SspiCli.CompleteAuthToken(contextHandle.IsZero ? null : &contextHandle, ref inSecurityBufferDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.SspiCli.CompleteAuthToken(contextHandle.IsZero ? null : &contextHandle, ref inSecurityBufferDescriptor);
+                    }
                 }
                 finally
                 {
@@ -937,7 +1061,7 @@ namespace System.Net.Security
             return errorCode;
         }
 
-        internal static unsafe int ApplyControlToken(
+        internal static int ApplyControlToken(
             ref SafeDeleteSslContext? refContext,
             in SecurityBuffer inSecBuffer)
         {
@@ -950,7 +1074,11 @@ namespace System.Net.Security
             {
                 var inSecurityBufferDescriptor = new Interop.SspiCli.SecBufferDesc(1);
                 Interop.SspiCli.SecBuffer inUnmanagedBuffer = default;
-                inSecurityBufferDescriptor.pBuffers = &inUnmanagedBuffer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    inSecurityBufferDescriptor.pBuffers = &inUnmanagedBuffer;
+                }
                 inUnmanagedBuffer.cbBuffer = inSecBuffer.size;
                 inUnmanagedBuffer.BufferType = inSecBuffer.type;
 
@@ -979,7 +1107,11 @@ namespace System.Net.Security
                 try
                 {
                     refContext!.DangerousAddRef(ref gotRef);
-                    errorCode = Interop.SspiCli.ApplyControlToken(contextHandle.IsZero ? null : &contextHandle, ref inSecurityBufferDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.SspiCli.ApplyControlToken(contextHandle.IsZero ? null : &contextHandle, ref inSecurityBufferDescriptor);
+                    }
                 }
                 finally
                 {
@@ -1001,7 +1133,11 @@ namespace System.Net.Security
         protected override bool ReleaseHandle()
         {
             this._EffectiveCredential?.DangerousRelease();
-            return Interop.SspiCli.DeleteSecurityContext(ref _handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.DeleteSecurityContext(ref _handle) == 0;
+            }
         }
     }
 
@@ -1046,7 +1182,11 @@ namespace System.Net.Security
             try
             {
                 phContext.DangerousAddRef(ref refAdded);
-                status = Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, buffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.SspiCli.QueryContextAttributesW(ref phContext._handle, contextAttribute, buffer);
+                }
             }
             finally
             {
@@ -1058,8 +1198,12 @@ namespace System.Net.Security
 
             if (status == 0 && refHandle != null)
             {
-                refHandle.Set((*buffer).Bindings);
-                refHandle._size = (*buffer).BindingsLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    refHandle.Set((*buffer).Bindings);
+                    refHandle._size = (*buffer).BindingsLength;
+                }
             }
 
             if (status != 0)
@@ -1083,6 +1227,7 @@ namespace System.Net.Security
                 // Keeps the buffer from being freed by Dispose or finalization while it's being read.
                 DangerousAddRef(ref refAdded);
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     var bytes = new ReadOnlySpan<byte>((void*)handle, _size);
@@ -1107,7 +1252,11 @@ namespace System.Net.Security
     {
         protected override bool ReleaseHandle()
         {
-            return Interop.SspiCli.FreeContextBuffer(handle) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.FreeContextBuffer(handle) == 0;
+            }
         }
     }
 }

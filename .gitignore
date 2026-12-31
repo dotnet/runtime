@@ -87,9 +87,6 @@ dlldata.c
 *.svclog
 *.scc
 
-# Special file
-!src/coreclr/.nuget/_.pdb
-
 # Chutzpah Test files
 _Chutzpah*
 
@@ -360,7 +357,6 @@ src/coreclr/System.Private.CoreLib/shared
 src/coreclr/System.Private.CoreLib/common
 
 # Exceptions to the exclusions
-!src/coreclr/.nuget/_.pdb
 !src/coreclr/inc/obj/
 !src/coreclr/vm/.vscode/
 !src/coreclr/vm/.vscode/c_cpp_properties.json

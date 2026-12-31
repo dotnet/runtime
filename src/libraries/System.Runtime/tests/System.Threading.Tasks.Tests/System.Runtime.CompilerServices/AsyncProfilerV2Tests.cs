@@ -151,6 +151,31 @@ namespace System.Threading.Tasks.Tests
 
         [RuntimeAsyncMethodGeneration(true)]
         [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows(int depth)
+        {
+            if (depth <= 1)
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("recursive chain");
+            }
+            await RuntimeAsync_RecursiveChainThrows(depth - 1);
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows_Catcher(int depth)
+        {
+            try
+            {
+                await RuntimeAsync_RecursiveChainThrows(depth);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static async Task RuntimeAsync_WrapperTestA(List<(string MethodName, int WrapperSlot)> captures)
         {
             await RuntimeAsync_WrapperTestB(captures);
@@ -1009,6 +1034,38 @@ namespace System.Threading.Tasks.Tests
             var ids = ParseAllEvents(events).EventIds;
 
             AssertDoesNotContain(events, AsyncEventID.ResetAsyncContinuationWrapperIndex, ids);
+        }
+
+        // A single exception unwind can cross several 32-slot wrapper boundaries. The runtime must emit one
+        // reset per crossed boundary so parsers can reconstruct the wrapper index as resets * 32 + slot.
+        // The throwing leaf is the first frame resumed after Task.Yield, and each dispatch starts at slot 0,
+        // so the single UnwindIndex call crosses exactly depth / 32 boundaries.
+        [Theory]
+        [InlineData(32)]
+        [InlineData(40)]
+        [InlineData(64)]
+        [InlineData(70)]
+        public async Task RuntimeAsync_WrapperIndexUnwindEmitsResetPerCrossedBoundary(int depth)
+        {
+            var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, () => RuntimeAsync_RecursiveChainThrows_Catcher(depth));
+
+            // DumpAllEvents(events);
+
+            var stream = ParseAllEvents(events);
+            var unwind = stream.OfType(AsyncEventID.UnwindRuntimeAsyncException).FirstOrDefault(e => e.UnwindFrameCount == (uint)depth);
+            AssertTrue(stream, unwind is not null, $"Expected an unwind of {depth} frames");
+
+            // UnwindIndex emits its resets immediately before the unwind event on the same thread.
+            var threadEvents = stream.All.Where(e => e.OsThreadId == unwind!.OsThreadId).ToList();
+            int resets = 0;
+            for (int i = threadEvents.IndexOf(unwind!) - 1; i >= 0 && threadEvents[i].EventId == AsyncEventID.ResetAsyncContinuationWrapperIndex; i--)
+            {
+                resets++;
+            }
+
+            int expectedResets = depth / 32;
+            AssertTrue(stream, resets == expectedResets,
+                $"Expected {expectedResets} wrapper resets before an unwind of {depth} frames, got {resets}");
         }
 
         // Requires threading:

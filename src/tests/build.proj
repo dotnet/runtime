@@ -196,7 +196,7 @@
 
   <Target Name="CrossgenFramework"
       DependsOnTargets="GenerateLayout"
-      Condition="'$(__TestBuildMode)' == 'crossgen2' and '$(TargetArchitecture)' != 'wasm'" >
+      Condition="'$(__TestBuildMode)' == 'crossgen2' and '$(TargetsWasmArch)' != 'true'" >
 
     <PropertyGroup>
       <CrossgenOutputDir>$(__TestIntermediatesDir)\crossgen.out</CrossgenOutputDir>

@@ -13,11 +13,16 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial SafeEvpPKeyHandle CryptoNative_SlhDsaGenerateKey(string keyType);
+        private static unsafe partial SafeEvpPKeyHandle CryptoNative_SlhDsaGenerateKey(string keyType);
 
         internal static SafeEvpPKeyHandle SlhDsaGenerateKey(string algorithmName)
         {
-            SafeEvpPKeyHandle handle = CryptoNative_SlhDsaGenerateKey(algorithmName);
+            SafeEvpPKeyHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CryptoNative_SlhDsaGenerateKey(algorithmName);
+            }
             Debug.Assert(handle != null, "handle != null");
 
             if (handle.IsInvalid)
@@ -49,7 +54,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SlhDsaGetPalId")]
-        private static partial int CryptoNative_SlhDsaGetPalId(
+        private static unsafe partial int CryptoNative_SlhDsaGetPalId(
             SafeEvpPKeyHandle slhDsa,
             out PalSlhDsaAlgorithmId slhDsaId);
 
@@ -57,7 +62,13 @@ internal static partial class Interop
         {
             const int Success = 1;
             const int Fail = 0;
-            int result = CryptoNative_SlhDsaGetPalId(key, out PalSlhDsaAlgorithmId slhDsaId);
+            PalSlhDsaAlgorithmId slhDsaId;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = CryptoNative_SlhDsaGetPalId(key, out slhDsaId);
+            }
 
             return result switch
             {
@@ -74,7 +85,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaSignPure(
+        private static unsafe partial int CryptoNative_SlhDsaSignPure(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> context, int contextLength,
@@ -86,11 +97,16 @@ internal static partial class Interop
             ReadOnlySpan<byte> context,
             Span<byte> destination)
         {
-            int ret = CryptoNative_SlhDsaSignPure(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                context, context.Length,
-                destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_SlhDsaSignPure(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    context, context.Length,
+                    destination, destination.Length);
+            }
 
             if (ret != 1)
             {
@@ -99,7 +115,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaVerifyPure(
+        private static unsafe partial int CryptoNative_SlhDsaVerifyPure(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> context, int contextLength,
@@ -111,11 +127,16 @@ internal static partial class Interop
             ReadOnlySpan<byte> context,
             ReadOnlySpan<byte> signature)
         {
-            int ret = CryptoNative_SlhDsaVerifyPure(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                context, context.Length,
-                signature, signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_SlhDsaVerifyPure(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    context, context.Length,
+                    signature, signature.Length);
+            }
 
             if (ret == 1)
             {
@@ -132,7 +153,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaSignPreEncoded(
+        private static unsafe partial int CryptoNative_SlhDsaSignPreEncoded(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             Span<byte> destination, int destinationLength);
@@ -142,10 +163,15 @@ internal static partial class Interop
             ReadOnlySpan<byte> msg,
             Span<byte> destination)
         {
-            int ret = CryptoNative_SlhDsaSignPreEncoded(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_SlhDsaSignPreEncoded(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    destination, destination.Length);
+            }
 
             if (ret != 1)
             {
@@ -154,7 +180,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaVerifyPreEncoded(
+        private static unsafe partial int CryptoNative_SlhDsaVerifyPreEncoded(
             SafeEvpPKeyHandle pkey, IntPtr extraHandle,
             ReadOnlySpan<byte> msg, int msgLength,
             ReadOnlySpan<byte> signature, int signatureLength);
@@ -164,10 +190,15 @@ internal static partial class Interop
             ReadOnlySpan<byte> msg,
             ReadOnlySpan<byte> signature)
         {
-            int ret = CryptoNative_SlhDsaVerifyPreEncoded(
-                pkey, GetExtraHandle(pkey),
-                msg, msg.Length,
-                signature, signature.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_SlhDsaVerifyPreEncoded(
+                    pkey, GetExtraHandle(pkey),
+                    msg, msg.Length,
+                    signature, signature.Length);
+            }
 
             if (ret == 1)
             {
@@ -184,15 +215,27 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaExportSecretKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
+        private static unsafe partial int CryptoNative_SlhDsaExportSecretKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_SlhDsaExportPublicKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
+        private static unsafe partial int CryptoNative_SlhDsaExportPublicKey(SafeEvpPKeyHandle pkey, Span<byte> destination, int destinationLength);
 
-        internal static void SlhDsaExportSecretKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_SlhDsaExportSecretKey);
+        internal static void SlhDsaExportSecretKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_SlhDsaExportSecretKey);
+            }
+        }
 
-        internal static void SlhDsaExportPublicKey(SafeEvpPKeyHandle key, Span<byte> destination) =>
-            Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_SlhDsaExportPublicKey);
+        internal static void SlhDsaExportPublicKey(SafeEvpPKeyHandle key, Span<byte> destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.ExportKeyContents(key, destination, CryptoNative_SlhDsaExportPublicKey);
+            }
+        }
     }
 }

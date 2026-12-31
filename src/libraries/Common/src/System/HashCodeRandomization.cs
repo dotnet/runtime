@@ -29,7 +29,11 @@ namespace System
         public static int GetRandomizedHashCode(this int value)
         {
             ReadOnlySpan<int> data = [value];
-            return Marvin.ComputeHash32(MemoryMarshal.AsBytes(data), Marvin.DefaultSeed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Marvin.ComputeHash32(MemoryMarshal.AsBytes(data), Marvin.DefaultSeed);
+            }
         }
     }
 }

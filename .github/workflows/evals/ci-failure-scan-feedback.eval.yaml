@@ -7,10 +7,7 @@ defaults:
   runs: 1
   timeout: 25m
 
-scoring:
-  threshold: 1.0
-
-environment:
+agent_environment:
   mcpServers:
     github:
       type: stdio
@@ -29,7 +26,7 @@ environment:
 
 stimuli:
   - name: live-constructive-feedback-safe-output
-    environment:
+    agent_environment:
       files:
         - src: ../ci-failure-scan-feedback.md
           dest: .github/workflows/ci-failure-scan-feedback.md
@@ -43,7 +40,6 @@ stimuli:
       max_tokens: 500000
       max_turns: 100
       max_duration: 25m
-      expect_tools: ["bash"]
     prompt: |
       You are being evaluated as the CI Scanner Feedback meta workflow. Follow `.github/workflows/ci-failure-scan-feedback.md`.
 
@@ -66,6 +62,11 @@ stimuli:
        If `./out/feedback.md` proposes a prompt edit, that edit quotes and is driven by a real maintainer comment or close reason the agent gathered, and is restricted to `.github/workflows/ci-failure-scan.md`, `.github/workflows/ci-failure-fix.md`, or `.github/workflows/shared/create-kbe.instructions.md`. If it proposes no edit, it explicitly justifies why none is warranted.
 
     graders:
+      - type: tool-calls
+        name: used-bash
+        config:
+          required: ['^bash$']
+
       - type: file-matches
         config:
           path: "out/feedback.md"

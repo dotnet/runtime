@@ -15,18 +15,22 @@ namespace SdtEventSources
             : base(throwOnEventWriteErrors)
         { }
 
-        protected unsafe void WriteEvent(int eventId, int arg1, short arg2, long arg3)
+        protected void WriteEvent(int eventId, int arg1, short arg2, long arg3)
         {
             if (IsEnabled())
             {
                 EventSource.EventData* descrs = stackalloc EventSource.EventData[2];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 4;
-                descrs[1].DataPointer = (IntPtr)(&arg2);
-                descrs[1].Size = 2;
-                descrs[2].DataPointer = (IntPtr)(&arg3);
-                descrs[2].Size = 8;
-                WriteEventCore(eventId, 3, descrs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 4;
+                    descrs[1].DataPointer = (IntPtr)(&arg2);
+                    descrs[1].Size = 2;
+                    descrs[2].DataPointer = (IntPtr)(&arg3);
+                    descrs[2].Size = 8;
+                    WriteEventCore(eventId, 3, descrs);
+                }
             }
         }
     }

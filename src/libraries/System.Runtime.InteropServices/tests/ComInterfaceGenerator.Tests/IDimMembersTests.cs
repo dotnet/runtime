@@ -10,7 +10,7 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class IDimMembersTests
+    public partial class IDimMembersTests
     {
         // -------------------------------------------------------------------------
         // Round-trip an in-process [GeneratedComClass] through CCW + RCW. Each test
@@ -26,12 +26,21 @@ namespace ComInterfaceGenerator.Tests
             var comPtr = cw.GetOrCreateComInterfaceForObject(impl, CreateComInterfaceFlags.None);
             try
             {
-                var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                object comObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+                }
                 return (impl, (IDimMembers)comObject);
             }
             finally
             {
-                Marshal.Release(comPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(comPtr);
+                }
             }
         }
 
@@ -108,10 +117,14 @@ namespace ComInterfaceGenerator.Tests
             // Confirm via the raw vtable: read 7 slots and ensure they're non-null.
             // (If DIM members had been assigned slots, the count would be higher.)
             int expectedSlots = 3 + abstractAccessorCount;
-            var vtable = new ReadOnlySpan<nint>(details.ManagedVirtualMethodTable, expectedSlots);
-            for (int i = 0; i < expectedSlots; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.NotEqual(0, vtable[i]);
+                var vtable = new ReadOnlySpan<nint>(details.ManagedVirtualMethodTable, expectedSlots);
+                for (int i = 0; i < expectedSlots; i++)
+                {
+                    Assert.NotEqual(0, vtable[i]);
+                }
             }
         }
     }

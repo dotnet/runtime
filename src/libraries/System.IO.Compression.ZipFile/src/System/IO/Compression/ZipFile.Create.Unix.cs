@@ -21,7 +21,12 @@ namespace System.IO.Compression
                         else
                         {
                             // Use 'stat' to follow links.
-                            Interop.CheckIo(Interop.Sys.Stat(fullPath, out Interop.Sys.FileStatus status), fullPath);
+                            Interop.Sys.FileStatus status;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.CheckIo(Interop.Sys.Stat(fullPath, out status), fullPath);
+                            }
                             type = (status.Mode & Interop.Sys.FileTypes.S_IFMT);
                         }
 

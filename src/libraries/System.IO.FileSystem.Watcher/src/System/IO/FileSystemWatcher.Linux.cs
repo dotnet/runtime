@@ -145,7 +145,12 @@ namespace System.IO
 
                 static SafeFileHandle CreateINotifyHandle()
                 {
-                    SafeFileHandle handle = Interop.Sys.INotifyInit();
+                    SafeFileHandle handle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle = Interop.Sys.INotifyInit();
+                    }
 
                     if (handle.IsInvalid)
                     {
@@ -258,7 +263,12 @@ namespace System.IO
                             mask |= Interop.Sys.NotifyEvents.IN_MOVED_TO | Interop.Sys.NotifyEvents.IN_MOVED_FROM;
                         }
 
-                        int wd = Interop.Sys.INotifyAddWatch(_inotifyHandle, directoryPath, (uint)mask);
+                        int wd;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            wd = Interop.Sys.INotifyAddWatch(_inotifyHandle, directoryPath, (uint)mask);
+                        }
                         if (wd == -1)
                         {
                             // If we get an error when trying to add the watch, don't let that tear down processing.
@@ -516,7 +526,7 @@ namespace System.IO
                 }
             }
 
-            private unsafe bool ProcessEvent(NotifyEvent nextEvent, ref int movedFromWatchCount, ref string movedFromName, ref uint movedFromCookie, ref bool movedFromIsDir)
+            private bool ProcessEvent(NotifyEvent nextEvent, ref int movedFromWatchCount, ref string movedFromName, ref uint movedFromCookie, ref bool movedFromIsDir)
             {
                 // Subset of EventMask that are emitted conditionally based on NotifyFilters.DirectoryName/FileName.
                 const Interop.Sys.NotifyEvents FileDirEvents =
@@ -857,6 +867,7 @@ namespace System.IO
                 {
                     // Read from the handle.  This will block until either data is available
                     // or all watches have been removed, in which case zero bytes are read.
+                    // SAFETY: To be audited
                     unsafe
                     {
                         try

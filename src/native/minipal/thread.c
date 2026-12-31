@@ -142,9 +142,10 @@ bool minipal_get_current_thread_stack_bounds(void** low, void** high)
     *high = (void*)emscripten_stack_get_base();
     if (end == 0)
     {
-        // The runtime doesn't accept a zero stack limit, so move it up and tell emscripten.
-        end = sizeof(size_t);
-        emscripten_stack_set_limits(*high, (void*)end);
+        // The runtime doesn't accept a zero stack limit. When the stack ends at 0, Emscripten uses
+        // [0, 4) for its null-write sentinel and [4, 12) for its stack cookies, so leave Emscripten's
+        // limits unchanged and report an aligned limit above those bytes instead.
+        end = 16;
     }
 
     *low = (void*)end;

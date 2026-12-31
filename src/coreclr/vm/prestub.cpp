@@ -1059,8 +1059,9 @@ PCODE MethodDesc::JitCompileCodeLocked(PrepareCodeConfig* pConfig, COR_ILMETHOD_
 #ifdef HAVE_GCCOVER
     // Instrument for coverage before trying to publish this version
     // of the code as the native code, to avoid other threads seeing
-    // partially instrumented methods.
-    if (GCStress<cfg_instr_jit>::IsEnabled())
+    // partially instrumented methods. The instrumentation patches
+    // native instructions, so it does not apply to interpreted code.
+    if (GCStress<cfg_instr_jit>::IsEnabled() && !*pIsInterpreterCode)
     {
         // Do the instrumentation and publish atomically, so that the
         // instrumentation data always matches the published code.
@@ -1123,8 +1124,9 @@ PCODE MethodDesc::JitCompileCodeLocked(PrepareCodeConfig* pConfig, COR_ILMETHOD_
     {
 #ifdef HAVE_GCCOVER
         // When GCStress is enabled, this thread should always win the publishing race
-        // since we're under a lock.
-        _ASSERTE(!GCStress<cfg_instr_jit>::IsEnabled() || !"GC Cover native code publish failed");
+        // since we're under a lock. Interpreted code is not instrumented and does not
+        // take the lock, so it can lose the race.
+        _ASSERTE(!GCStress<cfg_instr_jit>::IsEnabled() || *pIsInterpreterCode || !"GC Cover native code publish failed");
 #endif
 
         // Another thread beat us to publishing its copy of the JITted code.
@@ -2121,7 +2123,7 @@ FORCEINLINE static void* ExecuteInterpretedMethodBody(
     // shared `asyncContinuation` global (see wasmasynccontinuation.h) that the
     // R2R caller reads after the call. The transition-block register area is
     // unused on wasm.
-    RuntimeAsync_StoreAsyncContinuation((uint32_t)(uintptr_t)*frames.interpreterFrame.GetContinuationPtr());
+    RuntimeAsync_StoreAsyncContinuation(reinterpret_cast<uintptr_t>(*frames.interpreterFrame.GetContinuationPtr()));
 #else
     #error Unsupported architecture
 #endif
@@ -2313,7 +2315,7 @@ void ExecuteInterpretedMethodWithArgs_PortableEntryPoint_Complex(PCODE portableE
 #ifdef TARGET_WASMARCH
                 if (pContinuationRet != nullptr)
                 {
-                    RuntimeAsync_StoreAsyncContinuation((uint32_t)(uintptr_t)continuationRet);
+                    RuntimeAsync_StoreAsyncContinuation(reinterpret_cast<uintptr_t>(continuationRet));
                 }
 #endif // TARGET_WASMARCH
             }

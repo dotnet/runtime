@@ -41,7 +41,12 @@ namespace System.Threading.Threads.Tests
         {
             using var ready = new CountdownEvent(workerCount);
             using var release = new ManualResetEventSlim();
-            ulong currentThreadId = Interop.Sys.GetCurrentThreadId();
+            ulong currentThreadId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentThreadId = Interop.Sys.GetCurrentThreadId();
+            }
             ulong[] threadIds = new ulong[workerCount];
             Action[] waitForThreads = new Action[workerCount];
 
@@ -50,10 +55,14 @@ namespace System.Threading.Threads.Tests
                 int index = i;
                 Thread thread = ThreadTestHelpers.CreateGuardedThread(out waitForThreads[i], () =>
                 {
-                    threadIds[index] = Interop.Sys.GetCurrentThreadId();
-                    ready.Signal();
-                    Assert.True(release.Wait(UnexpectedTimeoutMilliseconds));
-                    Assert.Equal(threadIds[index], Interop.Sys.GetCurrentThreadId());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        threadIds[index] = Interop.Sys.GetCurrentThreadId();
+                        ready.Signal();
+                        Assert.True(release.Wait(UnexpectedTimeoutMilliseconds));
+                        Assert.Equal(threadIds[index], Interop.Sys.GetCurrentThreadId());
+                    }
                 });
                 thread.IsBackground = true;
                 thread.Start();
@@ -104,6 +113,7 @@ namespace System.Threading.Threads.Tests
                     // Try to stack-allocate an array to verify that close to the expected amount of stack space is actually
                     // available
                     int bufferSizeBytes = Math.Max(SmallStackSizeBytes / 4, stackSizeBytes - stackSizeBufferBytes);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         byte* buffer = stackalloc byte[bufferSizeBytes];
@@ -1227,7 +1237,7 @@ namespace System.Threading.Threads.Tests
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateWindowExW(
+        private static extern unsafe IntPtr CreateWindowExW(
             int dwExStyle,
             string lpClassName,
             string lpWindowName,
@@ -1243,10 +1253,10 @@ namespace System.Threading.Threads.Tests
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool DestroyWindow(IntPtr hWnd);
+        private static extern unsafe bool DestroyWindow(IntPtr hWnd);
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SendMessageTimeoutW(
+        private static extern unsafe IntPtr SendMessageTimeoutW(
             IntPtr hWnd,
             uint Msg,
             UIntPtr wParam,
@@ -1268,14 +1278,23 @@ namespace System.Threading.Threads.Tests
             {
                 try
                 {
-                    IntPtr hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, hwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    IntPtr hwnd;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, hwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    }
                     Assert.NotEqual(IntPtr.Zero, hwnd);
                     try
                     {
                         IntPtr sendResult = IntPtr.Zero;
                         var worker = new Thread(() =>
                         {
-                            sendResult = SendMessageTimeoutW(hwnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, 5000, out _);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                sendResult = SendMessageTimeoutW(hwnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, 5000, out _);
+                            }
                         })
                         {
                             IsBackground = true
@@ -1287,7 +1306,11 @@ namespace System.Threading.Threads.Tests
                     }
                     finally
                     {
-                        DestroyWindow(hwnd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            DestroyWindow(hwnd);
+                        }
                     }
                 }
                 catch (Exception ex)

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -303,6 +304,34 @@ namespace Wasm.Build.Tests
                 Assert.Equal("", value);
                 Assert.True(result.RuntimeProperties["Flag"].GetBoolean());
             }
+        }
+
+        [Theory, TestCategory("no-workload")]
+        [InlineData("javascript", true)]
+        [InlineData("websocket", true)]
+        [InlineData("managed", true)]
+        [InlineData("error", false)]
+        public async Task NonzeroExitCode(string mode, bool notify)
+        {
+            const int exitCode = 37;
+            const Configuration config = Configuration.Release;
+            ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "NonzeroExitCode",
+                extraProperties: "<WasmBuildNative>false</WasmBuildNative><PublishReadyToRun>false</PublishReadyToRun>");
+            ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "NonzeroExitCode.cs"));
+            PublishProject(info, config, new PublishOptions(AssertAppBundle: false));
+
+            int[]? notifications = null;
+            await RunForPublishWithWebServer(new BrowserRunOptions(
+                config, TestScenario: "NonzeroExitCode", ExpectedExitCode: exitCode,
+                BrowserQueryString: new NameValueCollection { { "mode", mode }, { "code", exitCode.ToString(CultureInfo.InvariantCulture) } })
+            {
+                ExecuteAfterLoaded = async (_, page) =>
+                {
+                    await page.WaitForFunctionAsync("globalThis.exitNotifications !== undefined", options: new() { Timeout = 60_000 });
+                    notifications = await page.EvaluateAsync<int[]>("globalThis.exitNotifications");
+                }
+            });
+            Assert.Equal(notify ? new[] { exitCode } : Array.Empty<int>(), notifications);
         }
 
         async Task TestMainWithArgs(Configuration config,

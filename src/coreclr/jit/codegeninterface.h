@@ -154,7 +154,7 @@ public:
     // TODO-Cleanup: We should handle the spill directly in CodeGen, rather than
     // calling it from compUpdateLifeVar.  Then this can be non-virtual.
 
-    virtual void genSpillVar(GenTree* tree) = 0;
+    virtual void genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags) = 0;
 #endif // HAS_FIXED_REGISTER_SET
 
     //-------------------------------------------------------------------------
@@ -224,7 +224,6 @@ public:
     // Liveness-related fields & methods
 public:
     void genUpdateRegLife(const LclVarDsc* varDsc, bool isBorn, bool isDying DEBUGARG(GenTree* tree));
-    void genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree, int regIndex);
     void genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree);
 
 protected:

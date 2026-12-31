@@ -7,11 +7,15 @@
     <UseMonoRuntime Condition="'$(TargetsCurrent)' == 'true'">false</UseMonoRuntime>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetsCurrent)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm64' and '$(UseMonoRuntime)' == 'false'">
+    <_CoreClrBrowserWasm64>true</_CoreClrBrowserWasm64>
+  </PropertyGroup>
+
   <!-- Runtime feature defaults to trim unnecessary code -->
   <Import Project="$(MSBuildThisFileDirectory)WasmFeatures.props"
-          Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'wasi-wasm')" />
+          Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'wasi-wasm' or '$(_CoreClrBrowserWasm64)' == 'true')" />
 
-  <PropertyGroup Condition="'$(TargetsCurrent)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm'">
+  <PropertyGroup Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(_CoreClrBrowserWasm64)' == 'true')">
     <WasmNativeWorkloadAvailable>$(WasmNativeWorkload12)</WasmNativeWorkloadAvailable>
     <WasmNativeWorkloadAvailable Condition="'$(WasmNativeWorkloadAvailable)' == '' or '$(WasmNativeWorkload)' == 'false'">false</WasmNativeWorkloadAvailable>
     <WasmNativeWorkload>$(WasmNativeWorkloadAvailable)</WasmNativeWorkload>
@@ -23,7 +27,6 @@
         '$(WasmNativeStrip)' == 'false' or
         '$(WasmNativeDebugSymbols)' == 'true' or
         '$(WasmSingleFileBundle)' == 'false' or
-        '$(EnableDiagnostics)' == 'true' or
         '$(RunAOTCompilation)' == 'true' or
         '$(WasmBuildNative)' == 'true' or
         '$(EmccInitialHeapSize)' != '' or
@@ -34,6 +37,9 @@
 
     <UsingBrowserRuntimeWorkload Condition="'$(UsingBrowserRuntimeWorkload)' == '' and '$(_WasmNativeWorkloadNeeded)' == 'true'">true</UsingBrowserRuntimeWorkload>
     <UsingBrowserRuntimeWorkload Condition="'$(UsingBrowserRuntimeWorkload)' == ''">$(WasmNativeWorkloadAvailable)</UsingBrowserRuntimeWorkload>
+
+    <!-- The ILCompiler packages only carry host bits. NativeAOT gets browser-wasm target bits from the NativeAOT runtime pack. -->
+    <PublishAotUsingRuntimePack Condition="'$(PublishAotUsingRuntimePack)' == '' and '$(PublishAot)' == 'true'">true</PublishAotUsingRuntimePack>
   </PropertyGroup>
 
   <!-- Trigger workload acquisition for CoreCLR native inputs, including inputs from late imports. -->
@@ -92,7 +98,7 @@
 
   <!-- CoreCLR uses WebAssembly.Sdk for native builds.
        The .NET SDK resolves the runtime and crossgen2 packs. -->
-  <ImportGroup Condition="'$(TargetsCurrent)' == 'true' and '$(RuntimeIdentifier)' == 'browser-wasm' and '$(UsingBrowserRuntimeWorkload)' == 'true'">
+  <ImportGroup Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(_CoreClrBrowserWasm64)' == 'true') and '$(UsingBrowserRuntimeWorkload)' == 'true'">
     <Import Project="Sdk.props" Sdk="Microsoft.NET.Runtime.WebAssembly.Sdk.${NetVersion}" />
     <Import Project="Sdk.targets" Sdk="Microsoft.NET.Runtime.WebAssembly.Sdk.${NetVersion}" />
   </ImportGroup>
@@ -112,6 +118,12 @@
     <KnownCrossgen2Pack Update="@(KnownCrossgen2Pack)">
       <Crossgen2PackVersion Condition="'%(KnownCrossgen2Pack.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</Crossgen2PackVersion>
     </KnownCrossgen2Pack>
+    <KnownILCompilerPack Update="@(KnownILCompilerPack)">
+      <ILCompilerPackVersion Condition="'%(KnownILCompilerPack.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</ILCompilerPackVersion>
+    </KnownILCompilerPack>
+    <KnownRuntimePack Update="@(KnownRuntimePack)">
+      <LatestRuntimeFrameworkVersion Condition="'%(KnownRuntimePack.TargetFramework)' == '${NetVersion}.0' and '%(KnownRuntimePack.RuntimePackLabels)' == 'NativeAOT'">$(_RuntimePackInWorkloadVersionCurrent)</LatestRuntimeFrameworkVersion>
+    </KnownRuntimePack>
     <KnownWebAssemblySdkPack Update="@(KnownWebAssemblySdkPack)">
       <WebAssemblySdkPackVersion Condition="'%(KnownWebAssemblySdkPack.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</WebAssemblySdkPackVersion>
     </KnownWebAssemblySdkPack>

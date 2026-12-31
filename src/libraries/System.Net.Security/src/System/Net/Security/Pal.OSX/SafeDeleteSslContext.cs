@@ -38,6 +38,7 @@ namespace System.Net
                 // in the Read/Write callback connection parameter
                 SslSetConnection(_sslContext);
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     osStatus = Interop.AppleCrypto.SslSetIoCallbacks(
@@ -55,6 +56,7 @@ namespace System.Net
                 {
                     uint[] tlsCipherSuites = sslAuthenticationOptions.CipherSuitesPolicy.Pal.TlsCipherSuites;
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         fixed (uint* cipherSuites = tlsCipherSuites)
@@ -152,7 +154,12 @@ namespace System.Net
                     throw new PlatformNotSupportedException(SR.Format(SR.net_encryptionpolicy_notsupported, sslAuthenticationOptions.EncryptionPolicy));
             }
 
-            SafeSslHandle sslContext = Interop.AppleCrypto.SslCreateContext(sslAuthenticationOptions.IsServer ? 1 : 0);
+            SafeSslHandle sslContext;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sslContext = Interop.AppleCrypto.SslCreateContext(sslAuthenticationOptions.IsServer ? 1 : 0);
+            }
 
             try
             {
@@ -191,10 +198,14 @@ namespace System.Net
 
         private void SslSetConnection(SafeSslHandle sslContext)
         {
-            var handle = new GCHandle<SafeDeleteSslContext>(this);
-            sslContext.SetConnectionGCHandle(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var handle = new GCHandle<SafeDeleteSslContext>(this);
+                sslContext.SetConnectionGCHandle(handle);
 
-            Interop.AppleCrypto.SslSetConnection(sslContext, GCHandle<SafeDeleteSslContext>.ToIntPtr(handle));
+                Interop.AppleCrypto.SslSetConnection(sslContext, GCHandle<SafeDeleteSslContext>.ToIntPtr(handle));
+            }
         }
 
         public override bool IsInvalid => _sslContext?.IsInvalid ?? true;
@@ -221,7 +232,12 @@ namespace System.Net
         [UnmanagedCallersOnly]
         private static unsafe int WriteToConnection(IntPtr connection, byte* data, void** dataLength)
         {
-            SafeDeleteSslContext context = GCHandle<SafeDeleteSslContext>.FromIntPtr(connection).Target;
+            SafeDeleteSslContext context;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context = GCHandle<SafeDeleteSslContext>.FromIntPtr(connection).Target;
+            }
 
             // We don't pool these buffers and we can't because there's a race between their us in the native
             // read/write callbacks and being disposed when the SafeHandle is disposed. This race is benign currently,
@@ -230,14 +246,23 @@ namespace System.Net
             {
                 lock (context._lock)
                 {
-                    ulong length = (ulong)*dataLength;
+                    ulong length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        length = (ulong)*dataLength;
+                    }
                     Debug.Assert(length <= int.MaxValue);
 
                     int toWrite = (int)length;
-                    var inputBuffer = new ReadOnlySpan<byte>(data, toWrite);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        var inputBuffer = new ReadOnlySpan<byte>(data, toWrite);
 
-                    context._outputBuffer.EnsureAvailableSpace(toWrite);
-                    inputBuffer.CopyTo(context._outputBuffer.AvailableSpan);
+                        context._outputBuffer.EnsureAvailableSpace(toWrite);
+                        inputBuffer.CopyTo(context._outputBuffer.AvailableSpan);
+                    }
                     context._outputBuffer.Commit(toWrite);
                     // Since we can enqueue everything, no need to re-assign *dataLength.
 
@@ -255,13 +280,23 @@ namespace System.Net
         [UnmanagedCallersOnly]
         private static unsafe int ReadFromConnection(IntPtr connection, byte* data, void** dataLength)
         {
-            SafeDeleteSslContext context = GCHandle<SafeDeleteSslContext>.FromIntPtr(connection).Target;
+            SafeDeleteSslContext context;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context = GCHandle<SafeDeleteSslContext>.FromIntPtr(connection).Target;
+            }
 
             try
             {
                 lock (context._lock)
                 {
-                    ulong toRead = (ulong)*dataLength;
+                    ulong toRead;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        toRead = (ulong)*dataLength;
+                    }
 
                     if (toRead == 0)
                     {
@@ -272,17 +307,25 @@ namespace System.Net
 
                     if (context._inputBuffer.ActiveLength == 0)
                     {
-                        *dataLength = (void*)0;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *dataLength = (void*)0;
+                        }
                         return OSStatus.ErrSSLWouldBlock;
                     }
 
                     int limit = Math.Min((int)toRead, context._inputBuffer.ActiveLength);
 
-                    context._inputBuffer.ActiveSpan.Slice(0, limit).CopyTo(new Span<byte>(data, limit));
-                    context._inputBuffer.Discard(limit);
-                    transferred = (uint)limit;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        context._inputBuffer.ActiveSpan.Slice(0, limit).CopyTo(new Span<byte>(data, limit));
+                        context._inputBuffer.Discard(limit);
+                        transferred = (uint)limit;
 
-                    *dataLength = (void*)transferred;
+                        *dataLength = (void*)transferred;
+                    }
                     return OSStatus.NoErr;
                 }
             }

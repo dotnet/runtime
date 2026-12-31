@@ -28,7 +28,10 @@
 #include <minipal/random.h>
 
 #ifdef FEATURE_PERFTRACING
-#include "EventPipeInterface.h"
+#include <eventpipe/eventpipe-interface.h>
+
+void EventPipe_ThreadShutdown();
+void EventTracing_Initialize();
 #endif
 
 #ifndef DACCESS_COMPILE

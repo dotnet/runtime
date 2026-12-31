@@ -1185,6 +1185,9 @@ public:
     // to a GT_BOUNDS_CHECK node.
     void SetVNIsCheckedBound(ValueNum vn, bool isIndex = false);
 
+    // If oldVN was recorded as a checked bound or checked bound index, record newVN the same way.
+    void CopyCheckedBoundFlags(ValueNum oldVN, ValueNum newVN);
+
     // Information about the individual components of a value number representing an unsigned
     // comparison of some value against a checked bound VN.
     struct UnsignedCompareCheckedBoundInfo

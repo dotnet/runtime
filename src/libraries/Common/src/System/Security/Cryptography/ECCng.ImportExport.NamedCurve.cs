@@ -19,6 +19,7 @@ namespace System.Security.Cryptography
         {
             bool includePrivateParameters = d is not null;
             byte[] blob;
+            // SAFETY: To be audited
             unsafe
             {
                 // We need to build a key blob structured as follows:
@@ -91,8 +92,14 @@ namespace System.Security.Cryptography
             //     -- Private only --
             //     byte[cbKey]          D
 
-            KeyBlobMagicNumber magic = (KeyBlobMagicNumber)MemoryMarshal.Cast<byte, int>(ecBlob)[0];
+            KeyBlobMagicNumber magic;
+            // SAFETY: To be audited
+            unsafe
+            {
+                magic = (KeyBlobMagicNumber)MemoryMarshal.Cast<byte, int>(ecBlob)[0];
+            }
 
+            // SAFETY: To be audited
             unsafe
             {
                 // Fail-fast if a rogue provider gave us a blob that isn't even the size of the blob header.
@@ -153,6 +160,7 @@ namespace System.Security.Cryptography
 
             using (SafeUnicodeStringHandle safeCurveName = new SafeUnicodeStringHandle(curveName))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.BCrypt.BCryptBufferDesc desc = default;

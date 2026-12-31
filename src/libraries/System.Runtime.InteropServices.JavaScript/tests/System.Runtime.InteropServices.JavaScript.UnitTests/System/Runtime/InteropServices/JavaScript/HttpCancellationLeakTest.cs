@@ -172,6 +172,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Empty(unobserved);
         }
 
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported))]
+        public async Task DisposeDuringBufferedBodyRead_ReportsCancellation()
+        {
+            using var client = new HttpClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, EchoUri("?delay1sec"));
+            request.Options.Set(EnableStreamingResponse, false);
+
+            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            Task<Stream> read = response.Content.ReadAsStreamAsync(CancellationToken.None);
+            Assert.False(read.IsCompleted);
+
+            response.Dispose();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupportedOrNodeJS))] // not V8 shell
         public async Task ReadWithoutCancellation_DoesNotOrphanJsPromise()
         {

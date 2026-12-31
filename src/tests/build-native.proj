@@ -195,6 +195,7 @@
       <CMakeArguments Include="-C &quot;%25CMAKE_INITIAL_CACHE%25&quot;" Condition="'$(TargetOS)' == 'browser' and $([MSBuild]::IsOSPlatform('Windows'))" />
       <CMakeArguments Include="-C &quot;$CMAKE_INITIAL_CACHE&quot;" Condition="'$(TargetOS)' == 'browser' and !$([MSBuild]::IsOSPlatform('Windows'))" />
       <CMakeDefines Include="CLR_CMAKE_TARGET_OS" Value="wasi" Condition="'$(TargetOS)' == 'wasi'" />
+      <CMakeDefines Include="CLR_CMAKE_TARGET_ARCH" Value="wasm64" Condition="'$(TargetOS)' == 'browser' and '$(TargetArchitecture)' == 'wasm64'" />
       <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;%25CMAKE_TOOLCHAIN_FILE%25&quot;" Condition="'$(TargetOS)' == 'wasi' and $([MSBuild]::IsOSPlatform('Windows'))" />
       <CMakeArguments Include="-DCMAKE_TOOLCHAIN_FILE=&quot;$CMAKE_TOOLCHAIN_FILE&quot;" Condition="'$(TargetOS)' == 'wasi' and !$([MSBuild]::IsOSPlatform('Windows'))" />
 

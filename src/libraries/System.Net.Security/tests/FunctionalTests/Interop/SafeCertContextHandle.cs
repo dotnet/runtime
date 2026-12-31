@@ -23,7 +23,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypt32.CertFreeCertificateContext(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypt32.CertFreeCertificateContext(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
@@ -31,11 +35,16 @@ namespace Microsoft.Win32.SafeHandles
         internal bool CertHasProperty(Interop.Crypt32.CertContextPropId propertyId)
         {
             int cb = 0;
-            bool hasProperty = Interop.Crypt32.CertGetCertificateContextProperty(
-                this,
-                propertyId,
-                null,
-                ref cb);
+            bool hasProperty;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasProperty = Interop.Crypt32.CertGetCertificateContextProperty(
+                    this,
+                    propertyId,
+                    null,
+                    ref cb);
+            }
 
             return hasProperty;
         }

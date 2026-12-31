@@ -115,23 +115,30 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(0, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
-    [InlineData(1, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(0, false, false, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
+    [InlineData(1, false, false, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, false, true, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, true, false, 2, 0, new[] { "getWebcilSize" })]
     public void WebcilConverter_WrapsPayloadForRuntime(
         int payloadVersion,
+        bool memory64,
+        bool sharedMemory,
         int expectedWrapperVersion,
         byte expectedPayloadSegmentMode,
         string[] expectedFunctionExports)
     {
         using var directory = new TempDirectory();
         string wasmPath = Path.Combine(directory.Path, "System.Private.CoreLib.wasm");
-        WebcilConverter.FromPortableExecutable(typeof(object).Assembly.Location, wasmPath, payloadVersion).ConvertToWebcil();
+        WebcilConverter.FromPortableExecutable(typeof(object).Assembly.Location, wasmPath, payloadVersion, memory64, sharedMemory).ConvertToWebcil();
         byte[] wasm = File.ReadAllBytes(wasmPath);
 
         WrapperShape shape = ReadWrapperShape(wasm);
         Assert.Equal(expectedWrapperVersion, shape.WrapperVersion);
         Assert.Equal(expectedPayloadSegmentMode, shape.PayloadSegmentMode);
         Assert.Equal(expectedFunctionExports, shape.FunctionExports);
+        Assert.Equal<(byte Flags, uint Minimum, uint? Maximum)?>(
+            sharedMemory ? (3, 1, 65536) : (memory64 ? (byte)4 : (byte)0, 1, null), shape.MemoryImport);
+        Assert.Equal(0, shape.PayloadFileOffset % 4);
         if (expectedPayloadSegmentMode == 0)
         {
             // global.get of the imported __memory_base, the only imported global.
@@ -161,15 +168,32 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(115)]
-    [InlineData(116)]
-    [InlineData(16370)]
-    [InlineData(16371)]
-    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength)
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void WebcilConverter_RejectsUnsupportedSharedMemoryOptions(int payloadVersion, bool memory64)
+    {
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            WebcilConverter.FromPortableExecutable("input.dll", "output.wasm", payloadVersion, memory64, sharedMemory: true));
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            new WebcilWasmWrapper(Stream.Null, selfInstalling: payloadVersion == 1, memory64, sharedMemory: true));
+    }
+
+    [Theory]
+    [InlineData(115, false)]
+    [InlineData(116, false)]
+    [InlineData(16370, false)]
+    [InlineData(16371, false)]
+    [InlineData(114, true)]
+    [InlineData(115, true)]
+    [InlineData(116, true)]
+    [InlineData(16369, true)]
+    [InlineData(16370, true)]
+    [InlineData(16371, true)]
+    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength, bool sharedMemory)
     {
         using var payload = new MemoryStream(new byte[payloadLength]);
         using var output = new MemoryStream();
-        new WebcilWasmWrapper(payload, selfInstalling: true).WriteWasmWrappedWebcil(output);
+        new WebcilWasmWrapper(payload, selfInstalling: true, memory64: false, sharedMemory).WriteWasmWrappedWebcil(output);
 
         WrapperShape shape = ReadWrapperShape(output.ToArray());
         Assert.Equal(payloadLength, shape.PayloadLength);
@@ -552,8 +576,8 @@ public class WebcilInWasmSizesTests
     public void PrecompressedRuntimePack_ProducesAndRegistersRuntimeAssets(bool endpointFingerprint)
     {
         using var pack = new PrecompressedTestPack();
-        Assert.Equal(5, pack.Producer.CompressedFiles.Length - 1);
-        Assert.Equal(4, pack.Producer.ReplacedFiles.Length);
+        Assert.Equal(6, pack.Producer.CompressedFiles.Length - 1);
+        Assert.Equal(5, pack.Producer.ReplacedFiles.Length);
         Assert.All(pack.Producer.ReplacedFiles, file => Assert.False(File.Exists(file.ItemSpec)));
         Assert.True(File.Exists(pack.AssemblyPath));
         Assert.True(File.Exists(pack.FacadePath));
@@ -823,8 +847,10 @@ public class WebcilInWasmSizesTests
     [InlineData("WasmPerformanceInstrumentation", "all", false)]
     public void PrecompressedRuntimePack_TargetsPreserveRequiredInputs(string property, string value, bool expectedRawR2R)
     {
-        using var pack = new PrecompressedTestPack();
-        SL.Build build = RunPrecompressedTarget(pack, "_ComputeWasmBuildCandidates", "-p:" + property + "=" + value);
+        bool enableDiagnostics = property == "WasmPerformanceInstrumentation";
+        using var pack = new PrecompressedTestPack(includeDiagnosticsFlavor: enableDiagnostics);
+        SL.Build build = RunPrecompressedTarget(pack, "_ComputeWasmBuildCandidates",
+            "-p:" + property + "=" + value, $"-p:EnableDiagnostics={enableDiagnostics}");
         Assert.Empty(build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmAssemblies)));
         SL.Task[] materializers = build.FindChildrenRecursive<SL.Task>(task => task.Name == nameof(ResolvePrecompressedWasmRuntimeAssets)).ToArray();
         Assert.Equal(expectedRawR2R ? 2 : 1, materializers.Length);
@@ -906,6 +932,7 @@ public class WebcilInWasmSizesTests
         using var pack = new PrecompressedTestPack();
         string manifestPath = Path.Combine(pack.Root, "data", "PrecompressedAssets.xml");
         byte[] manifest = File.ReadAllBytes(manifestPath);
+        XElement updatedManifest = XElement.Load(manifestPath);
         string gzipPath = Path.Combine(pack.Root, "precompressed/runtimes/browser-wasm/native/dotnet.native.wasm.gz");
         byte[] originalGzip = File.ReadAllBytes(gzipPath);
         File.WriteAllBytes(pack.NativePath, pack.NativeBytes.Concat(new byte[] { 0, 1, 0 }).ToArray());
@@ -917,6 +944,10 @@ public class WebcilInWasmSizesTests
             PackageId = pack.Producer.PackageId, PackageVersion = pack.Producer.PackageVersion
         };
         Assert.True(producer.Execute());
+        XElement nativeEntry = Assert.Single(updatedManifest.Elements("Asset").Where(asset =>
+            (string?)asset.Attribute("RuntimePath") == RuntimePackAssets.GetNativePath("dotnet.native.wasm")));
+        nativeEntry.ReplaceWith(Assert.Single(XElement.Load(manifestPath).Elements("Asset")));
+        updatedManifest.Save(manifestPath);
         File.Delete(pack.NativePath);
         File.SetLastWriteTimeUtc(gzipPath, new DateTime(2002, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         RunPrecompressedTarget(pack, "CheckStaticAssets", "-p:PackageId=Client", "-p:StaticWebAssetBasePath=Client");
@@ -1037,7 +1068,7 @@ public class WebcilInWasmSizesTests
         public byte[] ReadyToRunBytes { get; }
         public PrecompressWasmRuntimeAssets Producer { get; }
 
-        public PrecompressedTestPack(bool precompress = true)
+        public PrecompressedTestPack(bool precompress = true, bool includeDiagnosticsFlavor = false)
         {
             Root = Path.Combine(Directory, "pack");
             string native = Path.Combine(Root, "runtimes/browser-wasm/native");
@@ -1057,10 +1088,21 @@ public class WebcilInWasmSizesTests
             ReadyToRunBytes = BuildWebcilInWasm(File.ReadAllBytes(payload), tableSize: 1);
             File.WriteAllBytes(ReadyToRunPath, ReadyToRunBytes);
             File.WriteAllBytes(NativePath, NativeBytes);
+            string nativeJsPath = Path.Combine(native, "dotnet.native.js");
+            string nativeSymbolsPath = Path.Combine(native, "dotnet.native.js.symbols");
+            File.WriteAllText(nativeJsPath, "export const native = 1;");
+            File.WriteAllText(nativeSymbolsPath, "0:test");
+            if (includeDiagnosticsFlavor)
+            {
+                string diagnostics = Path.Combine(Root, "data/native-flavors/diagnostics");
+                System.IO.Directory.CreateDirectory(diagnostics);
+                foreach (string path in new[] { NativePath, nativeJsPath, nativeSymbolsPath })
+                    File.Copy(path, Path.Combine(diagnostics, Path.GetFileName(path)));
+            }
             File.WriteAllText(Path.Combine(native, "dotnet.js"), "dynamic boot configuration");
             File.WriteAllText(Path.Combine(native, "dotnet.runtime.js"), "export const runtime = 1;");
             File.WriteAllText(Path.Combine(native, "icudt.dat"), "ICU data");
-            ITaskItem[] files = new[] { AssemblyPath, FacadePath, NativePath, ReadyToRunPath, Path.Combine(native, "dotnet.js"), Path.Combine(native, "dotnet.runtime.js"), Path.Combine(native, "icudt.dat") }
+            ITaskItem[] files = new[] { AssemblyPath, FacadePath, NativePath, nativeJsPath, nativeSymbolsPath, ReadyToRunPath, Path.Combine(native, "dotnet.js"), Path.Combine(native, "dotnet.runtime.js"), Path.Combine(native, "icudt.dat") }
                 .Select(path =>
                 {
                     var item = new TaskItem(path);
@@ -1228,7 +1270,8 @@ public class WebcilInWasmSizesTests
         int PayloadLength,
         int PayloadFileOffset,
         string[] FunctionExports,
-        string[] GlobalImports);
+        string[] GlobalImports,
+        (byte Flags, uint Minimum, uint? Maximum)? MemoryImport);
 
     // Reads the parts of a converter-produced wrapper that distinguish the passive and self-installing forms.
     private static WrapperShape ReadWrapperShape(byte[] wasm)
@@ -1240,6 +1283,7 @@ public class WebcilInWasmSizesTests
         int payloadFileOffset = -1;
         var functionExports = new List<string>();
         var globalImports = new List<string>();
+        (byte Flags, uint Minimum, uint? Maximum)? memoryImport = null;
         var exportedGlobals = new Dictionary<uint, string>();
         var definedGlobalValues = new List<int>();
 
@@ -1259,9 +1303,10 @@ public class WebcilInWasmSizesTests
                         if (kind == 2) // memory: flags, min
                         {
                             byte flags = wasm[offset++];
-                            ReadULEB(wasm, ref offset);
-                            if ((flags & 1) != 0)
-                                ReadULEB(wasm, ref offset);
+                            uint minimum = ReadULEB(wasm, ref offset);
+                            uint? maximum = (flags & 1) != 0 ? ReadULEB(wasm, ref offset) : null;
+                            Assert.Null(memoryImport);
+                            memoryImport = (flags, minimum, maximum);
                         }
                         else
                         {
@@ -1321,7 +1366,7 @@ public class WebcilInWasmSizesTests
         }
 
         functionExports.Sort(StringComparer.Ordinal);
-        return new WrapperShape(wrapperVersion, payloadSegmentMode, payloadOffsetExpr, payloadLength, payloadFileOffset, functionExports.ToArray(), globalImports.ToArray());
+        return new WrapperShape(wrapperVersion, payloadSegmentMode, payloadOffsetExpr, payloadLength, payloadFileOffset, functionExports.ToArray(), globalImports.ToArray(), memoryImport);
     }
 
     private static string ReadName(byte[] wasm, ref int offset)

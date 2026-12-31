@@ -22,7 +22,11 @@ namespace System.Diagnostics
                 Debug.Assert(configureConsole);
 
                 // At least one child is using the terminal.
-                Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: true);
+                }
             }
             else
             {
@@ -31,14 +35,22 @@ namespace System.Diagnostics
                 if (childrenUsingTerminalRemaining == 0 && configureConsole)
                 {
                     // No more children are using the terminal.
-                    Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: false);
+                    }
                 }
             }
         }
 
-        private static unsafe void SetDelayedSigChildConsoleConfigurationHandler()
+        private static void SetDelayedSigChildConsoleConfigurationHandler()
         {
-            Interop.Sys.SetDelayedSigChildConsoleConfigurationHandler(&DelayedSigChildConsoleConfiguration);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.SetDelayedSigChildConsoleConfigurationHandler(&DelayedSigChildConsoleConfiguration);
+            }
         }
 
         [UnmanagedCallersOnly]
@@ -51,7 +63,11 @@ namespace System.Diagnostics
                 if (s_childrenUsingTerminalCount == 0)
                 {
                     // No more children are using the terminal.
-                    Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.ConfigureTerminalForChildProcess(childUsesTerminal: false);
+                    }
                 }
             }
             finally
@@ -62,6 +78,13 @@ namespace System.Diagnostics
 
         private static bool AreChildrenUsingTerminal => s_childrenUsingTerminalCount > 0;
 
-        internal static bool IsTerminal(SafeFileHandle? standardHandle) => standardHandle is not null && Interop.Sys.IsATty(standardHandle);
+        internal static bool IsTerminal(SafeFileHandle? standardHandle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return standardHandle is not null && Interop.Sys.IsATty(standardHandle);
+            }
+        }
     }
 }

@@ -27,7 +27,17 @@ namespace System.Reflection.Internal
             _provider = null!;
         }
 
-        public override unsafe byte* Pointer => _provider.Pointer + _start;
+        public override unsafe byte* Pointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _provider.Pointer + _start;
+                }
+            }
+        }
         public override int Size => _size;
 
         public override ImmutableArray<byte> GetContentUnchecked(int start, int length)

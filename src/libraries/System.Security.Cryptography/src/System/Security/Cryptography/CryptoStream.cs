@@ -375,26 +375,30 @@ namespace System.Security.Cryptography
 
                             // Transform the read data into the caller's buffer.
                             int numOutputBytes;
-                            if (MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> bufferArray))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // Because TransformBlock is based on arrays, we can only write directly into the output
-                                // buffer if it's backed by an array; otherwise, we need to rent from the pool.
-                                numOutputBytes = _transform.TransformBlock(tempInputBuffer, 0, numWholeReadBlocksInBytes, bufferArray.Array!, bufferArray.Offset);
-                            }
-                            else
-                            {
-                                // Otherwise, we need to rent a temporary from the pool.
-                                byte[] tempOutputBuffer = ArrayPool<byte>.Shared.Rent(numWholeReadBlocks * _outputBlockSize);
-                                numOutputBytes = numWholeReadBlocks * _outputBlockSize;
-                                try
+                                if (MemoryMarshal.TryGetArray(buffer, out ArraySegment<byte> bufferArray))
                                 {
-                                    numOutputBytes = _transform.TransformBlock(tempInputBuffer, 0, numWholeReadBlocksInBytes, tempOutputBuffer, 0);
-                                    tempOutputBuffer.AsSpan(0, numOutputBytes).CopyTo(buffer.Span);
+                                    // Because TransformBlock is based on arrays, we can only write directly into the output
+                                    // buffer if it's backed by an array; otherwise, we need to rent from the pool.
+                                    numOutputBytes = _transform.TransformBlock(tempInputBuffer, 0, numWholeReadBlocksInBytes, bufferArray.Array!, bufferArray.Offset);
                                 }
-                                finally
+                                else
                                 {
-                                    CryptographicOperations.ZeroMemory(new Span<byte>(tempOutputBuffer, 0, numOutputBytes));
-                                    ArrayPool<byte>.Shared.Return(tempOutputBuffer);
+                                    // Otherwise, we need to rent a temporary from the pool.
+                                    byte[] tempOutputBuffer = ArrayPool<byte>.Shared.Rent(numWholeReadBlocks * _outputBlockSize);
+                                    numOutputBytes = numWholeReadBlocks * _outputBlockSize;
+                                    try
+                                    {
+                                        numOutputBytes = _transform.TransformBlock(tempInputBuffer, 0, numWholeReadBlocksInBytes, tempOutputBuffer, 0);
+                                        tempOutputBuffer.AsSpan(0, numOutputBytes).CopyTo(buffer.Span);
+                                    }
+                                    finally
+                                    {
+                                        CryptographicOperations.ZeroMemory(new Span<byte>(tempOutputBuffer, 0, numOutputBytes));
+                                        ArrayPool<byte>.Shared.Return(tempOutputBuffer);
+                                    }
                                 }
                             }
 
@@ -646,43 +650,47 @@ namespace System.Security.Cryptography
             }
             return;
 
-            unsafe static int TransformBlock(ICryptoTransform transform, ReadOnlyMemory<byte> inputBuffer, byte[] outputBuffer, int outputOffset)
+            static int TransformBlock(ICryptoTransform transform, ReadOnlyMemory<byte> inputBuffer, byte[] outputBuffer, int outputOffset)
             {
-                if (MemoryMarshal.TryGetArray(inputBuffer, out ArraySegment<byte> segment))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Skip the copy if readonlymemory is actually an array.
-                    Debug.Assert(segment.Array is not null);
-                    return transform.TransformBlock(segment.Array, segment.Offset, inputBuffer.Length, outputBuffer, outputOffset);
-                }
-                else
-                {
-                    // Use ArrayPool.Shared instead of CryptoPool because the array is passed out.
-                    byte[]? rentedBuffer = ArrayPool<byte>.Shared.Rent(inputBuffer.Length);
-                    int result = default;
-
-                    // Pin the rented buffer for security.
-                    fixed (byte* _ = &rentedBuffer[0])
+                    if (MemoryMarshal.TryGetArray(inputBuffer, out ArraySegment<byte> segment))
                     {
-                        try
-                        {
-                            inputBuffer.CopyTo(rentedBuffer);
-                            result = transform.TransformBlock(rentedBuffer, 0, inputBuffer.Length, outputBuffer, outputOffset);
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(rentedBuffer.AsSpan(0, inputBuffer.Length));
-                        }
+                        // Skip the copy if readonlymemory is actually an array.
+                        Debug.Assert(segment.Array is not null);
+                        return transform.TransformBlock(segment.Array, segment.Offset, inputBuffer.Length, outputBuffer, outputOffset);
                     }
+                    else
+                    {
+                        // Use ArrayPool.Shared instead of CryptoPool because the array is passed out.
+                        byte[]? rentedBuffer = ArrayPool<byte>.Shared.Rent(inputBuffer.Length);
+                        int result = default;
 
-                    ArrayPool<byte>.Shared.Return(rentedBuffer);
-                    rentedBuffer = null;
-                    return result;
+                        // Pin the rented buffer for security.
+                        fixed (byte* _ = &rentedBuffer[0])
+                        {
+                            try
+                            {
+                                inputBuffer.CopyTo(rentedBuffer);
+                                result = transform.TransformBlock(rentedBuffer, 0, inputBuffer.Length, outputBuffer, outputOffset);
+                            }
+                            finally
+                            {
+                                CryptographicOperations.ZeroMemory(rentedBuffer.AsSpan(0, inputBuffer.Length));
+                            }
+                        }
+
+                        ArrayPool<byte>.Shared.Return(rentedBuffer);
+                        rentedBuffer = null;
+                        return result;
+                    }
                 }
             }
         }
 
         /// <inheritdoc/>
-        public override unsafe void CopyTo(Stream destination, int bufferSize)
+        public override void CopyTo(Stream destination, int bufferSize)
         {
             CheckCopyToArguments(destination, bufferSize);
 
@@ -734,7 +742,11 @@ namespace System.Security.Cryptography
             finally
             {
                 CryptographicOperations.ZeroMemory(rentedBuffer.AsSpan(0, bufferSize));
-                pinHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pinHandle.Free();
+                }
             }
             ArrayPool<byte>.Shared.Return(rentedBuffer);
         }

@@ -1,6 +1,9 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// Managed tests in a Worker do not share the test runner's global.
+globalThis.runtime0 ??= globalThis.getDotnetRuntime(0);
+
 class JSData {
     constructor(name) {
         this.name = name;
@@ -409,13 +412,47 @@ export async function invokeExportWithPromiseResolvedWith(exportName, kind) {
     await resolveExport(exportName)(resolvePromiseWith(kind));
 }
 
+// a JS function that C# holds as a Func<Task>: its promise resolves to a value of the kind, which C# never reads
+export function getFunctionOfTaskResolvedWith(kind) {
+    return () => resolvePromiseWith(kind);
+}
+
+// a JS function that C# holds as a Func<Task<T>>: its promise resolves to the value, already or after a delay
+export function getAsyncProducer(value, delayed) {
+    return () => delayed ? delay(0).then(() => value) : Promise.resolve(value);
+}
+
+export function promiseOfValueMaybeDelayed(value, delayed) {
+    return delayed ? delay(0).then(() => value) : Promise.resolve(value);
+}
+
+// what a JS caller of a hand-bound [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
+function describeValue(value) {
+    if (value === null) return "null";
+    if (value === undefined) return "undefined";
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return value.constructor.name + ":" + Array.prototype.join.call(value, ",");
+    return typeof value + ":" + value;
+}
+
+function getHandBoundExports() {
+    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports;
+}
+
+export async function callHandBoundExportOfIntArray(pending) {
+    return describeValue(await getHandBoundExports().TaskOfIntArray(pending));
+}
+
+export async function callHandBoundExportOfNullable(value, pending) {
+    return describeValue(await getHandBoundExports().TaskOfNullable(value, pending));
+}
+
 // counterpart of thenvoid: JS never observes the promise it was handed
 export function dropArg(arg1) {
 }
 
 export async function tryGetAssemblyExports(assemblyName) {
     try {
-        await App.runtime.getAssemblyExports(assemblyName);
+        await runtime0.getAssemblyExports(assemblyName);
         return "resolved";
     } catch (ex) {
         return "" + ex;
@@ -498,6 +535,16 @@ export async function awaitvoid(arg1) {
     // console.log("awaitvoid:" + typeof arg1);
     await arg1;
     // console.log("awaitvoid done");
+}
+
+// what a Task from C# resolves to: "undefined", "null" or the typeof of the value
+export async function describeTaskResult(task) {
+    const value = await task;
+    return value === undefined ? "undefined" : value === null ? "null" : typeof value;
+}
+
+export function describeFirstTaskResult(tasks) {
+    return describeTaskResult(tasks[0]);
 }
 
 export function thenvoid(arg1) {
@@ -649,7 +696,7 @@ export function describeExportResult(name) {
 }
 
 export async function callJavaScriptLibrary(a, b) {
-    const exports = await App.runtime.getAssemblyExports("JavaScriptLibrary.dll");
+    const exports = await runtime0.getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
 }
 
@@ -660,7 +707,29 @@ export function getInteropMeasureCount() {
 }
 
 export function isDevToolsInstrumentationEnabled() {
-    return App.runtime.getConfig().devToolsInstrumentation === true;
+    return runtime0.getConfig().devToolsInstrumentation === true;
+}
+
+export function invokeJS(code) {
+    const { Module, INTERNAL } = runtime0;
+    const closedEval = function (Module, INTERNAL, code) {
+        return eval(code);
+    };
+    const result = closedEval(Module, INTERNAL, code);
+    return (result === undefined || result === null || typeof result === "string")
+        ? null
+        : result.toString();
+}
+
+export function createFunction(...parameters) {
+    const body = parameters.pop();
+    const parameterCount = parameters.length;
+    const { INTERNAL } = runtime0;
+    const userFunction = new Function(...parameters, "INTERNAL", body);
+    return (...args) => {
+        args[parameterCount] = INTERNAL;
+        return userFunction(...args);
+    };
 }
 
 export const instance = {}
@@ -676,7 +745,7 @@ globalThis.rebound = {
 }
 
 export async function setup() {
-    dllExports = await App.runtime.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
+    dllExports = await runtime0.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
 }
 
 // console.log('JavaScriptTestHelper:' Object.keys(globalThis.JavaScriptTestHelper));
@@ -687,6 +756,94 @@ export function delay(ms) {
 
 export function reject(what) {
     return new Promise((_, reject) => globalThis.setTimeout(() => reject(what), 0));
+}
+
+// The value a test asks JS to throw, reject or resolve with. Built once per kind, so that a test
+// can check that the same value comes back when C# rethrows the JSException into JS.
+const revokedProxy = (() => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    return proxy;
+})();
+
+const thrownValues = {
+    "null": null,
+    "undefined": undefined,
+    "zero": 0,
+    "false": false,
+    "number": 42,
+    "true": true,
+    "bigint": 1n,
+    "zero-bigint": 0n,
+    "symbol": Symbol("thrown"),
+    "nan": NaN,
+    "empty-string": "",
+    "empty-array": [],
+    "string": "boom",
+    "object": { code: 1 },
+    "function": function thrownFunction() { },
+    "error": new Error("thrown"),
+    // String() cannot read these three
+    "no-prototype": Object.create(null),
+    "throwing-tostring": { toString() { throw new Error("toString throws"); } },
+    "revoked-proxy": revokedProxy,
+};
+
+function thrownValue(kind) {
+    if (!(kind in thrownValues)) throw new Error(`Unknown kind ${kind}`);
+    return thrownValues[kind];
+}
+
+export function throwValue(kind) {
+    throw thrownValue(kind);
+}
+
+export function rejectValue(kind) {
+    return new Promise((_, reject) => globalThis.setTimeout(() => reject(thrownValue(kind)), 0));
+}
+
+export function resolveValue(kind) {
+    return new Promise(resolve => globalThis.setTimeout(() => resolve(thrownValue(kind)), 0));
+}
+
+export function throwingFunction(kind) {
+    return () => { throw thrownValue(kind); };
+}
+
+// An Error comes back as itself, any other value as an Error that has it as its cause.
+export function isThrownValue(kind, value) {
+    const thrown = thrownValue(kind);
+    let isError = false;
+    try {
+        isError = thrown instanceof Error;
+    } catch {
+        // instanceof throws for a revoked Proxy
+    }
+    return isError
+        ? Object.is(value, thrown)
+        : value instanceof Error && Object.is(value.cause, thrown);
+}
+
+export function createErrorFrame() {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    document.body.appendChild(frame);
+    frame.testError = new frame.contentWindow.TypeError("cross-realm error");
+    return frame;
+}
+
+export function removeErrorFrame(frame) {
+    frame.remove();
+}
+
+export function createErrorWithCustomPrototype() {
+    const error = new TypeError("branded error");
+    // Keep the native Error brand without inheriting from this realm's Error.
+    return Object.setPrototypeOf(error, { name: "TypeError", toString: Error.prototype.toString });
+}
+
+export function throwError(error) {
+    throw error;
 }
 
 // throws instead of returning a Promise, so the pre-created Task is never adopted
@@ -717,4 +874,192 @@ export function isSetTimeoutHit() {
 
 export function isPromiseThenHit() {
     return promiseThenHit;
+}
+
+// nested types, for JSNestedTypesTest
+
+function getTestHelperExport(name) {
+    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper[name];
+}
+
+// hands the C# callback a promise that is resolved, resolved later or rejected, or null
+export function callActionOfTask(callback, mode, value) {
+    if (mode === "resolved") {
+        callback(Promise.resolve(value));
+    } else if (mode === "delayed") {
+        callback(delay(10).then(() => value));
+    } else if (mode === "rejected") {
+        callback(Promise.reject(new Error("nested-rejected")));
+    } else {
+        callback(null);
+    }
+}
+
+// composed nested types
+
+// for the hand-bound JSImports
+
+export function promiseOfValue(value) {
+    return Promise.resolve(value);
+}
+
+export function callWithNumbers(callback) {
+    callback([1, 2, 3]);
+}
+
+export function mapNumbers(callback, values) {
+    return callback(values);
+}
+
+export function callWithCallback(outer) {
+    let received = null;
+    outer(values => { received = values; });
+    return received;
+}
+
+// Nullable, array and Task children in Tasks and delegates
+
+export async function awaitTask(promise) {
+    return await promise;
+}
+
+export async function awaitCallbackResult(callback) {
+    return await callback();
+}
+
+// what the promise of a C# async callback resolves to, as a type name
+export async function describeAsyncCallbackResult(callback) {
+    return typeof (await callback());
+}
+
+export function callWithNullables(callback) {
+    callback(5);
+    callback(null);
+    callback(undefined);
+}
+
+// null maps to 7, 7 to null, anything else to the value minus one
+export function getBigIntMapper() {
+    return value => value === null ? 7n : value === 7n ? null : value - 1n;
+}
+
+export function getStringMapper() {
+    return values => values.map(value => value === null ? null : value + "!");
+}
+
+export function callWithNullElementArray(callback) {
+    callback([{ name: "first" }, null]);
+}
+
+let lastArray;
+
+export function getArrayRecorder() {
+    return values => { lastArray = values; };
+}
+
+export function describeLastArray() {
+    return lastArray.map(value => value === null ? "null" : typeof value === "object" ? value.name : String(value)).join(",");
+}
+
+let actionCalls = 0;
+
+export function promiseOfAction(isNull) {
+    return Promise.resolve(isNull ? null : () => { actionCalls++; });
+}
+
+export function getActionCalls() {
+    return actionCalls;
+}
+
+export async function awaitAndCallPlainAction(promise) {
+    const action = await promise;
+    if (action === null) {
+        return "null";
+    }
+    action();
+    return "called";
+}
+
+let lastTaskOutcome;
+
+// a function that takes a promise and remembers what it settles to
+export function getTaskObserver() {
+    return promise => { lastTaskOutcome = promise.then(() => "resolved", error => `rejected:${error.message}`); };
+}
+
+export function getLastTaskOutcome() {
+    return lastTaskOutcome;
+}
+
+// ArraySegment inside a Task or delegate
+
+// awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment
+export async function editSegmentOfTask(promise) {
+    const segment = await promise;
+    getTestHelperExport("CollectGarbage")();
+    const copy = segment.slice();
+    segment.set(copy.map(b => b * 2));
+    return segment;
+}
+
+export function getSegmentDoubler() {
+    return segment => {
+        const copy = segment.slice();
+        segment.set(copy.map(b => b * 2));
+    };
+}
+
+export function sumSegmentFromCallback(callback) {
+    const segment = callback();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+export async function sumSegmentFromAsyncCallback(callback) {
+    const segment = await callback();
+    getTestHelperExport("CollectGarbage")();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+// what JS sees of a segment in nested positions, described by describeSegment
+export async function describeSegmentOfTask(promise) {
+    return describeSegment(await promise);
+}
+
+let lastSegmentDescription;
+
+export function getSegmentRecorder() {
+    return segment => { lastSegmentDescription = describeSegment(segment); };
+}
+
+export function describeLastSegment() {
+    return lastSegmentDescription;
+}
+
+export function describeSegmentFromCallback(callback) {
+    return describeSegment(callback());
+}
+
+export async function describeSegmentFromAsyncCallback(callback) {
+    return describeSegment(await callback());
+}
+
+// delegates with a Nullable argument or result
+
+// maps null to 0 and 0 to null, like MapNullable in C#
+export function getNullableMapper() {
+    return value => value === null ? 0 : value === 0 ? null : value + 1;
+}
+
+export function callNullableMapper(callback) {
+    return JSON.stringify([callback(null), callback(0), callback(5)]);
+}
+
+let lastNullable;
+
+export function getNullableRecorder() {
+    return value => { lastNullable = value; };
+}
+
+export function describeLastNullable() {
+    return lastNullable === null ? "null" : `${typeof lastNullable}:${lastNullable}`;
 }

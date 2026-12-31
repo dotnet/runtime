@@ -352,10 +352,6 @@ internal sealed unsafe class JitInstance
         return mc.cr.allocateMemory(cBytes);
     }
 
-    // Arrays that the EE passed to the JIT, such as from getVars() and getBoundaries(). They live as long as
-    // the compile result does.
-    public void freeArray(void* array) => mc.cr.AddCall("freeArray");
-
     // The JIT host is crossgen2's (in src/coreclr/tools/aot/jitinterface/jithost.cpp), which gets the
     // configuration from this provider: a native object whose vtable has getIntConfigValue and getStringConfigValue.
     private IntPtr CreateConfigProvider()

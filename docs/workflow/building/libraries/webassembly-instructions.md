@@ -49,7 +49,7 @@ Add `/p:PruneAllWasmTools=true` to remove the cache entirely.
 
 At this time no other build dependencies are necessary to start building for WebAssembly. Emscripten will be downloaded and installed automatically in the build process.
 
-This document explains how to work on the runtime or libraries. If you haven't already done so, please read [this document](../../README.md#Configurations) to understand configurations.
+This document explains how to work on the runtime or libraries. If you haven't already done so, please read [this document](../../README.md#build-configurations) to understand configurations.
 
 Build CoreCLR, the libraries, and the browser host with:
 

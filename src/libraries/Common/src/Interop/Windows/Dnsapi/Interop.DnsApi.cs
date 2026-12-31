@@ -52,6 +52,6 @@ internal static partial class Interop
         internal static unsafe partial int DnsCancelQuery(DNS_QUERY_CANCEL* pCancelHandle);
 
         [LibraryImport(Libraries.Dnsapi, EntryPoint = "DnsFree")]
-        internal static partial void DnsFree(IntPtr pData, int freeType);
+        internal static unsafe partial void DnsFree(IntPtr pData, int freeType);
     }
 }

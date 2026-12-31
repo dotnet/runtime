@@ -11,7 +11,11 @@ namespace Microsoft.Win32.SafeHandles
         {
             IntPtr h = handle;
             handle = IntPtr.Zero;
-            return Interop.Kernel32.UnmapViewOfFile(h);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.UnmapViewOfFile(h);
+            }
         }
     }
 }

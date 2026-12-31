@@ -4,7 +4,7 @@
 
 parameters:
   isExtraPlatformsBuild: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

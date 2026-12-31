@@ -113,7 +113,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void DecompressInvalidSignedIntegers()
+        public void DecompressInvalidSignedIntegers()
         {
             // Too few bytes
             Assert.Equal(BlobReader.InvalidCompressedInteger, ReadCompressedSignedInteger(new byte[0]));
@@ -303,11 +303,16 @@ namespace System.Reflection.Metadata.Tests
         private delegate bool TryReadFunc(ref BlobReader reader, out int value);
         private delegate int ReadFunc(ref BlobReader reader);
 
-        private unsafe int ReadCompressedInteger(byte[] bytes, TryReadFunc tryRead, ReadFunc read)
+        private int ReadCompressedInteger(byte[] bytes, TryReadFunc tryRead, ReadFunc read)
         {
             fixed (byte* ptr = bytes)
             {
-                var reader = new BlobReader(new MemoryBlock(ptr, bytes.Length));
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(new MemoryBlock(ptr, bytes.Length));
+                }
 
                 int value;
                 bool valid = tryRead(ref reader, out value);

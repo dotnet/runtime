@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Kernel32)]
-        internal static partial IntPtr GetCurrentThread();
+        internal static unsafe partial IntPtr GetCurrentThread();
     }
 }

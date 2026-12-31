@@ -38,23 +38,15 @@ namespace Wasm.Build.NativeRebuild.Tests
             ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "rebuild_flags");
             BuildPaths paths = await FirstNativeBuildAndRun(info, config, aot, requestNativeRelink: true, invariant: false);
             var pathsDict = GetFilesTable(info.ProjectName, aot, paths, unchanged: true);
-            bool dotnetNativeFilesUnchanged = extraLDFlags.Length == 0 && extraCFlags.Length == 0;
+            // The app has no native sources to compile and the generated call helpers object doesn't depend
+            // on compiler flags, so only a link flag change relinks.
+            bool dotnetNativeFilesUnchanged = extraLDFlags.Length == 0;
             if (!dotnetNativeFilesUnchanged)
             {
                 pathsDict.UpdateTo(unchanged: false, "dotnet.native.wasm", "dotnet.native.js");
                 pathsDict.UpdateTo(unchanged: false, "dotnet.native.js.symbols");
-            }
-
-            if (extraCFlags.Length > 0)
-            {
-                pathsDict.UpdateTo(unchanged: false,
-                    "callhelpers-interp-to-managed.o",
-                    "callhelpers-pinvoke.o",
-                    "callhelpers-reverse.o",
-                    "emcc-compile-generated.rsp");
-            }
-            if (extraLDFlags.Length > 0)
                 pathsDict.UpdateTo(unchanged: false, "emcc-link.rsp");
+            }
 
             var originalStat = StatFiles(pathsDict);
 
@@ -75,7 +67,7 @@ namespace Wasm.Build.NativeRebuild.Tests
                 Assert.DoesNotContain("var PIPEFS", dotnetNativeJs);
             }
 
-            TestUtils.AssertSubstring("callhelpers-pinvoke.cpp -> callhelpers-pinvoke.o", output, contains: extraCFlags.Length > 0);
+            Assert.DoesNotContain("Compiling native sources with emcc", output);
 
             // ldflags: link step args change, so it should trigger relink
             TestUtils.AssertSubstring("Linking with emcc", output, contains: !dotnetNativeFilesUnchanged);

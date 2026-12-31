@@ -6,7 +6,7 @@
 parameters:
   isExtraPlatformsBuild: false
   isMacCatalystOnlyBuild: false
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

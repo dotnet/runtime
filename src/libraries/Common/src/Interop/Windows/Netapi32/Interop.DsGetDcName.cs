@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Netapi32, EntryPoint = "DsGetDcNameW", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DsGetDcName(
+        internal static unsafe partial int DsGetDcName(
             string? computerName,
             string? domainName,
             IntPtr domainGuid,

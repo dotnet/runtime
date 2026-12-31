@@ -6,7 +6,6 @@ using Xunit;
 
 namespace System.Runtime.InteropServices.Tests
 {
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
     public class GetExceptionForHRTests
     {
         [Theory]
@@ -40,7 +39,12 @@ namespace System.Runtime.InteropServices.Tests
         {
             ClearCurrentIErrorInfo();
 
-            Exception ex = Assert.IsType<COMException>(Marshal.GetExceptionForHR(errorCode, errorInfo));
+            Exception ex;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ex = Assert.IsType<COMException>(Marshal.GetExceptionForHR(errorCode, errorInfo));
+            }
             Assert.Equal(errorCode, ex.HResult);
             Assert.Null(ex.InnerException);
             Assert.Null(ex.HelpLink);
@@ -70,12 +74,29 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Theory]
+        [InlineData(unchecked((int)0x80131604), typeof(System.Reflection.TargetInvocationException))]
+        [InlineData(unchecked((int)0x80131602), typeof(System.Reflection.ReflectionTypeLoadException))]
+        [InlineData(unchecked((int)0x8013153E), typeof(System.Runtime.CompilerServices.RuntimeWrappedException))]
+        public void GetExceptionForHR_ExceptionWithoutPublicParameterlessConstructor_ReturnsMappedException(int errorCode, Type exceptionType)
+        {
+            ClearCurrentIErrorInfo();
+
+            Exception ex = Marshal.GetExceptionForHR(errorCode);
+            Assert.IsType(exceptionType, ex);
+            Assert.Equal(errorCode, ex.HResult);
+        }
+
+        [Theory]
         [InlineData(0)]
         [InlineData(1)]
         public void GetExceptionForHR_InvalidHR_ReturnsNull(int errorCode)
         {
             Assert.Null(Marshal.GetExceptionForHR(errorCode));
-            Assert.Null(Marshal.GetExceptionForHR(errorCode, IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.GetExceptionForHR(errorCode, IntPtr.Zero));
+            }
         }
 
         private static void ClearCurrentIErrorInfo()

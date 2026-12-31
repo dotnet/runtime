@@ -229,9 +229,9 @@ namespace System.Net.Sockets
             }
         }
 
-        private sealed unsafe class BufferPtrSendOperation : SendOperation
+        private sealed class BufferPtrSendOperation : SendOperation
         {
-            public byte* BufferPtr;
+            public unsafe byte* BufferPtr;
 
             public BufferPtrSendOperation(SocketAsyncContext context) : base(context) { }
 
@@ -239,7 +239,11 @@ namespace System.Net.Sockets
             {
                 int bufferIndex = 0;
                 int bufferLength = Offset + Count; // TryCompleteSendTo expects the entire buffer, which it then indexes into with the ref Offset and ref Count arguments
-                return SocketPal.TryCompleteSendTo(context._socket, new ReadOnlySpan<byte>(BufferPtr, bufferLength), null, ref bufferIndex, ref Offset, ref Count, Flags, SocketAddress.Span, ref BytesTransferred, out ErrorCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SocketPal.TryCompleteSendTo(context._socket, new ReadOnlySpan<byte>(BufferPtr, bufferLength), null, ref bufferIndex, ref Offset, ref Count, Flags, SocketAddress.Span, ref BytesTransferred, out ErrorCode);
+                }
             }
         }
 
@@ -347,16 +351,22 @@ namespace System.Net.Sockets
             }
         }
 
-        private sealed unsafe class BufferPtrReceiveOperation : ReceiveOperation
+        private sealed class BufferPtrReceiveOperation : ReceiveOperation
         {
-            public byte* BufferPtr;
+            public unsafe byte* BufferPtr;
             public int Length;
 
             public BufferPtrReceiveOperation(SocketAsyncContext context) : base(context) { }
 
             protected override bool TryCompleteOperation(SocketAsyncContext context)
             {
-                bool completed = SocketPal.TryCompleteReceiveFrom(context._socket, new Span<byte>(BufferPtr, Length), null, Flags, SocketAddress.Span, out int socketAddressLen, out BytesTransferred, out ReceivedFlags, out ErrorCode);
+                int socketAddressLen;
+                bool completed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    completed = SocketPal.TryCompleteReceiveFrom(context._socket, new Span<byte>(BufferPtr, Length), null, Flags, SocketAddress.Span, out socketAddressLen, out BytesTransferred, out ReceivedFlags, out ErrorCode);
+                }
                 if (completed && ErrorCode == SocketError.Success)
                 {
                     SocketAddress = SocketAddress.Slice(0, socketAddressLen);
@@ -395,9 +405,9 @@ namespace System.Net.Sockets
                 Callback!(BytesTransferred, SocketAddress, ReceivedFlags, IPPacketInformation, ErrorCode);
         }
 
-        private sealed unsafe class BufferPtrReceiveMessageFromOperation : AsyncOperation
+        private sealed class BufferPtrReceiveMessageFromOperation : AsyncOperation
         {
-            public byte* BufferPtr;
+            public unsafe byte* BufferPtr;
             public int Length;
             public SocketFlags Flags;
             public int BytesTransferred;
@@ -413,7 +423,13 @@ namespace System.Net.Sockets
 
             protected override bool TryCompleteOperation(SocketAsyncContext context)
             {
-                bool completed = SocketPal.TryCompleteReceiveMessageFrom(context._socket, new Span<byte>(BufferPtr, Length), null, Flags, SocketAddress!, out int socketAddressLen, IsIPv4, IsIPv6, out BytesTransferred, out ReceivedFlags, out IPPacketInformation, out ErrorCode);
+                int socketAddressLen;
+                bool completed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    completed = SocketPal.TryCompleteReceiveMessageFrom(context._socket, new Span<byte>(BufferPtr, Length), null, Flags, SocketAddress!, out socketAddressLen, IsIPv4, IsIPv6, out BytesTransferred, out ReceivedFlags, out IPPacketInformation, out ErrorCode);
+                }
                 if (completed && ErrorCode == SocketError.Success)
                 {
                     SocketAddress = SocketAddress.Slice(0, socketAddressLen);
@@ -590,9 +606,13 @@ namespace System.Net.Sockets
             //
             if (!_isHandleNonBlocking)
             {
-                if (Interop.Sys.Fcntl.SetIsNonBlocking(_socket, 1) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new SocketException((int)SocketPal.GetSocketErrorForErrorCode(Interop.Sys.GetLastError()));
+                    if (Interop.Sys.Fcntl.SetIsNonBlocking(_socket, 1) != 0)
+                    {
+                        throw new SocketException((int)SocketPal.GetSocketErrorForErrorCode(Interop.Sys.GetLastError()));
+                    }
                 }
 
                 _isHandleNonBlocking = true;
@@ -613,9 +633,13 @@ namespace System.Net.Sockets
             {
                 try
                 {
-                    if (Interop.Sys.Fcntl.SetIsNonBlocking(_socket, 0) == 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        _isHandleNonBlocking = false;
+                        if (Interop.Sys.Fcntl.SetIsNonBlocking(_socket, 0) == 0)
+                        {
+                            _isHandleNonBlocking = false;
+                        }
                     }
                 }
                 catch (ObjectDisposedException)
@@ -867,7 +891,7 @@ namespace System.Net.Sockets
             return operation.ErrorCode;
         }
 
-        public unsafe SocketError ReceiveFrom(Span<byte> buffer, ref SocketFlags flags, Memory<byte> socketAddress, out int socketAddressLen, int timeout, out int bytesReceived)
+        public SocketError ReceiveFrom(Span<byte> buffer, ref SocketFlags flags, Memory<byte> socketAddress, out int socketAddressLen, int timeout, out int bytesReceived)
         {
             if (!RuntimeFeature.IsMultithreadingSupported) throw new PlatformNotSupportedException();
 
@@ -884,13 +908,18 @@ namespace System.Net.Sockets
 
             fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
             {
-                var operation = new BufferPtrReceiveOperation(this)
+                BufferPtrReceiveOperation? operation;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    BufferPtr = bufferPtr,
-                    Length = buffer.Length,
-                    Flags = flags,
-                    SocketAddress = socketAddress,
-                };
+                    operation = new BufferPtrReceiveOperation(this)
+                    {
+                        BufferPtr = bufferPtr,
+                        Length = buffer.Length,
+                        Flags = flags,
+                        SocketAddress = socketAddress,
+                    };
+                }
 
                 PerformSyncOperation(operation, isRead: true, timeout, observedSequenceNumber);
 
@@ -1090,7 +1119,7 @@ namespace System.Net.Sockets
             return operation.ErrorCode;
         }
 
-        public unsafe SocketError ReceiveMessageFrom(
+        public SocketError ReceiveMessageFrom(
             Span<byte> buffer, ref SocketFlags flags, Memory<byte> socketAddress, out int socketAddressLen, bool isIPv4, bool isIPv6, int timeout, out IPPacketInformation ipPacketInformation, out int bytesReceived)
         {
             if (!RuntimeFeature.IsMultithreadingSupported) throw new PlatformNotSupportedException();
@@ -1110,15 +1139,20 @@ namespace System.Net.Sockets
 
             fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
             {
-                var operation = new BufferPtrReceiveMessageFromOperation(this)
+                BufferPtrReceiveMessageFromOperation? operation;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    BufferPtr = bufferPtr,
-                    Length = buffer.Length,
-                    Flags = flags,
-                    SocketAddress = socketAddress,
-                    IsIPv4 = isIPv4,
-                    IsIPv6 = isIPv6,
-                };
+                    operation = new BufferPtrReceiveMessageFromOperation(this)
+                    {
+                        BufferPtr = bufferPtr,
+                        Length = buffer.Length,
+                        Flags = flags,
+                        SocketAddress = socketAddress,
+                        IsIPv4 = isIPv4,
+                        IsIPv6 = isIPv6,
+                    };
+                }
 
                 PerformSyncOperation(operation, isRead: true, timeout, observedSequenceNumber);
 
@@ -1218,7 +1252,7 @@ namespace System.Net.Sockets
             return operation.ErrorCode;
         }
 
-        public unsafe SocketError SendTo(ReadOnlySpan<byte> buffer, SocketFlags flags, Memory<byte> socketAddress, int timeout, out int bytesSent)
+        public SocketError SendTo(ReadOnlySpan<byte> buffer, SocketFlags flags, Memory<byte> socketAddress, int timeout, out int bytesSent)
         {
             if (!RuntimeFeature.IsMultithreadingSupported) throw new PlatformNotSupportedException();
 
@@ -1237,15 +1271,20 @@ namespace System.Net.Sockets
 
             fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer))
             {
-                var operation = new BufferPtrSendOperation(this)
+                BufferPtrSendOperation? operation;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    BufferPtr = bufferPtr,
-                    Offset = offset,
-                    Count = count,
-                    Flags = flags,
-                    SocketAddress = socketAddress,
-                    BytesTransferred = bytesSent
-                };
+                    operation = new BufferPtrSendOperation(this)
+                    {
+                        BufferPtr = bufferPtr,
+                        Offset = offset,
+                        Count = count,
+                        Flags = flags,
+                        SocketAddress = socketAddress,
+                        BytesTransferred = bytesSent
+                    };
+                }
 
                 PerformSyncOperation(operation, isRead: false, timeout, observedSequenceNumber);
 

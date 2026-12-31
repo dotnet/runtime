@@ -27,17 +27,25 @@ namespace System.Security.AccessControl
             IntPtr ByteArray;
             uint ByteArraySize = 0;
 
-            if (!Interop.Advapi32.ConvertSdToStringSd(binaryForm, (uint)requestedRevision, (uint)si, out ByteArray, ref ByteArraySize))
+            // SAFETY: To be audited
+            unsafe
             {
-                errorCode = Marshal.GetLastPInvokeError();
-                goto Error;
+                if (!Interop.Advapi32.ConvertSdToStringSd(binaryForm, (uint)requestedRevision, (uint)si, out ByteArray, ref ByteArraySize))
+                {
+                    errorCode = Marshal.GetLastPInvokeError();
+                    goto Error;
+                }
             }
 
             // Extract data from the returned pointer
-            resultSddl = Marshal.PtrToStringUni(ByteArray)!;
+            // SAFETY: To be audited
+            unsafe
+            {
+                resultSddl = Marshal.PtrToStringUni(ByteArray)!;
 
-            // Now is a good time to get rid of the returned pointer
-            Marshal.FreeHGlobal(ByteArray);
+                // Now is a good time to get rid of the returned pointer
+                Marshal.FreeHGlobal(ByteArray);
+            }
 
             return 0;
 
@@ -54,7 +62,7 @@ namespace System.Security.AccessControl
         }
 
         // Wrapper around advapi32.GetSecurityInfo
-        internal static unsafe int GetSecurityInfo(
+        internal static int GetSecurityInfo(
             ResourceType resourceType,
             string? name,
             SafeHandle? handle,
@@ -106,7 +114,11 @@ namespace System.Security.AccessControl
 
                 if (name != null)
                 {
-                    errorCode = (int)Interop.Advapi32.GetSecurityInfoByName(name, (uint)resourceType, (uint)SecurityInfos, out SidOwner, out SidGroup, out Dacl, out Sacl, out ByteArray);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = (int)Interop.Advapi32.GetSecurityInfoByName(name, (uint)resourceType, (uint)SecurityInfos, out SidOwner, out SidGroup, out Dacl, out Sacl, out ByteArray);
+                    }
                 }
                 else if (handle != null)
                 {
@@ -118,7 +130,11 @@ namespace System.Security.AccessControl
                     }
                     else
                     {
-                        errorCode = (int)Interop.Advapi32.GetSecurityInfoByHandle(handle, (uint)resourceType, (uint)SecurityInfos, &SidOwner, &SidGroup, &Dacl, &Sacl, &ByteArray);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errorCode = (int)Interop.Advapi32.GetSecurityInfoByHandle(handle, (uint)resourceType, (uint)SecurityInfos, &SidOwner, &SidGroup, &Dacl, &Sacl, &ByteArray);
+                        }
                     }
                 }
                 else
@@ -163,13 +179,22 @@ namespace System.Security.AccessControl
             }
 
             // Extract data from the returned pointer
-            uint Length = Interop.Advapi32.GetSecurityDescriptorLength(ByteArray);
+            uint Length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Length = Interop.Advapi32.GetSecurityDescriptorLength(ByteArray);
+            }
 
             byte[] BinaryForm = new byte[Length];
 
-            Marshal.Copy(ByteArray, BinaryForm, 0, (int)Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(ByteArray, BinaryForm, 0, (int)Length);
 
-            Marshal.FreeHGlobal(ByteArray);
+                Marshal.FreeHGlobal(ByteArray);
+            }
 
             resultSd = new RawSecurityDescriptor(BinaryForm, 0);
 
@@ -252,7 +277,11 @@ namespace System.Security.AccessControl
 
                 if (name != null)
                 {
-                    errorCode = (int)Interop.Advapi32.SetSecurityInfoByName(name, (uint)type, unchecked((uint)securityInformation), OwnerBinary, GroupBinary, DaclBinary, SaclBinary);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = (int)Interop.Advapi32.SetSecurityInfoByName(name, (uint)type, unchecked((uint)securityInformation), OwnerBinary, GroupBinary, DaclBinary, SaclBinary);
+                    }
                 }
                 else if (handle != null)
                 {
@@ -264,7 +293,11 @@ namespace System.Security.AccessControl
                     }
                     else
                     {
-                        errorCode = (int)Interop.Advapi32.SetSecurityInfoByHandle(handle, (uint)type, (uint)securityInformation, OwnerBinary, GroupBinary, DaclBinary, SaclBinary);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errorCode = (int)Interop.Advapi32.SetSecurityInfoByHandle(handle, (uint)type, (uint)securityInformation, OwnerBinary, GroupBinary, DaclBinary, SaclBinary);
+                        }
                     }
                 }
                 else

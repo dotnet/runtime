@@ -16,7 +16,7 @@ namespace System.Text.Encodings.Tests
         }
 
         [Fact]
-        public static unsafe void GetCharAndBytesTest()
+        public static void GetCharAndBytesTest()
         {
             Encoding encoding = Encoding.Unicode;
             string s = "some string encoded in Unicode-16 \uD800\uDC00";
@@ -30,20 +30,32 @@ namespace System.Text.Encodings.Tests
             fixed (char *pChars = s)
             fixed (char *pOutputChars = outputChars)
             {
-                int count = encoding.GetBytes(pChars, s.Length, pBytes, outputBytes.Length);
-                Assert.Equal(bytes.Length, count);
-                Assert.Equal(bytes.Length, encoding.GetByteCount(pChars, s.Length));
-                for (int i=0; i<count; i++) { Assert.Equal(bytes[i], pBytes[i]); }
+                int count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = encoding.GetBytes(pChars, s.Length, pBytes, outputBytes.Length);
+                    Assert.Equal(bytes.Length, count);
+                    Assert.Equal(bytes.Length, encoding.GetByteCount(pChars, s.Length));
+                    for (int i=0; i<count; i++) { Assert.Equal(bytes[i], pBytes[i]); }
 
-                count = encoding.GetChars(pFilledBytes, bytes.Length, pOutputChars, outputChars.Length);
-                Assert.Equal(s.Length, count);
-                Assert.Equal(s.Length, encoding.GetCharCount(pFilledBytes, bytes.Length));
-                for (int i=0; i<count; i++) { Assert.Equal(s[i], pOutputChars[i]); }
+                    count = encoding.GetChars(pFilledBytes, bytes.Length, pOutputChars, outputChars.Length);
+                    Assert.Equal(s.Length, count);
+                    Assert.Equal(s.Length, encoding.GetCharCount(pFilledBytes, bytes.Length));
+                }
+                for (int i=0; i<count; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(s[i], pOutputChars[i]);
+                    }
+                }
             }
         }
 
         [Fact]
-        public static unsafe void GetBytesNegativeTest()
+        public static void GetBytesNegativeTest()
         {
             Encoding enc = Encoding.GetEncoding("utf-16", new EncoderExceptionFallback(), new DecoderExceptionFallback());
 
@@ -55,23 +67,86 @@ namespace System.Text.Encodings.Tests
                 char *pChars = pCharsPtr;
                 char *pInvalidSurrogate = pInvalidSurrogatePtr;
 
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => enc.GetBytes(null, 1, pBytes, 1));
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => enc.GetByteCount(null, 1));
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => enc.GetBytes(pChars, 1, null, 1));
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(null, 1, pBytes, 1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetByteCount(null, 1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(pChars, 1, null, 1);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => enc.GetBytes(pChars, -1, pBytes, 1));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => enc.GetByteCount(pChars, -1));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => enc.GetBytes(pChars, 1, pBytes, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(pChars, -1, pBytes, 1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetByteCount(pChars, -1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(pChars, 1, pBytes, -1);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentException>("bytes", () => enc.GetBytes(pChars, 4, pBytes, 1));
+                AssertExtensions.Throws<ArgumentException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(pChars, 4, pBytes, 1);
+                    }
+                });
 
-                Assert.Throws<EncoderFallbackException>(() => enc.GetBytes(pInvalidSurrogate, 2, pBytes, 10));
-                Assert.Throws<EncoderFallbackException>(() => enc.GetByteCount(pInvalidSurrogate, 2));
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetBytes(pInvalidSurrogate, 2, pBytes, 10);
+                    }
+                });
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetByteCount(pInvalidSurrogate, 2);
+                    }
+                });
             }
         }
 
         [Fact]
-        public static unsafe void GetCharsNegativeTest()
+        public static void GetCharsNegativeTest()
         {
             Encoding enc = Encoding.GetEncoding("utf-16", new EncoderExceptionFallback(), new DecoderExceptionFallback());
             byte [] bytes = enc.GetBytes("Some string");
@@ -87,18 +162,81 @@ namespace System.Text.Encodings.Tests
                 byte *pInvalid = pInvalidPtr;
                 char *pChars = pCharsPtr;
 
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => enc.GetChars(null, bytes.Length, pChars, 20));
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => enc.GetCharCount(null, bytes.Length));
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => enc.GetChars(pBytes, bytes.Length, null, 20));
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(null, bytes.Length, pChars, 20);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetCharCount(null, bytes.Length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(pBytes, bytes.Length, null, 20);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => enc.GetChars(pBytes, -1, pChars, 20));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => enc.GetCharCount(pBytes, -1));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => enc.GetChars(pBytes, bytes.Length, pChars, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(pBytes, -1, pChars, 20);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetCharCount(pBytes, -1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(pBytes, bytes.Length, pChars, -1);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentException>("chars", () => enc.GetChars(pBytes, bytes.Length, pChars, 1));
+                AssertExtensions.Throws<ArgumentException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(pBytes, bytes.Length, pChars, 1);
+                    }
+                });
 
-                Assert.Throws<DecoderFallbackException>(() => enc.GetChars(pInvalid, invalid.Length, pChars, 20));
-                Assert.Throws<DecoderFallbackException>(() => enc.GetCharCount(pInvalid, invalid.Length));
+                Assert.Throws<DecoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetChars(pInvalid, invalid.Length, pChars, 20);
+                    }
+                });
+                Assert.Throws<DecoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return enc.GetCharCount(pInvalid, invalid.Length);
+                    }
+                });
             }
         }
     }

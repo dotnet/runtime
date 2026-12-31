@@ -214,9 +214,10 @@ namespace System.Threading
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_ReentrantWaitAny")]
         internal static unsafe partial int ReentrantWaitAny([MarshalAs(UnmanagedType.Bool)] bool alertable, int timeout, int count, IntPtr* handles);
 
+        // SAFETY: Checks the current thread's interrupt state and may throw.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_CheckForPendingInterrupt")]
-        internal static partial void CheckForPendingInterrupt();
+        internal static safe partial void CheckForPendingInterrupt();
 
         private unsafe NativeThread* GetNativeThreadForCurrentThread()
         {

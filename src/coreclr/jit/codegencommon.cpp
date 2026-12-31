@@ -778,23 +778,6 @@ void CodeGenInterface::genUpdateLife(VARSET_VALARG_TP newLife)
     m_compiler->compUpdateLife</*ForCodeGen*/ true>(newLife);
 }
 
-//------------------------------------------------------------------------
-// genUpdateVarReg: Update the current register location for a multi-reg lclVar
-//
-// Arguments:
-//    varDsc   - the LclVarDsc for the lclVar
-//    tree     - the lclVar node
-//    regIndex - the index of the register in the node
-//
-// inline
-void CodeGenInterface::genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree, int regIndex)
-{
-    // This should only be called for multireg lclVars.
-    assert(m_compiler->lvaEnregMultiRegVars);
-    assert(tree->IsMultiRegStoreLclVar());
-    varDsc->SetRegNum(tree->GetRegByIndex(regIndex));
-}
-
 #ifndef TARGET_WASMARCH
 // Return the register mask for the given register variable
 // inline
@@ -7806,16 +7789,93 @@ void CodeGen::genJmpPlaceArgs(GenTree* jmp)
 }
 
 //----------------------------------------------------------------------------------
-// genMultiRegStoreToLocal: store multi-reg value to a local
+// genStoreLclVars: Store each source register into its explicit scalar destination.
 //
 // Arguments:
-//    lclNode  -  GenTree of GT_STORE_LCL_VAR
+//    store - The lowered multiple-definition node
 //
 // Return Value:
 //    None
 //
-// Assumption:
-//    The child of store is a multi-reg node.
+// Notes:
+//    Keep consume/copy/definition interleaved, matching the LSRA locations.
+//    In particular, do not consume all COPY/RELOAD registers up front.
+//    See the remarks on LinearScan::BuildStoreLclVars for the liveness model.
+//
+void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
+{
+    GenTree* source = store->Data();
+    assert(source->IsMultiRegNode());
+    for (unsigned i = 0; i < store->gtCount; i++)
+    {
+        regNumber                         sourceReg    = genConsumeReg(source, i);
+        GenTreeStoreLclVars::Destination& def          = store->GetDestination(i);
+        LclVarDsc*                        dsc          = m_compiler->lvaGetDesc(def.LclNum);
+        regNumber                         targetReg    = static_cast<regNumber>(def.RegNum);
+        bool                              writeThrough = dsc->lvTracked && dsc->IsAlwaysAliveInMemory();
+        bool                              spill        = (def.Flags & GTF_SPILL) != 0;
+        // A last-use definition may still require a write-through spill for EH.
+        bool      storeToStack = spill || writeThrough || ((targetReg == REG_NA) && ((def.Flags & GTF_VAR_DEATH) == 0));
+        var_types type         = dsc->TypeGet();
+        regNumber storeReg     = sourceReg;
+        if (varTypeIsSmall(type) && ((targetReg != REG_NA) || (storeToStack && dsc->lvNormalizeOnStore())))
+        {
+            // A consumed call-result register can be normalized in place when
+            // the destination has no assigned register.
+            regNumber normalizedReg = targetReg != REG_NA ? targetReg : sourceReg;
+#if defined(TARGET_LOONGARCH64)
+            if (varTypeIsUnsigned(type))
+            {
+                GetEmitter()->emitIns_R_R_I_I(INS_bstrpick_d, EA_PTRSIZE, normalizedReg, sourceReg,
+                                              genTypeSize(type) * BITS_PER_BYTE - 1, 0);
+            }
+            else
+            {
+                GetEmitter()->emitIns_R_R(varTypeIsByte(type) ? INS_ext_w_b : INS_ext_w_h, EA_PTRSIZE, normalizedReg,
+                                          sourceReg);
+            }
+#elif defined(TARGET_RISCV64)
+            unsigned shift = TARGET_POINTER_SIZE * BITS_PER_BYTE - genTypeSize(type) * BITS_PER_BYTE;
+            GetEmitter()->emitIns_R_R_I(INS_slli, EA_PTRSIZE, normalizedReg, sourceReg, shift);
+            GetEmitter()->emitIns_R_R_I(varTypeIsUnsigned(type) ? INS_srli : INS_srai, EA_PTRSIZE, normalizedReg,
+                                        normalizedReg, shift);
+#else
+            inst_Mov_Extend(type, /* srcInReg */ true, normalizedReg, sourceReg, /* canSkip */ false,
+#ifdef TARGET_XARCH
+                            emitTypeSize(type));
+#else
+                            emitActualTypeSize(type));
+#endif
+#endif
+            storeReg = normalizedReg;
+        }
+        else if (targetReg != REG_NA)
+        {
+            inst_Mov(type, targetReg, sourceReg, /* canSkip */ true);
+        }
+        if (storeToStack)
+        {
+            var_types storeType = dsc->lvNormalizeOnStore() ? genActualType(type) : type;
+            GetEmitter()->emitIns_S_R(ins_StoreFromSrc(storeReg, storeType), emitTypeSize(storeType), storeReg,
+                                      def.LclNum, 0);
+        }
+        treeLifeUpdater->UpdateLifeScalar(store, def.LclNum, def.Flags, targetReg);
+        if (targetReg != REG_NA)
+        {
+            if ((def.Flags & GTF_VAR_DEATH) == 0)
+            {
+                gcInfo.gcMarkRegPtrVal(targetReg, type);
+            }
+        }
+        else
+        {
+            dsc->SetRegNum(REG_STK);
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// genMultiRegStoreToLocal: Store a multi-register source to a struct local.
 //
 void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
 {
@@ -7825,20 +7885,12 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
     GenTree* op1 = lclNode->gtGetOp1();
     assert(op1->IsMultiRegNode());
     GenTree* actualOp1 = op1->gtSkipReloadOrCopy();
-    unsigned regCount  = actualOp1->GetMultiRegCount(m_compiler);
+    unsigned regCount  = actualOp1->GetMultiRegCount();
     assert(regCount > 1);
-
-    // Assumption: current implementation requires that a multi-reg
-    // var in 'var = call' is flagged as lvIsMultiRegRet to prevent it from
-    // being promoted, unless m_compiler->lvaEnregMultiRegVars is true.
 
     unsigned   lclNum = lclNode->GetLclNum();
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
-    if (actualOp1->OperIs(GT_CALL))
-    {
-        assert(regCount <= MAX_RET_REG_COUNT);
-        noway_assert(varDsc->lvIsMultiRegDest);
-    }
+    assert(!varDsc->lvPromoted || varDsc->lvDoNotEnregister);
 
 #ifdef FEATURE_SIMD
     // Check for the case of an enregistered SIMD type that's returned in multiple registers.
@@ -7850,49 +7902,7 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
     }
 #endif // FEATURE_SIMD
 
-    // We have either a multi-reg local or a local with multiple fields in memory.
-    //
-    // The liveness model is as follows:
-    //    use reg #0 from src, including any reload or copy
-    //    define reg #0
-    //    use reg #1 from src, including any reload or copy
-    //    define reg #1
-    //    etc.
-    // Imagine the following scenario:
-    //    There are 3 registers used. Prior to this node, they occupy registers r3, r2 and r1.
-    //    There are 3 registers defined by this node. They need to be placed in r1, r2 and r3,
-    //    in that order.
-    //
-    // If we defined the as using all the source registers at once, we'd have to adopt one
-    // of the following models:
-    //  - All (or all but one) of the incoming sources are marked "delayFree" so that they won't
-    //    get the same register as any of the registers being defined. This would result in copies for
-    //    the common case where the source and destination registers are the same (e.g. when a CALL
-    //    result is assigned to a lclVar, which is then returned).
-    //    - For our example (and for many/most cases) we would have to copy or spill all sources.
-    //  - We allow circular dependencies between source and destination registers. This would require
-    //    the code generator to determine the order in which the copies must be generated, and would
-    //    require a temp register in case a swap is required. This complexity would have to be handled
-    //    in both the normal code generation case, as well as for copies & reloads, as they are currently
-    //    modeled by the register allocator to happen just prior to the use.
-    //    - For our example, a temp would be required to swap r1 and r3, unless a swap instruction is
-    //      available on the target.
-    //
-    // By having a multi-reg local use and define each field in order, we avoid these issues, and the
-    // register allocator will ensure that any conflicts are resolved via spill or inserted COPYs.
-    // For our example, the register allocator would simple spill r1 because the first def requires it.
-    // The code generator would move r3  to r1, leave r2 alone, and then load the spilled value into r3.
-
-    unsigned offset        = 0;
-    bool     isMultiRegVar = lclNode->IsMultiRegStoreLclVar();
-    bool     hasRegs       = false;
-
-    if (isMultiRegVar)
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        assert(regCount == varDsc->lvFieldCnt);
-    }
-
+    unsigned offset = 0;
 #if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
     // genMultiRegStoreToLocal is only used for calls on RISC-V and LoongArch
     const ReturnTypeDesc* returnTypeDesc = actualOp1->AsCall()->GetReturnTypeDesc();
@@ -7916,89 +7926,42 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
         // or from the original source.
         assert(reg != REG_NA);
 
-        if (isMultiRegVar)
-        {
-            // Each field is passed in its own register, use the field types.
-            regNumber  varReg      = lclNode->GetRegByIndex(i);
-            unsigned   fieldLclNum = varDsc->lvFieldLclStart + i;
-            LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(fieldLclNum);
-            var_types  destType    = fieldVarDsc->TypeGet();
-            if (varReg != REG_NA)
-            {
-                hasRegs = true;
-
-                // We may need a cross register-file copy here.
-                inst_Mov(destType, varReg, reg, /* canSkip */ true);
-            }
-            else
-            {
-                varReg = REG_STK;
-            }
-            if ((varReg == REG_STK) || fieldVarDsc->IsAlwaysAliveInMemory())
-            {
-                if (!lclNode->IsLastUse(i))
-                {
-                    // A byte field passed in a long register should be written on the stack as a byte.
-                    instruction storeIns = ins_StoreFromSrc(reg, destType);
-                    GetEmitter()->emitIns_S_R(storeIns, emitTypeSize(destType), reg, fieldLclNum, 0);
-                }
-            }
-            fieldVarDsc->SetRegNum(varReg);
-        }
-        else
-        {
 #if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-            // Should consider the padding, empty struct fields, etc within a struct.
-            offset = returnTypeDesc->GetReturnFieldOffset(i);
+        // Should consider the padding, empty struct fields, etc within a struct.
+        offset = returnTypeDesc->GetReturnFieldOffset(i);
 #endif
 #ifdef SWIFT_SUPPORT
-            if (offsets != nullptr)
-            {
-                offset = offsets[i];
-            }
+        if (offsets != nullptr)
+        {
+            offset = offsets[i];
+        }
 #endif
-            // Several fields could be passed in one register, copy using the register type.
-            // It could rewrite memory outside of the fields but local on the stack are rounded to POINTER_SIZE so
-            // it is safe to store a long register into a byte field as it is known that we have enough padding after.
-            GetEmitter()->emitIns_S_R(ins_Store(srcType), emitTypeSize(srcType), reg, lclNum, offset);
-            offset += genTypeSize(srcType);
+        // Several fields could be passed in one register, copy using the register type.
+        // It could rewrite memory outside of the fields but local on the stack are rounded to POINTER_SIZE so
+        // it is safe to store a long register into a byte field as it is known that we have enough padding after.
+        GetEmitter()->emitIns_S_R(ins_Store(srcType), emitTypeSize(srcType), reg, lclNum, offset);
+        offset += genTypeSize(srcType);
 
 #ifdef DEBUG
-            unsigned stackHomeSize = m_compiler->lvaLclStackHomeSize(lclNum);
+        unsigned stackHomeSize = m_compiler->lvaLclStackHomeSize(lclNum);
 #ifdef TARGET_64BIT
-            assert(offset <= stackHomeSize);
+        assert(offset <= stackHomeSize);
 #else  // !TARGET_64BIT
-            if (varTypeIsStruct(varDsc))
-            {
-                assert(offset <= stackHomeSize);
-            }
-            else
-            {
-                assert(varDsc->TypeIs(TYP_LONG));
-                assert(offset <= genTypeSize(TYP_LONG));
-            }
-#endif // !TARGET_64BIT
-#endif // DEBUG
-        }
-    }
-
-    // Update variable liveness.
-    if (isMultiRegVar)
-    {
-        if (hasRegs)
+        if (varTypeIsStruct(varDsc))
         {
-            genProduceReg(lclNode);
+            assert(offset <= stackHomeSize);
         }
         else
         {
-            genUpdateLife(lclNode);
+            assert(varDsc->TypeIs(TYP_LONG));
+            assert(offset <= genTypeSize(TYP_LONG));
         }
+#endif // !TARGET_64BIT
+#endif // DEBUG
     }
-    else
-    {
-        genUpdateLife(lclNode);
-        varDsc->SetRegNum(REG_STK);
-    }
+
+    genUpdateLife(lclNode);
+    varDsc->SetRegNum(REG_STK);
 }
 
 //------------------------------------------------------------------------
@@ -8037,7 +8000,7 @@ void CodeGen::genRegCopy(GenTree* treeNode)
         // GenTreeCopyOrReload only reports the highest index that has a valid register.
         // However, we need to ensure that we consume all the registers of the child node,
         // so we use its regCount.
-        unsigned regCount = op1->GetMultiRegCount(m_compiler);
+        unsigned regCount = op1->GetMultiRegCount();
         assert(regCount <= MAX_MULTIREG_COUNT);
 
         // First set the source registers as busy if they haven't been spilled.
@@ -8130,8 +8093,6 @@ void CodeGen::genRegCopy(GenTree* treeNode)
 //    the register allocated to the register specified by this GT_COPY node.
 //    A multireg copy doesn't support moving between register files, as the GT_COPY
 //    node does not retain separate types for each index.
-//    - when the source is a lclVar whose home location is being moved to a new
-//      register (rather than just being copied for temporary use).
 //
 // Return Value:
 //    Either the register copied to, or the original register if there's no copy.

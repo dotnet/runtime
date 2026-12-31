@@ -37,7 +37,11 @@ namespace System.Numerics
                     nuint[] array = ArrayPool<nuint>.Shared.Rent(size);
 
                     rentedBuffer._array = array;
-                    Unsafe.SkipInit(out rentedBuffer._inline);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.SkipInit(out rentedBuffer._inline);
+                    }
 
                     Span<nuint> resultBuffer = array.AsSpan(0, size);
                     resultBuffer.Clear();

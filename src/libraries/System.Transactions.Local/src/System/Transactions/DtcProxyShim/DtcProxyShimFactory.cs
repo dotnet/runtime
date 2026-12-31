@@ -56,7 +56,14 @@ internal sealed partial class DtcProxyShimFactory
         [MarshalAs(UnmanagedType.Interface)] out ITransactionDispenser ppvObject);
 
     [RequiresUnreferencedCode(TransactionManager.DistributedTransactionTrimmingWarning)]
-    private static unsafe void DtcGetTransactionManager(string? nodeName, out ITransactionDispenser localDispenser) => Marshal.ThrowExceptionForHR(DtcGetTransactionManagerExW(nodeName, null, Guids.IID_ITransactionDispenser_Guid, 0, null, out localDispenser));
+    private static void DtcGetTransactionManager(string? nodeName, out ITransactionDispenser localDispenser)
+    {
+        // SAFETY: To be audited
+        unsafe
+        {
+            Marshal.ThrowExceptionForHR(DtcGetTransactionManagerExW(nodeName, null, Guids.IID_ITransactionDispenser_Guid, 0, null, out localDispenser));
+        }
+    }
 
     public void ConnectToProxy(
         string? nodeName,

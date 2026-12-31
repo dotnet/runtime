@@ -21,55 +21,65 @@ namespace System.Runtime.InteropServices.JavaScript
         internal JSMarshalerArgumentImpl slot;
 
         // keep in sync with JSMarshalerArgumentOffsets in marshal.ts
-        [StructLayout(LayoutKind.Explicit, Pack = 32, Size = 32)]
+        // The layout uses pointer-sized fields rather than fixed offsets, so the same assembly matches
+        // both wasm (size 32) and wasm64 (size 56).
+        [StructLayout(LayoutKind.Sequential)]
         internal struct JSMarshalerArgumentImpl
         {
-            [FieldOffset(0)]
-            internal bool BooleanValue;  // note this is 1 byte
-            [FieldOffset(0)]
-            internal byte ByteValue;
-            [FieldOffset(0)]
-            internal char CharValue;
-            [FieldOffset(0)]
-            internal short Int16Value;
-            [FieldOffset(0)]
-            internal int Int32Value;
-            [FieldOffset(0)]
-            internal long Int64Value;// must be aligned to 8 because of HEAPI64 alignment
-            [FieldOffset(0)]
-            internal float SingleValue;
-            [FieldOffset(0)]
-            internal double DoubleValue;// must be aligned to 8 because of Module.HEAPF64 view alignment
-            [FieldOffset(0)]
-            internal IntPtr IntPtrValue;
+            internal JSMarshalerArgumentValue Value;
 
-            [FieldOffset(4)]
-            internal IntPtr JSHandle;
-            [FieldOffset(4)]
-            internal IntPtr GCHandle;
-
-            [FieldOffset(8)]
             internal int Length;
 
             /// <summary>
             /// Discriminators
             /// </summary>
-            [FieldOffset(12)]
             internal MarshalerKind Kind;
-            [FieldOffset(13)]
             internal MarshalerKind ElementKind;
 
-            [FieldOffset(16)]
             internal IntPtr ContextHandle;
 
-            [FieldOffset(20)]
             internal bool ReceiverShouldFree; // note this is 1 byte
 
-            [FieldOffset(24)]
             internal IntPtr CallerNativeTID;
 
-            [FieldOffset(28)]
             internal IntPtr SyncDoneSemaphorePtr;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        internal struct JSMarshalerArgumentValue
+        {
+            [FieldOffset(0)]
+            internal unsafe bool BooleanValue;  // note this is 1 byte
+            [FieldOffset(0)]
+            internal unsafe byte ByteValue;
+            [FieldOffset(0)]
+            internal unsafe char CharValue;
+            [FieldOffset(0)]
+            internal unsafe short Int16Value;
+            [FieldOffset(0)]
+            internal unsafe int Int32Value;
+            [FieldOffset(0)]
+            internal unsafe long Int64Value;// must be aligned to 8 because of HEAPI64 alignment
+            [FieldOffset(0)]
+            internal unsafe float SingleValue;
+            [FieldOffset(0)]
+            internal unsafe double DoubleValue;// must be aligned to 8 because of Module.HEAPF64 view alignment
+            [FieldOffset(0)]
+            internal unsafe IntPtr IntPtrValue;
+
+            // The JS or GC handle follows the first pointer-sized slot, so its offset depends on the pointer size.
+            // Both names map to the same storage.
+            [FieldOffset(0)]
+            internal unsafe JSMarshalerArgumentHandle JSHandle;
+            [FieldOffset(0)]
+            internal unsafe JSMarshalerArgumentHandle GCHandle;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct JSMarshalerArgumentHandle
+        {
+            private IntPtr _intPtrValue;
+            internal IntPtr Value;
         }
 
         /// <summary>
@@ -94,7 +104,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal unsafe void InitializeWithContext(JSProxyContext knownProxyContext)
+        internal void InitializeWithContext(JSProxyContext knownProxyContext)
         {
             slot.Kind = MarshalerKind.None;
             slot.ContextHandle = knownProxyContext.ContextHandle;

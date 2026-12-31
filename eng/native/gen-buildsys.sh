@@ -101,6 +101,9 @@ cmake_toolchain_args=()
 if [[ -n "$CLR_CMAKE_TARGET_OS" ]]; then
     cmake_toolchain_args+=("-DCLR_CMAKE_TARGET_OS=$CLR_CMAKE_TARGET_OS")
 fi
+if [[ -n "$CLR_CMAKE_TARGET_ARCH" ]]; then
+    cmake_toolchain_args+=("-DCLR_CMAKE_TARGET_ARCH=$CLR_CMAKE_TARGET_ARCH")
+fi
 if [[ -n "$CMAKE_TOOLCHAIN_FILE" ]]; then
     cmake_toolchain_args+=("-DCMAKE_TOOLCHAIN_FILE=$CMAKE_TOOLCHAIN_FILE")
 fi

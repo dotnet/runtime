@@ -37,11 +37,25 @@ namespace ILLink.CodeFix.UnsafeContext
                     && PlaceholderContexts.GetClause(expression) is { } clause
                     && PlaceholderContexts.GetWrappersInClause(clause).All(wrapper => expression.Span.Contains(wrapper.Span)))
                 {
-                    edits.Add(new ExpressionWrapEdit(expression, clause));
+                    edits.Add(new ExpressionWrapEdit(expression, clause, GetMethodGroupConversion(expression, context)));
                 }
             }
 
             return edits.ToImmutable();
+        }
+
+        /// <summary>The delegate type a method group converts to, when it can be named at the expression.</summary>
+        private static TypeSyntax? GetMethodGroupConversion(ExpressionSyntax expression, PlanningContext context)
+        {
+            TypeInfo typeInfo = context.Model.GetTypeInfo(expression, context.CancellationToken);
+            if (typeInfo.Type is not null
+                || typeInfo.ConvertedType is not INamedTypeSymbol { TypeKind: TypeKind.Delegate, CanBeReferencedByName: true } delegateType
+                || context.Model.GetSymbolInfo(expression, context.CancellationToken) is not ({ Symbol: IMethodSymbol } or { CandidateSymbols: [IMethodSymbol, ..] }))
+            {
+                return null;
+            }
+
+            return SyntaxFactory.ParseTypeName(delegateType.ToMinimalDisplayString(context.Model, expression.SpanStart));
         }
 
         private static SyntaxNode? GetCommonAncestor(IEnumerable<SyntaxNode> nodes) =>

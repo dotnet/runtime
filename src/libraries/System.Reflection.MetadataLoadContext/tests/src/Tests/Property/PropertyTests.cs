@@ -215,7 +215,7 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public static unsafe void TestCustomModifiers1()
+        public static void TestCustomModifiers1()
         {
             using (MetadataLoadContext lc = new MetadataLoadContext(new CoreMetadataAssemblyResolver(), "mscorlib"))
             {

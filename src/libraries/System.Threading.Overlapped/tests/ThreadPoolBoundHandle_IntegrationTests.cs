@@ -11,7 +11,7 @@ public partial class ThreadPoolBoundHandleTests
 {
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void SingleOperationOverSingleHandle()
+    public void SingleOperationOverSingleHandle()
     {
         const int DATA_SIZE = 2;
 
@@ -24,11 +24,21 @@ public partial class ThreadPoolBoundHandleTests
         data[0] = (byte)'A';
         data[1] = (byte)'B';
 
-        NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result, data);
+        NativeOverlapped* overlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            overlapped = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result, data);
+        }
 
         fixed (byte* p = data)
         {
-            int retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+            int retval;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+            }
 
             if (retval == 0)
             {
@@ -39,7 +49,11 @@ public partial class ThreadPoolBoundHandleTests
             result.Event.WaitOne();
         }
 
-        boundHandle.FreeNativeOverlapped(overlapped);
+        // SAFETY: To be audited
+        unsafe
+        {
+            boundHandle.FreeNativeOverlapped(overlapped);
+        }
         boundHandle.Dispose();
         handle.Dispose();
 
@@ -49,7 +63,7 @@ public partial class ThreadPoolBoundHandleTests
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void MultipleOperationsOverSingleHandle()
+    public void MultipleOperationsOverSingleHandle()
     {
         const int DATA_SIZE = 2;
 
@@ -68,34 +82,38 @@ public partial class ThreadPoolBoundHandleTests
         data2[0] = (byte)'C';
         data2[1] = (byte)'D';
 
-        NativeOverlapped* overlapped1 = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result1, data1);
-        NativeOverlapped* overlapped2 = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result2, data2);
-
-        fixed (byte* p1 = data1, p2 = data2)
+        // SAFETY: To be audited
+        unsafe
         {
-            int retval = DllImport.WriteFile(boundHandle.Handle, p1, DATA_SIZE, IntPtr.Zero, overlapped1);
+            NativeOverlapped* overlapped1 = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result1, data1);
+            NativeOverlapped* overlapped2 = boundHandle.AllocateNativeOverlapped(OnOverlappedOperationCompleted, result2, data2);
 
-            if (retval == 0)
+            fixed (byte* p1 = data1, p2 = data2)
             {
-                Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
+                int retval = DllImport.WriteFile(boundHandle.Handle, p1, DATA_SIZE, IntPtr.Zero, overlapped1);
+
+                if (retval == 0)
+                {
+                    Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
+                }
+
+
+                // Start the offset after the above write, so that it doesn't overwrite the previous write
+                overlapped2->OffsetLow = DATA_SIZE;
+                retval = DllImport.WriteFile(boundHandle.Handle, p2, DATA_SIZE, IntPtr.Zero, overlapped2);
+
+                if (retval == 0)
+                {
+                    Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
+                }
+
+                // Wait for overlapped operations to complete
+                WaitHandle.WaitAll(new WaitHandle[] { result1.Event, result2.Event });
             }
 
-
-            // Start the offset after the above write, so that it doesn't overwrite the previous write
-            overlapped2->OffsetLow = DATA_SIZE;
-            retval = DllImport.WriteFile(boundHandle.Handle, p2, DATA_SIZE, IntPtr.Zero, overlapped2);
-
-            if (retval == 0)
-            {
-                Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
-            }
-
-            // Wait for overlapped operations to complete
-            WaitHandle.WaitAll(new WaitHandle[] { result1.Event, result2.Event });
+            boundHandle.FreeNativeOverlapped(overlapped1);
+            boundHandle.FreeNativeOverlapped(overlapped2);
         }
-
-        boundHandle.FreeNativeOverlapped(overlapped1);
-        boundHandle.FreeNativeOverlapped(overlapped2);
         boundHandle.Dispose();
         handle.Dispose();
 
@@ -107,7 +125,7 @@ public partial class ThreadPoolBoundHandleTests
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void MultipleOperationsOverMultipleHandles()
+    public void MultipleOperationsOverMultipleHandles()
     {
         const int DATA_SIZE = 2;
 
@@ -128,25 +146,42 @@ public partial class ThreadPoolBoundHandleTests
         data2[0] = (byte)'C';
         data2[1] = (byte)'D';
 
-        PreAllocatedOverlapped preAlloc1 = new PreAllocatedOverlapped(OnOverlappedOperationCompleted, result1, data1);
-        PreAllocatedOverlapped preAlloc2 = new PreAllocatedOverlapped(OnOverlappedOperationCompleted, result2, data2);
+        PreAllocatedOverlapped preAlloc1;
+        PreAllocatedOverlapped preAlloc2;
+        // SAFETY: To be audited
+        unsafe
+        {
+            preAlloc1 = new PreAllocatedOverlapped(OnOverlappedOperationCompleted, result1, data1);
+            preAlloc2 = new PreAllocatedOverlapped(OnOverlappedOperationCompleted, result2, data2);
+        }
 
         for (int i = 0; i < 10; i++)
         {
-            NativeOverlapped* overlapped1 = boundHandle1.AllocateNativeOverlapped(preAlloc1);
-            NativeOverlapped* overlapped2 = boundHandle2.AllocateNativeOverlapped(preAlloc2);
+            NativeOverlapped* overlapped1;
+            NativeOverlapped* overlapped2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped1 = boundHandle1.AllocateNativeOverlapped(preAlloc1);
+                overlapped2 = boundHandle2.AllocateNativeOverlapped(preAlloc2);
+            }
 
             fixed (byte* p1 = data1, p2 = data2)
             {
-                int retval = DllImport.WriteFile(boundHandle1.Handle, p1, DATA_SIZE, IntPtr.Zero, overlapped1);
-
-                if (retval == 0)
+                int retval;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
+                    retval = DllImport.WriteFile(boundHandle1.Handle, p1, DATA_SIZE, IntPtr.Zero, overlapped1);
+
+                    if (retval == 0)
+                    {
+                        Assert.Equal(DllImport.ERROR_IO_PENDING, Marshal.GetLastPInvokeError());
+                    }
+
+
+                    retval = DllImport.WriteFile(boundHandle2.Handle, p2, DATA_SIZE, IntPtr.Zero, overlapped2);
                 }
-
-
-                retval = DllImport.WriteFile(boundHandle2.Handle, p2, DATA_SIZE, IntPtr.Zero, overlapped2);
 
                 if (retval == 0)
                 {
@@ -157,8 +192,12 @@ public partial class ThreadPoolBoundHandleTests
                 WaitHandle.WaitAll(new WaitHandle[] { result1.Event, result2.Event });
             }
 
-            boundHandle1.FreeNativeOverlapped(overlapped1);
-            boundHandle2.FreeNativeOverlapped(overlapped2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                boundHandle1.FreeNativeOverlapped(overlapped1);
+                boundHandle2.FreeNativeOverlapped(overlapped2);
+            }
 
             result1.Event.Reset();
             result2.Event.Reset();
@@ -181,7 +220,7 @@ public partial class ThreadPoolBoundHandleTests
     [InlineData(false)]
     [InlineData(true)]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void FlowsAsyncLocalsToCallback(bool shouldFlow)
+    public void FlowsAsyncLocalsToCallback(bool shouldFlow)
     {
         // Makes sure that we flow async locals to callback
 
@@ -201,16 +240,30 @@ public partial class ThreadPoolBoundHandleTests
         IOCompletionCallback callback = (_, __, ___) => {
 
             result = asyncLocal.Value;
-            OnOverlappedOperationCompleted(_, __, ___);
+            // SAFETY: To be audited
+            unsafe
+            {
+                OnOverlappedOperationCompleted(_, __, ___);
+            }
         };
 
-        NativeOverlapped* overlapped = shouldFlow ?
-            boundHandle.AllocateNativeOverlapped(callback, context, data) :
-            boundHandle.UnsafeAllocateNativeOverlapped(callback, context, data);
+        NativeOverlapped* overlapped;
+        // SAFETY: To be audited
+        unsafe
+        {
+            overlapped = shouldFlow ?
+                boundHandle.AllocateNativeOverlapped(callback, context, data) :
+                boundHandle.UnsafeAllocateNativeOverlapped(callback, context, data);
+        }
 
         fixed (byte* p = data)
         {
-            int retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+            int retval;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+            }
 
             if (retval == 0)
             {
@@ -221,7 +274,11 @@ public partial class ThreadPoolBoundHandleTests
             context.Event.WaitOne();
         }
 
-        boundHandle.FreeNativeOverlapped(overlapped);
+        // SAFETY: To be audited
+        unsafe
+        {
+            boundHandle.FreeNativeOverlapped(overlapped);
+        }
         boundHandle.Dispose();
         handle.Dispose();
 
@@ -234,7 +291,7 @@ public partial class ThreadPoolBoundHandleTests
     [InlineData(false)]
     [InlineData(true)]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void FlowsAsyncLocalsToCallback_PreAllocatedOverlapped(bool shouldFlow)
+    public void FlowsAsyncLocalsToCallback_PreAllocatedOverlapped(bool shouldFlow)
     {
         // Makes sure that we flow async locals to callback
 
@@ -254,18 +311,32 @@ public partial class ThreadPoolBoundHandleTests
         IOCompletionCallback callback = (_, __, ___) => {
 
             result = asyncLocal.Value;
-            OnOverlappedOperationCompleted(_, __, ___);
+            // SAFETY: To be audited
+            unsafe
+            {
+                OnOverlappedOperationCompleted(_, __, ___);
+            }
         };
 
         using (PreAllocatedOverlapped preAlloc = shouldFlow ?
             new PreAllocatedOverlapped(callback, context, data) :
             PreAllocatedOverlapped.UnsafeCreate(callback, context, data))
         {
-            NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped(preAlloc);
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = boundHandle.AllocateNativeOverlapped(preAlloc);
+            }
 
             fixed (byte* p = data)
             {
-                int retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+                int retval;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retval = DllImport.WriteFile(boundHandle.Handle, p, DATA_SIZE, IntPtr.Zero, overlapped);
+                }
 
                 if (retval == 0)
                 {
@@ -276,7 +347,11 @@ public partial class ThreadPoolBoundHandleTests
                 context.Event.WaitOne();
             }
 
-            boundHandle.FreeNativeOverlapped(overlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                boundHandle.FreeNativeOverlapped(overlapped);
+            }
         }
 
         boundHandle.Dispose();
@@ -289,7 +364,12 @@ public partial class ThreadPoolBoundHandleTests
 
     private static unsafe void OnOverlappedOperationCompleted(uint errorCode, uint numBytes, NativeOverlapped* overlapped)
     {
-        OverlappedContext result = (OverlappedContext)ThreadPoolBoundHandle.GetNativeOverlappedState(overlapped);
+        OverlappedContext result;
+        // SAFETY: To be audited
+        unsafe
+        {
+            result = (OverlappedContext)ThreadPoolBoundHandle.GetNativeOverlappedState(overlapped);
+        }
         result.ErrorCode = (int)errorCode;
         result.BytesWritten = (int)numBytes;
 

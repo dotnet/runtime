@@ -57,6 +57,10 @@ in ../../coreclr/nativeaot/Runtime/eventpipe. Files starting with ep-* are the r
 Files starting with ds-* are the runtime neutral implementation of DiagnosticServer. ds-rt-* files
 are the runtime specific dependencies, following the same pattern used by EventPipe.
 
+CoreCLR and NativeAOT use [the same lifecycle interface](eventpipe-interface.h) for EventPipe
+and DiagnosticServer startup and shutdown. A runtime that links without EventPipe uses the
+shared [disabled implementation](eventpipe-interface-disabled.cpp).
+
 ### Getters and Setters
 
 The code uses macros to define getter and setter functions in ep-getter-setter.h. It maps like this:

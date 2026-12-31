@@ -71,7 +71,7 @@ namespace System.Security.Cryptography
             // Return the three sizes that can be explicitly set (for backwards compatibility)
             public override KeySizes[] LegalKeySizes => s_defaultKeySizes.CloneKeySizesArray();
 
-            public override unsafe byte[] SignHash(byte[] hash)
+            public override byte[] SignHash(byte[] hash)
             {
                 ArgumentNullException.ThrowIfNull(hash);
 
@@ -95,7 +95,7 @@ namespace System.Security.Cryptography
                     out bytesWritten);
             }
 
-            protected override unsafe bool TrySignHashCore(
+            protected override bool TrySignHashCore(
                 ReadOnlySpan<byte> hash,
                 Span<byte> destination,
                 DSASignatureFormat signatureFormat,
@@ -189,7 +189,7 @@ namespace System.Security.Cryptography
             public override bool VerifyHash(ReadOnlySpan<byte> hash, ReadOnlySpan<byte> signature) =>
                 VerifyHashCore(hash, signature, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
 
-            protected override unsafe bool VerifyHashCore(
+            protected override bool VerifyHashCore(
                 ReadOnlySpan<byte> hash,
                 ReadOnlySpan<byte> signature,
                 DSASignatureFormat signatureFormat)

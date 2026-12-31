@@ -28,6 +28,7 @@ namespace System.SpanTests
                 // Make sure that internal offset calculations handle the >2Gb case properly.
                 //
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (!AllocationHelper.TryAllocNative(unchecked((nint)ThreeGiB), out IntPtr memBlock))

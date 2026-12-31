@@ -358,9 +358,6 @@ void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
 {
     _ASSERTE ( cArgs >= 0 && (size_t)cArgs <= StressMsg::maxArgCnt );
 
-    va_list Args;
-    va_start(Args, format);
-
     Thread *pThread = ThreadStore::RawGetCurrentThread();
     if (pThread == NULL)
         return;
@@ -373,7 +370,11 @@ void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
         if (msgs == 0)
             return;
     }
+
+    va_list Args;
+    va_start(Args, format);
     msgs->LogMsg (facility, cArgs, format, Args);
+    va_end(Args);
 }
 
 #ifdef _DEBUG

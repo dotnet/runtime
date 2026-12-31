@@ -86,7 +86,7 @@ internal static class ParallelReplay
         return args;
     }
 
-    public static int Run(Options o, string program)
+    public static int Run(Options o)
     {
         Stopwatch st = Stopwatch.StartNew();
 
@@ -261,8 +261,8 @@ internal static class ParallelReplay
 
     private static async Task CopyAndClose(Stream source, Stream destination)
     {
-        await source.CopyToAsync(destination);
-        await destination.DisposeAsync();
+        await source.CopyToAsync(destination).ConfigureAwait(false);
+        await destination.DisposeAsync().ConfigureAwait(false);
     }
 
     private static IEnumerable<string> ReadLines(string path)
