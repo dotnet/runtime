@@ -38,18 +38,26 @@ namespace LibraryImportGenerator.IntegrationTests
         private static bool wasCalled;
 
         [Fact]
-        public unsafe void InvokedAfterGC()
+        public void InvokedAfterGC()
         {
             wasCalled = false;
-            NativeExportsNE.FunctionPointer.InvokeAfterGC(&Callback);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.FunctionPointer.InvokeAfterGC(&Callback);
+                Assert.True(wasCalled);
+
+                wasCalled = false;
+                NativeExportsNE.FunctionPointer.InvokeAfterGC(&CallbackUnmanaged);
+            }
             Assert.True(wasCalled);
 
             wasCalled = false;
-            NativeExportsNE.FunctionPointer.InvokeAfterGC(&CallbackUnmanaged);
-            Assert.True(wasCalled);
-
-            wasCalled = false;
-            NativeExportsNE.FunctionPointer.InvokeAfterGC(&CallbackUnmanagedStdcall);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.FunctionPointer.InvokeAfterGC(&CallbackUnmanagedStdcall);
+            }
             Assert.True(wasCalled);
 
             static void Callback()
@@ -71,30 +79,34 @@ namespace LibraryImportGenerator.IntegrationTests
         }
 
         [Fact]
-        public unsafe void CalledWithArgumentsInOrder()
+        public void CalledWithArgumentsInOrder()
         {
             const int a = 100;
             const int b = 50;
             int result;
 
             int expected = Callback(a, b);
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&Callback, a, b);
-            Assert.Equal(expected, result);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&Callback, a, b);
+                Assert.Equal(expected, result);
 
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanaged, a, b);
-            Assert.Equal(expected, result);
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanaged, a, b);
+                Assert.Equal(expected, result);
 
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanagedStdcall, a, b);
-            Assert.Equal(expected, result);
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanagedStdcall, a, b);
+                Assert.Equal(expected, result);
 
-            expected = Callback(b, a);
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&Callback, b, a);
-            Assert.Equal(expected, result);
+                expected = Callback(b, a);
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&Callback, b, a);
+                Assert.Equal(expected, result);
 
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanaged, b, a);
-            Assert.Equal(expected, result);
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanaged, b, a);
+                Assert.Equal(expected, result);
 
-            result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanagedStdcall, b, a);
+                result = NativeExportsNE.FunctionPointer.InvokeWithBlittableArgument(&CallbackUnmanagedStdcall, b, a);
+            }
             Assert.Equal(expected, result);
 
             static int Callback(int a, int b)
@@ -122,10 +134,14 @@ namespace LibraryImportGenerator.IntegrationTests
         }
 
         [Fact]
-        public unsafe void CalliUnmanaged()
+        public void CalliUnmanaged()
         {
             delegate* unmanaged<int, int> callbackProc = (delegate* unmanaged<int, int>)&Increment;
-            Assert.Equal(6, callbackProc(5));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(6, callbackProc(5));
+            }
         }
     }
 }

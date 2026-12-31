@@ -9,7 +9,7 @@ export async function runSecondRuntimeAndTestStaticState(guid) {
         })
         .create();
 
-    const increment1 = await getIncrementStateFunction(App.runtime);
+    const increment1 = await getIncrementStateFunction(runtime0);
     const increment2 = await getIncrementStateFunction(runtime2);
 
     increment1();

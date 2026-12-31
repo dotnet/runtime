@@ -17,11 +17,19 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 // Make sure the memory roundtrips.
-                Assert.Equal(s, Marshal.PtrToStringAuto(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(s, Marshal.PtrToStringAuto(ptr));
+                }
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 

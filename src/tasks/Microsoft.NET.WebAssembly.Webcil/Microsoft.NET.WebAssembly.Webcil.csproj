@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\coreclr\tools\Common\Wasm\Webcil.cs" Link="Internal\Webcil\Webcil.cs" />
+    <InternalsVisibleTo Include="Wasm.Build.Tests" Key="$(OpenPublicKey)" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">

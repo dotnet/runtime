@@ -15,7 +15,7 @@ using static System.Runtime.InteropServices.ObjectiveC.ObjectiveCMarshal;
 namespace System.Runtime.InteropServices.Tests
 {
     [PlatformSpecific(TestPlatforms.OSX)]
-    public unsafe class PendingExceptionTests
+    public class PendingExceptionTests
     {
         private sealed class PendingException : Exception
         {
@@ -29,13 +29,27 @@ namespace System.Runtime.InteropServices.Tests
         private static IntPtr MsgSendFpret(IntPtr inst, IntPtr sel) => SetPendingException();
 
         [UnmanagedCallersOnly]
-        private static void MsgSendStret(IntPtr* ret, IntPtr inst, IntPtr sel) => *ret = SetPendingException();
+        private static unsafe void MsgSendStret(IntPtr* ret, IntPtr inst, IntPtr sel)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = SetPendingException();
+            }
+        }
 
         [UnmanagedCallersOnly]
         private static IntPtr MsgSendSuper(IntPtr inst, IntPtr sel) => SetPendingException();
 
         [UnmanagedCallersOnly]
-        private static void MsgSendSuperStret(IntPtr* ret, IntPtr inst, IntPtr sel) => *ret = SetPendingException();
+        private static unsafe void MsgSendSuperStret(IntPtr* ret, IntPtr inst, IntPtr sel)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = SetPendingException();
+            }
+        }
 
         private static IntPtr SetPendingException([CallerMemberName] string callerName = "")
         {
@@ -68,23 +82,27 @@ namespace System.Runtime.InteropServices.Tests
                 return;
             }
 
-            IntPtr func = msgSend switch
+            // SAFETY: To be audited
+            unsafe
             {
-                MessageSendFunction.MsgSend => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSend,
-                MessageSendFunction.MsgSendFpret => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSendFpret,
-                MessageSendFunction.MsgSendStret => (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&MsgSendStret,
-                MessageSendFunction.MsgSendSuper => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSendSuper,
-                MessageSendFunction.MsgSendSuperStret => (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&MsgSendSuperStret,
-                _ => throw new Exception($"Unknown {nameof(MessageSendFunction)}"),
-            };
+                IntPtr func = msgSend switch
+                {
+                    MessageSendFunction.MsgSend => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSend,
+                    MessageSendFunction.MsgSendFpret => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSendFpret,
+                    MessageSendFunction.MsgSendStret => (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&MsgSendStret,
+                    MessageSendFunction.MsgSendSuper => (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&MsgSendSuper,
+                    MessageSendFunction.MsgSendSuperStret => (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&MsgSendSuperStret,
+                    _ => throw new Exception($"Unknown {nameof(MessageSendFunction)}"),
+                };
 
-            // Override message send function
-            //
-            // We are using the overriding mechanism to enable validating in the Libraries test suite.
-            // Technically any Objective-C code that is entered via msgSend could call the managed SetMessageSendPendingException()
-            // and it would be thrown when returning from the P/Invoke. This approach avoids us having to
-            // create a pure Objective-C library for testing this behavior.
-            ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+                // Override message send function
+                //
+                // We are using the overriding mechanism to enable validating in the Libraries test suite.
+                // Technically any Objective-C code that is entered via msgSend could call the managed SetMessageSendPendingException()
+                // and it would be thrown when returning from the P/Invoke. This approach avoids us having to
+                // create a pure Objective-C library for testing this behavior.
+                ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+            }
 
             // Call message send function through P/Invoke
             IntPtr inst = IntPtr.Zero;

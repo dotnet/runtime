@@ -13,11 +13,11 @@ namespace SharedTypes
         public int c;
     }
 
-    public unsafe struct PointerFields
+    public struct PointerFields
     {
-        public int* i;
-        public bool* b;
-        public char* c;
+        public unsafe int* i;
+        public unsafe bool* b;
+        public unsafe char* c;
     }
 
     public struct BlittableIntWrapper

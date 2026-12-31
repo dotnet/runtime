@@ -57,7 +57,7 @@ namespace SharedTypes.ComInterfaces.MarshallingFails
     [CustomMarshaller(typeof(string), MarshalMode.ElementIn, typeof(StringMarshallingFails))]
     [CustomMarshaller(typeof(string), MarshalMode.ElementOut, typeof(StringMarshallingFails))]
     [CustomMarshaller(typeof(string), MarshalMode.ElementRef, typeof(StringMarshallingFails))]
-    internal static unsafe class StringMarshallingFails
+    internal static class StringMarshallingFails
     {
         static int _marshalledCount = 0;
         const int ThrowOnNthMarshalledElement = 4;

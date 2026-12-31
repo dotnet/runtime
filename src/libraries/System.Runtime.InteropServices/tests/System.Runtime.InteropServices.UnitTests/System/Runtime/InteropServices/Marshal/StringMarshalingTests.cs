@@ -28,12 +28,21 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr ptr = Marshal.StringToBSTR(ts);
                 try
                 {
-                    String str = Marshal.PtrToStringBSTR(ptr);
+                    String str;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        str = Marshal.PtrToStringBSTR(ptr);
+                    }
                     Assert.Equal(ts, str);
                 }
                 finally
                 {
-                    Marshal.FreeBSTR(ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeBSTR(ptr);
+                    }
                 }
             }
         }
@@ -49,18 +58,32 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr AnsiStr = Marshal.StringToCoTaskMemAnsi(ts);
                 try
                 {
-                    String str = Marshal.PtrToStringAnsi(AnsiStr);
+                    String str;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        str = Marshal.PtrToStringAnsi(AnsiStr);
+                    }
 
                     Assert.Equal(ts, str);
                     if (ts.Length > 0)
                     {
-                        String str2 = Marshal.PtrToStringAnsi(AnsiStr, ts.Length - 1);
+                        String str2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            str2 = Marshal.PtrToStringAnsi(AnsiStr, ts.Length - 1);
+                        }
                         Assert.Equal(ts.Substring(0, ts.Length - 1), str2);
                     }
                 }
                 finally
                 {
-                    Marshal.FreeCoTaskMem(AnsiStr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(AnsiStr);
+                    }
                 }
             }
         }
@@ -76,18 +99,32 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr UniStr = Marshal.StringToCoTaskMemUni(ts);
                 try
                 {
-                    String str = Marshal.PtrToStringUni(UniStr);
+                    String str;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        str = Marshal.PtrToStringUni(UniStr);
+                    }
 
                     Assert.Equal(ts, str);
                     if (ts.Length > 0)
                     {
-                        String str2 = Marshal.PtrToStringUni(UniStr, ts.Length - 1);
+                        String str2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            str2 = Marshal.PtrToStringUni(UniStr, ts.Length - 1);
+                        }
                         Assert.Equal(ts.Substring(0, ts.Length - 1), str2);
                     }
                 }
                 finally
                 {
-                    Marshal.FreeCoTaskMem(UniStr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(UniStr);
+                    }
                 }
             }
         }
@@ -103,18 +140,32 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr AnsiStr = Marshal.StringToHGlobalAnsi(ts);
                 try
                 {
-                    String str = Marshal.PtrToStringAnsi(AnsiStr);
+                    String str;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        str = Marshal.PtrToStringAnsi(AnsiStr);
+                    }
 
                     Assert.Equal(ts, str);
                     if (ts.Length > 0)
                     {
-                        String str2 = Marshal.PtrToStringAnsi(AnsiStr, ts.Length - 1);
+                        String str2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            str2 = Marshal.PtrToStringAnsi(AnsiStr, ts.Length - 1);
+                        }
                         Assert.Equal(ts.Substring(0, ts.Length - 1), str2);
                     }
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(AnsiStr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(AnsiStr);
+                    }
                 }
             }
         }
@@ -130,18 +181,32 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr UniStr = Marshal.StringToHGlobalUni(ts);
                 try
                 {
-                    String str = Marshal.PtrToStringUni(UniStr);
+                    String str;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        str = Marshal.PtrToStringUni(UniStr);
+                    }
 
                     Assert.Equal(ts, str);
                     if (ts.Length > 0)
                     {
-                        String str2 = Marshal.PtrToStringUni(UniStr, ts.Length - 1);
+                        String str2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            str2 = Marshal.PtrToStringUni(UniStr, ts.Length - 1);
+                        }
                         Assert.Equal(ts.Substring(0, ts.Length - 1), str2);
                     }
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(UniStr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(UniStr);
+                    }
                 }
             }
 
@@ -160,18 +225,32 @@ namespace System.Runtime.InteropServices.Tests
                 IntPtr ptrString = Marshal.StringToCoTaskMemUTF8(srcString);
                 try
                 {
-                    string retString = Marshal.PtrToStringUTF8(ptrString);
+                    string retString;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        retString = Marshal.PtrToStringUTF8(ptrString);
+                    }
 
                     Assert.Equal(srcString, retString);
                     if (srcString.Length > 0)
                     {
-                        string retString2 = Marshal.PtrToStringUTF8(ptrString, srcString.Length - 1);
+                        string retString2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            retString2 = Marshal.PtrToStringUTF8(ptrString, srcString.Length - 1);
+                        }
                         Assert.Equal(srcString.Substring(0, srcString.Length - 1), retString2);
                     }
                 }
                 finally
                 {
-                    Marshal.FreeCoTaskMem(ptrString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(ptrString);
+                    }
                 }
             }
         }
@@ -179,15 +258,23 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void TestNullString_UTF8()
         {
-            Assert.Null(Marshal.PtrToStringUTF8(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUTF8(IntPtr.Zero));
+            }
         }
 #endif
 
         [Fact]
         public void TestNullString()
         {
-            Assert.Null(Marshal.PtrToStringUni(IntPtr.Zero));
-            Assert.Null(Marshal.PtrToStringAnsi(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUni(IntPtr.Zero));
+                Assert.Null(Marshal.PtrToStringAnsi(IntPtr.Zero));
+            }
         }
     }
 }

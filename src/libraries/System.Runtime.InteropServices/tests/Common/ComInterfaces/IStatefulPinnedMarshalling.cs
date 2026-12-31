@@ -35,7 +35,7 @@ namespace SharedTypes.ComInterfaces
         public int I;
     }
 
-    internal unsafe struct StatefulPinnedNative
+    internal struct StatefulPinnedNative
     {
         public int I;
     }
@@ -46,7 +46,7 @@ namespace SharedTypes.ComInterfaces
     [CustomMarshaller(typeof(StatefulPinnedType), MarshalMode.ManagedToUnmanagedOut, typeof(ManagedToUnmanagedOut))]
     [CustomMarshaller(typeof(StatefulPinnedType), MarshalMode.ManagedToUnmanagedRef, typeof(ManagedToUnmanagedRef))]
     [CustomMarshaller(typeof(StatefulPinnedType), MarshalMode.UnmanagedToManagedRef, typeof(UnmanagedToManagedRef))]
-    internal unsafe static class StatefulPinnedTypeMarshaller
+    internal static class StatefulPinnedTypeMarshaller
     {
         public ref struct ManagedToUnmanagedIn
         {
@@ -74,11 +74,15 @@ namespace SharedTypes.ComInterfaces
                     throw new InvalidOperationException();
                 buffer = new byte[sizeof(StatefulPinnedNative)];
                 _isPinned = true;
-                _refNativeStruct = ref MemoryMarshal.AsRef<StatefulPinnedNative>(buffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _refNativeStruct = ref MemoryMarshal.AsRef<StatefulPinnedNative>(buffer);
+                }
                 return ref _refNativeStruct;
             }
 
-            public StatefulPinnedNative* ToUnmanaged()
+            public unsafe StatefulPinnedNative* ToUnmanaged()
             {
                 if (!_hasManaged)
                     throw new InvalidOperationException();
@@ -88,14 +92,22 @@ namespace SharedTypes.ComInterfaces
                 {
                     // Unsafe.AsPointer is safe, because the result from GetPinnableReference is pinned
                     _refNativeStruct = new StatefulPinnedNative() { I = _managed.I };
-                    return (StatefulPinnedNative*)Unsafe.AsPointer(ref _refNativeStruct);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (StatefulPinnedNative*)Unsafe.AsPointer(ref _refNativeStruct);
+                    }
                 }
 
                 if (s_mustPin)
                     throw new InvalidOperationException("Expected to pin, but is instead converting with default ToUnmanaged.");
 
                 _ptr = Marshal.AllocHGlobal(sizeof(StatefulPinnedNative));
-                *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                }
                 return (StatefulPinnedNative*)_ptr;
             }
 
@@ -106,19 +118,27 @@ namespace SharedTypes.ComInterfaces
 
                 if (!_isPinned && _ptr != 0)
                 {
-                    Marshal.FreeHGlobal(_ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(_ptr);
+                    }
                 }
             }
         }
 
         public struct ManagedToUnmanagedOut
         {
-            StatefulPinnedNative* _unmanaged;
+            unsafe StatefulPinnedNative* _unmanaged;
             bool _hasUnmanaged;
 
-            public void FromUnmanaged(StatefulPinnedNative* unmanaged)
+            public unsafe void FromUnmanaged(StatefulPinnedNative* unmanaged)
             {
-                _unmanaged = unmanaged;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanaged = unmanaged;
+                }
                 _hasUnmanaged = true;
             }
 
@@ -126,26 +146,45 @@ namespace SharedTypes.ComInterfaces
             {
                 if (!_hasUnmanaged)
                     throw new InvalidOperationException();
-                return new StatefulPinnedType() { I = _unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatefulPinnedType() { I = _unmanaged->I };
+                }
             }
 
             public void Free()
             {
                 if (!_hasUnmanaged)
                     throw new InvalidOperationException();
-                var ptr = (nint)_unmanaged;
+                nint ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = (nint)_unmanaged;
+                }
                 if (ptr != 0)
-                    Marshal.FreeHGlobal(ptr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(ptr);
+                    }
+                }
             }
         }
 
         public struct UnmanagedToManagedIn
         {
-            StatefulPinnedNative* _unmanaged;
+            unsafe StatefulPinnedNative* _unmanaged;
             bool _hasUnmanaged;
-            public void FromUnmanaged(StatefulPinnedNative* unmanaged)
+            public unsafe void FromUnmanaged(StatefulPinnedNative* unmanaged)
             {
-                _unmanaged = unmanaged;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanaged = unmanaged;
+                }
                 _hasUnmanaged = true;
             }
 
@@ -153,7 +192,11 @@ namespace SharedTypes.ComInterfaces
             {
                 if (!_hasUnmanaged)
                     throw new InvalidOperationException();
-                return new StatefulPinnedType() { I = _unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatefulPinnedType() { I = _unmanaged->I };
+                }
             }
 
             public void Free()
@@ -173,12 +216,16 @@ namespace SharedTypes.ComInterfaces
                 _managed = managed;
             }
 
-            public StatefulPinnedNative* ToUnmanaged()
+            public unsafe StatefulPinnedNative* ToUnmanaged()
             {
                 if (!_hasManaged)
                     throw new InvalidOperationException();
                 _ptr = Marshal.AllocHGlobal(sizeof(StatefulPinnedNative));
-                *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                }
                 return (StatefulPinnedNative*)_ptr;
             }
 
@@ -190,11 +237,15 @@ namespace SharedTypes.ComInterfaces
 
         public struct ManagedToUnmanagedRef
         {
-            StatefulPinnedNative* _unmanaged;
+            unsafe StatefulPinnedNative* _unmanaged;
             bool _hasUnmanaged;
-            public void FromUnmanaged(StatefulPinnedNative* unmanaged)
+            public unsafe void FromUnmanaged(StatefulPinnedNative* unmanaged)
             {
-                _unmanaged = unmanaged;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanaged = unmanaged;
+                }
                 _hasUnmanaged = true;
             }
 
@@ -202,7 +253,11 @@ namespace SharedTypes.ComInterfaces
             {
                 if (!_hasUnmanaged)
                     throw new InvalidOperationException();
-                return new StatefulPinnedType() { I = _unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatefulPinnedType() { I = _unmanaged->I };
+                }
             }
 
             StatefulPinnedType _managed;
@@ -216,13 +271,17 @@ namespace SharedTypes.ComInterfaces
                 _managed = managed;
             }
 
-            public StatefulPinnedNative* ToUnmanaged()
+            public unsafe StatefulPinnedNative* ToUnmanaged()
             {
                 if (!_hasManaged)
                     throw new InvalidOperationException();
                 _ptr = Marshal.AllocHGlobal(sizeof(StatefulPinnedNative));
                 _hasAllocated = true;
-                *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                }
                 return (StatefulPinnedNative*)_ptr;
             }
 
@@ -230,21 +289,33 @@ namespace SharedTypes.ComInterfaces
             {
                 if (_hasUnmanaged)
                 {
-                    Marshal.FreeHGlobal((nint)_unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)_unmanaged);
+                    }
                 }
                 else if (_hasAllocated)
                 {
-                    Marshal.FreeHGlobal(_ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(_ptr);
+                    }
                 }
             }
         }
         public struct UnmanagedToManagedRef
         {
-            StatefulPinnedNative* _unmanaged;
+            unsafe StatefulPinnedNative* _unmanaged;
             bool _hasUnmanaged;
-            public void FromUnmanaged(StatefulPinnedNative* unmanaged)
+            public unsafe void FromUnmanaged(StatefulPinnedNative* unmanaged)
             {
-                _unmanaged = unmanaged;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanaged = unmanaged;
+                }
                 _hasUnmanaged = true;
             }
 
@@ -252,7 +323,11 @@ namespace SharedTypes.ComInterfaces
             {
                 if (!_hasUnmanaged)
                     throw new InvalidOperationException();
-                return new StatefulPinnedType() { I = _unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatefulPinnedType() { I = _unmanaged->I };
+                }
             }
 
             StatefulPinnedType _managed;
@@ -266,13 +341,17 @@ namespace SharedTypes.ComInterfaces
                 _managed = managed;
             }
 
-            public StatefulPinnedNative* ToUnmanaged()
+            public unsafe StatefulPinnedNative* ToUnmanaged()
             {
                 if (!_hasManaged)
                     throw new InvalidOperationException();
                 _ptr = Marshal.AllocHGlobal(sizeof(StatefulPinnedNative));
                 _hasAllocated = true;
-                *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(StatefulPinnedNative*)_ptr = new StatefulPinnedNative() { I = _managed.I };
+                }
                 return (StatefulPinnedNative*)_ptr;
             }
 
@@ -280,7 +359,11 @@ namespace SharedTypes.ComInterfaces
             {
                 if (_hasAllocated && _hasUnmanaged)
                 {
-                    Marshal.FreeHGlobal((nint)_unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)_unmanaged);
+                    }
                 }
             }
         }
