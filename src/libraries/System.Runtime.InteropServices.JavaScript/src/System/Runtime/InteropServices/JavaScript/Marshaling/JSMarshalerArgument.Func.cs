@@ -14,7 +14,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 JSObject = holder;
             }
 
-            public unsafe void InvokeJS()
+            public void InvokeJS()
             {
                 // JSObject (held by this lambda) would be collected by GC after the lambda is collected
                 // and would also allow the JS function to be collected
@@ -48,7 +48,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 Arg1Marshaler = arg1Marshaler;
             }
 
-            public unsafe void InvokeJS(T arg1)
+            public void InvokeJS(T arg1)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -85,7 +85,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 Arg2Marshaler = arg2Marshaler;
             }
 
-            public unsafe void InvokeJS(T1 arg1, T2 arg2)
+            public void InvokeJS(T1 arg1, T2 arg2)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -127,7 +127,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 Arg3Marshaler = arg3Marshaler;
             }
 
-            public unsafe void InvokeJS(T1 arg1, T2 arg2, T3 arg3)
+            public void InvokeJS(T1 arg1, T2 arg2, T3 arg3)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[5];
@@ -171,7 +171,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new ActionJS(holder).InvokeJS;
         }
 
@@ -191,7 +196,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new ActionJS<T>(holder, arg1Marshaler).InvokeJS;
         }
 
@@ -213,7 +223,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new ActionJS<T1, T2>(holder, arg1Marshaler, arg2Marshaler).InvokeJS;
         }
 
@@ -237,7 +252,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new ActionJS<T1, T2, T3>(holder, arg1Marshaler, arg2Marshaler, arg3Marshaler).InvokeJS;
         }
 
@@ -252,7 +272,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 ResMarshaler = resMarshaler;
             }
 
-            public unsafe TResult InvokeJS()
+            public TResult InvokeJS()
             {
 
                 // JSObject (held by this lambda) would be collected by GC after the lambda is collected
@@ -292,7 +312,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 ResMarshaler = resMarshaler;
             }
 
-            public unsafe TResult InvokeJS(T arg1)
+            public TResult InvokeJS(T arg1)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
@@ -333,7 +353,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 ResMarshaler = resMarshaler;
             }
 
-            public unsafe TResult InvokeJS(T1 arg1, T2 arg2)
+            public TResult InvokeJS(T1 arg1, T2 arg2)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
@@ -379,7 +399,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 ResMarshaler = resMarshaler;
             }
 
-            public unsafe TResult InvokeJS(T1 arg1, T2 arg2, T3 arg3)
+            public TResult InvokeJS(T1 arg1, T2 arg2, T3 arg3)
             {
 
                 Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[5];
@@ -427,7 +447,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new FuncJS<TResult>(holder, resMarshaler).InvokeJS;
         }
 
@@ -449,7 +474,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new FuncJS<T, TResult>(holder, arg1Marshaler, resMarshaler).InvokeJS;
 
         }
@@ -474,7 +504,12 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new FuncJS<T1, T2, TResult>(holder, arg1Marshaler, arg2Marshaler, resMarshaler).InvokeJS;
         }
 
@@ -499,7 +534,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-            var holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? holder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                holder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
             value = new FuncJS<T1, T2, T3, TResult>(holder, arg1Marshaler, arg2Marshaler, arg3Marshaler, resMarshaler).InvokeJS;
         }
 
@@ -508,7 +548,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToJS(Action? value)
+        public void ToJS(Action? value)
         {
             if (value == null)
             {
@@ -524,7 +564,11 @@ namespace System.Runtime.InteropServices.JavaScript
             };
             slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -534,7 +578,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <typeparam name="T">The type of the marshaled argument of the Action.</typeparam>
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T>(Action<T>? value, ArgumentToManagedCallback<T> arg1Marshaler)
+        public void ToJS<T>(Action<T>? value, ArgumentToManagedCallback<T> arg1Marshaler)
         {
             if (value == null)
             {
@@ -544,14 +588,23 @@ namespace System.Runtime.InteropServices.JavaScript
             Action<T> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument arg2 = ref arguments[3]; // set by JS caller
-                arg1Marshaler(ref arg2, out T arg1cs);
+                T arg1cs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg2 = ref arguments[3]; // set by JS caller
+                    arg1Marshaler(ref arg2, out arg1cs);
+                }
                 cpy.Invoke(arg1cs);
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -563,7 +616,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T1, T2>(Action<T1, T2>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler)
+        public void ToJS<T1, T2>(Action<T1, T2>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler)
         {
             if (value == null)
             {
@@ -573,16 +626,26 @@ namespace System.Runtime.InteropServices.JavaScript
             Action<T1, T2> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
-                ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
-                arg1Marshaler(ref arg2, out T1 arg1cs);
-                arg2Marshaler(ref arg3, out T2 arg2cs);
+                T1 arg1cs;
+                T2 arg2cs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
+                    ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
+                    arg1Marshaler(ref arg2, out arg1cs);
+                    arg2Marshaler(ref arg3, out arg2cs);
+                }
                 cpy.Invoke(arg1cs, arg2cs);
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -596,7 +659,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Action.</param>
         /// <param name="arg3Marshaler">The generated callback which marshals the argument of the Action.</param>
-        public unsafe void ToJS<T1, T2, T3>(Action<T1, T2, T3>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler)
+        public void ToJS<T1, T2, T3>(Action<T1, T2, T3>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler)
         {
             if (value == null)
             {
@@ -606,18 +669,29 @@ namespace System.Runtime.InteropServices.JavaScript
             Action<T1, T2, T3> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
-                ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
-                ref JSMarshalerArgument arg4 = ref arguments[5];// set by JS caller
-                arg1Marshaler(ref arg2, out T1 arg1cs);
-                arg2Marshaler(ref arg3, out T2 arg2cs);
-                arg3Marshaler(ref arg4, out T3 arg3cs);
+                T1 arg1cs;
+                T2 arg2cs;
+                T3 arg3cs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
+                    ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
+                    ref JSMarshalerArgument arg4 = ref arguments[5];// set by JS caller
+                    arg1Marshaler(ref arg2, out arg1cs);
+                    arg2Marshaler(ref arg3, out arg2cs);
+                    arg3Marshaler(ref arg4, out arg3cs);
+                }
                 cpy.Invoke(arg1cs, arg2cs, arg3cs);
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Action;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -627,7 +701,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <typeparam name="TResult">Type of marshaled result of the Func.</typeparam>
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
-        public unsafe void ToJS<TResult>(Func<TResult>? value, ArgumentToJSCallback<TResult> resMarshaler)
+        public void ToJS<TResult>(Func<TResult>? value, ArgumentToJSCallback<TResult> resMarshaler)
         {
             if (value == null)
             {
@@ -637,14 +711,22 @@ namespace System.Runtime.InteropServices.JavaScript
             Func<TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument res = ref arguments[1];
-                TResult resCs = cpy.Invoke();
-                resMarshaler(ref res, resCs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument res = ref arguments[1];
+                    TResult resCs = cpy.Invoke();
+                    resMarshaler(ref res, resCs);
+                }
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -656,7 +738,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T, TResult>(Func<T, TResult>? value, ArgumentToManagedCallback<T> arg1Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public void ToJS<T, TResult>(Func<T, TResult>? value, ArgumentToManagedCallback<T> arg1Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
             if (value == null)
             {
@@ -666,16 +748,24 @@ namespace System.Runtime.InteropServices.JavaScript
             Func<T, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument res = ref arguments[1];
-                ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
-                arg1Marshaler(ref arg2, out T arg1cs);
-                TResult resCs = cpy.Invoke(arg1cs);
-                resMarshaler(ref res, resCs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument res = ref arguments[1];
+                    ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
+                    arg1Marshaler(ref arg2, out T arg1cs);
+                    TResult resCs = cpy.Invoke(arg1cs);
+                    resMarshaler(ref res, resCs);
+                }
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -689,7 +779,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="resMarshaler">The generated callback which marshals the result of the Func.</param>
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T1, T2, TResult>(Func<T1, T2, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public void ToJS<T1, T2, TResult>(Func<T1, T2, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
             if (value == null)
             {
@@ -699,18 +789,26 @@ namespace System.Runtime.InteropServices.JavaScript
             Func<T1, T2, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument res = ref arguments[1];
-                ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
-                ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
-                arg1Marshaler(ref arg2, out T1 arg1cs);
-                arg2Marshaler(ref arg3, out T2 arg2cs);
-                TResult resCs = cpy.Invoke(arg1cs, arg2cs);
-                resMarshaler(ref res, resCs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument res = ref arguments[1];
+                    ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
+                    ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
+                    arg1Marshaler(ref arg2, out T1 arg1cs);
+                    arg2Marshaler(ref arg3, out T2 arg2cs);
+                    TResult resCs = cpy.Invoke(arg1cs, arg2cs);
+                    resMarshaler(ref res, resCs);
+                }
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
 
         /// <summary>
@@ -726,7 +824,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="arg1Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg2Marshaler">The generated callback which marshals the argument of the Func.</param>
         /// <param name="arg3Marshaler">The generated callback which marshals the argument of the Func.</param>
-        public unsafe void ToJS<T1, T2, T3, TResult>(Func<T1, T2, T3, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
+        public void ToJS<T1, T2, T3, TResult>(Func<T1, T2, T3, TResult>? value, ArgumentToManagedCallback<T1> arg1Marshaler, ArgumentToManagedCallback<T2> arg2Marshaler, ArgumentToManagedCallback<T3> arg3Marshaler, ArgumentToJSCallback<TResult> resMarshaler)
         {
             if (value == null)
             {
@@ -736,20 +834,28 @@ namespace System.Runtime.InteropServices.JavaScript
             Func<T1, T2, T3, TResult> cpy = value;
             JSHostImplementation.ToManagedCallback cb = (JSMarshalerArgument* arguments) =>
             {
-                ref JSMarshalerArgument res = ref arguments[1];
-                ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
-                ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
-                ref JSMarshalerArgument arg4 = ref arguments[5];// set by JS caller
-                arg1Marshaler(ref arg2, out T1 arg1cs);
-                arg2Marshaler(ref arg3, out T2 arg2cs);
-                arg3Marshaler(ref arg4, out T3 arg3cs);
-                TResult resCs = cpy.Invoke(arg1cs, arg2cs, arg3cs);
-                resMarshaler(ref res, resCs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument res = ref arguments[1];
+                    ref JSMarshalerArgument arg2 = ref arguments[3];// set by JS caller
+                    ref JSMarshalerArgument arg3 = ref arguments[4];// set by JS caller
+                    ref JSMarshalerArgument arg4 = ref arguments[5];// set by JS caller
+                    arg1Marshaler(ref arg2, out T1 arg1cs);
+                    arg2Marshaler(ref arg3, out T2 arg2cs);
+                    arg3Marshaler(ref arg4, out T3 arg3cs);
+                    TResult resCs = cpy.Invoke(arg1cs, arg2cs, arg3cs);
+                    resMarshaler(ref res, resCs);
+                }
                 // eventual exception is handled by C# caller
             };
             slot.Kind = MarshalerKind.Function;
             var ctx = ToJSContext;
-            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(cb);
+            }
         }
     }
 }

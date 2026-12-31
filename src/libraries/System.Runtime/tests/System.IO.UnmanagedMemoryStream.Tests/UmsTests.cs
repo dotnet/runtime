@@ -15,20 +15,31 @@ namespace System.IO.Tests
         {
             List<IntPtr> pointers = _pointers;
             _pointers = null;
-            pointers.ForEach(ptr => Marshal.FreeHGlobal(ptr));
+            pointers.ForEach(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
+            });
 
             base.Dispose(disposing);
         }
 
-        private unsafe Task<Stream> CreateStream(byte[] initialData, FileAccess access)
+        private Task<Stream> CreateStream(byte[] initialData, FileAccess access)
         {
             Stream stream = null;
             if (initialData is not null)
             {
                 IntPtr ptr = Marshal.AllocHGlobal(initialData.Length);
                 _pointers.Add(ptr);
-                Marshal.Copy(initialData, 0, ptr, initialData.Length);
-                stream =  new UnmanagedMemoryStream((byte*)ptr, initialData.Length, initialData.Length, access);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(initialData, 0, ptr, initialData.Length);
+                    stream =  new UnmanagedMemoryStream((byte*)ptr, initialData.Length, initialData.Length, access);
+                }
             }
             return Task.FromResult(stream);
         }
@@ -48,20 +59,31 @@ namespace System.IO.Tests
         {
             List<IntPtr> pointers = _pointers;
             _pointers = null;
-            pointers.ForEach(ptr => Marshal.FreeHGlobal(ptr));
+            pointers.ForEach(ptr =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
+            });
 
             base.Dispose(disposing);
         }
 
-        private unsafe Task<Stream> CreateStream(byte[] initialData, FileAccess access)
+        private Task<Stream> CreateStream(byte[] initialData, FileAccess access)
         {
             Stream stream = null;
             if (initialData is not null)
             {
                 IntPtr ptr = Marshal.AllocHGlobal(initialData.Length);
                 _pointers.Add(ptr);
-                Marshal.Copy(initialData, 0, ptr, initialData.Length);
-                stream = new DerivedUnmanagedMemoryStream((byte*)ptr, initialData.Length, initialData.Length, access);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(initialData, 0, ptr, initialData.Length);
+                    stream = new DerivedUnmanagedMemoryStream((byte*)ptr, initialData.Length, initialData.Length, access);
+                }
             }
             return Task.FromResult(stream);
         }

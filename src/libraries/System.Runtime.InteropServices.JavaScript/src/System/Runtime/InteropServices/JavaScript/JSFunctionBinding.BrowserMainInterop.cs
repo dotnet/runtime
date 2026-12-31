@@ -54,7 +54,7 @@ public sealed partial class JSFunctionBinding
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "SetJSInteropBlockingWait")]
-        private static extern (bool Throw, bool Warn) SetBlockingWait(Thread? thread, bool throwOnBlockingWait, bool warnOnBlockingWait);
+        private static safe extern (bool Throw, bool Warn) SetBlockingWait(Thread? thread, bool throwOnBlockingWait, bool warnOnBlockingWait);
     }
 
     internal static CallScopedExportScope? CurrentCallScopedExport
@@ -100,13 +100,20 @@ public sealed partial class JSFunctionBinding
         }
 
         arguments[2].ToManaged(out int value);
-        arguments[1].ToJS(RunCallScopedImport(value, scope, callback));
+        unsafe
+        {
+            arguments[1].ToJS(RunCallScopedImport(value, scope, callback));
+        }
     }
 
     private static unsafe int RunCallScopedImport(int value, CallScopedExportScope scope, Func<int, int> callback)
     {
         long* address = (long*)(nuint)unchecked((uint)scope.Address);
-        Span<long> metadata = new(address, 2);
+        Span<long> metadata;
+        unsafe
+        {
+            metadata = new(address, 2);
+        }
         ref long lease = ref metadata[0];
         long generation = (long)scope.Generation << 32;
         long available = generation | (long)CallScopedLease.Available;
@@ -118,7 +125,11 @@ public sealed partial class JSFunctionBinding
 
         try
         {
-            Span<int> frame = new(address + metadata.Length, (int)CallScopedWord.Value + 1);
+            Span<int> frame;
+            unsafe
+            {
+                frame = new(address + metadata.Length, (int)CallScopedWord.Value + 1);
+            }
             return RunOwnedCallScopedImport(value, frame, callback, ref lease, active, Volatile.Read(ref metadata[1]), scope.WaitMode);
         }
         finally

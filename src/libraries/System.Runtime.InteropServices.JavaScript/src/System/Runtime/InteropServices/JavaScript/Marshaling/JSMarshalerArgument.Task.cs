@@ -38,7 +38,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// This API is used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToManaged(out Task? value)
+        public void ToManaged(out Task? value)
         {
             // there is no nice way in JS how to check that JS promise is already resolved, to send MarshalerKind.TaskRejected, MarshalerKind.TaskResolved
             if (slot.Kind == MarshalerKind.None)
@@ -51,7 +51,12 @@ namespace System.Runtime.InteropServices.JavaScript
             lock (ctx)
 #endif
             {
-                PromiseHolder holder = ctx.GetPromiseHolder(slot.Value.GCHandle.Value);
+                PromiseHolder holder;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    holder = ctx.GetPromiseHolder(slot.Value.GCHandle.Value);
+                }
                 TaskCompletionSource tcs = new TaskCompletionSource(holder, TaskCreationOptions.RunContinuationsAsynchronously);
                 ToManagedCallback callback = (JSMarshalerArgument* arguments_buffer) =>
                 {
@@ -63,21 +68,25 @@ namespace System.Runtime.InteropServices.JavaScript
                         }
                         return;
                     }
-                    ref JSMarshalerArgument arg_2 = ref arguments_buffer[3]; // set by caller when this is SetException call
-                                                                             // arg_3 set by caller when this is SetResult call, un-used here
-                    if (arg_2.slot.Kind != MarshalerKind.None)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        arg_2.ToManaged(out Exception? fail);
-                        if (!tcs.TrySetException(fail!))
+                        ref JSMarshalerArgument arg_2 = ref arguments_buffer[3]; // set by caller when this is SetException call
+                                                                                 // arg_3 set by caller when this is SetResult call, un-used here
+                        if (arg_2.slot.Kind != MarshalerKind.None)
                         {
-                            Environment.FailFast("Failed to set exception to TaskCompletionSource (exception raised)");
+                            arg_2.ToManaged(out Exception? fail);
+                            if (!tcs.TrySetException(fail!))
+                            {
+                                Environment.FailFast("Failed to set exception to TaskCompletionSource (exception raised)");
+                            }
                         }
-                    }
-                    else
-                    {
-                        if (!tcs.TrySetResult())
+                        else
                         {
-                            Environment.FailFast("Failed to set result to TaskCompletionSource (marshaler type is none)");
+                            if (!tcs.TrySetResult())
+                            {
+                                Environment.FailFast("Failed to set result to TaskCompletionSource (marshaler type is none)");
+                            }
                         }
                     }
                     // eventual exception is handled by caller
@@ -98,7 +107,7 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <param name="value">The value to be marshaled.</param>
         /// <param name="marshaler">The generated callback which marshals the result value of the <see cref="Task"/>.</param>
         /// <typeparam name="T">Type of marshaled result of the <see cref="Task"/>.</typeparam>
-        public unsafe void ToManaged<T>(out Task<T>? value, ArgumentToManagedCallback<T> marshaler)
+        public void ToManaged<T>(out Task<T>? value, ArgumentToManagedCallback<T> marshaler)
         {
             // there is no nice way in JS how to check that JS promise is already resolved, to send MarshalerKind.TaskRejected, MarshalerKind.TaskResolved
             if (slot.Kind == MarshalerKind.None)
@@ -111,7 +120,12 @@ namespace System.Runtime.InteropServices.JavaScript
             lock (ctx)
 #endif
             {
-                var holder = ctx.GetPromiseHolder(slot.Value.GCHandle.Value);
+                PromiseHolder? holder;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    holder = ctx.GetPromiseHolder(slot.Value.GCHandle.Value);
+                }
                 TaskCompletionSource<T> tcs = new TaskCompletionSource<T>(holder, TaskCreationOptions.RunContinuationsAsynchronously);
                 ToManagedCallback callback = (JSMarshalerArgument* arguments_buffer) =>
                 {
@@ -124,23 +138,27 @@ namespace System.Runtime.InteropServices.JavaScript
                         return;
                     }
 
-                    ref JSMarshalerArgument arg_2 = ref arguments_buffer[3]; // set by caller when this is SetException call
-                    ref JSMarshalerArgument arg_3 = ref arguments_buffer[4]; // set by caller when this is SetResult call
-                    if (arg_2.slot.Kind != MarshalerKind.None)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        arg_2.ToManaged(out Exception? fail);
-                        if (fail == null) throw new InvalidOperationException(SR.FailedToMarshalException);
-                        if (!tcs.TrySetException(fail))
+                        ref JSMarshalerArgument arg_2 = ref arguments_buffer[3]; // set by caller when this is SetException call
+                        ref JSMarshalerArgument arg_3 = ref arguments_buffer[4]; // set by caller when this is SetResult call
+                        if (arg_2.slot.Kind != MarshalerKind.None)
                         {
-                            Environment.FailFast("Failed to set exception to TaskCompletionSource (exception raised)");
+                            arg_2.ToManaged(out Exception? fail);
+                            if (fail == null) throw new InvalidOperationException(SR.FailedToMarshalException);
+                            if (!tcs.TrySetException(fail))
+                            {
+                                Environment.FailFast("Failed to set exception to TaskCompletionSource (exception raised)");
+                            }
                         }
-                    }
-                    else
-                    {
-                        marshaler(ref arg_3, out T result);
-                        if (!tcs.TrySetResult(result))
+                        else
                         {
-                            Environment.FailFast("Failed to set result to TaskCompletionSource (marshaler type is none)");
+                            marshaler(ref arg_3, out T result);
+                            if (!tcs.TrySetResult(result))
+                            {
+                                Environment.FailFast("Failed to set result to TaskCompletionSource (marshaler type is none)");
+                            }
                         }
                     }
                     // eventual exception is handled by caller
@@ -202,7 +220,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Kind != MarshalerKind.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                }
                 slot.Kind = MarshalerKind.Task;
             }
             else
@@ -211,7 +233,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 // promise and handle is pre-allocated in slot.Value.JSHandle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? taskHolder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
 
             task.ContinueWith(Complete, taskHolder, GetPromiseCompletionScheduler(ctx));
 
@@ -282,7 +309,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Kind != MarshalerKind.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                }
                 slot.Kind = MarshalerKind.Task;
             }
             else
@@ -291,7 +322,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 // promise and handle is pre-allocated in slot.Value.JSHandle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? taskHolder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
 
             task.ContinueWith(Complete, taskHolder, GetPromiseCompletionScheduler(ctx));
 
@@ -355,7 +391,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (slot.Kind != MarshalerKind.TaskPreCreated)
             {
                 // this path should only happen when the Task is passed as argument of JSImport
-                slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.JSHandle.Value = ctx.AllocJSVHandle();
+                }
                 slot.Kind = MarshalerKind.Task;
             }
             else
@@ -364,7 +404,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 // promise and handle is pre-allocated in slot.Value.JSHandle.Value
             }
 
-            var taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            JSObject? taskHolder;
+            // SAFETY: To be audited
+            unsafe
+            {
+                taskHolder = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
+            }
 
             task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), GetPromiseCompletionScheduler(ctx));
 
@@ -436,7 +481,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
         private sealed record HolderAndMarshaler<T>(JSObject TaskHolder, ArgumentToJSCallback<T> Marshaler);
 
-        private static unsafe void RejectPromise(JSObject holder, Exception ex)
+        private static void RejectPromise(JSObject holder, Exception ex)
         {
             holder.AssertNotDisposed();
 
@@ -459,19 +504,23 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Kind = MarshalerKind.TaskRejected;
-            arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
 
-            // should fail it with exception
-            arg_value.ToJS(ex);
+                // should fail it with exception
+                arg_value.ToJS(ex);
 
-            // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
-            holder.DisposeImpl(skipJsCleanup: true);
+                // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
+                holder.DisposeImpl(skipJsCleanup: true);
 
-            // order of operations with DisposeImpl matters
-            JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+                // order of operations with DisposeImpl matters
+                JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+            }
         }
 
-        private static unsafe void ResolveVoidPromise(JSObject holder)
+        private static void ResolveVoidPromise(JSObject holder)
         {
             holder.AssertNotDisposed();
 
@@ -494,18 +543,22 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Kind = MarshalerKind.TaskResolved;
-            arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
 
-            arg_value.slot.Kind = MarshalerKind.Void;
+                arg_value.slot.Kind = MarshalerKind.Void;
 
-            // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
-            holder.DisposeImpl(skipJsCleanup: true);
+                // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
+                holder.DisposeImpl(skipJsCleanup: true);
 
-            // order of operations with DisposeImpl matters
-            JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+                // order of operations with DisposeImpl matters
+                JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+            }
         }
 
-        private static unsafe void ResolvePromise<T>(JSObject holder, T value, ArgumentToJSCallback<T> marshaler)
+        private static void ResolvePromise<T>(JSObject holder, T value, ArgumentToJSCallback<T> marshaler)
         {
             holder.AssertNotDisposed();
 
@@ -528,16 +581,20 @@ namespace System.Runtime.InteropServices.JavaScript
 
             // should update existing promise
             arg_handle.slot.Kind = MarshalerKind.TaskResolved;
-            arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arg_handle.slot.Value.JSHandle.Value = holder.JSHandle;
 
-            // and resolve it with value
-            marshaler(ref arg_value, value);
+                // and resolve it with value
+                marshaler(ref arg_value, value);
 
-            // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
-            holder.DisposeImpl(skipJsCleanup: true);
+                // we can free the JSHandle here and the holder.resolve_or_reject will do the rest
+                holder.DisposeImpl(skipJsCleanup: true);
 
-            // order of operations with DisposeImpl matters
-            JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+                // order of operations with DisposeImpl matters
+                JSFunctionBinding.ResolveOrRejectPromise(holder.ProxyContext, args);
+            }
         }
     }
 }

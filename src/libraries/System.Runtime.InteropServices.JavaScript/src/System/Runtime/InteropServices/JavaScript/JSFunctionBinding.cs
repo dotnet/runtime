@@ -46,23 +46,23 @@ namespace System.Runtime.InteropServices.JavaScript
             internal const int JSMarshalerSignatureHeaderSize = 4 * 8;
 
             [FieldOffset(0)]
-            public int Version;
+            public unsafe int Version;
             [FieldOffset(4)]
-            public int ArgumentCount;
+            public unsafe int ArgumentCount;
             [FieldOffset(8)]
-            public int ImportHandle;
+            public unsafe int ImportHandle;
             [FieldOffset(12)]
-            public ushort TypeTableOffset;
+            public unsafe ushort TypeTableOffset;
             [FieldOffset(14)]
-            public ushort TypeCount;
+            public unsafe ushort TypeCount;
             [FieldOffset(16)]
-            public int FunctionNameOffset;
+            public unsafe int FunctionNameOffset;
             [FieldOffset(20)]
-            public int FunctionNameLength;
+            public unsafe int FunctionNameLength;
             [FieldOffset(24)]
-            public int ModuleNameOffset;
+            public unsafe int ModuleNameOffset;
             [FieldOffset(28)]
-            public int ModuleNameLength;
+            public unsafe int ModuleNameLength;
         }
 
         // One node of the type tree. The children are references into the same table, and always point backwards.
@@ -72,49 +72,69 @@ namespace System.Runtime.InteropServices.JavaScript
         internal struct JSTypeEntry
         {
             [FieldOffset(0)]
-            internal MarshalerKind Kind;
+            internal unsafe MarshalerKind Kind;
             // Task result, Func result, or Nullable underlying type
             [FieldOffset(2)]
-            internal ushort Result;
+            internal unsafe ushort Result;
             // array, span or segment element, or delegate argument 1
             [FieldOffset(4)]
-            internal ushort Arg1;
+            internal unsafe ushort Arg1;
             [FieldOffset(6)]
-            internal ushort Arg2;
+            internal unsafe ushort Arg2;
             [FieldOffset(8)]
-            internal ushort Arg3;
+            internal unsafe ushort Arg3;
 
             internal readonly bool IsSameAs(in JSTypeEntry other)
             {
-                return Kind == other.Kind && Result == other.Result && Arg1 == other.Arg1 && Arg2 == other.Arg2 && Arg3 == other.Arg3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Kind == other.Kind && Result == other.Result && Arg1 == other.Arg1 && Arg2 == other.Arg2 && Arg3 == other.Arg3;
+                }
             }
         }
 
-        internal unsafe int ArgumentCount
+        internal int ArgumentCount
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                return Header[0].ArgumentCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Header[0].ArgumentCount;
+                }
             }
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             set
             {
-                Header[0].ArgumentCount = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Header[0].ArgumentCount = value;
+                }
             }
         }
 
-        internal unsafe int Version
+        internal int Version
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
             {
-                return Header[0].Version;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Header[0].Version;
+                }
             }
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             set
             {
-                Header[0].Version = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Header[0].Version = value;
+                }
             }
         }
 
@@ -181,7 +201,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void InvokeJSFunction(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
+        internal static void InvokeJSFunction(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
         {
             jsFunction.AssertNotDisposed();
 
@@ -207,7 +227,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void InvokeJSFunctionCurrent(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
+        internal static void InvokeJSFunctionCurrent(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
         {
 #if FEATURE_WASM_MANAGED_THREADS
             if (jsFunction.ProxyContext.IsPendingSynchronousCall && jsFunction.ProxyContext.IsMainThread)
@@ -219,7 +239,11 @@ namespace System.Runtime.InteropServices.JavaScript
             var functionHandle = (int)jsFunction.JSHandle;
             fixed (JSMarshalerArgument* ptr = arguments)
             {
-                Interop.Runtime.InvokeJSFunction(functionHandle, (nint)ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Runtime.InvokeJSFunction(functionHandle, (nint)ptr);
+                }
                 ref JSMarshalerArgument exceptionArg = ref arguments[0];
                 if (exceptionArg.slot.Kind != MarshalerKind.None)
                 {
@@ -233,7 +257,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void DispatchJSFunctionSync(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
+        internal static void DispatchJSFunctionSync(JSObject jsFunction, Span<JSMarshalerArgument> arguments)
         {
 #if FEATURE_WASM_MANAGED_THREADS
             if (jsFunction.ProxyContext.IsPendingSynchronousCall && jsFunction.ProxyContext.IsMainThread)
@@ -268,7 +292,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void InvokeJSImportImpl(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
+        internal static void InvokeJSImportImpl(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
         {
 #if FEATURE_BROWSER_MAIN_INTEROP
             if (signature._isCallScopedImport)
@@ -302,9 +326,17 @@ namespace System.Runtime.InteropServices.JavaScript
                 var holder = targetContext.CreatePromiseHolder();
                 preCreatedHolder = holder;
                 res.slot.Kind = MarshalerKind.TaskPreCreated;
-                res.slot.Value.GCHandle.Value = holder.GCHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    res.slot.Value.GCHandle.Value = holder.GCHandle;
+                }
 #if FEATURE_WASM_MANAGED_THREADS
-                res.slot.Value.IntPtrValue = (IntPtr)holder.State;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    res.slot.Value.IntPtrValue = (IntPtr)holder.State;
+                }
 #endif
             }
 #if FEATURE_WASM_MANAGED_THREADS
@@ -390,14 +422,22 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void InvokeJSImportCurrent(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
+        internal static void InvokeJSImportCurrent(JSFunctionBinding signature, Span<JSMarshalerArgument> arguments)
         {
             fixed (JSMarshalerArgument* args = arguments)
             {
 #if FEATURE_WASM_MANAGED_THREADS
-                Interop.Runtime.InvokeJSImportSync((nint)signature.Header, (nint)args);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Runtime.InvokeJSImportSync((nint)signature.Header, (nint)args);
+                }
 #else
-                Interop.Runtime.InvokeJSImportST(signature.ImportHandle, (nint)args);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Runtime.InvokeJSImportST(signature.ImportHandle, (nint)args);
+                }
 #endif
             }
 
@@ -413,12 +453,17 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void DispatchJSImportSyncSend(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
+        internal static void DispatchJSImportSyncSend(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
         {
             fixed (JSMarshalerArgument* argsPtr = arguments)
             {
                 var args = (nint)argsPtr;
-                var sig = (nint)signature.Header;
+                nint sig;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sig = (nint)signature.Header;
+                }
 
                 ref JSMarshalerArgument exc = ref arguments[0];
 
@@ -436,16 +481,22 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void DispatchJSImportAsyncPost(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
+        internal static void DispatchJSImportAsyncPost(JSFunctionBinding signature, JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
         {
             // meaning JS side needs to dispose it
             ref JSMarshalerArgument exc = ref arguments[0];
             exc.slot.ReceiverShouldFree = true;
 
             var bytes = sizeof(JSMarshalerArgument) * arguments.Length;
-            void* cpy = NativeMemory.Alloc((nuint)bytes);
-            arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
-            var sig = (nint)signature.Header;
+            void* cpy;
+            nint sig;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cpy = NativeMemory.Alloc((nuint)bytes);
+                arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
+                sig = (nint)signature.Header;
+            }
 
             // we already know that we are not on the right thread
             // this will return quickly after sending the message
@@ -456,7 +507,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
 #endif
 
-        internal static unsafe JSFunctionBinding BindJSImportImpl(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
+        internal static JSFunctionBinding BindJSImportImpl(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
 #if FEATURE_BROWSER_MAIN_INTEROP
             if (moduleName == "dotnet:main-interop")
@@ -469,7 +520,11 @@ namespace System.Runtime.InteropServices.JavaScript
 
 #if !FEATURE_WASM_MANAGED_THREADS
 
-            nint exceptionPtr = Interop.Runtime.BindJSImportST(signature.Header);
+            nint exceptionPtr;
+            unsafe
+            {
+                exceptionPtr = Interop.Runtime.BindJSImportST(signature.Header);
+            }
             JSHostImplementation.FreeMethodSignatureBuffer(signature);
 
 #if FEATURE_BROWSER_MAIN_INTEROP
@@ -481,7 +536,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (exceptionPtr != IntPtr.Zero)
             {
                 var message = Marshal.PtrToStringUni(exceptionPtr)!;
-                NativeMemory.Free((void*)exceptionPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free((void*)exceptionPtr);
+                }
                 throw new JSException(message);
             }
 
@@ -496,7 +555,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        internal static unsafe void ResolveOrRejectPromise(JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
+        internal static void ResolveOrRejectPromise(JSProxyContext targetContext, Span<JSMarshalerArgument> arguments)
         {
             ref JSMarshalerArgument exc = ref arguments[0];
 #if FEATURE_WASM_MANAGED_THREADS
@@ -507,7 +566,11 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 fixed (JSMarshalerArgument* ptr = arguments)
                 {
-                    Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
+                    }
                     if (exc.slot.Kind != MarshalerKind.None)
                     {
                         JSHostImplementation.ThrowException(ref exc);
@@ -522,8 +585,13 @@ namespace System.Runtime.InteropServices.JavaScript
 
                 // this copy is freed in SystemInteropJS_ResolveOrRejectPromise
                 var bytes = sizeof(JSMarshalerArgument) * arguments.Length;
-                void* cpy = NativeMemory.Alloc((nuint)bytes);
-                arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
+                void* cpy;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cpy = NativeMemory.Alloc((nuint)bytes);
+                    arguments.CopyTo(new Span<JSMarshalerArgument>(cpy, arguments.Length));
+                }
 
                 // async
                 Interop.Runtime.ResolveOrRejectPromisePost(targetContext.JSNativeTID, (nint)cpy);

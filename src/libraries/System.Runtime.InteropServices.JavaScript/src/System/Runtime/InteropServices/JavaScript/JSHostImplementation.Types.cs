@@ -8,9 +8,9 @@ namespace System.Runtime.InteropServices.JavaScript
 {
     internal static partial class JSHostImplementation
     {
-        internal unsafe delegate void ToManagedCallback(JSMarshalerArgument* arguments_buffer);
+        internal delegate void ToManagedCallback(JSMarshalerArgument* arguments_buffer);
 
-        public sealed unsafe class PromiseHolder
+        public sealed class PromiseHolder
         {
             public bool IsDisposed;
             public readonly nint GCHandle; // could be also virtual GCVHandle
@@ -18,7 +18,7 @@ namespace System.Runtime.InteropServices.JavaScript
             public JSProxyContext ProxyContext;
 #if FEATURE_WASM_MANAGED_THREADS
             public ManualResetEventSlim? CallbackReady;
-            public PromiseHolderState* State;
+            public unsafe PromiseHolderState* State;
 #endif
 
             public PromiseHolder(JSProxyContext targetContext)
@@ -26,8 +26,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 GCHandle = (IntPtr)InteropServices.GCHandle.Alloc(this, GCHandleType.Normal);
                 ProxyContext = targetContext;
 #if FEATURE_WASM_MANAGED_THREADS
-                State = (PromiseHolderState*)NativeMemory.Alloc((nuint)sizeof(PromiseHolderState));
-                Interlocked.Exchange(ref (*State).IsResolving, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    State = (PromiseHolderState*)NativeMemory.Alloc((nuint)sizeof(PromiseHolderState));
+                    Interlocked.Exchange(ref (*State).IsResolving, 0);
+                }
 #endif
             }
 
@@ -36,8 +40,12 @@ namespace System.Runtime.InteropServices.JavaScript
                 GCHandle = gcvHandle;
                 ProxyContext = targetContext;
 #if FEATURE_WASM_MANAGED_THREADS
-                State = (PromiseHolderState*)NativeMemory.Alloc((nuint)sizeof(PromiseHolderState));
-                Interlocked.Exchange(ref (*State).IsResolving, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    State = (PromiseHolderState*)NativeMemory.Alloc((nuint)sizeof(PromiseHolderState));
+                    Interlocked.Exchange(ref (*State).IsResolving, 0);
+                }
 #endif
             }
         }
@@ -47,7 +55,7 @@ namespace System.Runtime.InteropServices.JavaScript
         public struct PromiseHolderState
         {
             [FieldOffset(0)]
-            public volatile int IsResolving;
+            public volatile unsafe int IsResolving;
         }
 
         // keep in sync with types\internal.ts

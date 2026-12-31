@@ -26,13 +26,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
         [Fact]
-        public unsafe void StructSize()
+        public void StructSize()
         {
             Assert.Equal(IntPtr.Size == 8 ? 56 : 32, sizeof(JSMarshalerArgument));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupportedOrNodeJS))] // not V8 shell
-        public unsafe void PrototypeNotEqual()
+        public void PrototypeNotEqual()
         {
             using var temp1 = JSHost.GlobalThis.GetPropertyAsJSObject("EventTarget");
             using var temp2 = JSHost.GlobalThis.GetPropertyAsJSObject("Window");
@@ -96,7 +96,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void GlobalThis()
+        public void GlobalThis()
         {
             var globalThis = JSHost.GlobalThis;
             Assert.Null(globalThis.GetPropertyAsString("dummy"));
@@ -161,7 +161,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void DotnetInstance()
+        public void DotnetInstance()
         {
             JSHost.DotnetInstance.SetProperty("testBool", true);
             Assert.Equal("boolean", JSHost.DotnetInstance.GetTypeOfProperty("testBool"));
@@ -352,7 +352,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
-        public unsafe void OptimizedPaths()
+        public void OptimizedPaths()
         {
             JavaScriptTestHelper.optimizedReached = 0;
             JavaScriptTestHelper.invoke0V();
@@ -367,7 +367,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Assertion Errors
         [Fact]
-        public unsafe void BadCast()
+        public void BadCast()
         {
             JSException ex;
             JSHost.DotnetInstance.SetProperty("testBool", true);
@@ -387,7 +387,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void OutOfRange()
+        public void OutOfRange()
         {
             JSException ex;
             JSHost.DotnetInstance.SetProperty("testDouble", 9007199254740991L);
@@ -456,7 +456,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #region Get/Set Property
 
         [Fact]
-        public unsafe void JSObjectGetSet()
+        public void JSObjectGetSet()
         {
             Func<double, JSObject> createObject = Utils.CreateFunctionDoubleJSObject("a", @"
                 var x = {a, x:42 };
@@ -496,7 +496,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #region CreateFunction
 
         [Fact]
-        public unsafe void CreateFunctionDouble()
+        public void CreateFunctionDouble()
         {
             Func<double, double, double> doublePlus = Utils.CreateFunctionDoubleDoubleDouble("a", "b", "return a+b");
             Assert.Equal(3, doublePlus(1, 2));
@@ -504,7 +504,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void CreateFunctionDoubleThrow()
+        public void CreateFunctionDoubleThrow()
         {
             Func<double, double, double> doubleThrows = Utils.CreateFunctionDoubleDoubleDouble("a", "b", "throw Error('test '+a+' '+b);");
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
@@ -513,7 +513,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void CreateFunctionString()
+        public void CreateFunctionString()
         {
             Func<string, string, string> stringPlus = Utils.CreateFunctionStringStringString("a", "b", "return a+b");
             Assert.Equal("hello world", stringPlus("hello ", "world"));
@@ -521,7 +521,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void CreateFunctionInternal()
+        public void CreateFunctionInternal()
         {
             Func<bool> internals = Utils.CreateFunctionBool("return INTERNAL.getGlobalThis() === globalThis;");
             Assert.True(internals());
@@ -533,7 +533,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalByteArrayCases))]
-        public unsafe void JsImportByteArray(byte[]? expected)
+        public void JsImportByteArray(byte[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_ByteArray(expected);
             Assert.Equal(expected, actual);
@@ -546,7 +546,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalIntArrayCases))]
-        public unsafe void JsImportIntArray(int[]? expected)
+        public void JsImportIntArray(int[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_Int32Array(expected);
             Assert.Equal(expected, actual);
@@ -559,7 +559,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalDoubleArrayCases))]
-        public unsafe void JsImportDoubleArray(double[]? expected)
+        public void JsImportDoubleArray(double[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_DoubleArray(expected);
             Assert.Equal(expected, actual);
@@ -572,7 +572,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalDoubleArrayCases))]
-        public unsafe void JsImportDoubleArray_NoAttributes(double[]? expected)
+        public void JsImportDoubleArray_NoAttributes(double[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_DoubleArray_NoAttributes(expected);
             Assert.Equal(expected, actual);
@@ -585,7 +585,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalSingleArrayCases))]
-        public unsafe void JsImportSingleArray(float[]? expected)
+        public void JsImportSingleArray(float[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_SingleArray(expected);
             Assert.Equal(expected, actual);
@@ -598,7 +598,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalSingleArrayCases))]
-        public unsafe void JsImportSingleArray_NoAttributes(float[]? expected)
+        public void JsImportSingleArray_NoAttributes(float[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_SingleArray_NoAttributes(expected);
             Assert.Equal(expected, actual);
@@ -611,7 +611,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalStringArrayCases))]
-        public unsafe void JsImportStringArray(string[]? expected)
+        public void JsImportStringArray(string[]? expected)
         {
             var actual = JavaScriptTestHelper.echo1_StringArray(expected);
             Assert.Equal(expected, actual);
@@ -625,7 +625,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalObjectArrayCases))]
-        public unsafe void JsImportObjectArray(object[]? expected)
+        public void JsImportObjectArray(object[]? expected)
         {
             if (expected?.Length == 1 && expected[0] is string s && s == "JSData")
             {
@@ -643,7 +643,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalObjectArrayCasesToDouble))]
-        public unsafe void JsImportObjectArrayToDouble(object[]? expected)
+        public void JsImportObjectArrayToDouble(object[]? expected)
         {
             if (expected != null) for (int i = 0; i < expected.Length; i++)
                 {
@@ -794,75 +794,91 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void JsImportSpanOfByte()
+        public void JsImportSpanOfByte()
         {
             var expectedBytes = stackalloc byte[] { 1, 2, 42, 0, 127, 255 };
-            Span<byte> expected = new Span<byte>(expectedBytes, 6);
-            Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
-            Span<byte> actual = JavaScriptTestHelper.echo1_SpanOfByte(expected, false);
-            Assert.Equal(expected.Length, actual.Length);
-            Assert.NotEqual(expected[0], expected[1]);
-            Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
-            Assert.True(actual.SequenceCompareTo(expected) == 0);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            actual = JavaScriptTestHelper.echo1_SpanOfByte(expected, true);
-            Assert.Equal(expected[0], expected[1]);
-            Assert.Equal(actual[0], actual[1]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> expected = new Span<byte>(expectedBytes, 6);
+                Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
+                Span<byte> actual = JavaScriptTestHelper.echo1_SpanOfByte(expected, false);
+                Assert.Equal(expected.Length, actual.Length);
+                Assert.NotEqual(expected[0], expected[1]);
+                Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
+                Assert.True(actual.SequenceCompareTo(expected) == 0);
+                Assert.Equal(expected.ToArray(), actual.ToArray());
+                actual = JavaScriptTestHelper.echo1_SpanOfByte(expected, true);
+                Assert.Equal(expected[0], expected[1]);
+                Assert.Equal(actual[0], actual[1]);
+            }
         }
 
         [Fact]
-        public unsafe void JsImportSpanOfInt32()
+        public void JsImportSpanOfInt32()
         {
             var expectedBytes = stackalloc int[] { 0, 1, -2, 42, int.MaxValue, int.MinValue };
-            Span<int> expected = new Span<int>(expectedBytes, 6);
-            Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
-            Span<int> actual = JavaScriptTestHelper.echo1_SpanOfInt32(expected, false);
-            Assert.Equal(expected.Length, actual.Length);
-            Assert.NotEqual(expected[0], expected[1]);
-            Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
-            Assert.True(actual.SequenceCompareTo(expected) == 0);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            actual = JavaScriptTestHelper.echo1_SpanOfInt32(expected, true);
-            Assert.Equal(expected[0], expected[1]);
-            Assert.Equal(actual[0], actual[1]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<int> expected = new Span<int>(expectedBytes, 6);
+                Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
+                Span<int> actual = JavaScriptTestHelper.echo1_SpanOfInt32(expected, false);
+                Assert.Equal(expected.Length, actual.Length);
+                Assert.NotEqual(expected[0], expected[1]);
+                Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
+                Assert.True(actual.SequenceCompareTo(expected) == 0);
+                Assert.Equal(expected.ToArray(), actual.ToArray());
+                actual = JavaScriptTestHelper.echo1_SpanOfInt32(expected, true);
+                Assert.Equal(expected[0], expected[1]);
+                Assert.Equal(actual[0], actual[1]);
+            }
         }
 
         [Fact]
-        public unsafe void JsImportSpanOfDouble()
+        public void JsImportSpanOfDouble()
         {
             var expectedBytes = stackalloc double[] { 0, 1, -1, double.Pi, 42, double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity };
-            Span<double> expected = new Span<double>(expectedBytes, 10);
-            Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
-            Span<double> actual = JavaScriptTestHelper.echo1_SpanOfDouble(expected, false);
-            Assert.Equal(expected.Length, actual.Length);
-            Assert.NotEqual(expected[0], expected[1]);
-            Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
-            Assert.True(actual.SequenceCompareTo(expected) == 0);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            actual = JavaScriptTestHelper.echo1_SpanOfDouble(expected, true);
-            Assert.Equal(expected[0], expected[1]);
-            Assert.Equal(actual[0], actual[1]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<double> expected = new Span<double>(expectedBytes, 10);
+                Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedBytes);
+                Span<double> actual = JavaScriptTestHelper.echo1_SpanOfDouble(expected, false);
+                Assert.Equal(expected.Length, actual.Length);
+                Assert.NotEqual(expected[0], expected[1]);
+                Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
+                Assert.True(actual.SequenceCompareTo(expected) == 0);
+                Assert.Equal(expected.ToArray(), actual.ToArray());
+                actual = JavaScriptTestHelper.echo1_SpanOfDouble(expected, true);
+                Assert.Equal(expected[0], expected[1]);
+                Assert.Equal(actual[0], actual[1]);
+            }
         }
 
         [Fact]
-        public unsafe void JsImportSpanOfSingle()
+        public void JsImportSpanOfSingle()
         {
             var expectedFloats = stackalloc float[] { 0, 1, -1, float.Pi, 42, float.MaxValue, float.MinValue, float.NaN, float.PositiveInfinity, float.NegativeInfinity };
-            Span<float> expected = new Span<float>(expectedFloats, 10);
-            Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedFloats);
-            Span<float> actual = JavaScriptTestHelper.echo1_SpanOfSingle(expected, false);
-            Assert.Equal(expected.Length, actual.Length);
-            Assert.NotEqual(expected[0], expected[1]);
-            Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
-            Assert.True(actual.SequenceCompareTo(expected) == 0);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            actual = JavaScriptTestHelper.echo1_SpanOfSingle(expected, true);
-            Assert.Equal(expected[0], expected[1]);
-            Assert.Equal(actual[0], actual[1]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<float> expected = new Span<float>(expectedFloats, 10);
+                Assert.True(Unsafe.AsPointer(ref expected.GetPinnableReference()) == expectedFloats);
+                Span<float> actual = JavaScriptTestHelper.echo1_SpanOfSingle(expected, false);
+                Assert.Equal(expected.Length, actual.Length);
+                Assert.NotEqual(expected[0], expected[1]);
+                Assert.Equal(expected.GetPinnableReference(), actual.GetPinnableReference());
+                Assert.True(actual.SequenceCompareTo(expected) == 0);
+                Assert.Equal(expected.ToArray(), actual.ToArray());
+                actual = JavaScriptTestHelper.echo1_SpanOfSingle(expected, true);
+                Assert.Equal(expected[0], expected[1]);
+                Assert.Equal(actual[0], actual[1]);
+            }
         }
 
         [Fact]
-        public unsafe void JsImportArraySegmentOfByte()
+        public void JsImportArraySegmentOfByte()
         {
             var expectedBytes = new byte[] { 88, 1, 2, 42, 0, 127, 255 };
             ArraySegment<byte> expected = new ArraySegment<byte>(expectedBytes, 1, 6);
@@ -876,7 +892,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void JsImportArraySegmentOfInt32()
+        public void JsImportArraySegmentOfInt32()
         {
             var expectedInts = new int[] { 88, 0, 1, -2, 42, int.MaxValue, int.MinValue };
             ArraySegment<int> expected = new ArraySegment<int>(expectedInts, 1, 6);
@@ -890,7 +906,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void JsImportArraySegmentOfDouble()
+        public void JsImportArraySegmentOfDouble()
         {
             var expectedDoubles = new double[] { 88.88, 0, 1, -1, double.Pi, 42, double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity };
             ArraySegment<double> expected = new ArraySegment<double>(expectedDoubles, 1, 10);
@@ -904,7 +920,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
-        public unsafe void JsImportArraySegmentOfSingle()
+        public void JsImportArraySegmentOfSingle()
         {
             var expectedFloats = new float[] { 88.88F, 0, 1, -1, float.Pi, 42, float.MaxValue, float.MinValue, float.NaN, float.PositiveInfinity, float.NegativeInfinity };
             ArraySegment<float> expected = new ArraySegment<float>(expectedFloats, 1, 10);
@@ -1182,14 +1198,19 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalIntPtrCases))]
-        public unsafe void JsImportVoidPtr(IntPtr xvalue)
+        public void JsImportVoidPtr(IntPtr xvalue)
         {
             void* value = (void*)xvalue;
 
-            JavaScriptTestHelper.store1_VoidPtr(value);
-            void* res = JavaScriptTestHelper.retrieve1_VoidPtr();
-            Assert.True(value == res);
-            res = JavaScriptTestHelper.echo1_VoidPtr(value);
+            void* res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                JavaScriptTestHelper.store1_VoidPtr(value);
+                res = JavaScriptTestHelper.retrieve1_VoidPtr();
+                Assert.True(value == res);
+                res = JavaScriptTestHelper.echo1_VoidPtr(value);
+            }
             Assert.True(value == res);
 
             var actualJsType = JavaScriptTestHelper.getType1();

@@ -12,42 +12,42 @@ namespace LibraryImportGenerator.IntegrationTests
     partial class NativeExportsNE
     {
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_return_instance")]
-        public static partial IntFields DoubleIntFields(IntFields result);
+        public static unsafe partial IntFields DoubleIntFields(IntFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_double_intfields_byref")]
-        public static partial void DoubleIntFieldsByRef(ref IntFields result);
+        public static unsafe partial void DoubleIntFieldsByRef(ref IntFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_double_intfields_byref")]
-        public static partial void DoubleIntFieldsByRefIn(in IntFields result);
+        public static unsafe partial void DoubleIntFieldsByRefIn(in IntFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_double_intfields_refreturn")]
-        public static partial void DoubleIntFieldsRefReturn(
+        public static unsafe partial void DoubleIntFieldsRefReturn(
             IntFields input,
             ref IntFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_double_intfields_refreturn")]
-        public static partial void DoubleIntFieldsOutReturn(
+        public static unsafe partial void DoubleIntFieldsOutReturn(
             IntFields input,
             out IntFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_increment_invert_ptrfields_byref")]
-        public static partial void IncrementInvertPointerFieldsByRef(ref PointerFields result);
+        public static unsafe partial void IncrementInvertPointerFieldsByRef(ref PointerFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_increment_invert_ptrfields_byref")]
-        public static partial void IncrementInvertPointerFieldsByRefIn(in PointerFields result);
+        public static unsafe partial void IncrementInvertPointerFieldsByRefIn(in PointerFields result);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "blittablestructs_increment_invert_ptrfields_refreturn")]
-        public static partial void IncrementInvertPointerFieldsRefReturn(
+        public static unsafe partial void IncrementInvertPointerFieldsRefReturn(
             PointerFields input,
             ref PointerFields result);
     }
     public static partial class IntStructExtensions
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "blittablestructs_return_instance")]
-        public static partial IntFields DoubleIntFields(this IntFields result);
+        public static unsafe partial IntFields DoubleIntFields(this IntFields result);
         
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "blittablestructs_double_intfields_refreturn")]
-        public static partial void DoubleIntFieldsOutReturn(
+        public static unsafe partial void DoubleIntFieldsOutReturn(
             this IntFields input,
             out IntFields result);
     }
@@ -73,50 +73,80 @@ namespace LibraryImportGenerator.IntegrationTests
 
             var input = initial;
             {
-                var result = NativeExportsNE.DoubleIntFields(input);
+                IntFields result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = NativeExportsNE.DoubleIntFields(input);
+                }
                 Assert.Equal(initial, input);
                 Assert.Equal(expected, result);
             }
             {
-                var result = input.DoubleIntFields();
+                IntFields result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = input.DoubleIntFields();
+                }
                 Assert.Equal(initial, input);
                 Assert.Equal(expected, result);
             }
             {
                 var result = new IntFields();
-                NativeExportsNE.DoubleIntFieldsRefReturn(input, ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.DoubleIntFieldsRefReturn(input, ref result);
+                }
                 Assert.Equal(initial, input);
                 Assert.Equal(expected, result);
             }
 
             {
                 IntFields result;
-                NativeExportsNE.DoubleIntFieldsOutReturn(input, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.DoubleIntFieldsOutReturn(input, out result);
+                }
                 Assert.Equal(initial, input);
                 Assert.Equal(expected, result);
             }
             {
                 IntFields result;
-                input.DoubleIntFieldsOutReturn(out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    input.DoubleIntFieldsOutReturn(out result);
+                }
                 Assert.Equal(initial, input);
                 Assert.Equal(expected, result);
             }
 
             {
                 input = initial;
-                NativeExportsNE.DoubleIntFieldsByRef(ref input);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.DoubleIntFieldsByRef(ref input);
+                }
                 Assert.Equal(expected, input);
             }
 
             {
                 input = initial;
-                NativeExportsNE.DoubleIntFieldsByRefIn(in input);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.DoubleIntFieldsByRefIn(in input);
+                }
                 Assert.Equal(expected, input); // Updated even when passed with in keyword (matches built-in system)
             }
         }
 
         [Fact]
-        public unsafe void ValidatePointerFields()
+        public void ValidatePointerFields()
         {
             int iInitial = 31;
             bool bInitial = false;
@@ -129,55 +159,81 @@ namespace LibraryImportGenerator.IntegrationTests
             int i = iInitial;
             bool b = bInitial;
             char c = cInitial;
-            var initial = new PointerFields()
+            PointerFields initial;
+            // SAFETY: To be audited
+            unsafe
             {
-                i = &i,
-                b = &b,
-                c = &c,
-            };
+                initial = new PointerFields()
+                {
+                    i = &i,
+                    b = &b,
+                    c = &c,
+                };
+            }
 
             PointerFields input = initial;
             {
                 int iResult;
                 bool bResult;
                 char cResult;
-                var result = new PointerFields()
+                PointerFields result;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    i = &iResult,
-                    b = &bResult,
-                    c = &cResult
-                };
-                NativeExportsNE.IncrementInvertPointerFieldsRefReturn(input, ref result);
+                    result = new PointerFields()
+                    {
+                        i = &iResult,
+                        b = &bResult,
+                        c = &cResult
+                    };
+                    NativeExportsNE.IncrementInvertPointerFieldsRefReturn(input, ref result);
+                }
                 Assert.Equal(initial, input);
                 ValidateFieldValues(result);
             }
 
             {
                 ResetFieldValues(input);
-                NativeExportsNE.IncrementInvertPointerFieldsByRef(ref input);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.IncrementInvertPointerFieldsByRef(ref input);
+                }
                 Assert.Equal(initial, input);
                 ValidateFieldValues(input);
             }
 
             {
                 ResetFieldValues(input);
-                NativeExportsNE.IncrementInvertPointerFieldsByRefIn(in input);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.IncrementInvertPointerFieldsByRefIn(in input);
+                }
                 Assert.Equal(initial, input);
                 ValidateFieldValues(input);
             }
 
             void ResetFieldValues(PointerFields input)
             {
-                *(input.i) = iInitial;
-                *(input.b) = bInitial;
-                *(input.c) = cInitial;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(input.i) = iInitial;
+                    *(input.b) = bInitial;
+                    *(input.c) = cInitial;
+                }
             }
 
             void ValidateFieldValues(PointerFields result)
             {
-                Assert.Equal(iExpected, *result.i);
-                Assert.Equal(bExpected, *result.b);
-                Assert.Equal(cExpected, *result.c);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(iExpected, *result.i);
+                    Assert.Equal(bExpected, *result.b);
+                    Assert.Equal(cExpected, *result.c);
+                }
             }
         }
     }

@@ -42,12 +42,17 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void TypesDerivedFromSharedTypeHaveCorrectVTableSize()
+        public void TypesDerivedFromSharedTypeHaveCorrectVTableSize()
         {
             var managedSourceObject = new DerivedFromSharedTypeImpl();
             var cw = new StrategyBasedComWrappers();
             var nativeObj = cw.GetOrCreateComInterfaceForObject(managedSourceObject, CreateComInterfaceFlags.None);
-            object managedObj = cw.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object managedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managedObj = cw.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
             IGetAndSetInt getAndSetInt = (IGetAndSetInt)managedObj;
             IDerivedFromSharedType derivedFromSharedType = (IDerivedFromSharedType)managedObj;
             IDerivedFromSharedType2 derivedFromSharedType2 = (IDerivedFromSharedType2)managedObj;
@@ -64,7 +69,7 @@ namespace ComInterfaceGenerator.Tests
 
 
         [Fact]
-        public unsafe void DerivedInterfaceTypeProvidesBaseInterfaceUnmanagedToManagedMembers()
+        public void DerivedInterfaceTypeProvidesBaseInterfaceUnmanagedToManagedMembers()
         {
             // Make sure that we have the correct derived and base types here.
             Assert.Contains(typeof(IGetAndSetInt), typeof(IDerived).GetInterfaces());
@@ -76,19 +81,28 @@ namespace ComInterfaceGenerator.Tests
 
             var numPointersToCompare = 3 + numBaseMethods;
 
-            var expected = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
-            var actual = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+            // SAFETY: To be audited
+            unsafe
+            {
+                var expected = new ReadOnlySpan<nint>(baseInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
+                var actual = new ReadOnlySpan<nint>(derivedInterfaceDetails.ManagedVirtualMethodTable, numPointersToCompare);
 
-            Assert.True(expected.SequenceEqual(actual));
+                Assert.True(expected.SequenceEqual(actual));
+            }
         }
 
         [Fact]
-        public unsafe void CallBaseInterfaceMethod_EnsureQiCalledOnce()
+        public void CallBaseInterfaceMethod_EnsureQiCalledOnce()
         {
             var cw = new SingleQIComWrapper();
             var derivedImpl = new Derived();
             var nativeObj = cw.GetOrCreateComInterfaceForObject(derivedImpl, CreateComInterfaceFlags.None);
-            var obj = cw.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            object obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = cw.GetOrCreateObjectForComInstance(nativeObj, CreateObjectFlags.None);
+            }
             IDerived iface = (IDerived)obj;
 
             Assert.Equal(0, iface.GetInt());
@@ -118,13 +132,31 @@ namespace ComInterfaceGenerator.Tests
                 public CountQI(IIUnknownStrategy iUnknown) => _iUnknownStrategy = iUnknown;
                 private IIUnknownStrategy _iUnknownStrategy;
                 public int QiCallCount = 0;
-                public unsafe void* CreateInstancePointer(void* unknown) => _iUnknownStrategy.CreateInstancePointer(unknown);
+                public unsafe void* CreateInstancePointer(void* unknown)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _iUnknownStrategy.CreateInstancePointer(unknown);
+                    }
+                }
                 public unsafe int QueryInterface(void* instancePtr, in Guid iid, out void* ppObj)
                 {
                     QiCallCount++;
-                    return _iUnknownStrategy.QueryInterface(instancePtr, in iid, out ppObj);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _iUnknownStrategy.QueryInterface(instancePtr, in iid, out ppObj);
+                    }
                 }
-                public unsafe int Release(void* instancePtr) => _iUnknownStrategy.Release(instancePtr);
+                public unsafe int Release(void* instancePtr)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _iUnknownStrategy.Release(instancePtr);
+                    }
+                }
             }
 
             protected override IIUnknownStrategy GetOrCreateIUnknownStrategy()

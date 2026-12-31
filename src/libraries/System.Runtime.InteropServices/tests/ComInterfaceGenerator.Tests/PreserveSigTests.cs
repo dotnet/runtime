@@ -9,17 +9,27 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class PreserveSigTests
+    public partial class PreserveSigTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "create_point_provider")]
-        public static partial void* NewNativeObject();
+        public static unsafe partial void* NewNativeObject();
 
         [Fact]
-        public unsafe void CallRcwFromGeneratedComInterface()
+        public void CallRcwFromGeneratedComInterface()
         {
-            var ptr = NewNativeObject(); // new_native_object
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = NewNativeObject(); // new_native_object
+            }
             var cw = new StrategyBasedComWrappers();
-            var obj = (IPointProvider)cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            IPointProvider obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = (IPointProvider)cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            }
 
             var expected = new Point(42, 63);
 

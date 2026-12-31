@@ -40,7 +40,7 @@ namespace System.Text.Tests
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetByteCount_Invalid(Encoding encoding)
+        public static void GetByteCount_Invalid(Encoding encoding)
         {
             // Chars is null
             AssertExtensions.Throws<ArgumentNullException>((encoding is ASCIIEncoding || encoding is UTF8Encoding) ? "chars" : "s", () => encoding.GetByteCount((string)null));
@@ -64,14 +64,28 @@ namespace System.Text.Tests
             fixed (char* pChars = chars)
             {
                 char* pCharsLocal = pChars;
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoding.GetByteCount(null, 0));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => encoding.GetByteCount(pCharsLocal, -1));
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetByteCount(null, 0);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetByteCount(pCharsLocal, -1);
+                    }
+                });
             }
         }
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetBytes_Invalid(Encoding encoding)
+        public static void GetBytes_Invalid(Encoding encoding)
         {
             string expectedStringParamName = encoding is ASCIIEncoding ? "chars" : "s";
 
@@ -149,21 +163,56 @@ namespace System.Text.Tests
                 byte* pSmallBytesLocal = pSmallBytes;
 
                 // Bytes or chars is null
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoding.GetBytes((char*)null, 0, pBytesLocal, bytes.Length));
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoding.GetBytes(pCharsLocal, chars.Length, (byte*)null, bytes.Length));
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes((char*)null, 0, pBytesLocal, bytes.Length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes(pCharsLocal, chars.Length, (byte*)null, bytes.Length);
+                    }
+                });
 
                 // CharCount or byteCount is negative
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => encoding.GetBytes(pCharsLocal, -1, pBytesLocal, bytes.Length));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => encoding.GetBytes(pCharsLocal, chars.Length, pBytesLocal, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes(pCharsLocal, -1, pBytesLocal, bytes.Length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes(pCharsLocal, chars.Length, pBytesLocal, -1);
+                    }
+                });
 
                 // Bytes does not have enough capacity to accommodate result
-                AssertExtensions.Throws<ArgumentException>("bytes", () => encoding.GetBytes(pCharsLocal, chars.Length, pSmallBytesLocal, smallBytes.Length));
+                AssertExtensions.Throws<ArgumentException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes(pCharsLocal, chars.Length, pSmallBytesLocal, smallBytes.Length);
+                    }
+                });
             }
         }
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetCharCount_Invalid(Encoding encoding)
+        public static void GetCharCount_Invalid(Encoding encoding)
         {
             // Bytes is null
             AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoding.GetCharCount(null));
@@ -185,14 +234,28 @@ namespace System.Text.Tests
             fixed (byte* pBytes = bytes)
             {
                 byte* pBytesLocal = pBytes;
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoding.GetCharCount(null, 0));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => encoding.GetCharCount(pBytesLocal, -1));
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetCharCount(null, 0);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetCharCount(pBytesLocal, -1);
+                    }
+                });
             }
         }
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetChars_Invalid(Encoding encoding)
+        public static void GetChars_Invalid(Encoding encoding)
         {
             // Bytes is null
             AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoding.GetChars(null));
@@ -244,15 +307,50 @@ namespace System.Text.Tests
                 char* pSmallCharsLocal = pSmallChars;
 
                 // Bytes or chars is null
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoding.GetChars((byte*)null, 0, pCharsLocal, chars.Length));
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoding.GetChars(pBytesLocal, bytes.Length, (char*)null, chars.Length));
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars((byte*)null, 0, pCharsLocal, chars.Length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars(pBytesLocal, bytes.Length, (char*)null, chars.Length);
+                    }
+                });
 
                 // ByteCount or charCount is negative
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => encoding.GetChars(pBytesLocal, -1, pCharsLocal, chars.Length));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => encoding.GetChars(pBytesLocal, bytes.Length, pCharsLocal, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars(pBytesLocal, -1, pCharsLocal, chars.Length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars(pBytesLocal, bytes.Length, pCharsLocal, -1);
+                    }
+                });
 
                 // Chars does not have enough capacity to accommodate result
-                AssertExtensions.Throws<ArgumentException>("chars", () => encoding.GetChars(pBytesLocal, bytes.Length, pSmallCharsLocal, smallChars.Length));
+                AssertExtensions.Throws<ArgumentException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars(pBytesLocal, bytes.Length, pSmallCharsLocal, smallChars.Length);
+                    }
+                });
             }
         }
 
@@ -316,7 +414,7 @@ namespace System.Text.Tests
             AssertExtensions.Throws<ArgumentOutOfRangeException>("bytes", () => encoding.GetString(new byte[1], 0, 2));
         }
 
-        internal static unsafe void Encode_Invalid(Encoding encoding, string chars, int index, int count)
+        internal static void Encode_Invalid(Encoding encoding, string chars, int index, int count)
         {
             Assert.Equal(EncoderFallback.ExceptionFallback, encoding.EncoderFallback);
 
@@ -345,12 +443,26 @@ namespace System.Text.Tests
                 char* pCharsLocal = pChars;
                 byte* pBytesLocal = pBytes;
 
-                Assert.Throws<EncoderFallbackException>(() => encoding.GetByteCount(pCharsLocal + index, count));
-                Assert.Throws<EncoderFallbackException>(() => encoding.GetBytes(pCharsLocal + index, count, pBytesLocal, bytes.Length));
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetByteCount(pCharsLocal + index, count);
+                    }
+                });
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetBytes(pCharsLocal + index, count, pBytesLocal, bytes.Length);
+                    }
+                });
             }
         }
 
-        internal static unsafe void Decode_Invalid(Encoding encoding, byte[] bytes, int index, int count)
+        internal static void Decode_Invalid(Encoding encoding, byte[] bytes, int index, int count)
         {
             Assert.Equal(DecoderFallback.ExceptionFallback, encoding.DecoderFallback);
 
@@ -377,10 +489,31 @@ namespace System.Text.Tests
                 byte* pBytesLocal = pBytes;
                 char* pCharsLocal = pChars;
 
-                Assert.Throws<DecoderFallbackException>(() => encoding.GetCharCount(pBytesLocal + index, count));
+                Assert.Throws<DecoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetCharCount(pBytesLocal + index, count);
+                    }
+                });
 
-                Assert.Throws<DecoderFallbackException>(() => encoding.GetChars(pBytesLocal + index, count, pCharsLocal, chars.Length));
-                Assert.Throws<DecoderFallbackException>(() => encoding.GetString(pBytesLocal + index, count));
+                Assert.Throws<DecoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetChars(pBytesLocal + index, count, pCharsLocal, chars.Length);
+                    }
+                });
+                Assert.Throws<DecoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetString(pBytesLocal + index, count);
+                    }
+                });
             }
         }
 
@@ -631,7 +764,7 @@ namespace System.Text.Tests
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetByteCount_Invalid_NetCoreApp(Encoding encoding)
+        public static void GetByteCount_Invalid_NetCoreApp(Encoding encoding)
         {
             // Chars is null
             AssertExtensions.Throws<ArgumentNullException>("s", () => encoding.GetByteCount((string)null, 0, 0));
@@ -652,7 +785,7 @@ namespace System.Text.Tests
 
         [Theory]
         [MemberData(nameof(Encodings_TestData))]
-        public static unsafe void GetBytes_Invalid_NetCoreApp(Encoding encoding)
+        public static void GetBytes_Invalid_NetCoreApp(Encoding encoding)
         {
             // Source is null
             AssertExtensions.Throws<ArgumentNullException>("s", () => encoding.GetBytes((string)null, 0, 0));

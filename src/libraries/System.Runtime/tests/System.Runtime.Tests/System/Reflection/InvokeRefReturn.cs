@@ -48,23 +48,37 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public static unsafe void TestRefReturnOfPointer()
+        public static void TestRefReturnOfPointer()
         {
             int* expected = (int*)0x1122334455667788;
-            TestClassIntPointer tc = new TestClassIntPointer(expected);
+            TestClassIntPointer tc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                tc = new TestClassIntPointer(expected);
+            }
             PropertyInfo p = typeof(TestClassIntPointer).GetProperty(nameof(TestClassIntPointer.RefReturningProp));
             object rv = p.GetValue(tc);
             Assert.True(rv is Pointer);
-            int* actual = (int*)(Pointer.Unbox(rv));
-            Assert.Equal((IntPtr)expected, (IntPtr)actual);
-            Assert.Equal(typeof(int*), ((Pointer)rv).PointerType);
-            Assert.Equal((IntPtr)expected, (IntPtr)((Pointer)rv).Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int* actual = (int*)(Pointer.Unbox(rv));
+                Assert.Equal((IntPtr)expected, (IntPtr)actual);
+                Assert.Equal(typeof(int*), ((Pointer)rv).PointerType);
+                Assert.Equal((IntPtr)expected, (IntPtr)((Pointer)rv).Value);
+            }
         }
 
         [Fact]
-        public static unsafe void TestNullRefReturnOfPointer()
+        public static void TestNullRefReturnOfPointer()
         {
-            TestClassIntPointer tc = new TestClassIntPointer(null);
+            TestClassIntPointer tc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                tc = new TestClassIntPointer(null);
+            }
 
             PropertyInfo p = typeof(TestClassIntPointer).GetProperty(nameof(TestClassIntPointer.NullRefReturningProp));
             Assert.NotNull(p);
@@ -73,7 +87,7 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public static unsafe void TestByRefLikeRefReturn()
+        public static void TestByRefLikeRefReturn()
         {
             ByRefLike brl = new ByRefLike();
             ByRefLike* pBrl = &brl;
@@ -81,7 +95,11 @@ namespace System.Reflection.Tests
             try
             {
                 // Don't use Assert.Throws because that will make a lambda and invalidate the pointer
-                object o = mi.Invoke(null, new object[] { Pointer.Box(pBrl, typeof(ByRefLike*)) });
+                // SAFETY: To be audited
+                unsafe
+                {
+                    object o = mi.Invoke(null, new object[] { Pointer.Box(pBrl, typeof(ByRefLike*)) });
+                }
 
                 // If this is reached, it means `o` is a boxed byref-like type. That's a GC hole right there.
                 throw new Xunit.Sdk.XunitException("Boxed a byref-like type.");
@@ -168,17 +186,61 @@ namespace System.Reflection.Tests
 
             public TestClass(T value) { _value = value; }
             public ref T RefReturningProp => ref _value;
-            public unsafe ref T NullRefReturningProp => ref Unsafe.AsRef<T>((void*)null);
-            public static unsafe ref ByRefLike ByRefLikeRefReturningMethod(ByRefLike* a) => ref *a;
+            public ref T NullRefReturningProp
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref Unsafe.AsRef<T>((void*)null);
+                    }
+                }
+            }
+            public static unsafe ref ByRefLike ByRefLikeRefReturningMethod(ByRefLike* a)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref *a;
+                }
+            }
         }
 
-        private sealed unsafe class TestClassIntPointer
+        private sealed class TestClassIntPointer
         {
-            private int* _value;
+            private unsafe int* _value;
 
-            public TestClassIntPointer(int* value) { _value = value; }
-            public ref int* RefReturningProp => ref _value;
-            public ref int* NullRefReturningProp => ref *(int**)null;
+            public unsafe TestClassIntPointer(int* value)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _value = value;
+                }
+            }
+            public unsafe ref int* RefReturningProp
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref _value;
+                    }
+                }
+            }
+            public unsafe ref int* NullRefReturningProp
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref *(int**)null;
+                    }
+                }
+            }
         }
     }
 }

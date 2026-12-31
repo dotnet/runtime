@@ -78,6 +78,55 @@ namespace JSImportGenerator.Unit.Tests
             }
         }
 
+        public static IEnumerable<object[]> NamePrefixLookAlikes()
+        {
+            // Controls: a supported type, and an unsupported one that shares no prefix.
+            yield return new object[] { "System.Threading.Tasks.Task<int>", "JSType.Promise<JSType.Number>", true };
+            yield return new object[] { "System.Collections.Generic.List<int>", "JSType.Promise<JSType.Number>", false };
+
+            yield return new object[] { "System.Threading.Tasks.TaskCompletionSource<int>", "JSType.Promise<JSType.Number>", false };
+            yield return new object[] { "System.Threading.Tasks.TaskFactory<int>", "JSType.Promise<JSType.Number>", false };
+            yield return new object[] { "System.SpanLookAlike<byte>", "JSType.MemoryView", false };
+            yield return new object[] { "System.ArraySegmentLookAlike<byte>", "JSType.MemoryView", false };
+            yield return new object[] { "System.ActionLookAlike<int>", "JSType.Function<JSType.Number>", false };
+            yield return new object[] { "System.FuncLookAlike<int>", "JSType.Function<JSType.Number>", false };
+        }
+
+        [Theory]
+        [MemberData(nameof(NamePrefixLookAlikes))]
+        public async Task ValidateNamePrefixLookAlikes(string type, string annotation, bool supported)
+        {
+            string source = $$"""
+                using System.Runtime.InteropServices.JavaScript;
+                namespace System
+                {
+                    public class SpanLookAlike<T> { }
+                    public class ArraySegmentLookAlike<T> { }
+                    public class ActionLookAlike<T> { }
+                    public class FuncLookAlike<T> { }
+                }
+                partial class Basic
+                {
+                    [JSImport("DoesNotExist")]
+                    public static partial void Import1([JSMarshalAs<{{annotation}}>] {{type}} a1);
+                }
+                """;
+            Compilation comp = TestUtils.CreateCompilation(source, allowUnsafe: true);
+            TestUtils.AssertPreSourceGeneratorCompilation(comp);
+
+            var newComp = TestUtils.RunGenerators(comp, out var _, new Microsoft.Interop.JavaScript.JSImportGenerator());
+            ImmutableArray<Diagnostic> analyzerDiags = await RunAnalyzerAsync(comp);
+
+            string actual = string.Join("\n", analyzerDiags.Concat(newComp.GetDiagnostics())
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Id}: {d.GetMessage()}"));
+
+            if (supported)
+                Assert.True(actual.Length == 0, actual);
+            else
+                Assert.True(analyzerDiags.Any(d => d.Id == "SYSLIB1072"), $"No SYSLIB1072 for {type}. Errors:\n{actual}");
+        }
+
         [Fact]
         public async Task ValidateRequireAllowUnsafeBlocksDiagnostic()
         {

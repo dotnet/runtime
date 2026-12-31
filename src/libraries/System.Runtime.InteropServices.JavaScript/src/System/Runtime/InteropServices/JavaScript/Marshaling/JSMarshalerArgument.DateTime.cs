@@ -22,7 +22,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
+            }
         }
 
         /// <summary>
@@ -36,7 +40,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(DateTimeOffset value)
         {
             slot.Kind = MarshalerKind.DateTimeOffset;
-            slot.Value.DoubleValue = (double)value.ToUnixTimeMilliseconds();
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.DoubleValue = (double)value.ToUnixTimeMilliseconds();
+            }
         }
 
         /// <summary>
@@ -54,7 +62,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
+            }
         }
 
         /// <summary>
@@ -70,7 +82,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Kind = MarshalerKind.DateTimeOffset;
-                slot.Value.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
+                }
             }
             else
             {
@@ -93,7 +109,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
+            }
         }
 
         /// <summary>
@@ -107,7 +127,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(DateTime value)
         {
             slot.Kind = MarshalerKind.DateTime;
-            slot.Value.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            }
         }
 
         /// <summary>
@@ -125,7 +149,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
+            }
         }
 
         /// <summary>
@@ -141,7 +169,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Kind = MarshalerKind.DateTime;
-                slot.Value.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+                }
             }
             else
             {
