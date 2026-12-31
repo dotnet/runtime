@@ -554,6 +554,9 @@ namespace Microsoft.Extensions.Caching.Memory
         /// When the entry fits, its size is committed to the tracked total
         /// here, before the caller swaps it into the dictionary.
         /// </summary>
+        /// <param name="entry">The entry being added.</param>
+        /// <param name="priorEntry">The entry being replaced, if any.</param>
+        /// <param name="coherentState">The cache state whose tracked total is updated.</param>
         /// <param name="entrySizeCommitted">
         /// <see langword="true" /> if this method committed <paramref name="entry"/>'s
         /// size to the tracked total, so the caller must decrement the replaced

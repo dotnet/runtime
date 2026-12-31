@@ -120,6 +120,73 @@ namespace Microsoft.Extensions.Caching.Memory
             Assert.Equal(Probe, retained);
         }
 
+        // A same-size replacement skips size accounting and relies on the swap: if a concurrent
+        // removal wins, the caller must charge the new entry before falling back to TryAdd, or the
+        // tracked size silently under-counts. Hammer shared keys with same-size replacements racing
+        // removals, then require the tracked size to equal the exact sum of the surviving entries.
+        // Removing the pre-add charge makes this test fail with a negative tracked size
+        // (-272, -302, -336 across runs), which is the latch this fix exists to prevent.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void ConcurrentSameSizeReplaceAndRemove_TracksSizeExactly()
+        {
+            const int KeyCount = 32;
+            const int IterationsPerThread = 100_000;
+            int threadCount = Math.Min(Math.Max(4, Environment.ProcessorCount), 16);
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = 1024L * 1024, // far above the working set: no capacity eviction
+            });
+
+            // Each key always carries the same size, so every replacement is same-size.
+            static long SizeFor(int key) => key + 1;
+            for (int k = 0; k < KeyCount; k++)
+            {
+                cache.Set(k, SizeFor(k), new MemoryCacheEntryOptions { Size = SizeFor(k) });
+            }
+
+            Task[] workers = new Task[threadCount];
+            for (int t = 0; t < threadCount; t++)
+            {
+                int seed = t + 1;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        Random rnd = new(seed);
+                        for (int i = 0; i < IterationsPerThread; i++)
+                        {
+                            int key = rnd.Next(KeyCount);
+                            if (rnd.Next(100) < 70)
+                            {
+                                cache.Set(key, SizeFor(key), new MemoryCacheEntryOptions { Size = SizeFor(key) });
+                            }
+                            else
+                            {
+                                cache.Remove(key);
+                            }
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default);
+            }
+
+            Task.WaitAll(workers);
+
+            long expectedSize = 0;
+            for (int k = 0; k < KeyCount; k++)
+            {
+                if (cache.TryGetValue(k, out long size))
+                {
+                    Assert.Equal(SizeFor(k), size);
+                    expectedSize += size;
+                }
+            }
+
+            Assert.Equal(expectedSize, cache.Size);
+        }
+
         // The admission check used to give up after a fixed number of CompareExchange attempts and
         // report "over capacity" when it did. With the working set well under the limit, no entry can
         // be legitimately rejected, so every insert must be admitted and the tracked size must match
