@@ -1320,6 +1320,10 @@ public:
     void StorePreemptiveGCDisabled(ULONG mode) noexcept
     {
 #if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+        // Without a process-wide barrier, entering coop and then checking the trap must be
+        // ordered against the suspender setting the trap and then checking our mode.
+        // Release/acquire alone would let both loads see the old values. The store on
+        // exit from coop also publishes preceding heap writes to the suspender.
         __atomic_store_n(m_fPreemptiveGCDisabled.GetPointer(), mode, __ATOMIC_SEQ_CST);
 #else
         m_fPreemptiveGCDisabled.StoreWithoutBarrier(mode);
